@@ -1,0 +1,458 @@
+//! Shared storage and descriptors for generated schema annotations.
+//!
+//! Generated modules retain their schema-specific directive enums and typed
+//! accessors. These contracts provide their provenance, iteration, and caches.
+
+use std::{collections::BTreeMap, sync::OnceLock};
+
+use crate::input::InputError;
+
+/// The source position of an application or its containing extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Source {
+    /// Source path relative to `CARGO_MANIFEST_DIR`, with native separators
+    /// normalized to `/`. Paths outside that directory use only their filename.
+    pub file: &'static str,
+    /// One-based line number.
+    pub line: usize,
+    /// One-based column number, counting Unicode scalar values.
+    pub column: usize,
+}
+
+/// One application in the validated schema's declaration order.
+#[derive(Clone, Debug)]
+pub struct Application<D> {
+    /// Arguments coerced using this directive's definition.
+    pub directive: D,
+    /// Original application position, when available.
+    pub source: Option<Source>,
+    /// Whether the annotation was contributed by an extension.
+    pub is_extension: bool,
+    /// Position of the contributing extension, when available.
+    pub extension: Option<Source>,
+}
+
+/// A directive argument's schema contract.
+#[derive(Clone, Copy, Debug)]
+pub struct ArgumentDefinition {
+    /// GraphQL argument name.
+    pub name: &'static str,
+    /// Schema description.
+    pub description: Option<&'static str>,
+    /// GraphQL type spelling, including list and non-null wrappers.
+    pub ty: &'static str,
+    /// Default in GraphQL literal syntax; `None` means no default.
+    pub default_value: Option<&'static str>,
+    /// Whether this argument is deprecated.
+    pub is_deprecated: bool,
+    /// Deprecation explanation, including the built-in default reason.
+    pub deprecation_reason: Option<&'static str>,
+}
+
+/// A directive's definition, independent of its applications.
+#[derive(Clone, Copy, Debug)]
+pub struct Definition {
+    /// GraphQL directive name, without `@`.
+    pub name: &'static str,
+    /// Schema description.
+    pub description: Option<&'static str>,
+    /// Whether multiple applications on one schema element are permitted.
+    pub repeatable: bool,
+    /// Allowed GraphQL directive location names.
+    pub locations: &'static [&'static str],
+    /// Arguments in definition order.
+    pub arguments: &'static [ArgumentDefinition],
+    /// Whether this directive is deprecated.
+    pub is_deprecated: bool,
+    /// Deprecation explanation, including the built-in default reason.
+    pub deprecation_reason: Option<&'static str>,
+}
+
+/// Borrowed applications of one repeatable directive, retaining occurrence order.
+#[derive(Debug)]
+pub struct Repeated<'a, D, T: 'a> {
+    values: &'a [Application<D>],
+    select: fn(&'a Application<D>) -> Option<&'a T>,
+}
+
+impl<D, T> Copy for Repeated<'_, D, T> {}
+impl<D, T> Clone for Repeated<'_, D, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<'a, D, T: 'a> IntoIterator for Repeated<'a, D, T> {
+    type Item = &'a T;
+    type IntoIter = std::iter::FilterMap<
+        std::slice::Iter<'a, Application<D>>,
+        fn(&'a Application<D>) -> Option<&'a T>,
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.values.iter().filter_map(self.select)
+    }
+}
+
+impl<'a, D, T: 'a> IntoIterator for &Repeated<'a, D, T> {
+    type Item = &'a T;
+    type IntoIter = <Repeated<'a, D, T> as IntoIterator>::IntoIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        (*self).into_iter()
+    }
+}
+
+impl<'a, D, T> Repeated<'a, D, T> {
+    /// Select one directive kind from ordered applications without allocation.
+    #[must_use]
+    pub const fn new(
+        values: &'a [Application<D>],
+        select: fn(&'a Application<D>) -> Option<&'a T>,
+    ) -> Self {
+        Self { values, select }
+    }
+
+    /// Iterate over typed details without allocating or cloning values.
+    pub fn iter(&self) -> <Self as IntoIterator>::IntoIter {
+        self.into_iter()
+    }
+
+    /// Number of occurrences of this directive.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.iter().count()
+    }
+
+    /// Whether this directive is absent.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.iter().next().is_none()
+    }
+}
+
+/// Coerced annotation views indexed by schema coordinate.
+#[derive(Debug)]
+pub struct Metadata<V: 'static> {
+    schema: &'static V,
+    elements: BTreeMap<&'static str, &'static V>,
+}
+
+impl<V> Metadata<V> {
+    /// Index existing schema elements, sharing one view for unannotated elements.
+    ///
+    /// # Errors
+    /// Returns an annotation coercion error from any indexed element.
+    pub fn try_new(
+        schema: &'static V,
+        empty: &'static V,
+        empty_coordinates: &[&'static str],
+        elements: impl IntoIterator<Item = Result<(&'static str, &'static V), InputError>>,
+    ) -> Result<Self, InputError> {
+        let mut index = empty_coordinates
+            .iter()
+            .map(|&name| (name, empty))
+            .collect::<BTreeMap<_, _>>();
+        for element in elements {
+            let (coordinate, view) = element?;
+            index.insert(coordinate, view);
+        }
+        Ok(Self {
+            schema,
+            elements: index,
+        })
+    }
+
+    /// Look up a schema element such as `Query.secret`, `Role.ADMIN`, or `@auth(role:)`.
+    /// Existing elements without annotations return an empty view; unknown elements
+    /// return `None`. Lookup does not rebuild or scan the view's fields.
+    #[must_use]
+    pub fn get(&self, coordinate: &str) -> Option<&'static V> {
+        self.elements.get(coordinate).copied()
+    }
+
+    /// Annotations on the schema itself, which has no schema coordinate.
+    #[must_use]
+    pub fn schema(&self) -> &'static V {
+        self.schema
+    }
+}
+
+type Initializer<D> = fn() -> Result<Vec<Application<D>>, InputError>;
+
+/// One schema element's cached applications and generated typed view.
+pub struct Element<D: 'static, V: 'static> {
+    coordinate: &'static str,
+    initialize: Option<Initializer<D>>,
+    values: OnceLock<Result<Vec<Application<D>>, InputError>>,
+    view: OnceLock<V>,
+}
+
+impl<D, V> Element<D, V> {
+    /// Defer coercion until schema metadata is first requested.
+    #[must_use]
+    pub const fn new(coordinate: &'static str, initialize: Option<Initializer<D>>) -> Self {
+        Self {
+            coordinate,
+            initialize,
+            values: OnceLock::new(),
+            view: OnceLock::new(),
+        }
+    }
+
+    /// The schema coordinate used to index this element's view.
+    #[must_use]
+    pub fn coordinate(&self) -> &'static str {
+        self.coordinate
+    }
+
+    /// Coerce applications and construct their view once, caching either outcome.
+    ///
+    /// # Errors
+    /// Returns a cached annotation coercion error.
+    pub fn get(
+        &'static self,
+        view: fn(&'static [Application<D>]) -> V,
+    ) -> Result<&'static V, InputError> {
+        let values = self
+            .values
+            .get_or_init(|| {
+                self.initialize
+                    .map_or_else(|| Ok(Vec::new()), |build| build())
+            })
+            .as_ref()
+            .map_err(Clone::clone)?;
+        Ok(self.view.get_or_init(|| view(values)))
+    }
+}
+
+/// Attach a schema coordinate and directive name to an annotation coercion error.
+///
+/// # Errors
+/// Returns the original failure with the annotation's schema path.
+pub fn at<D>(
+    result: Result<D, InputError>,
+    coordinate: &'static str,
+    directive: &'static str,
+) -> Result<D, InputError> {
+    result.map_err(|error| {
+        error
+            .under(crate::PathSegment::Field(directive))
+            .under(crate::PathSegment::Field(coordinate))
+    })
+}
+
+/// Built-in GraphQL directive definitions and coerced detail types shared across generated schemas.
+pub mod builtins {
+    use std::{borrow::Cow, marker::PhantomData};
+
+    use super::{ArgumentDefinition, Definition};
+
+    /// Coerced arguments of `@skip`.
+    ///
+    /// Directs the executor to skip this field or fragment when the `if` argument is true.
+    #[derive(Clone, Debug)]
+    pub struct Skip<'a> {
+        /// Skipped when true.
+        pub r#if: bool,
+        _lifetime: PhantomData<&'a ()>,
+    }
+
+    impl Skip<'_> {
+        /// Construct a coerced `@skip` value.
+        #[doc(hidden)]
+        #[must_use]
+        pub const fn new(r#if: bool) -> Self {
+            Self {
+                r#if,
+                _lifetime: PhantomData,
+            }
+        }
+    }
+
+    /// Coerced arguments of `@include`.
+    ///
+    /// Directs the executor to include this field or fragment only when the `if` argument is true.
+    #[derive(Clone, Debug)]
+    pub struct Include<'a> {
+        /// Included when true.
+        pub r#if: bool,
+        _lifetime: PhantomData<&'a ()>,
+    }
+
+    impl Include<'_> {
+        /// Construct a coerced `@include` value.
+        #[doc(hidden)]
+        #[must_use]
+        pub const fn new(r#if: bool) -> Self {
+            Self {
+                r#if,
+                _lifetime: PhantomData,
+            }
+        }
+    }
+
+    /// Coerced arguments of `@deprecated`.
+    ///
+    /// Marks an element of a GraphQL schema as no longer supported.
+    #[derive(Clone, Debug)]
+    pub struct Deprecated<'a> {
+        /// Explains why this element was deprecated, usually also including a suggestion for how
+        /// to access supported similar data. Formatted using the Markdown syntax, as specified by
+        /// [CommonMark](https://commonmark.org/).
+        pub reason: Cow<'a, str>,
+        _lifetime: PhantomData<&'a ()>,
+    }
+
+    impl<'a> Deprecated<'a> {
+        /// Construct a coerced `@deprecated` value.
+        #[doc(hidden)]
+        #[must_use]
+        pub const fn new(reason: Cow<'a, str>) -> Self {
+            Self {
+                reason,
+                _lifetime: PhantomData,
+            }
+        }
+    }
+
+    /// Coerced arguments of `@oneOf`.
+    ///
+    /// Indicates an Input Object is a `OneOf` Input Object.
+    #[derive(Clone, Debug)]
+    pub struct OneOf<'a> {
+        _lifetime: PhantomData<&'a ()>,
+    }
+
+    impl OneOf<'_> {
+        /// Construct a coerced `@oneOf` value.
+        #[doc(hidden)]
+        #[must_use]
+        #[allow(
+            clippy::new_without_default,
+            reason = "Generated decoders construct built-in directives through the hidden constructor."
+        )]
+        pub const fn new() -> Self {
+            Self {
+                _lifetime: PhantomData,
+            }
+        }
+    }
+
+    /// Coerced arguments of `@specifiedBy`.
+    ///
+    /// Exposes a URL that specifies the behavior of this scalar.
+    #[derive(Clone, Debug)]
+    pub struct SpecifiedBy<'a> {
+        /// The URL that specifies the behavior of this scalar.
+        pub url: Cow<'a, str>,
+        _lifetime: PhantomData<&'a ()>,
+    }
+
+    impl<'a> SpecifiedBy<'a> {
+        /// Construct a coerced `@specifiedBy` value.
+        #[doc(hidden)]
+        #[must_use]
+        pub const fn new(url: Cow<'a, str>) -> Self {
+            Self {
+                url,
+                _lifetime: PhantomData,
+            }
+        }
+    }
+
+    /// Built-in `@skip` definition.
+    pub const SKIP: Definition = Definition {
+        name: "skip",
+        description: Some(
+            "Directs the executor to skip this field or fragment when the `if` argument is true.",
+        ),
+        repeatable: false,
+        locations: &["FIELD", "FRAGMENT_SPREAD", "INLINE_FRAGMENT"],
+        arguments: &[ArgumentDefinition {
+            name: "if",
+            description: Some("Skipped when true."),
+            ty: "Boolean!",
+            default_value: None,
+            is_deprecated: false,
+            deprecation_reason: None,
+        }],
+        is_deprecated: false,
+        deprecation_reason: None,
+    };
+
+    /// Built-in `@include` definition.
+    pub const INCLUDE: Definition = Definition {
+        name: "include",
+        description: Some(
+            "Directs the executor to include this field or fragment only when the `if` argument is true.",
+        ),
+        repeatable: false,
+        locations: &["FIELD", "FRAGMENT_SPREAD", "INLINE_FRAGMENT"],
+        arguments: &[ArgumentDefinition {
+            name: "if",
+            description: Some("Included when true."),
+            ty: "Boolean!",
+            default_value: None,
+            is_deprecated: false,
+            deprecation_reason: None,
+        }],
+        is_deprecated: false,
+        deprecation_reason: None,
+    };
+
+    /// Built-in `@deprecated` definition.
+    pub const DEPRECATED: Definition = Definition {
+        name: "deprecated",
+        description: Some("Marks an element of a GraphQL schema as no longer supported."),
+        repeatable: false,
+        locations: &[
+            "FIELD_DEFINITION",
+            "ARGUMENT_DEFINITION",
+            "INPUT_FIELD_DEFINITION",
+            "ENUM_VALUE",
+            "DIRECTIVE_DEFINITION",
+        ],
+        arguments: &[ArgumentDefinition {
+            name: "reason",
+            description: Some(
+                "Explains why this element was deprecated, usually also including a suggestion for how to access supported similar data. Formatted using the Markdown syntax, as specified by [CommonMark](https://commonmark.org/).",
+            ),
+            ty: "String!",
+            default_value: Some("\"No longer supported\""),
+            is_deprecated: false,
+            deprecation_reason: None,
+        }],
+        is_deprecated: false,
+        deprecation_reason: None,
+    };
+
+    /// Built-in `@oneOf` definition.
+    pub const ONE_OF: Definition = Definition {
+        name: "oneOf",
+        description: Some("Indicates an Input Object is a OneOf Input Object."),
+        repeatable: false,
+        locations: &["INPUT_OBJECT"],
+        arguments: &[],
+        is_deprecated: false,
+        deprecation_reason: None,
+    };
+
+    /// Built-in `@specifiedBy` definition.
+    pub const SPECIFIED_BY: Definition = Definition {
+        name: "specifiedBy",
+        description: Some("Exposes a URL that specifies the behavior of this scalar."),
+        repeatable: false,
+        locations: &["SCALAR"],
+        arguments: &[ArgumentDefinition {
+            name: "url",
+            description: Some("The URL that specifies the behavior of this scalar."),
+            ty: "String!",
+            default_value: None,
+            is_deprecated: false,
+            deprecation_reason: None,
+        }],
+        is_deprecated: false,
+        deprecation_reason: None,
+    };
+}

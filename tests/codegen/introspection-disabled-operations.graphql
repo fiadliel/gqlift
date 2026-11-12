@@ -1,0 +1,1 @@
+query Ordinary { __typename greeting }

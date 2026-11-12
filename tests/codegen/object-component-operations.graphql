@@ -1,0 +1,12 @@
+fragment BookFields on Book { id title }
+
+query GetBook { book { ...BookFields } }
+query ListBooks { books { ...BookFields } }
+mutation AddBook { addBook { ...BookFields } }
+
+query InlineGetBook { book { id title } }
+query InlineListBooks { books { id title } }
+mutation InlineAddBook { addBook { id title } }
+
+query ExtraBookField { book { ...BookFields __typename } }
+query BookRating { book { rating } }

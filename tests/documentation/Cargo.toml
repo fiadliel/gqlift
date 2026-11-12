@@ -1,0 +1,36 @@
+[package]
+name = "gqlift-docs-tests"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+# The tutorial's application crate is named hello_api.
+[lib]
+name = "hello_api"
+
+[dependencies]
+gqlift = { path = "../../crates/gqlift", features = ["interpreter", "telemetry-operations", "opentelemetry"] }
+gqlift-openapi = { path = "../../crates/gqlift-openapi" }
+futures = "0.3"
+serde_json = "1"
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
+
+[dev-dependencies]
+apollo-compiler.workspace = true
+gqlift-frontend = { path = "../../crates/gqlift-frontend" }
+gqlift-http-contract = { path = "../../crates/gqlift-http-contract" }
+gqlift-mcp = { path = "../../crates/gqlift-mcp" }
+snafu.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+gqlift-axum = { path = "../../crates/gqlift-axum", features = ["ws", "sse", "openapi"] }
+gqlift-build = { path = "../../crates/gqlift-build" }
+tower = { version = "0.5", features = ["util"] }
+gqlift-loader = { path = "../../crates/gqlift-loader" }
+gqlift-server = { path = "../../crates/gqlift-server", features = ["interpreter"] }
+
+[build-dependencies]
+gqlift-build = { path = "../../crates/gqlift-build" }
+
+[lints]
+workspace = true

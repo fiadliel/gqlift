@@ -1,0 +1,167 @@
+#![allow(dead_code, unused_imports)]
+
+use std::{borrow::Cow, hint::black_box, time::Instant};
+
+use gqlift::input::{self, Input, Value};
+use serde_json::{json, Value as Json};
+
+@@ALLOCATOR@@
+
+mod schema {
+    include!(concat!(env!("OUT_DIR"), "/schema.rs"));
+
+    pub fn input_type(name: &str) -> gqlift::input::Type {
+        match name {
+            "Numeric" => gqlift::input::Type::Object(inputs::TYPE_Numeric),
+            "Flat" => gqlift::input::Type::Object(inputs::TYPE_Flat),
+            "Branch" => gqlift::input::Type::Object(inputs::TYPE_Branch),
+            "Recursive" => gqlift::input::Type::Object(inputs::TYPE_Recursive),
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[cfg(fallible)]
+mod codecs {
+    pub type Numeric = super::schema::inputs::values::Codec_Numeric;
+    pub type Flat = super::schema::inputs::values::Codec_Flat;
+    pub type Branch = super::schema::inputs::values::Codec_Branch;
+    pub type Recursive = super::schema::inputs::values::Codec_Recursive;
+}
+
+struct Api;
+impl schema::Schema for Api { type Context = (); type Loaders = (); }
+impl schema::objects::Query for Api {
+    async fn resolve_numeric<'a>(&'a self, cx: schema::objects::query::Numeric<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+        Ok(@@NUMERIC_SUM@@)
+    }
+    async fn resolve_flat<'a>(&'a self, cx: schema::objects::query::Flat<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+        Ok(flat_sum(cx.args.input))
+    }
+    async fn resolve_branch<'a>(&'a self, cx: schema::objects::query::Branch<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+        let input = cx.args.input;
+        std::assert_matches!(input.optional, Input::Null);
+        Ok(flat_sum(&input.head) + input.children.iter().map(flat_sum).sum::<i32>())
+    }
+    async fn resolve_recursive<'a>(&'a self, cx: schema::objects::query::Recursive<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+        let mut input = cx.args.input;
+        let mut sum = 0;
+        loop {
+            sum += flat_sum(&input.value);
+            match &input.next {
+                Input::Value(next) => input = next,
+                Input::Null => return Ok(sum),
+                Input::Missing => panic!("explicit recursive terminator"),
+            }
+        }
+    }
+}
+
+fn flat_sum(value: &schema::inputs::values::Flat<'_>) -> i32 {
+    assert_eq!(value.ratio.to_bits(), 2.5_f64.to_bits());
+    value.count + i32::from(value.active) + i32::try_from(value.text.len()
+        + value.tags.iter().map(|tag| tag.len()).sum::<usize>()
+        + value.note.as_ref().unwrap().len()).unwrap()
+}
+
+fn flat_json(count: i32) -> Json {
+    json!({"count":count,"active":true,"ratio":2.5,"text":"text","tags":["one","two","three","four"]})
+}
+fn native_flat(count: i32) -> schema::inputs::Flat<'static> {
+    schema::inputs::Flat::builder().count(count).active(true).ratio(2.5)
+        .text(Cow::Borrowed("text"))
+        .tags(vec![Cow::Borrowed("one"),Cow::Borrowed("two"),Cow::Borrowed("three"),Cow::Borrowed("four")])
+        .build()
+}
+
+fn prepared<'a>(name: &str, variables: &'a Json) -> Value<'a> {
+    match input::coerce_input("input", &schema::input_type(name), input::VariableValues::get(variables, "input").unwrap(), || Input::Missing).unwrap() {
+        Input::Value(value) => value,
+        _ => unreachable!(),
+    }
+}
+
+fn sample<T: Clone, R>(input: &T, iterations: usize, run: impl Fn(T) -> R) -> Json {
+    // Clone/prepare consumed native or validated values before timing and allocation counting.
+    let batch = vec![input.clone(); iterations];
+    let start = Instant::now();
+    let allocations = allocation_stats(|| {
+        for value in batch {
+            drop(black_box(run(black_box(value))));
+        }
+    });
+    let ns = start.elapsed().as_secs_f64() * 1e9 / iterations as f64;
+    json!({"ns_per_op":ns,"iterations":iterations,"allocations":allocations})
+}
+
+fn main() {
+    let iterations: usize = std::env::args().nth(1).unwrap_or_else(|| "5000".into()).parse().unwrap();
+    assert!(iterations >= 10);
+    let mut rows = Vec::new();
+    macro_rules! case {
+        ($name:literal, $module:ident, $rust:ident, $native:expr, $json:expr, $expected:expr, $iterations:expr) => {{
+            let native = $native;
+            let variables = json!({"input":$json});
+            let validated = prepared(stringify!($rust), &variables);
+            let count = $iterations;
+            // Verify both complete binding paths by executing once outside all measurement.
+            for inputs in [
+                schema::operations::$module::bind(schema::operations::$module::Variables::builder().input(native.clone()).build()).unwrap(),
+                schema::operations::$module::decode(&variables).unwrap(),
+            ] {
+                let mut storage = schema::operations::$module::Storage::<Api>::default();
+                let response = futures::executor::block_on(schema::operations::$module::execute(
+                    &Api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage));
+                assert!(response.errors().is_empty());
+                let mut bytes = Vec::new(); response.encode_into(&mut bytes).unwrap();
+                assert_eq!(serde_json::from_slice::<Json>(&bytes).unwrap(), json!({"data":{(stringify!($module)):$expected}}));
+            }
+            let native_run = |input| schema::operations::$module::bind(schema::operations::$module::Variables::builder().input(input).build()).unwrap();
+            let wire_run = |input| schema::operations::$module::decode(input).unwrap();
+            #[cfg(fallible)]
+            let typed_run = |value| {
+                use input::Codec as _;
+                codecs::$rust::decode(value).unwrap()
+            };
+            #[cfg(not(fallible))]
+            let typed_run = |value| {
+                use input::Decode as _;
+                schema::inputs::values::$rust::decode(value)
+            };
+            // Warm each phase, then rotate measurement order across successive processes.
+            sample(&validated, count / 10, typed_run);
+            sample(&native, count / 10, native_run);
+            sample(&&variables, count / 10, wire_run);
+            let order: usize = std::env::var("INPUT_OBJECT_ROUND").unwrap_or_else(|_| "0".into()).parse().unwrap();
+            for offset in 0..3 {
+                let (phase, result) = match (order + offset) % 3 {
+                    0 => ("typed_decode", sample(&validated, count, typed_run)),
+                    1 => ("native_bind", sample(&native, count, native_run)),
+                    _ => ("json_bind", sample(&&variables, count, wire_run)),
+                };
+                rows.push(json!({"case":$name,"phase":phase,"measurement":result}));
+            }
+        }};
+    }
+
+    let numeric = schema::inputs::Numeric::builder()@@NUMERIC_BUILD@@.build();
+    let numeric_json: serde_json::Map<String, Json> = (0..32).map(|index| (format!("n{index}"), json!(index + 1))).collect();
+    case!("numeric_32", numeric, Numeric, numeric, numeric_json, 528, iterations);
+    case!("mixed_flat", flat, Flat, native_flat(17), flat_json(17), 44, iterations);
+
+    let branch = schema::inputs::Branch::builder().head(native_flat(17))
+        .children((0..32).map(|index| native_flat(17 + index)).collect::<Vec<_>>())
+        .optional(Input::Null).build();
+    let branch_json = json!({"head":flat_json(17),"children":(0..32).map(|index| flat_json(17 + index)).collect::<Vec<_>>(),"optional":null});
+    case!("nested_list_32", branch, Branch, branch, branch_json, 1948, iterations / 10);
+
+    let mut native = Input::Null;
+    let mut recursive_json = Json::Null;
+    for index in (0..16).rev() {
+        native = Input::Value(Box::new(schema::inputs::Recursive::builder().value(native_flat(17 + index)).next(native).build()));
+        recursive_json = json!({"value":flat_json(17 + index),"next":recursive_json});
+    }
+    let Input::Value(native) = native else { unreachable!() };
+    case!("recursive_16", recursive, Recursive, *native, recursive_json, 824, iterations / 10);
+    println!("{}", json!({"mode":MODE,"verified":true,"rows":rows}));
+}

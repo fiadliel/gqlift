@@ -1,0 +1,95 @@
+# gqlift-mcp
+
+Expose compiled Gqlift queries and mutations as Model Context Protocol (MCP)
+tools. Tool arguments and result schemas come from the operation's generated
+contract, so tools reuse the same resolvers, request data, loaders, field guards,
+and execution budgets as your GraphQL API.
+
+Use this crate to add an MCP interface to an existing Gqlift application. It
+provides a tool registry, direct tool calls, and stateless JSON-RPC dispatch for
+MCP `2026-07-28`. For HTTP extraction and routing, use
+[gqlift-axum](../gqlift-axum/README.md) with its `mcp` feature.
+
+## Before you begin
+
+Use Rust 1.100 or later. Complete
+[Compile an operation](../../docs/tutorials/compiled-operations.md), keeping that
+lesson's greeting API and `Greet` operation. Add this dependency to the existing
+`[dependencies]` table in `hello-api/Cargo.toml`:
+
+```toml
+gqlift-mcp = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
+```
+
+Replace `build.rs` to enable operation contracts, which supply the tool's input
+and output schemas:
+
+```rust,no_run
+fn main() {
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
+        .schema("schema.graphql")
+        .operations("operations.graphql")
+        .operation_contracts(true)
+        .build()
+        .compile_or_exit();
+}
+```
+
+## Register and call a tool
+
+Create `examples/tool.rs`:
+
+```rust
+use gqlift::ResolverContext;
+use gqlift_mcp::{McpServer, Tool};
+use hello_api::{Api, schema::operations::greet};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut mcp = McpServer::new("greetings", "1.0.0");
+    mcp.register(Tool::<greet::Op>::new().name("greet").project("greeting")?)?;
+    let context: ResolverContext = ResolverContext::default();
+    let arguments = serde_json::json!({"name": "Ada"});
+    let output =
+        futures::executor::block_on(mcp.call_tool("greet", &arguments, &Api, &context, None))?;
+    assert_eq!(
+        serde_json::from_slice::<String>(&output.body)?,
+        "Hello, Ada!"
+    );
+    println!("{}", std::str::from_utf8(&output.body)?);
+    Ok(())
+}
+```
+
+From `hello-api`, run `cargo run --example tool`. It prints:
+
+```json
+"Hello, Ada!"
+```
+
+`Tool<greet::Op>` derives its schema from the compiled `Greet` operation.
+`.project("greeting")` selects the root field as the tool result; omit it to
+return the selected data object. Register tools once at startup, share the
+`McpServer`, and create request data and loaders for each call. The final `None`
+means this direct call has no explicit execution budget.
+
+Queries are marked read-only by default. Mutation tools can declare descriptive
+hints such as `.destructive(false)` or `.idempotent(true)`; your implementation
+must provide the behavior those hints promise. Subscriptions are not finite
+MCP tools and cannot be registered.
+
+## Serve over HTTP
+
+Follow [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md) to mount
+`McpRequest` on an Axum POST route and reuse your authentication middleware.
+Configure allowed origins and hosts for that deployment. By default, the HTTP
+adapter rejects requests carrying an `Origin` header; requests without one are
+not rejected by that origin policy.
+
+For a custom transport, use `handle_jsonrpc` or
+`handle_jsonrpc_with_metadata` on `McpServer`. The latter accepts protocol and
+routing metadata supplied by your transport adapter. Direct `call_tool` calls,
+as above, need no JSON-RPC framing.
+
+See the [MCP transport and tool reference](../../docs/reference/mcp.md) for
+supported methods, required metadata and headers, status mapping, and limits.

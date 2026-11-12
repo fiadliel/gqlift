@@ -1,0 +1,17 @@
+[package]
+name = "gqlift-example-cursor-connections"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+gqlift = { path = "../../crates/gqlift" }
+futures = "0.3"
+serde_json = "1"
+
+[build-dependencies]
+gqlift-build = { path = "../../crates/gqlift-build" }
+
+[lints]
+workspace = true

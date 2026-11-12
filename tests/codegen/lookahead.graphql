@@ -1,0 +1,10 @@
+interface Named { name: String! }
+type Query { person: Person! people: [Person!]! node: Named! }
+type Person implements Named {
+  name: String!
+  secret: String
+  friends(limit: Int! = 1): [Person!]!
+}
+type Robot implements Named { name: String! serial: String! }
+type Mutation { change: Person! }
+type Subscription { events: Person! }

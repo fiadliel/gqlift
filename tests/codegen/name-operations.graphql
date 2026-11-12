@@ -1,0 +1,12 @@
+query _1Query($_1Input: _1Input!, $_: Int!, $choice: _1Choice!) {
+  _1Object(_1Input: $_1Input, _: $_, choice: $choice) {
+    _
+    enumValue
+    scalarValue
+  }
+  _
+}
+
+query _ { _ }
+query ___ { _ }
+subscription _1Field { _1Field }

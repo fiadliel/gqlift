@@ -1,0 +1,509 @@
+//! Operation directive binding and resolver visibility across execution paths.
+#![allow(
+    clippy::unused_async_trait_impl,
+    reason = "Exercise generated contracts."
+)]
+
+use std::{
+    borrow::Cow,
+    marker::PhantomData,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+use futures::executor::block_on;
+use gqlift::ResolverContext;
+use serde_json::json;
+
+mod schema {
+    gqlift::include_schema!("operation-directives.rs");
+}
+#[path = "support/execution.rs"]
+mod execution;
+
+/// A custom directive scalar with an invariant value lifetime.
+pub struct Label;
+/// Parsed custom scalar data retained by the prepared operation.
+#[derive(Clone, Debug)]
+pub struct LabelValue<'a> {
+    value: Cow<'a, str>,
+    invariant: PhantomData<fn(&'a ()) -> &'a ()>,
+}
+impl gqlift::scalar::Scalar for Label {
+    type Value<'a> = LabelValue<'a>;
+    fn parse(value: gqlift::scalar::Value<'_>) -> Result<Self::Value<'_>, gqlift::scalar::Error> {
+        match value {
+            gqlift::scalar::Value::String(value) => Ok(LabelValue {
+                value,
+                invariant: PhantomData,
+            }),
+            value => Err(gqlift::scalar::Error::Type {
+                expected: gqlift::scalar::Kind::String,
+                actual: value.kind(),
+            }),
+        }
+    }
+    fn serialize(
+        value: Self::Value<'_>,
+    ) -> Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error> {
+        Ok(gqlift::scalar::Value::String(value.value))
+    }
+    fn borrow<'a, 'input: 'a>(value: &'a Self::Value<'input>) -> Self::Value<'a> {
+        LabelValue {
+            value: Cow::Borrowed(&value.value),
+            invariant: PhantomData,
+        }
+    }
+}
+impl gqlift::contract::ScalarContract for Label {
+    fn json_input() -> serde_json::Value {
+        json!({"type":"string"})
+    }
+    fn json_output() -> serde_json::Value {
+        Self::json_input()
+    }
+}
+
+struct Api;
+impl schema::Schema for Api {
+    type Request = AtomicUsize;
+    type Loaders = ();
+    type ModelRow = ();
+}
+fn describe(operation: schema::OperationContext<'_>) -> String {
+    let directives = operation.directives();
+    let ordered = directives
+        .iter()
+        .map(|application| application.directive.name())
+        .collect::<Vec<_>>()
+        .join(",");
+    let tags = directives
+        .tag
+        .iter()
+        .map(|tag| tag.value.as_ref())
+        .collect::<Vec<_>>()
+        .join(",");
+    let level = directives
+        .consistency
+        .map_or("none", |value| value.level.as_str());
+    let label = directives
+        .label
+        .map_or("none", |value| value.value.value.as_ref());
+    if let Some(options) = directives.options {
+        assert_eq!(options.value.tags, ["one", "two"]);
+    }
+    format!(
+        "{}:{level}:{tags}:{label}:{ordered}",
+        operation.name().unwrap_or("anonymous")
+    )
+}
+impl schema::objects::Query for Api {
+    async fn resolve_row<'a>(
+        &'a self,
+        _: schema::objects::query::Row<'a, Self>,
+    ) -> gqlift::Result<()> {
+        Ok(())
+    }
+    async fn resolve_echo<'a>(
+        &'a self,
+        cx: schema::objects::query::Echo<'a, Self>,
+    ) -> gqlift::Result<Cow<'a, str>> {
+        cx.request.fetch_add(1, Ordering::SeqCst);
+        assert!(cx.directives()?.is_empty());
+        Ok(describe(cx.operation).into())
+    }
+}
+impl schema::objects::Row for Api {
+    async fn resolve_echo<'a>(
+        &'a self,
+        cx: schema::objects::row::Echo<'a, Self>,
+    ) -> gqlift::Result<Cow<'a, str>> {
+        Ok(describe(cx.operation).into())
+    }
+}
+impl schema::objects::Mutation for Api {
+    async fn resolve_echo<'a>(
+        &'a self,
+        cx: schema::objects::mutation::Echo<'a, Self>,
+    ) -> gqlift::Result<Cow<'a, str>> {
+        Ok(describe(cx.operation).into())
+    }
+}
+impl schema::objects::Subscription for Api {
+    async fn subscribe_rows<'a>(
+        &'a self,
+        cx: schema::objects::subscription::Rows<'a, Self>,
+        (): &Self::Loaders,
+    ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
+        assert_eq!(
+            cx.operation.directives().label.unwrap().value.value,
+            "watch"
+        );
+        Ok(Box::pin(futures::stream::iter([
+            gqlift::subscription::SourceEvent::Event(Ok(())),
+            gqlift::subscription::SourceEvent::Event(Ok(())),
+        ])))
+    }
+    async fn subscribe_echo<'a>(
+        &'a self,
+        cx: schema::objects::subscription::Echo<'a, Self>,
+        (): &Self::Loaders,
+    ) -> gqlift::Result<gqlift::subscription::Source<'a, Cow<'a, str>>> {
+        Ok(Box::pin(futures::stream::iter([
+            gqlift::subscription::SourceEvent::Event(Ok(describe(cx.operation).into())),
+        ])))
+    }
+}
+
+#[test]
+fn registered_and_interpreted_directives_share_defaults_variables_and_order() {
+    for interpreted in [false, true] {
+        for (name, vars, expected) in [
+            (
+                "Read",
+                json!({}),
+                "Read:STRONG:first,variable:none:tag,consistency,tag,options",
+            ),
+            (
+                "Read",
+                json!({"level":"EVENTUAL","tag":"other"}),
+                "Read:EVENTUAL:first,other:none:tag,consistency,tag,options",
+            ),
+            ("Defaults", json!({}), "Defaults:EVENTUAL::none:consistency"),
+            ("Plain", json!({}), "Plain:none::none:"),
+            (
+                "Write",
+                json!({}),
+                "Write:STRONG:write:none:tag,consistency",
+            ),
+            (
+                "Borrowed",
+                json!({"value":"borrowed"}),
+                "Borrowed:none::borrowed:label",
+            ),
+        ] {
+            let request = AtomicUsize::new(0);
+            let output = block_on(execution::run::<schema::Definition, _>(
+                &Api,
+                ResolverContext::new(&request, &()),
+                interpreted,
+                include_str!("../operation-directive-operations.graphql"),
+                name,
+                &vars,
+            ))
+            .unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+            assert_eq!(value, json!({"data":{"echo":expected}}));
+        }
+    }
+}
+
+#[test]
+fn directive_errors_reject_the_request_before_resolvers() {
+    for (name, vars, expected_path) in [
+        (
+            "Read",
+            json!({"level":null}),
+            ["Read", "@consistency", "level"],
+        ),
+        ("Invalid", json!({}), ["Invalid", "@positive", "value"]),
+    ] {
+        let mut errors = Vec::new();
+        for interpreted in [false, true] {
+            let request = AtomicUsize::new(0);
+            let result = block_on(execution::run::<schema::Definition, _>(
+                &Api,
+                ResolverContext::new(&request, &()),
+                interpreted,
+                include_str!("../operation-directive-operations.graphql"),
+                name,
+                &vars,
+            ));
+            let error = result.unwrap_err();
+            assert_eq!(error.path, expected_path);
+            errors.push((error.code, error.path));
+            assert_eq!(request.load(Ordering::SeqCst), 0);
+        }
+        assert_eq!(errors[0], errors[1]);
+    }
+}
+
+#[test]
+fn native_binding_exposes_prepared_operation_directives() {
+    assert_eq!(
+        std::mem::size_of::<schema::OperationContext<'_>>(),
+        std::mem::size_of::<usize>()
+    );
+    let inputs =
+        schema::operations::read::bind(schema::operations::read::Variables::builder().build())
+            .unwrap();
+    assert_eq!(
+        describe(inputs.operation()),
+        "Read:STRONG:first,variable:none:tag,consistency,tag,options"
+    );
+}
+
+#[test]
+fn optional_directive_arguments_preserve_omission_null_and_defaults() {
+    for variables in [json!({}), json!({"value":null}), json!({"value":"present"})] {
+        let check = |operation: schema::OperationContext<'_>| {
+            let directive = operation.directives().optional.unwrap();
+            assert_eq!(directive.with_default.as_deref(), Some("default"));
+            match variables.get("value") {
+                None => assert!(matches!(directive.value, gqlift::input::Input::Missing)),
+                Some(serde_json::Value::Null) => {
+                    assert!(matches!(directive.value, gqlift::input::Input::Null));
+                }
+                Some(value) => match &directive.value {
+                    gqlift::input::Input::Value(actual) => {
+                        assert_eq!(actual.as_ref(), value.as_str().unwrap());
+                    }
+                    other => panic!("expected supplied argument, got {other:?}"),
+                },
+            }
+        };
+        let inputs = schema::operations::optional::decode(&variables).unwrap();
+        check(inputs.operation());
+        let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let plan = compiler
+            .prepare(
+                include_str!("../operation-directive-operations.graphql"),
+                Some("Optional"),
+            )
+            .unwrap();
+        let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+        check(inputs.operation());
+    }
+}
+
+#[tokio::test]
+async fn rest_http_factory_observes_route_policy_and_coerced_directives() {
+    use tower::ServiceExt;
+    let router = axum::Router::new().route(
+        "/read",
+        axum::routing::post(|request: gqlift_axum::EndpointRequest| async move {
+            let endpoint =
+                gqlift_openapi::Endpoint::<schema::operations::read::Op>::new("/read", &[])
+                    .unwrap();
+            request
+                .execute_with_context(&endpoint, &Api, |operation| {
+                    assert_eq!(request.parts().method, axum::http::Method::POST);
+                    assert_eq!(
+                        operation.directives().consistency.unwrap().level,
+                        schema::enums::Consistency::Strong
+                    );
+                    Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+                })
+                .await
+        }),
+    );
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri("/read")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from("{}"))
+        .unwrap();
+    let output = router.oneshot(request).await.unwrap();
+    assert_eq!(output.status(), axum::http::StatusCode::OK);
+}
+
+#[test]
+fn context_factory_runs_after_coercion_and_observes_resolver_values() {
+    for interpreted in [false, true] {
+        let factory_calls = AtomicUsize::new(0);
+        let vars = json!({});
+        let context = |operation: schema::OperationContext<'_>| {
+            assert_eq!(
+                describe(operation),
+                "Read:STRONG:first,variable:none:tag,consistency,tag,options"
+            );
+            factory_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+        };
+        let output = if interpreted {
+            let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let plan = compiler
+                .prepare(
+                    include_str!("../operation-directive-operations.graphql"),
+                    Some("Read"),
+                )
+                .unwrap();
+            block_on(schema::dynamic::run_with_context(
+                &Api,
+                &plan,
+                &vars,
+                gqlift::execution::ErrorBehavior::Propagate,
+                context,
+            ))
+            .unwrap()
+        } else {
+            block_on(schema::operations::read::run_with_context(
+                &Api,
+                &vars,
+                gqlift::execution::ErrorBehavior::Propagate,
+                context,
+            ))
+            .unwrap()
+        };
+        assert_eq!(factory_calls.load(Ordering::SeqCst), 1);
+        let value: serde_json::Value = serde_json::from_slice(&output.body).unwrap();
+        assert_eq!(
+            value["data"]["echo"],
+            "Read:STRONG:first,variable:none:tag,consistency,tag,options"
+        );
+    }
+    let result = block_on(schema::operations::invalid::run_with_context(
+        &Api,
+        &json!({}),
+        gqlift::execution::ErrorBehavior::Propagate,
+        |_| panic!("invalid directive must reject before factory"),
+    ));
+    assert!(result.is_err());
+    let rejected = block_on(schema::operations::read::run_with_context(
+        &Api,
+        &json!({}),
+        gqlift::execution::ErrorBehavior::Propagate,
+        |_| Err(gqlift::ResolverError::from_code("context_denied")),
+    ))
+    .unwrap();
+    assert_eq!(
+        rejected.status,
+        gqlift::operation::ExecutionStatus::RequestError
+    );
+    assert_eq!(rejected.cache_policy, gqlift::CachePolicy::NoStore);
+}
+
+#[test]
+fn rest_and_mcp_factories_receive_typed_operation_directives() {
+    let endpoint =
+        gqlift_openapi::Endpoint::<schema::operations::read::Op>::new("/read", &[]).unwrap();
+    let output = block_on(
+        endpoint
+            .run_with_context(&Api, |operation| {
+                assert_eq!(
+                    operation.directives().consistency.unwrap().level,
+                    schema::enums::Consistency::Strong
+                );
+                Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+            })
+            .call(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.body).unwrap()["echo"],
+        "Read:STRONG:first,variable:none:tag,consistency,tag,options"
+    );
+    let mut server = gqlift_mcp::McpServer::new("directives", "1");
+    server
+        .register_with_context(
+            gqlift_mcp::Tool::<schema::operations::read::Op>::new(),
+            |_, operation| {
+                assert_eq!(operation.directives().tag.len(), 2);
+                Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+            },
+        )
+        .unwrap();
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    let output = block_on(server.call_tool("Read", &json!({}), &Api, &context, None)).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.body).unwrap()["echo"],
+        "Read:STRONG:first,variable:none:tag,consistency,tag,options"
+    );
+}
+
+#[tokio::test]
+async fn graphql_factory_receives_selected_operation_and_http_metadata() {
+    use axum::extract::FromRequest;
+    use gqlift::operation::Registered;
+    let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+        .runtime_documents(true)
+        .build()
+        .unwrap();
+    for query in [
+        json!({"query":schema::registered::Operation::by_name("Read").unwrap().document(), "operationName":"Read"}),
+        json!({"query":"query Runtime @tag(value: \"runtime\") { echo }"}),
+    ] {
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .header("content-type", "application/json")
+            .header("x-tenant", "demo")
+            .body(axum::body::Body::from(query.to_string()))
+            .unwrap();
+        let request = gqlift_axum::GraphqlRequest::from_request(request, &())
+            .await
+            .unwrap();
+        let response = request
+            .execute_with_context(&resolver, &Api, |operation| {
+                assert_eq!(request.parts().headers["x-tenant"], "demo");
+                assert!(!operation.directives().tag.is_empty());
+                Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+            })
+            .await
+            .into_inner();
+        assert!(
+            response.status.is_success(),
+            "{}",
+            String::from_utf8_lossy(&response.body)
+        );
+    }
+}
+
+#[test]
+fn nested_resolvers_and_subscription_events_retain_operation_directives() {
+    for interpreted in [false, true] {
+        let request = AtomicUsize::new(0);
+        let output = block_on(execution::run::<schema::Definition, _>(
+            &Api,
+            ResolverContext::new(&request, &()),
+            interpreted,
+            include_str!("../operation-directive-operations.graphql"),
+            "Nested",
+            &json!({}),
+        ))
+        .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
+            json!({"data":{"row":{"echo":"Nested:none:nested:none:tag"}}})
+        );
+        let responses = std::sync::Mutex::new(Vec::new());
+        let resources = |operation: schema::OperationContext<'_>| {
+            assert_eq!(operation.directives().label.unwrap().value.value, "watch");
+            async { Ok((AtomicUsize::new(0), ())) }
+        };
+        let send = |response: gqlift::subscription::EncodedResponse| {
+            responses
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice::<serde_json::Value>(&response.body).unwrap());
+            async { std::ops::ControlFlow::Continue(()) }
+        };
+        if interpreted {
+            let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let plan = compiler
+                .prepare(
+                    include_str!("../operation-directive-operations.graphql"),
+                    Some("Rows"),
+                )
+                .unwrap();
+            block_on(schema::dynamic::subscribe_with_context(
+                &Api,
+                &plan,
+                &json!({}),
+                gqlift::subscription::Options::default(),
+                resources,
+                send,
+            ))
+            .unwrap();
+        } else {
+            block_on(schema::operations::rows::stream_with_context(
+                &Api,
+                &json!({}),
+                gqlift::subscription::Options::default(),
+                resources,
+                send,
+            ))
+            .unwrap();
+        }
+        let expected = json!({"data":{"rows":{"echo":"Rows:none:event:watch:label,tag"}}});
+        assert_eq!(*responses.lock().unwrap(), [expected.clone(), expected]);
+    }
+}

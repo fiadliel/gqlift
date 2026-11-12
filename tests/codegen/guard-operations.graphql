@@ -1,0 +1,13 @@
+query Read { public alias: secret }
+query Arguments($value: Int!) { lookup(value: $value) public }
+query Conditional($skip: Boolean!) { secret @skip(if: $skip) missing { required } }
+query Nested { person { name secret required } public }
+query Rows { people { secret } named { name __typename } }
+query Meta { __typename __schema { queryType { name } } __type(name: "Person") { name } }
+mutation Write { first secret after }
+mutation Required { first required after }
+subscription Events { events { name secret } }
+query Aliases { people { first: secret second: secret } }
+query ListRows { people { labels } }
+query FlatRows { people { a0: secret a1: secret a2: secret a3: secret a4: secret a5: secret a6: secret a7: secret a8: secret a9: secret a10: secret a11: secret a12: secret a13: secret a14: secret a15: secret a16: secret a17: secret a18: secret a19: secret a20: secret a21: secret a22: secret a23: secret a24: secret a25: secret a26: secret a27: secret a28: secret a29: secret a30: secret a31: secret a32: secret } }
+query Cache($private: Boolean!) { public @include(if: $private) people { labels } }

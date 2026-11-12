@@ -1,0 +1,49 @@
+query Errors { payload { roots { broken { value } } } }
+
+subscription RootEvent { root { value again { current } } }
+subscription RootsEvent { roots { value } }
+subscription AbstractEvent { abstractRoot { ... on Root { value } } }
+subscription MixedEvent {
+  mixed {
+    ... on Root { value }
+    ... on Payload { query { value } }
+  }
+}
+
+query Deep { again { again { again { again { again { again { again { again { again { again { again { again { again { again { again { again { again { again { value } } } } } } } } } } } } } } } } } } }
+
+query Wide {
+  q0: again { value }
+  q1: again { value }
+  q2: again { value }
+  q3: again { value }
+  q4: again { value }
+  q5: again { value }
+  q6: again { value }
+  q7: again { value }
+  q8: again { value }
+  q9: again { value }
+  q10: again { value }
+  q11: again { value }
+  q12: again { value }
+  q13: again { value }
+  q14: again { value }
+  q15: again { value }
+  q16: again { value }
+  q17: again { value }
+  q18: again { value }
+  q19: again { value }
+  q20: again { value }
+  q21: again { value }
+  q22: again { value }
+  q23: again { value }
+  q24: again { value }
+  q25: again { value }
+  q26: again { value }
+  q27: again { value }
+  q28: again { value }
+  q29: again { value }
+  q30: again { value }
+  q31: again { value }
+  q32: again { value }
+}

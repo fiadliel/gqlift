@@ -1,0 +1,34 @@
+query Observed {
+  people { name value score(multiplier: 3) }
+  lookup(id: 7)
+}
+
+query Failure { lookup(id: -1) }
+query Pending { lookup(id: 999) }
+query Panicking { lookup(id: 998) }
+query Partial { people { name } optionalFailure }
+
+query WideObserved($active: Boolean! = true) {
+  person {
+    v0: value @include(if: $active) s0: score(multiplier: 0) @include(if: $active)
+    v1: value @include(if: $active) s1: score(multiplier: 1) @include(if: $active)
+    v2: value @include(if: $active) s2: score(multiplier: 2) @include(if: $active)
+    v3: value @include(if: $active) s3: score(multiplier: 3) @include(if: $active)
+    v4: value @include(if: $active) s4: score(multiplier: 4) @include(if: $active)
+    v5: value @include(if: $active) s5: score(multiplier: 5) @include(if: $active)
+    v6: value @include(if: $active) s6: score(multiplier: 6) @include(if: $active)
+    v7: value @include(if: $active) s7: score(multiplier: 7) @include(if: $active)
+    v8: value @include(if: $active) s8: score(multiplier: 8) @include(if: $active)
+    v9: value @include(if: $active) s9: score(multiplier: 9) @include(if: $active)
+    v10: value @include(if: $active) s10: score(multiplier: 10) @include(if: $active)
+    v11: value @include(if: $active) s11: score(multiplier: 11) @include(if: $active)
+    v12: value @include(if: $active) s12: score(multiplier: 12) @include(if: $active)
+    v13: value @include(if: $active) s13: score(multiplier: 13) @include(if: $active)
+    v14: value @include(if: $active) s14: score(multiplier: 14) @include(if: $active)
+    v15: value @include(if: $active) s15: score(multiplier: 15) @include(if: $active)
+    v16: value @include(if: $active) s16: score(multiplier: 16) @include(if: $active)
+    v17: value @include(if: $active) s17: score(multiplier: 17) @include(if: $active)
+    v18: value @include(if: $active) s18: score(multiplier: 18) @include(if: $active)
+    v19: value @include(if: $active) s19: score(multiplier: 19) @include(if: $active)
+  }
+}

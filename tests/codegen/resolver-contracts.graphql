@@ -1,0 +1,10 @@
+schema { query: RootQuery mutation: RootMutation subscription: RootSubscription }
+
+type RootQuery { person: Person! page: PeoplePage! node: Node! }
+type RootMutation { rename(name: String!): Person! }
+type RootSubscription { changed: Person! }
+
+interface Node { name: String! }
+type Person implements Node { name: String! next: Person! }
+type Other implements Node { name: String! }
+type PeoplePage { count: Int! }

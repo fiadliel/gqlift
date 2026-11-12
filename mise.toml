@@ -1,0 +1,77 @@
+[tools]
+node = "26.8.2"
+go = "1.27.3"
+dotnet = "10.0.402"
+java = "temurin-25.0.5.1+2.0.LTS"
+scala-cli = "1.19.0"
+"cargo:cargo-nextest" = "0.9.151"
+"github:zoxy-io/zrk" = "3.0.0"
+
+[tasks.bench-compile]
+description = "Measure compilation, generation, and independent edits"
+dir = "{{config_root}}"
+run = "python3 bench/compile/run.py scaling"
+
+[tasks.bench-compile-compare]
+description = "Compare compilation of equivalent Gqlift and async-graphql schemas"
+dir = "{{config_root}}"
+run = "python3 bench/compile/run.py compare"
+
+[tasks.bench-report]
+description = "Report saved compile benchmark metrics"
+dir = "{{config_root}}"
+run = "python3 bench/compile/run.py report"
+
+[tasks.bench-json]
+description = "Run the Criterion JSON input and writing benchmarks"
+dir = "{{config_root}}"
+run = "cargo bench -p gqlift-server --bench json-input --bench json-writing"
+
+[tasks.bench-futures]
+description = "Run the Criterion benchmarks for generated futures"
+dir = "{{config_root}}"
+run = "cargo bench -p gqlift-codegen-tests --bench tuple-probe"
+
+[tasks.bench-servers]
+description = "Install/build the external HTTP benchmark servers"
+run = "python3 bench/http/servers/build.py"
+
+[tasks.bench-compare]
+description = "Build and compare GraphQL engines (--all includes Node, Go, .NET, and JVM)"
+dir = "{{config_root}}"
+run = "python3 bench/http/run.py compare"
+
+[tasks.bench-rest]
+description = "Compare Gqlift REST endpoints with direct Axum handlers, including server CPU/request"
+dir = "{{config_root}}"
+run = "python3 bench/http/rest.py"
+
+[tasks.bench-gqlgen-generate]
+description = "Regenerate gqlgen from the shared users/posts schema"
+dir = "bench/http/servers/gqlgen"
+env = { GOMODCACHE = "{{config_root}}/target/http-servers/go-mod", GOCACHE = "{{config_root}}/target/http-servers/go-build", GOTOOLCHAIN = "local" }
+run = "go tool gqlgen generate"
+
+[tasks.test]
+description = "Run workspace tests"
+run = "cargo nextest run --workspace"
+
+[tasks.clippy]
+description = "Run clippy"
+run = "cargo clippy --workspace --all-targets"
+
+[tasks.fmt]
+description = "Format Rust source"
+run = "cargo +nightly fmt --all -- --config-path rustfmt.nightly.toml"
+
+[tasks."test:openapi"]
+description = "Run external OpenAPI conformance and generated-client tests"
+run = "mise -C tests/openapi run conformance"
+
+[tasks."test:openapi:client"]
+description = "Run the OpenAPI generated-client checks"
+run = "mise -C tests/openapi run client"
+
+[tasks."test:openapi:contract"]
+description = "Run the live OpenAPI contract checks"
+run = "mise -C tests/openapi run contract"

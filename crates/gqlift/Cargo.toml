@@ -1,0 +1,42 @@
+[package]
+name = "gqlift"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Schema-first GraphQL with generated Rust wiring"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+
+[features]
+operation-directives = []
+jiff = ["dep:jiff"]
+regexp = ["dep:regex"]
+uuid = ["dep:uuid"]
+interpreter = ["dep:gqlift-frontend", "dep:apollo-compiler"]
+telemetry-operations = []
+telemetry-phases = []
+telemetry-resolvers = []
+opentelemetry = ["dep:opentelemetry"]
+fastrace = ["dep:fastrace"]
+
+[dependencies]
+gqlift-frontend = { path = "../gqlift-frontend", optional = true }
+apollo-compiler = { workspace = true, optional = true }
+gqlift-loader = { path = "../gqlift-loader" }
+bon.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jiff = { version = "1", optional = true, default-features = false, features = ["std"] }
+regex = { version = "1", optional = true }
+uuid = { version = "1.12", optional = true, default-features = false, features = ["std"] }
+snafu.workspace = true
+json-escape-simd = "3.1"
+itoa = "1"
+zmij = "1"
+opentelemetry = { version = "0.33", optional = true, default-features = false, features = ["trace"] }
+fastrace = { version = "0.7.19", optional = true, default-features = false }
+pin-project-lite = "0.2"
+
+[lints]
+workspace = true

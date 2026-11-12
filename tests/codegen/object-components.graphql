@@ -1,0 +1,3 @@
+type Book { id: ID! title: String! isbn: ID! rating: Float! }
+type Query { book: Book! books: [Book!]! }
+type Mutation { addBook: Book! }

@@ -1,0 +1,10 @@
+interface EmptyNode { id: ID! }
+interface EmptyResource implements EmptyNode { id: ID! }
+type Container { node: EmptyResource }
+type Query {
+  node: EmptyNode
+  nodes: [EmptyNode]!
+  requiredNodes: [EmptyNode!]!
+  requiredNode: EmptyNode!
+  container: Container!
+}

@@ -1,0 +1,51 @@
+"""An integer from 1 through 4294967295, inclusive."""
+scalar PositiveU32
+"""An integer from 0 through 100, inclusive."""
+scalar Percentage @specifiedBy(url: "https://example.com/scalars/percentage")
+scalar SignedRange
+scalar Huge
+scalar Label
+scalar Unchecked
+scalar Unused
+scalar JSONObject
+scalar Coordinates
+enum UnusedEnum { ONLY }
+
+input Filter {
+  values: [PositiveU32]! = [1]
+  next: Filter
+  percentage: Percentage = 50
+  label: Label
+  plain: String
+  payload: JSONObject! = {default: [null, {label: "schema"}]}
+}
+
+type Item {
+  value: PositiveU32!
+  label: Label!
+}
+
+type Query {
+  object(value: JSONObject!): JSONObject!
+  objects(values: [JSONObject!]!): [JSONObject!]!
+  coordinates(value: Coordinates! = [1, 2]): Coordinates!
+  filteredObject(input: Filter!): JSONObject!
+  badObject: JSONObject
+  badLargeObject: JSONObject
+  badObjects: [JSONObject]
+  badObjectRequired: JSONObject!
+  echo(value: PositiveU32!): PositiveU32!
+  optional(value: PositiveU32): PositiveU32
+  defaulted(value: PositiveU32 = 7): PositiveU32
+  invalidDefault(value: PositiveU32 = 0): PositiveU32
+  percent(value: Percentage!): Percentage!
+  signed(value: SignedRange!): SignedRange!
+  huge(value: Huge!): Huge!
+  label(value: Label!): Label!
+  labels(values: [Label!]!): [Label!]!
+  nested(input: Filter!): [PositiveU32]!
+  item: Item!
+  bad: Unchecked
+  badList: [Unchecked]
+  badRequired: Unchecked!
+}

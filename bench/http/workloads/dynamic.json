@@ -1,0 +1,13 @@
+{
+  "request": {
+    "query": "query Names($ids: [ID!]!, $prefix: String!) { people(ids: $ids) { id name(prefix: $prefix) status } }",
+    "operationName": "Names",
+    "variables": {"ids": ["1", "2"], "prefix": ""}
+  },
+  "expected": {
+    "data": {"people": [
+      {"id": "1", "name": "Ada", "status": "ACTIVE"},
+      {"id": "2", "name": "Grace", "status": "ACTIVE"}
+    ]}
+  }
+}

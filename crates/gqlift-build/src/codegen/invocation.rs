@@ -1,0 +1,383 @@
+//! Build resolver invocations, admission, and selection authorization together.
+
+use apollo_compiler::ast::FieldDefinition;
+
+use super::{
+    Field, FieldResolver, Ident, ParentCardinality, Resolution, Schema, TokenStream, format_ident,
+    inputs, method, quote,
+    resolution::Helper,
+    types::{OutputType, model_type, query_root, rust_type as output_type},
+};
+
+#[derive(Clone, Copy)]
+pub(super) enum Parent {
+    Binding,
+    Root,
+}
+
+/// Receiver and schema paths vary between object helpers and dynamic adapters.
+pub(super) struct Target {
+    pub api: TokenStream,
+    pub context: TokenStream,
+    pub schema: TokenStream,
+    pub lookahead: Option<TokenStream>,
+    pub operation_directives: bool,
+}
+impl Target {
+    pub(super) fn application(
+        &self,
+        owner: &str,
+        name: &str,
+        parent: Parent,
+        args: &TokenStream,
+        instrumented: bool,
+    ) -> TokenStream {
+        let Self {
+            api,
+            context,
+            schema,
+            lookahead,
+            operation_directives,
+        } = self;
+        let operation_context =
+            operation_directives.then(|| quote!(operation: #context.operation,));
+        let lookahead = lookahead.as_ref().map(|value| quote!(lookahead: #value,));
+        let object = super::object_trait(owner);
+        let module = super::names::object_module(owner);
+        let method = method(name);
+        let field_context = super::names::field_context(name);
+        let parent = match parent {
+            Parent::Binding => quote!(parent),
+            Parent::Root => quote!(parent: ()),
+        };
+        instrument(
+            owner,
+            name,
+            instrumented,
+            quote!(
+                <A as #schema objects::#object>::#method(#api, #schema objects::#module::#field_context::<A> {
+                    #parent, args: #args, request: #context.request, response: #context.response, #operation_context loaders: #context.loaders, #lookahead
+                })
+            ),
+        )
+    }
+}
+
+/// Own the handoff between selection admission and each concrete invocation.
+pub(super) struct Builder<'a> {
+    schema: &'a Schema,
+    field: &'a Field,
+    arguments: TokenStream,
+}
+impl<'a> Builder<'a> {
+    pub(super) fn new(schema: &'a Schema, field: &'a Field) -> Self {
+        let slot = inputs::slot(field.index);
+        Self::with_arguments(schema, field, quote!(&inputs.#slot))
+    }
+    pub(super) fn with_arguments(
+        schema: &'a Schema,
+        field: &'a Field,
+        arguments: TokenStream,
+    ) -> Self {
+        Self {
+            schema,
+            field,
+            arguments,
+        }
+    }
+    pub(super) fn call(&self, parent: &TokenStream) -> TokenStream {
+        let admitted = self.field.authorization.selection().map(|_| quote!(true));
+        self.invoke(parent, admitted.as_ref())
+    }
+    fn invoke(&self, parent: &TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
+        let field = self.field;
+        match &field.resolution {
+            Resolution::Field(FieldResolver::Application(application)) => {
+                self.helper_call(parent, application.lookahead, admitted)
+            }
+            Resolution::Field(FieldResolver::Introspection(_)) => {
+                self.helper_call(parent, false, admitted)
+            }
+            Resolution::Field(FieldResolver::Typename) => {
+                let owner = &field.owner;
+                self.ready(
+                    quote!(::std::future::ready(::std::result::Result::<_, ::gqlift::ResolverError>::Ok(::std::borrow::Cow::Borrowed(#owner)))),
+                    admitted,
+                )
+            }
+            Resolution::SubscriptionEvent => {
+                self.ready(quote!(::std::future::ready(event)), admitted)
+            }
+        }
+    }
+    fn ready(&self, invoke: TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
+        let field = self.field;
+        let guard = super::guards::check(
+            field.authorization.inline(),
+            &quote!(api),
+            &quote!(context.request),
+            &quote!(context.response),
+            &quote!(super::super::),
+        );
+        let invoke = super::guards::future(guard.as_ref(), invoke);
+        counted(&field.output().ty(), &invoke, admitted)
+    }
+    fn helper_call(
+        &self,
+        parent: &TokenStream,
+        lookahead: bool,
+        admitted: Option<&TokenStream>,
+    ) -> TokenStream {
+        let schema = self.schema;
+        let field = self.field;
+        let arguments = &self.arguments;
+        let method = if field.authorization.selection().is_some() {
+            format_ident!("__gqlift_task_resolve_{}", field.name)
+        } else {
+            format_ident!("__gqlift_resolve_{}", field.name)
+        };
+        let admitted = admitted.map(|admitted| quote!(#admitted,));
+        let index = field.index;
+        let lookahead =
+            lookahead.then(|| quote!(::gqlift::lookahead::Lookahead::new(inputs, #index),));
+        let module = super::names::object_module(&field.owner);
+        let parent = if query_root(schema, &field.owner) {
+            quote!(())
+        } else {
+            parent.clone()
+        };
+        let arguments = (!field.argument_definitions.is_empty()).then(|| quote!(, #arguments));
+        quote!(super::super::objects::#module::#method::<A>(api, context, budget, #lookahead #admitted #parent #arguments))
+    }
+    pub(super) fn rows(&self, model: &TokenStream, values: &TokenStream) -> TokenStream {
+        if self.field.output().parents() == ParentCardinality::Single {
+            let call = self.call(&quote!(parent));
+            quote!(::gqlift::wiring::output::OptionFuture::from(
+                (#values).map(|parent: &'a #model| #call)
+            ))
+        } else if self.field.authorization.selection().is_some() {
+            let call = self.invoke(&quote!(parent), Some(&quote!(row == 0)));
+            quote!(::gqlift::wiring::rows((#values).enumerate().map(|(row, parent): (usize, &'a #model)| #call)))
+        } else {
+            let call = self.call(&quote!(parent));
+            quote!(::gqlift::wiring::rows(#values.map(|parent: &'a #model| #call)))
+        }
+    }
+    pub(super) fn parent_count(&self) -> TokenStream {
+        match self.field.output().parents() {
+            ParentCardinality::Single => quote!(usize::from(parents.is_some())),
+            ParentCardinality::Rows => quote!(parents.len()),
+        }
+    }
+    /// Place authorization inside the existing task and supply publication names
+    /// explicitly; callers need no knowledge of admission or local identifiers.
+    pub(super) fn selection(
+        &self,
+        value: TokenStream,
+        count: &TokenStream,
+        error_value: impl FnOnce(&Ident, &Ident) -> TokenStream,
+    ) -> TokenStream {
+        let field = self.field;
+        let Some(descriptor) = field.authorization.selection() else {
+            return value;
+        };
+        let error = format_ident!("error");
+        let count_name = format_ident!("__gqlift_count");
+        let error_value = error_value(&error, &count_name);
+        let (arguments, admitted) = if field.argument_definitions.is_empty() {
+            (quote!(::std::result::Result::Ok(())), quote!(()))
+        } else {
+            let arguments = &self.arguments;
+            (quote!(::std::result::Result::as_ref(#arguments)), quote!(_))
+        };
+        quote!({
+            let __gqlift_count = #count;
+            match ::gqlift::execution::admit_selection(
+                budget,
+                __gqlift_count,
+                #arguments,
+                || api.authorize_field(context.request, &super::super::#descriptor, context.response),
+            ) {
+                ::gqlift::execution::SelectionAdmission::Empty
+                | ::gqlift::execution::SelectionAdmission::Admitted(#admitted) => { #value }
+                ::gqlift::execution::SelectionAdmission::Denied(error) => { #error_value }
+                ::gqlift::execution::SelectionAdmission::Stopped => ::std::future::pending().await,
+            }
+        })
+    }
+}
+
+/// Selection tasks authorize outside the resolver future and reserve its first row.
+#[derive(Clone, Copy)]
+pub(super) enum ResolverGuard<'a> {
+    None,
+    Inline(&'a Ident),
+    Selection,
+}
+
+/// Give selections the same opaque argument-resolution future.
+pub(super) fn resolver(
+    schema: &Schema,
+    owner: &str,
+    name: &str,
+    field: &FieldDefinition,
+    resolver: Helper<'_>,
+    guard: ResolverGuard<'_>,
+    operation_directives: bool,
+) -> TokenStream {
+    let root =
+        super::types::query_root(schema, owner) || super::types::non_query_root(schema, owner);
+    let lookahead = match resolver {
+        Helper::Application(application) => application.lookahead,
+        Helper::Introspection(_) => false,
+    };
+    let lookahead_parameter =
+        lookahead.then(|| quote!(selection_view: ::gqlift::lookahead::Lookahead<'a>,));
+    let selection = matches!(guard, ResolverGuard::Selection);
+    let admitted_parameter = selection.then(|| quote!(admitted: bool,));
+    let has_arguments = !field.arguments.is_empty();
+    let args = if has_arguments {
+        quote!(values.view())
+    } else {
+        quote!(())
+    };
+    let helper = if selection {
+        format_ident!("__gqlift_task_resolve_{name}")
+    } else {
+        format_ident!("__gqlift_resolve_{name}")
+    };
+    let object = super::object_trait(owner);
+    let context_type = super::names::field_context(name);
+    let values = format_ident!("Values_{context_type}");
+    let argument = has_arguments.then(
+        || quote!(arguments: &'a ::std::result::Result<#values<'a>, ::gqlift::input::InputError>,),
+    );
+    let parent = if root {
+        quote!(())
+    } else {
+        let model = model_type(schema, owner, &quote!(A));
+        quote!(&'a #model)
+    };
+    let semantic_ty = OutputType::from_field(schema, field);
+    let output = output_type(schema, &semantic_ty, quote!(A), &quote!(super::super::));
+    let (bound, invoke) = match resolver {
+        Helper::Introspection(resolver) => {
+            let value = resolver.emit(&args, &quote!(super::super::__GQLIFT_INTROSPECTION));
+            (
+                quote!(super::super::Schema),
+                quote!(::std::future::ready(::std::result::Result::Ok(#value))),
+            )
+        }
+        Helper::Application(application) => {
+            let invoke = Target {
+                api: quote!(api),
+                context: quote!(context),
+                schema: quote!(super::super::),
+                lookahead: lookahead.then(|| quote!(selection_view)),
+                operation_directives,
+            }
+            .application(
+                owner,
+                name,
+                Parent::Binding,
+                &args,
+                application.instrumented,
+            );
+            (quote!(super::#object), invoke)
+        }
+    };
+    let guard = super::guards::check(
+        match guard {
+            ResolverGuard::Inline(field) => Some(field),
+            _ => None,
+        },
+        &quote!(api),
+        &quote!(context.request),
+        &quote!(context.response),
+        &quote!(super::super::),
+    );
+    // Authorize at poll time, after budget admission, while still preventing
+    // construction of the application's resolver future on denial.
+    let invoke = super::guards::future(guard.as_ref(), invoke);
+    let invoke = counted(
+        &semantic_ty,
+        &invoke,
+        selection.then(|| quote!(admitted)).as_ref(),
+    );
+    let body = if has_arguments {
+        quote!(async move { match arguments {
+            ::std::result::Result::Ok(values) => #invoke.await,
+            ::std::result::Result::Err(error) => ::std::result::Result::Err(error.resolver_error()),
+        } })
+    } else {
+        invoke
+    };
+    quote! {
+        pub(in super::super) fn #helper<'a, A: #bound>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            #lookahead_parameter
+            #admitted_parameter
+            parent: #parent,
+            #argument
+        ) -> impl ::std::future::Future<Output = ::std::result::Result<#output, ::gqlift::ResolverError>> + ::std::marker::Send + 'a {
+            #body
+        }
+    }
+}
+
+pub(super) fn list_check(ty: &OutputType) -> TokenStream {
+    fn lists(ty: &OutputType) -> TokenStream {
+        let OutputType::List { inner, nullability } = ty else {
+            return quote!(true);
+        };
+        let nested = matches!(inner.as_ref(), OutputType::List { .. }).then(|| {
+            let check = lists(inner);
+            quote!(&& value.iter().all(|value| #check))
+        });
+        let check = quote!(budget.list_items(value.len()) #nested);
+        if nullability.allows_domain_null() {
+            quote!(value.as_ref().is_none_or(|value| #check))
+        } else {
+            check
+        }
+    }
+    let checks = lists(ty);
+    quote!(|value, budget| #checks)
+}
+
+fn counted(ty: &OutputType, invoke: &TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
+    if !matches!(ty, OutputType::List { .. }) {
+        return match admitted {
+            None => quote!(::gqlift::execution::field_unchecked(budget, move || #invoke)),
+            Some(admitted) => quote!({ let create = move || #invoke;
+                if #admitted { ::gqlift::execution::admitted_field_unchecked(budget, create) }
+                else { ::gqlift::execution::field_unchecked(budget, create) }
+            }),
+        };
+    }
+    let check = list_check(ty);
+    match admitted {
+        None => quote!(::gqlift::execution::field(budget, move || #invoke, #check)),
+        Some(admitted) => quote!({ let create = move || #invoke;
+            if #admitted { ::gqlift::execution::admitted_field(budget, create, #check) }
+            else { ::gqlift::execution::field(budget, create, #check) }
+        }),
+    }
+}
+
+/// Emit no wrapper at all for unselected application resolvers.
+pub(super) fn instrument(
+    owner: &str,
+    name: &str,
+    selected: bool,
+    invoke: TokenStream,
+) -> TokenStream {
+    if selected {
+        let coordinate = format!("{owner}.{name}");
+        quote!(::gqlift::__gqlift_resolver!(#owner, #name, #coordinate, #invoke))
+    } else {
+        invoke
+    }
+}

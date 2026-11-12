@@ -1,0 +1,3353 @@
+---
+source: crates/gqlift-build/tests/generated_source.rs
+expression: generated
+---
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub const __GQLIFT_SCHEMA_FINGERPRINT: &str = "289b46c4ca7fe570d722f0d45a0d0fa5b10905e75fb166f1ac55ee71efd770f1";
+/// Schema-bound model alternatives for GraphQL union outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod unions {}
+/// Schema-bound model alternatives for GraphQL interface outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod interfaces {}
+/// Schema enums shared by native variables, arguments, and resolver outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod enums {}
+/// Concrete Rust scalar codecs selected by the application's build script.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod scalars {}
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod __gqlift_scalar_inputs {
+    #[doc(hidden)]
+    pub const DESCRIPTORS: &[::gqlift::wiring::input::CustomScalar] = &[];
+    #[doc(hidden)]
+    pub struct Store<'a> {
+        marker: ::std::marker::PhantomData<&'a ()>,
+    }
+    impl ::std::default::Default for Store<'_> {
+        fn default() -> Self {
+            Self {
+                marker: ::std::marker::PhantomData,
+            }
+        }
+    }
+    impl<'a> ::gqlift::wiring::input::ScalarCache<'a> for Store<'a> {
+        fn validate(
+            &mut self,
+            definition: &::gqlift::wiring::input::CustomScalar,
+            value: ::gqlift::input::Value<'a>,
+        ) -> Result<::gqlift::input::Value<'a>, ::gqlift::input::InputError> {
+            Err(
+                ::gqlift::wiring::input::invalid_binding(
+                    "scalar is absent from this binding store",
+                ),
+            )
+        }
+        fn serialize(
+            &self,
+            reference: ::gqlift::wiring::input::ScalarRef,
+        ) -> Result<::gqlift::scalar::Value<'a>, ::gqlift::input::InputError> {
+            Err(
+                ::gqlift::wiring::input::invalid_binding(
+                    "scalar is absent from this binding store",
+                ),
+            )
+        }
+    }
+}
+/// Native input objects. Public fields preserve presence until binding applies defaults.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod inputs {
+    /// Validated input objects, borrowed by field argument contexts.
+    pub mod values {}
+}
+/// Typed directive definitions and ordered schema annotations.
+///
+/// Call `metadata()` at startup to validate annotation values with the application's
+/// scalar codecs. Values and failures are cached for the life of the process.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod directives {
+    /// Definition-shaped, coerced directive argument values for definitions with registered scalar codecs.
+    pub mod details {
+        pub use ::gqlift::wiring::directives::builtins::{
+            Skip, Include, Deprecated, OneOf, SpecifiedBy,
+        };
+    }
+    /// One typed directive value; its enclosing application retains its position and origin.
+    #[derive(Clone, Debug)]
+    pub enum Directive<'a> {
+        ///An application of `@skip`.
+        Skip(details::Skip<'a>),
+        ///An application of `@include`.
+        Include(details::Include<'a>),
+        ///An application of `@deprecated`.
+        Deprecated(details::Deprecated<'a>),
+        ///An application of `@oneOf`.
+        OneOf(details::OneOf<'a>),
+        ///An application of `@specifiedBy`.
+        SpecifiedBy(details::SpecifiedBy<'a>),
+    }
+    impl Directive<'_> {
+        /// The schema definition that determines this value's shape.
+        #[must_use]
+        pub fn definition(&self) -> &'static Definition {
+            match self {
+                Self::Skip(_) => &DEFINITIONS[0usize],
+                Self::Include(_) => &DEFINITIONS[1usize],
+                Self::Deprecated(_) => &DEFINITIONS[2usize],
+                Self::OneOf(_) => &DEFINITIONS[3usize],
+                Self::SpecifiedBy(_) => &DEFINITIONS[4usize],
+            }
+        }
+        /// The original GraphQL directive name, without `@`.
+        #[must_use]
+        pub fn name(&self) -> &'static str {
+            self.definition().name
+        }
+    }
+    pub use ::gqlift::wiring::directives::{Source, ArgumentDefinition, Definition};
+    /// One application in the validated schema's declaration order.
+    pub type Application = ::gqlift::wiring::directives::Application<Directive<'static>>;
+    /// Every directive definition, including built-ins and unused definitions.
+    pub const DEFINITIONS: &[Definition] = &[
+        ::gqlift::wiring::directives::builtins::SKIP,
+        ::gqlift::wiring::directives::builtins::INCLUDE,
+        ::gqlift::wiring::directives::builtins::DEPRECATED,
+        ::gqlift::wiring::directives::builtins::ONE_OF,
+        ::gqlift::wiring::directives::builtins::SPECIFIED_BY,
+    ];
+    /// Borrowed applications of one repeatable directive, retaining occurrence order.
+    pub type Repeated<'a, T> = ::gqlift::wiring::directives::Repeated<
+        'a,
+        Directive<'static>,
+        T,
+    >;
+    /// Borrowed applications on one schema element. No inheritance is applied.
+    /// Directive names generate fields, so they cannot shadow methods or derived traits.
+    #[derive(Clone, Copy, Debug)]
+    pub struct Applications<'a> {
+        __gqlift_values: &'a [Application],
+        ///An application of `@skip`.
+        pub skip: ::std::option::Option<&'a details::Skip<'static>>,
+        ///An application of `@include`.
+        pub include: ::std::option::Option<&'a details::Include<'static>>,
+        ///An application of `@deprecated`.
+        pub deprecated: ::std::option::Option<&'a details::Deprecated<'static>>,
+        ///An application of `@oneOf`.
+        pub one_of: ::std::option::Option<&'a details::OneOf<'static>>,
+        ///An application of `@specifiedBy`.
+        pub specified_by: ::std::option::Option<&'a details::SpecifiedBy<'static>>,
+    }
+    impl<'a> ::std::iter::IntoIterator for Applications<'a> {
+        type Item = &'a Application;
+        type IntoIter = ::std::slice::Iter<'a, Application>;
+        fn into_iter(self) -> Self::IntoIter {
+            self.__gqlift_values.iter()
+        }
+    }
+    impl<'a> ::std::iter::IntoIterator for &Applications<'a> {
+        type Item = &'a Application;
+        type IntoIter = ::std::slice::Iter<'a, Application>;
+        fn into_iter(self) -> Self::IntoIter {
+            self.iter()
+        }
+    }
+    impl<'a> Applications<'a> {
+        fn new(values: &'a [Application]) -> Self {
+            Self {
+                __gqlift_values: values,
+                skip: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Skip(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                include: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Include(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                deprecated: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Deprecated(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                one_of: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::OneOf(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                specified_by: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::SpecifiedBy(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+            }
+        }
+        /// All applications in declaration order, including different directive kinds.
+        pub fn iter(&self) -> ::std::slice::Iter<'a, Application> {
+            self.__gqlift_values.iter()
+        }
+        /// Number of applications on this element.
+        #[must_use]
+        pub fn len(&self) -> usize {
+            self.__gqlift_values.len()
+        }
+        /// Whether this element has no annotations.
+        #[must_use]
+        pub fn is_empty(&self) -> bool {
+            self.__gqlift_values.is_empty()
+        }
+    }
+    /// Coerced annotations indexed by schema coordinate.
+    pub type Metadata = ::gqlift::wiring::directives::Metadata<Applications<'static>>;
+    #[doc(hidden)]
+    pub type Element = ::gqlift::wiring::directives::Element<
+        Directive<'static>,
+        Applications<'static>,
+    >;
+    #[doc(hidden)]
+    pub static EMPTY_ELEMENT: Element = Element::new("", ::std::option::Option::None);
+    const EMPTY_COORDINATES: &[&str] = &[
+        "",
+        "@skip",
+        "@skip(if:)",
+        "@include",
+        "@include(if:)",
+        "@deprecated",
+        "@deprecated(reason:)",
+        "@oneOf",
+        "@specifiedBy",
+        "@specifiedBy(url:)",
+        "Int",
+        "String",
+        "Boolean",
+        "ID",
+        "Query",
+        "Query.value",
+        "Query.item",
+        "Item",
+        "Item.id",
+        "Item.name",
+    ];
+    const ELEMENTS: &[&Element] = &[];
+    pub(super) fn field(
+        element: &'static Element,
+    ) -> ::gqlift::Result<&'static Applications<'static>> {
+        metadata().map_err(|error| error.resolver_error())?;
+        element.get(Applications::new).map_err(|error| error.resolver_error())
+    }
+    use ::gqlift::wiring::directives::at;
+    fn initialize() -> ::std::result::Result<Metadata, ::gqlift::input::InputError> {
+        let empty = EMPTY_ELEMENT.get(Applications::new)?;
+        let elements = ELEMENTS
+            .iter()
+            .map(|element| {
+                element.get(Applications::new).map(|view| (element.coordinate(), view))
+            });
+        Metadata::try_new(
+            EMPTY_ELEMENT.get(Applications::new)?,
+            empty,
+            EMPTY_COORDINATES,
+            elements,
+        )
+    }
+    /// Materialize all schema annotations once, sharing the result across execution paths.
+    ///
+    /// # Errors
+    /// Returns a cached coercion failure with the element coordinate, directive name,
+    /// and argument path. Custom scalar causes are retained.
+    pub fn metadata() -> ::std::result::Result<
+        &'static Metadata,
+        ::gqlift::input::InputError,
+    > {
+        static METADATA: ::std::sync::LazyLock<
+            ::std::result::Result<Metadata, ::gqlift::input::InputError>,
+        > = ::std::sync::LazyLock::new(initialize);
+        METADATA.as_ref().map_err(::std::clone::Clone::clone)
+    }
+}
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
+    'a,
+    <A as Schema>::Request,
+    <A as Schema>::Loaders,
+>;
+/// Shared application types used by every object's resolver contract.
+///
+/// Keep shared services on the implementing API value (`&self`), request
+/// data in `Request`, and batched read caches in `Loaders`. The caller
+/// chooses their lifetimes; these roles are ownership conventions.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Schema: ::std::marker::Sync {
+    /// Request data such as identity, tenant, deadlines, or a transaction.
+    type Request: ::std::marker::Sync;
+    /// The application's participating loader set.
+    type Loaders: ::gqlift::wiring::Serve<Self::Request>;
+    /// Permit schema introspection for this request (default: true).
+    ///
+    /// Checked before resolver execution for operations containing `__schema`
+    /// or `__type`, including aliases, fragments, and skipped fields.
+    /// `__typename` is unaffected. Requires build-time introspection support.
+    fn allow_introspection(&self, request: &Self::Request) -> bool {
+        true
+    }
+    ///Application-owned model type.
+    type ModelItem: ::std::marker::Send + ::std::marker::Sync;
+}
+/// One resolver trait per concrete GraphQL object.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod objects {
+    ///Resolvers for the GraphQL object `Item`.
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` does not implement resolvers for GraphQL object `Item`",
+        note = "Implement the generated `objects::Item` trait on your API type using its field contexts."
+    )]
+    pub trait Item: super::Schema {
+        ///Resolves `Item.id` using explicit request context.
+        fn resolve_id<'a>(
+            &'a self,
+            cx: item::Id<'a, Self>,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<
+                ::std::borrow::Cow<'a, str>,
+                ::gqlift::ResolverError,
+            >,
+        > + ::std::marker::Send + 'a;
+        ///Resolves `Item.name` using explicit request context.
+        fn resolve_name<'a>(
+            &'a self,
+            cx: item::Name<'a, Self>,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<
+                ::std::option::Option<::std::borrow::Cow<'a, str>>,
+                ::gqlift::ResolverError,
+            >,
+        > + ::std::marker::Send + 'a;
+    }
+    /// Per-field contexts and borrowed argument views for this object.
+    pub mod item {
+        /// Typed argument views exposed through each field context's `args`.
+        pub mod args {}
+        ///Borrowed inputs for resolving `Item.id`.
+        pub struct Id<'a, A: super::super::Schema + ?Sized> {
+            /// Application model for this row; root fields use `()`.
+            pub parent: &'a A::ModelItem,
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: (),
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Id<'_, A> {}
+        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Id<'_, A> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<A: super::super::Schema + ?Sized> Id<'_, A> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
+        ///Borrowed inputs for resolving `Item.name`.
+        pub struct Name<'a, A: super::super::Schema + ?Sized> {
+            /// Application model for this row; root fields use `()`.
+            pub parent: &'a A::ModelItem,
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: (),
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Name<'_, A> {}
+        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Name<'_, A> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<A: super::super::Schema + ?Sized> Name<'_, A> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
+        pub(in super::super) fn __gqlift_resolve_id<'a, A: super::Item>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: &'a A::ModelItem,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<
+                ::std::borrow::Cow<'a, str>,
+                ::gqlift::ResolverError,
+            >,
+        > + ::std::marker::Send + 'a {
+            ::gqlift::execution::field_unchecked(
+                budget,
+                move || <A as super::super::objects::Item>::resolve_id(
+                    api,
+                    super::super::objects::item::Id::<A> {
+                        parent,
+                        args: (),
+                        request: context.request,
+                        response: context.response,
+                        loaders: context.loaders,
+                    },
+                ),
+            )
+        }
+        pub(in super::super) fn __gqlift_resolve_name<'a, A: super::Item>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: &'a A::ModelItem,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<
+                ::std::option::Option<::std::borrow::Cow<'a, str>>,
+                ::gqlift::ResolverError,
+            >,
+        > + ::std::marker::Send + 'a {
+            ::gqlift::execution::field_unchecked(
+                budget,
+                move || <A as super::super::objects::Item>::resolve_name(
+                    api,
+                    super::super::objects::item::Name::<A> {
+                        parent,
+                        args: (),
+                        request: context.request,
+                        response: context.response,
+                        loaders: context.loaders,
+                    },
+                ),
+            )
+        }
+        #[doc(hidden)]
+        macro_rules! __gqlift_fields {
+            (@ field[$($schema:ident)::+] id[$source:ident] []) => {
+                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
+                'a, Self >) -> impl ::std::future::Future < Output =
+                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
+                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
+                ::std::borrow::Cow < 'a, str > = ::std::borrow::Cow:: < str >
+                ::Borrowed(& cx.parent. $source);
+                ::std::future::ready(::std::result::Result::Ok(value)) }
+            };
+            (
+                @ field[$($schema:ident)::+] id[$source:ident] [@ expr $parent:ident,
+                $value:expr]
+            ) => {
+                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
+                'a, Self >) -> impl ::std::future::Future < Output =
+                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
+                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
+                ::std::borrow::Cow < 'a, str > = { let $parent = cx.parent; $value };
+                ::std::future::ready(::std::result::Result::Ok(value)) }
+            };
+            (@ field[$($schema:ident)::+] name[$source:ident] []) => {
+                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
+                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
+                Output = ::std::result::Result < ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
+                ::std::marker::Send + 'a { let value : ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > > = (& cx.parent. $source).as_ref().map(|
+                value | ::std::borrow::Cow:: < str > ::Borrowed(value));
+                ::std::future::ready(::std::result::Result::Ok(value)) }
+            };
+            (
+                @ field[$($schema:ident)::+] name[$source:ident] [@ expr $parent:ident,
+                $value:expr]
+            ) => {
+                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
+                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
+                Output = ::std::result::Result < ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
+                ::std::marker::Send + 'a { let value : ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > > = { let $parent = cx.parent; $value };
+                ::std::future::ready(::std::result::Result::Ok(value)) }
+            };
+            (@ field[$($schema:ident)::+] $field:ident $($rest:tt)*) => {
+                ::core::compile_error!(concat!("Unknown fields! field on ", "Item", ": ",
+                stringify!($field), ". Use the snake-case GraphQL field name."));
+            };
+            (@ entry[$($schema:ident)::+] $field:ident = $member:ident) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
+                [$member] []);
+            };
+            (@ entry[$($schema:ident)::+] $field:ident) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
+                [$field] []);
+            };
+            (
+                @ entry[$($schema:ident)::+] $field:ident = | $parent:ident | $value:expr
+            ) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
+                [$field] [@ expr $parent, $value]);
+            };
+            (@ entry[$($schema:ident)::+] $($invalid:tt)*) => {
+                ::core::compile_error!("Invalid fields! entry; expected field, field = member, or field = |parent| expression");
+            };
+            (
+                @ fields $helper:path, $schema:tt; $($field:ident $(= $($member:ident)?
+                $(| $parent:ident | $value:expr)?)?),* $(,)?
+            ) => {
+                $($helper ! (@ entry $schema $field $(= $($member)? $(| $parent |
+                $value)?)?);)*
+            };
+            (@ fields $helper:path, $schema:tt; $($invalid:tt)*) => {
+                ::core::compile_error!("Invalid fields! entry; expected field, field = member, or field = |parent| expression");
+            };
+            (in $($schema:ident)::+; $($fields:tt)*) => {
+                $($schema)::+ ::objects::item::fields!(@ fields $($schema)::+
+                ::objects::item::fields, [$($schema)::+]; $($fields)*);
+            };
+            ($($fields:tt)*) => {
+                schema::objects::item::fields!(in schema; $($fields)*);
+            };
+        }
+        /// Implement argument-free fields from scalar members or explicit values.
+        ///
+        /// Invoke inside the object trait impl: `fields!(id, name);`. Use snake-case
+        /// GraphQL field names; rename members with `display_name = name`.
+        /// Scalar and enum fields borrow text, borrow custom scalars through their
+        /// codecs, and copy numbers, booleans, and enums. Nulls are preserved through
+        /// nested lists. Each list allocates a new vector.
+        ///
+        /// Object, union, and interface fields require `field = |parent| expression`.
+        /// This form also supports scalar and enum fields. The parent binding is a
+        /// reference to the model. Return the exact field value, including `Option`
+        /// and `Vec` wrappers, without `Ok(...)` or a future; the macro adds those.
+        /// Expressions do not automatically borrow, clone, copy, or convert values.
+        /// Borrow text explicitly as `Cow::Borrowed(...)`, clone shared handles,
+        /// copy small values, or call a compatible handle's `project` method.
+        /// Object values must match the schema's model bindings; they are not
+        /// limited to references. Use handwritten resolvers for arguments,
+        /// asynchronous work, fallible operations, or access to resolver context.
+        ///
+        /// Available within the crate including this schema. Import the generated
+        /// module as `schema` at the invocation site, or pass its path explicitly:
+        /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
+        #[doc(inline)]
+        pub(crate) use __gqlift_fields as fields;
+        pub(in super::super) fn __gqlift_leaf_13cccccdcd33c253<
+            'a: 'run,
+            'run,
+            A: super::Item,
+        >(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            ready_parent: &'run ::gqlift::wiring::output::ParentValue<
+                ::std::option::Option<&'a A::ModelItem>,
+            >,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::ScalarCell<'a>,
+        > + ::std::marker::Send + 'run {
+            async move {
+                use super::super::{objects, enums, scalars};
+                let parents = ready_parent.wait().await;
+                ::gqlift::wiring::output::scalar_cell_rows::<
+                    ::gqlift::wiring::output::Scalar<::gqlift::wiring::output::Text>,
+                >(
+                    ::gqlift::wiring::output::OptionFuture::from(
+                            (parents)
+                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
+                                    A,
+                                >(api, context, budget, parent)),
+                        )
+                        .await,
+                )
+            }
+        }
+        pub(in super::super) fn __gqlift_leaf_bd26ab846ff5ccfb<
+            'a: 'run,
+            'run,
+            A: super::Item,
+        >(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            ready_parent: &'run ::gqlift::wiring::output::ParentValue<
+                ::std::option::Option<&'a A::ModelItem>,
+            >,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::ScalarCell<'a>,
+        > + ::std::marker::Send + 'run {
+            async move {
+                use super::super::{objects, enums, scalars};
+                let parents = ready_parent.wait().await;
+                ::gqlift::wiring::output::scalar_cell_rows::<
+                    ::gqlift::wiring::output::Nullable<
+                        ::gqlift::wiring::output::Scalar<::gqlift::wiring::output::Text>,
+                    >,
+                >(
+                    ::gqlift::wiring::output::OptionFuture::from(
+                            (parents)
+                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_name::<
+                                    A,
+                                >(api, context, budget, parent)),
+                        )
+                        .await,
+                )
+            }
+        }
+    }
+    ///Resolvers for the GraphQL object `Query`.
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
+        note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
+    )]
+    pub trait Query: super::Schema {
+        ///Resolves `Query.value` using explicit request context.
+        fn resolve_value<'a>(
+            &'a self,
+            cx: query::Value<'a, Self>,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a;
+        ///Resolves `Query.item` using explicit request context.
+        fn resolve_item<'a>(
+            &'a self,
+            cx: query::Item<'a, Self>,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<Self::ModelItem, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a;
+    }
+    /// Per-field contexts and borrowed argument views for this object.
+    pub mod query {
+        /// Typed argument views exposed through each field context's `args`.
+        pub mod args {}
+        ///Borrowed inputs for resolving `Query.value`.
+        pub struct Value<'a, A: super::super::Schema + ?Sized> {
+            /// Application model for this row; root fields use `()`.
+            pub parent: (),
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: (),
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Value<'_, A> {}
+        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Value<'_, A> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<A: super::super::Schema + ?Sized> Value<'_, A> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
+        ///Borrowed inputs for resolving `Query.item`.
+        pub struct Item<'a, A: super::super::Schema + ?Sized> {
+            /// Application model for this row; root fields use `()`.
+            pub parent: (),
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: (),
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Item<'_, A> {}
+        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Item<'_, A> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<A: super::super::Schema + ?Sized> Item<'_, A> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
+        pub(in super::super) fn __gqlift_resolve_value<'a, A: super::Query>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: (),
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a {
+            ::gqlift::execution::field_unchecked(
+                budget,
+                move || <A as super::super::objects::Query>::resolve_value(
+                    api,
+                    super::super::objects::query::Value::<A> {
+                        parent,
+                        args: (),
+                        request: context.request,
+                        response: context.response,
+                        loaders: context.loaders,
+                    },
+                ),
+            )
+        }
+        pub(in super::super) fn __gqlift_resolve_item<'a, A: super::Query>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: (),
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<A::ModelItem, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a {
+            ::gqlift::execution::field_unchecked(
+                budget,
+                move || <A as super::super::objects::Query>::resolve_item(
+                    api,
+                    super::super::objects::query::Item::<A> {
+                        parent,
+                        args: (),
+                        request: context.request,
+                        response: context.response,
+                        loaders: context.loaders,
+                    },
+                ),
+            )
+        }
+    }
+}
+/// All object resolver contracts required to execute this schema.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` must implement every generated resolver trait in this schema's `objects` module",
+    note = "Implement `Schema` and each `objects` trait; `Resolvers` is implemented automatically."
+)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Resolvers: Schema + objects::Item + objects::Query {}
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+impl<A> Resolvers for A
+where
+    A: Schema + objects::Item + objects::Query,
+{}
+/// Registered queries and mutations grouped by snake-case operation name.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod operations {
+    #[inline]
+    fn __gqlift_response_0(
+        column_0: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_1: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_2: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_3: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_4: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_5: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_6: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_7: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_8: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_9: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_10: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_11: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_12: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_13: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_14: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_15: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_16: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_17: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_18: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_19: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_20: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_21: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_22: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_23: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_24: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_25: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_26: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_27: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_28: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_29: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_30: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_31: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        column_32: &mut ::gqlift::wiring::output::ScalarCell<'_>,
+        row: usize,
+        completion: &mut ::gqlift::wiring::output::Completion<'_>,
+    ) -> ::gqlift::wiring::output::CompletionStatus {
+        {
+            let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+            status.merge(completion.field("field0", |cx| column_0.complete(row, cx)));
+            status.merge(completion.field("field1", |cx| column_1.complete(row, cx)));
+            status.merge(completion.field("field2", |cx| column_2.complete(row, cx)));
+            status.merge(completion.field("field3", |cx| column_3.complete(row, cx)));
+            status.merge(completion.field("field4", |cx| column_4.complete(row, cx)));
+            status.merge(completion.field("field5", |cx| column_5.complete(row, cx)));
+            status.merge(completion.field("field6", |cx| column_6.complete(row, cx)));
+            status.merge(completion.field("field7", |cx| column_7.complete(row, cx)));
+            status.merge(completion.field("field8", |cx| column_8.complete(row, cx)));
+            status.merge(completion.field("field9", |cx| column_9.complete(row, cx)));
+            status.merge(completion.field("field10", |cx| column_10.complete(row, cx)));
+            status.merge(completion.field("field11", |cx| column_11.complete(row, cx)));
+            status.merge(completion.field("field12", |cx| column_12.complete(row, cx)));
+            status.merge(completion.field("field13", |cx| column_13.complete(row, cx)));
+            status.merge(completion.field("field14", |cx| column_14.complete(row, cx)));
+            status.merge(completion.field("field15", |cx| column_15.complete(row, cx)));
+            status.merge(completion.field("field16", |cx| column_16.complete(row, cx)));
+            status.merge(completion.field("field17", |cx| column_17.complete(row, cx)));
+            status.merge(completion.field("field18", |cx| column_18.complete(row, cx)));
+            status.merge(completion.field("field19", |cx| column_19.complete(row, cx)));
+            status.merge(completion.field("field20", |cx| column_20.complete(row, cx)));
+            status.merge(completion.field("field21", |cx| column_21.complete(row, cx)));
+            status.merge(completion.field("field22", |cx| column_22.complete(row, cx)));
+            status.merge(completion.field("field23", |cx| column_23.complete(row, cx)));
+            status.merge(completion.field("field24", |cx| column_24.complete(row, cx)));
+            status.merge(completion.field("field25", |cx| column_25.complete(row, cx)));
+            status.merge(completion.field("field26", |cx| column_26.complete(row, cx)));
+            status.merge(completion.field("field27", |cx| column_27.complete(row, cx)));
+            status.merge(completion.field("field28", |cx| column_28.complete(row, cx)));
+            status.merge(completion.field("field29", |cx| column_29.complete(row, cx)));
+            status.merge(completion.field("field30", |cx| column_30.complete(row, cx)));
+            status.merge(completion.field("field31", |cx| column_31.complete(row, cx)));
+            status.merge(completion.field("field32", |cx| column_32.complete(row, cx)));
+            status
+        }
+    }
+    #[inline]
+    fn __gqlift_response_1(
+        column_0: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_1: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_2: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_3: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_4: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_5: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_6: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_7: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_8: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_9: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_10: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_11: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_12: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_13: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_14: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_15: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_16: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_17: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_18: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_19: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_20: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_21: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_22: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_23: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_24: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_25: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_26: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_27: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_28: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_29: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_30: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_31: &::gqlift::wiring::output::ScalarCell<'_>,
+        column_32: &::gqlift::wiring::output::ScalarCell<'_>,
+        row: usize,
+        output: &mut ::gqlift::wiring::output::Buffer<'_>,
+    ) -> ::std::result::Result<(), ::gqlift::wiring::output::Aborted> {
+        {
+            let mut writer = ::gqlift::wiring::output::ObjectWriter::new(output);
+            writer.field_literal(b"\"field0\":", |output| column_0.write(row, output))?;
+            writer.field_literal(b"\"field1\":", |output| column_1.write(row, output))?;
+            writer.field_literal(b"\"field2\":", |output| column_2.write(row, output))?;
+            writer.field_literal(b"\"field3\":", |output| column_3.write(row, output))?;
+            writer.field_literal(b"\"field4\":", |output| column_4.write(row, output))?;
+            writer.field_literal(b"\"field5\":", |output| column_5.write(row, output))?;
+            writer.field_literal(b"\"field6\":", |output| column_6.write(row, output))?;
+            writer.field_literal(b"\"field7\":", |output| column_7.write(row, output))?;
+            writer.field_literal(b"\"field8\":", |output| column_8.write(row, output))?;
+            writer.field_literal(b"\"field9\":", |output| column_9.write(row, output))?;
+            writer
+                .field_literal(b"\"field10\":", |output| column_10.write(row, output))?;
+            writer
+                .field_literal(b"\"field11\":", |output| column_11.write(row, output))?;
+            writer
+                .field_literal(b"\"field12\":", |output| column_12.write(row, output))?;
+            writer
+                .field_literal(b"\"field13\":", |output| column_13.write(row, output))?;
+            writer
+                .field_literal(b"\"field14\":", |output| column_14.write(row, output))?;
+            writer
+                .field_literal(b"\"field15\":", |output| column_15.write(row, output))?;
+            writer
+                .field_literal(b"\"field16\":", |output| column_16.write(row, output))?;
+            writer
+                .field_literal(b"\"field17\":", |output| column_17.write(row, output))?;
+            writer
+                .field_literal(b"\"field18\":", |output| column_18.write(row, output))?;
+            writer
+                .field_literal(b"\"field19\":", |output| column_19.write(row, output))?;
+            writer
+                .field_literal(b"\"field20\":", |output| column_20.write(row, output))?;
+            writer
+                .field_literal(b"\"field21\":", |output| column_21.write(row, output))?;
+            writer
+                .field_literal(b"\"field22\":", |output| column_22.write(row, output))?;
+            writer
+                .field_literal(b"\"field23\":", |output| column_23.write(row, output))?;
+            writer
+                .field_literal(b"\"field24\":", |output| column_24.write(row, output))?;
+            writer
+                .field_literal(b"\"field25\":", |output| column_25.write(row, output))?;
+            writer
+                .field_literal(b"\"field26\":", |output| column_26.write(row, output))?;
+            writer
+                .field_literal(b"\"field27\":", |output| column_27.write(row, output))?;
+            writer
+                .field_literal(b"\"field28\":", |output| column_28.write(row, output))?;
+            writer
+                .field_literal(b"\"field29\":", |output| column_29.write(row, output))?;
+            writer
+                .field_literal(b"\"field30\":", |output| column_30.write(row, output))?;
+            writer
+                .field_literal(b"\"field31\":", |output| column_31.write(row, output))?;
+            writer
+                .field_literal(b"\"field32\":", |output| column_32.write(row, output))?;
+            writer.finish()
+        }
+    }
+    /**Registered query `First`.
+
+Call [`run`](first::run) to decode variables, execute, and return owned response bytes, status, and cache policy in one step. Use [`run_into`](first::run_into) to reuse an output buffer. It owns temporary inputs and storage until encoding finishes.
+
+This operation has no variables or field arguments.
+
+Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](first::Storage::reset) to release retained models earlier.*/
+    pub mod first {
+        use super::super::Schema;
+        fn __gqlift_field_0<
+            'a: 'run,
+            'run,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            models_0: &'a mut ::std::option::Option<A::ModelItem>,
+            ready_parents_0: &'run ::gqlift::wiring::output::ParentValue<
+                ::std::option::Option<&'a A::ModelItem>,
+            >,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::Column<
+                'a,
+                ::gqlift::wiring::output::Object<()>,
+            >,
+        > + ::std::marker::Send + 'run {
+            async move {
+                let value = ::gqlift::wiring::output::publish_single::<
+                    ::gqlift::wiring::output::Object<A::ModelItem>,
+                >(
+                    ::gqlift::wiring::output::map(
+                            super::super::objects::query::__gqlift_resolve_item::<
+                                A,
+                            >(api, context, budget, ()),
+                            ::std::option::Option::Some,
+                        )
+                        .await,
+                    &mut *models_0,
+                );
+                ready_parents_0.publish((*models_0).as_ref());
+                value
+            }
+        }
+        use super::__gqlift_response_0 as __gqlift_complete_0;
+        use super::__gqlift_response_1 as __gqlift_encode_0;
+        #[inline]
+        fn __gqlift_assemble<'a>(
+            columns: (
+                (
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::Column<
+                                    'a,
+                                    ::gqlift::wiring::output::Object<()>,
+                                >,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                    ),
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                (
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                (
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                    ),
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                (
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            on_error: ::gqlift::execution::ErrorBehavior,
+        ) -> ::gqlift::Response<Data<'a>> {
+            let (
+                (
+                    (
+                        ((column_0, column_1), (column_2, column_3)),
+                        ((column_4, column_5), (column_6, column_7)),
+                    ),
+                    (
+                        ((column_8, column_9), (column_10, column_11)),
+                        ((column_12, column_13), (column_14, (column_15, column_16))),
+                    ),
+                ),
+                (
+                    (
+                        ((column_17, column_18), (column_19, column_20)),
+                        ((column_21, column_22), (column_23, column_24)),
+                    ),
+                    (
+                        ((column_25, column_26), (column_27, column_28)),
+                        ((column_29, column_30), (column_31, (column_32, column_33))),
+                    ),
+                ),
+            ) = columns;
+            ::gqlift::wiring::complete(
+                Data {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    _types: ::std::marker::PhantomData,
+                },
+                on_error,
+            )
+        }
+        /// Reusable model columns for this registered operation.
+        pub struct Storage<A: Schema> {
+            models_0: ::std::option::Option<A::ModelItem>,
+            response: ::gqlift::ResponsePolicy,
+            _types: ::std::marker::PhantomData<fn() -> A>,
+        }
+        impl<A: Schema> ::std::default::Default for Storage<A> {
+            fn default() -> Self {
+                Self {
+                    models_0: <::std::option::Option<A::ModelItem>>::default(),
+                    response: ::gqlift::ResponsePolicy::new(),
+                    _types: ::std::marker::PhantomData,
+                }
+            }
+        }
+        impl<A: Schema> Storage<A> {
+            /// Drop retained models and policy constraints while preserving column capacity.
+            pub fn reset(&mut self) {
+                self.models_0 = ::std::option::Option::None;
+                self.response = ::gqlift::ResponsePolicy::new();
+            }
+        }
+        /// Completed column views borrowing request owners.
+        pub struct Data<'a> {
+            column_0: ::gqlift::wiring::output::Column<
+                'a,
+                ::gqlift::wiring::output::Object<()>,
+            >,
+            column_1: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_2: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_3: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_4: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_5: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_6: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_7: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_8: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_9: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_10: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_11: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_12: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_13: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_14: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_15: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_16: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_17: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_18: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_19: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_20: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_21: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_22: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_23: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_24: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_25: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_26: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_27: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_28: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_29: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_30: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_31: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_32: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_33: ::gqlift::wiring::output::ScalarCell<'a>,
+            _types: ::std::marker::PhantomData<&'a ()>,
+        }
+        impl<'a> ::gqlift::wiring::Completed<'a> for Data<'a> {
+            fn take_errors(
+                &mut self,
+                errors: &mut ::std::vec::Vec<::gqlift::FieldError>,
+                on_error: ::gqlift::execution::ErrorBehavior,
+            ) -> ::gqlift::wiring::output::CompletionStatus {
+                let Self {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    _types: _,
+                } = self;
+                let mut clean = true;
+                clean &= column_0.is_clean();
+                clean &= column_1.is_clean();
+                clean &= column_2.is_clean();
+                clean &= column_3.is_clean();
+                clean &= column_4.is_clean();
+                clean &= column_5.is_clean();
+                clean &= column_6.is_clean();
+                clean &= column_7.is_clean();
+                clean &= column_8.is_clean();
+                clean &= column_9.is_clean();
+                clean &= column_10.is_clean();
+                clean &= column_11.is_clean();
+                clean &= column_12.is_clean();
+                clean &= column_13.is_clean();
+                clean &= column_14.is_clean();
+                clean &= column_15.is_clean();
+                clean &= column_16.is_clean();
+                clean &= column_17.is_clean();
+                clean &= column_18.is_clean();
+                clean &= column_19.is_clean();
+                clean &= column_20.is_clean();
+                clean &= column_21.is_clean();
+                clean &= column_22.is_clean();
+                clean &= column_23.is_clean();
+                clean &= column_24.is_clean();
+                clean &= column_25.is_clean();
+                clean &= column_26.is_clean();
+                clean &= column_27.is_clean();
+                clean &= column_28.is_clean();
+                clean &= column_29.is_clean();
+                clean &= column_30.is_clean();
+                clean &= column_31.is_clean();
+                clean &= column_32.is_clean();
+                clean &= column_33.is_clean();
+                if clean && !cfg!(debug_assertions) {
+                    return ::gqlift::wiring::output::CompletionStatus::Complete;
+                }
+                let mut scratch = ::std::vec::Vec::new();
+                let mut completion = ::gqlift::wiring::output::Completion::builder()
+                    .errors(if clean { &mut scratch } else { errors })
+                    .on_error(on_error)
+                    .build();
+                let status = {
+                    let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                    status
+                        .merge(
+                            completion
+                                .field(
+                                    "item",
+                                    |cx| {
+                                        column_0
+                                            .complete(
+                                                0,
+                                                cx,
+                                                |
+                                                    row: &mut ::gqlift::wiring::output::RowId,
+                                                    cx: &mut ::gqlift::wiring::output::Completion<'_>|
+                                                {
+                                                    __gqlift_complete_0(
+                                                        &mut *column_1,
+                                                        &mut *column_2,
+                                                        &mut *column_3,
+                                                        &mut *column_4,
+                                                        &mut *column_5,
+                                                        &mut *column_6,
+                                                        &mut *column_7,
+                                                        &mut *column_8,
+                                                        &mut *column_9,
+                                                        &mut *column_10,
+                                                        &mut *column_11,
+                                                        &mut *column_12,
+                                                        &mut *column_13,
+                                                        &mut *column_14,
+                                                        &mut *column_15,
+                                                        &mut *column_16,
+                                                        &mut *column_17,
+                                                        &mut *column_18,
+                                                        &mut *column_19,
+                                                        &mut *column_20,
+                                                        &mut *column_21,
+                                                        &mut *column_22,
+                                                        &mut *column_23,
+                                                        &mut *column_24,
+                                                        &mut *column_25,
+                                                        &mut *column_26,
+                                                        &mut *column_27,
+                                                        &mut *column_28,
+                                                        &mut *column_29,
+                                                        &mut *column_30,
+                                                        &mut *column_31,
+                                                        &mut *column_32,
+                                                        &mut *column_33,
+                                                        row.0,
+                                                        cx,
+                                                    )
+                                                },
+                                            )
+                                    },
+                                ),
+                        );
+                    status
+                };
+                if clean {
+                    debug_assert!(
+                        ! status.propagates_null() && scratch.is_empty(),
+                        "clean columns must produce no completion failures"
+                    );
+                    return ::gqlift::wiring::output::CompletionStatus::Complete;
+                }
+                status
+            }
+            fn encode_data(
+                &self,
+                output: &mut ::gqlift::wiring::output::Buffer<'_>,
+            ) -> ::std::result::Result<(), ::gqlift::wiring::output::Aborted> {
+                let Self {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    _types: _,
+                } = self;
+                {
+                    let mut writer = ::gqlift::wiring::output::ObjectWriter::new(output);
+                    writer
+                        .field_literal(
+                            b"\"item\":",
+                            |output| {
+                                column_0
+                                    .write(
+                                        0,
+                                        output,
+                                        |
+                                            row: &::gqlift::wiring::output::RowId,
+                                            output: &mut ::gqlift::wiring::output::Buffer<'_>|
+                                        {
+                                            __gqlift_encode_0(
+                                                column_1,
+                                                column_2,
+                                                column_3,
+                                                column_4,
+                                                column_5,
+                                                column_6,
+                                                column_7,
+                                                column_8,
+                                                column_9,
+                                                column_10,
+                                                column_11,
+                                                column_12,
+                                                column_13,
+                                                column_14,
+                                                column_15,
+                                                column_16,
+                                                column_17,
+                                                column_18,
+                                                column_19,
+                                                column_20,
+                                                column_21,
+                                                column_22,
+                                                column_23,
+                                                column_24,
+                                                column_25,
+                                                column_26,
+                                                column_27,
+                                                column_28,
+                                                column_29,
+                                                column_30,
+                                                column_31,
+                                                column_32,
+                                                column_33,
+                                                row.0,
+                                                output,
+                                            )
+                                        },
+                                    )
+                            },
+                        )?;
+                    writer.finish()
+                }
+            }
+        }
+        fn __gqlift_work<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + ::std::marker::Send + 'a {
+            storage.reset();
+            let Storage { models_0, response, _types: _ } = storage;
+            let response = &*response;
+            let on_error = context.on_error;
+            let context = context.with_response(response);
+            let work = ::gqlift::wiring::output::map(
+                async move {
+                    let ready_parents_0: ::gqlift::wiring::output::ParentValue<
+                        ::std::option::Option<&'a A::ModelItem>,
+                    > = ::gqlift::wiring::output::ParentValue::new();
+                    ::gqlift::wiring::output::join(
+                            ::gqlift::wiring::output::join(
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            __gqlift_field_0::<
+                                                A,
+                                            >(api, context, budget, models_0, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                ),
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            ::gqlift::wiring::output::join(
+                                                super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_0),
+                                                super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_0),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            ::gqlift::wiring::output::join(
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                ),
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_0),
+                                            ::gqlift::wiring::output::join(
+                                                super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_0),
+                                                super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_0),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        .await
+                },
+                move |columns| __gqlift_assemble(columns, on_error),
+            );
+            ::gqlift::wiring::output::map(
+                work,
+                move |result| ::gqlift::wiring::with_response_policy(
+                    result,
+                    response,
+                    ::gqlift::operation::Kind::Query,
+                ),
+            )
+        }
+        fn __gqlift_execute<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            async move {
+                ::gqlift::wiring::drive_with(
+                        move || ::gqlift::execution::optional_query(
+                            budget,
+                            __gqlift_work::<A>(api, context, budget, storage),
+                        ),
+                        context.loaders,
+                        context.request,
+                    )
+                    .await
+            }
+        }
+        ///Execute with an operation budget, cancelling at query or mutation-root boundaries.
+        pub fn execute_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            __gqlift_execute(api, context, ::std::option::Option::Some(budget), storage)
+        }
+        /// Execute with caller-owned model storage and explicit request context.
+        pub fn execute<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            __gqlift_execute(api, context, ::std::option::Option::None, storage)
+        }
+        /// Bind variables, execute, and return an owned encoded response.
+        /// Temporary inputs and model storage are released before returning.
+        /// Resolver errors remain in the response; inspect its status separately.
+        /// Use [`run_into`] to reuse an output buffer, or [`execute`] to reuse model storage.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+        ) -> ::std::result::Result<
+            ::gqlift::operation::EncodedResponse,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let mut body = ::std::vec::Vec::new();
+            let result = run_into(api, context, variables, &mut body).await?;
+            Ok(::gqlift::operation::EncodedResponse {
+                body,
+                status: result.status,
+                cache_policy: result.cache_policy,
+                vary: result.vary,
+            })
+        }
+        /// Bind variables, execute, and return an owned encoded response.
+        /// Temporary inputs and model storage are released before returning.
+        /// Resolver errors remain in the response; inspect its status separately.
+        /// Use [`run_into_budgeted`] to reuse an output buffer, or [`execute_budgeted`] to reuse model storage.
+        /// Resolver and budget errors remain in the encoded GraphQL response.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+        ) -> ::std::result::Result<
+            ::gqlift::operation::EncodedResponse,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let mut body = ::std::vec::Vec::new();
+            let result = run_into_budgeted(api, context, budget, variables, &mut body)
+                .await?;
+            Ok(::gqlift::operation::EncodedResponse {
+                body,
+                status: result.status,
+                cache_policy: result.cache_policy,
+                vary: result.vary,
+            })
+        }
+        /// Decode variables, execute with temporary storage, and append encoded response bytes.
+        /// Request resources remain borrowed until encoding finishes.
+        /// Returns the encoded response's status and cache policy.
+        /// Resolver errors are included in the encoded GraphQL response.
+        /// Use [`run`] for owned output.
+        /// Use [`execute`] with caller-owned [`Storage`] to reuse model capacity.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_into<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            ::gqlift::__gqlift_operation!(
+                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("First"), {
+                ::gqlift::__gqlift_phase!("variable_coercion",
+                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
+                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
+                Storage::default(); let response = execute(api, & context, & mut storage)
+                . await; response.encode_into(output).map_err(| source |
+                ::gqlift::operation::Error::Encoding { source }) }
+            )
+        }
+        /// Decode variables, execute with an explicit budget and temporary storage,
+        /// and append encoded response bytes. Request resources remain borrowed
+        /// until encoding finishes. Returns the response's status and cache policy.
+        /// Resolver and budget errors are included in the GraphQL response.
+        /// Use [`run_budgeted`] for owned output.
+        /// Use [`execute_budgeted`] with caller-owned [`Storage`] to reuse model capacity.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_into_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            ::gqlift::__gqlift_operation!(
+                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("First"), {
+                ::gqlift::__gqlift_phase!("variable_coercion",
+                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
+                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
+                Storage::default(); let response = execute_budgeted(api, & context,
+                budget, & mut storage). await; response
+                .encode_into_budgeted(::std::option::Option::Some(budget), output)
+                .map_err(| source | ::gqlift::operation::Error::Encoding { source }) }
+            )
+        }
+    }
+    /**Registered query `Second`.
+
+Call [`run`](second::run) to decode variables, execute, and return owned response bytes, status, and cache policy in one step. Use [`run_into`](second::run_into) to reuse an output buffer. It owns temporary inputs and storage until encoding finishes.
+
+This operation has no variables or field arguments.
+
+Create reusable [`Storage`](second::Storage), call [`execute`](second::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](second::Storage::reset) to release retained models earlier.*/
+    pub mod second {
+        use super::super::Schema;
+        fn __gqlift_field_0<
+            'a: 'run,
+            'run,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::ScalarCell<'a>,
+        > + ::std::marker::Send + 'run {
+            async move {
+                ::gqlift::wiring::output::scalar_cell::<
+                    ::gqlift::wiring::output::Scalar<::gqlift::wiring::output::Int>,
+                >(
+                    super::super::objects::query::__gqlift_resolve_value::<
+                        A,
+                    >(api, context, budget, ())
+                        .await,
+                )
+            }
+        }
+        fn __gqlift_field_1<
+            'a: 'run,
+            'run,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            models_1: &'a mut ::std::option::Option<A::ModelItem>,
+            ready_parents_1: &'run ::gqlift::wiring::output::ParentValue<
+                ::std::option::Option<&'a A::ModelItem>,
+            >,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::Column<
+                'a,
+                ::gqlift::wiring::output::Object<()>,
+            >,
+        > + ::std::marker::Send + 'run {
+            async move {
+                let value = ::gqlift::wiring::output::publish_single::<
+                    ::gqlift::wiring::output::Object<A::ModelItem>,
+                >(
+                    ::gqlift::wiring::output::map(
+                            super::super::objects::query::__gqlift_resolve_item::<
+                                A,
+                            >(api, context, budget, ()),
+                            ::std::option::Option::Some,
+                        )
+                        .await,
+                    &mut *models_1,
+                );
+                ready_parents_1.publish((*models_1).as_ref());
+                value
+            }
+        }
+        use super::__gqlift_response_0 as __gqlift_complete_1;
+        use super::__gqlift_response_1 as __gqlift_encode_1;
+        #[inline]
+        fn __gqlift_assemble<'a>(
+            columns: (
+                (
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::Column<
+                                    'a,
+                                    ::gqlift::wiring::output::Object<()>,
+                                >,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                    ),
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                (
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                (
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                (
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                ),
+                            ),
+                        ),
+                    ),
+                    (
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                        ),
+                        (
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                            ),
+                            (
+                                ::gqlift::wiring::output::ScalarCell<'a>,
+                                (
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                    ::gqlift::wiring::output::ScalarCell<'a>,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            on_error: ::gqlift::execution::ErrorBehavior,
+        ) -> ::gqlift::Response<Data<'a>> {
+            let (
+                (
+                    (
+                        ((column_0, column_1), (column_2, column_3)),
+                        ((column_4, column_5), (column_6, column_7)),
+                    ),
+                    (
+                        ((column_8, column_9), (column_10, column_11)),
+                        ((column_12, column_13), (column_14, (column_15, column_16))),
+                    ),
+                ),
+                (
+                    (
+                        ((column_17, column_18), (column_19, column_20)),
+                        ((column_21, column_22), (column_23, (column_24, column_25))),
+                    ),
+                    (
+                        ((column_26, column_27), (column_28, column_29)),
+                        ((column_30, column_31), (column_32, (column_33, column_34))),
+                    ),
+                ),
+            ) = columns;
+            ::gqlift::wiring::complete(
+                Data {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    column_34,
+                    _types: ::std::marker::PhantomData,
+                },
+                on_error,
+            )
+        }
+        /// Reusable model columns for this registered operation.
+        pub struct Storage<A: Schema> {
+            models_1: ::std::option::Option<A::ModelItem>,
+            response: ::gqlift::ResponsePolicy,
+            _types: ::std::marker::PhantomData<fn() -> A>,
+        }
+        impl<A: Schema> ::std::default::Default for Storage<A> {
+            fn default() -> Self {
+                Self {
+                    models_1: <::std::option::Option<A::ModelItem>>::default(),
+                    response: ::gqlift::ResponsePolicy::new(),
+                    _types: ::std::marker::PhantomData,
+                }
+            }
+        }
+        impl<A: Schema> Storage<A> {
+            /// Drop retained models and policy constraints while preserving column capacity.
+            pub fn reset(&mut self) {
+                self.models_1 = ::std::option::Option::None;
+                self.response = ::gqlift::ResponsePolicy::new();
+            }
+        }
+        /// Completed column views borrowing request owners.
+        pub struct Data<'a> {
+            column_0: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_1: ::gqlift::wiring::output::Column<
+                'a,
+                ::gqlift::wiring::output::Object<()>,
+            >,
+            column_2: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_3: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_4: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_5: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_6: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_7: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_8: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_9: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_10: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_11: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_12: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_13: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_14: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_15: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_16: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_17: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_18: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_19: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_20: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_21: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_22: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_23: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_24: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_25: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_26: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_27: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_28: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_29: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_30: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_31: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_32: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_33: ::gqlift::wiring::output::ScalarCell<'a>,
+            column_34: ::gqlift::wiring::output::ScalarCell<'a>,
+            _types: ::std::marker::PhantomData<&'a ()>,
+        }
+        impl<'a> ::gqlift::wiring::Completed<'a> for Data<'a> {
+            fn take_errors(
+                &mut self,
+                errors: &mut ::std::vec::Vec<::gqlift::FieldError>,
+                on_error: ::gqlift::execution::ErrorBehavior,
+            ) -> ::gqlift::wiring::output::CompletionStatus {
+                let Self {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    column_34,
+                    _types: _,
+                } = self;
+                let mut clean = true;
+                clean &= column_0.is_clean();
+                clean &= column_1.is_clean();
+                clean &= column_2.is_clean();
+                clean &= column_3.is_clean();
+                clean &= column_4.is_clean();
+                clean &= column_5.is_clean();
+                clean &= column_6.is_clean();
+                clean &= column_7.is_clean();
+                clean &= column_8.is_clean();
+                clean &= column_9.is_clean();
+                clean &= column_10.is_clean();
+                clean &= column_11.is_clean();
+                clean &= column_12.is_clean();
+                clean &= column_13.is_clean();
+                clean &= column_14.is_clean();
+                clean &= column_15.is_clean();
+                clean &= column_16.is_clean();
+                clean &= column_17.is_clean();
+                clean &= column_18.is_clean();
+                clean &= column_19.is_clean();
+                clean &= column_20.is_clean();
+                clean &= column_21.is_clean();
+                clean &= column_22.is_clean();
+                clean &= column_23.is_clean();
+                clean &= column_24.is_clean();
+                clean &= column_25.is_clean();
+                clean &= column_26.is_clean();
+                clean &= column_27.is_clean();
+                clean &= column_28.is_clean();
+                clean &= column_29.is_clean();
+                clean &= column_30.is_clean();
+                clean &= column_31.is_clean();
+                clean &= column_32.is_clean();
+                clean &= column_33.is_clean();
+                clean &= column_34.is_clean();
+                if clean && !cfg!(debug_assertions) {
+                    return ::gqlift::wiring::output::CompletionStatus::Complete;
+                }
+                let mut scratch = ::std::vec::Vec::new();
+                let mut completion = ::gqlift::wiring::output::Completion::builder()
+                    .errors(if clean { &mut scratch } else { errors })
+                    .on_error(on_error)
+                    .build();
+                let status = {
+                    let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                    status
+                        .merge(completion.field("value", |cx| column_0.complete(0, cx)));
+                    status
+                        .merge(
+                            completion
+                                .field(
+                                    "item",
+                                    |cx| {
+                                        column_1
+                                            .complete(
+                                                0,
+                                                cx,
+                                                |
+                                                    row: &mut ::gqlift::wiring::output::RowId,
+                                                    cx: &mut ::gqlift::wiring::output::Completion<'_>|
+                                                {
+                                                    __gqlift_complete_1(
+                                                        &mut *column_2,
+                                                        &mut *column_3,
+                                                        &mut *column_4,
+                                                        &mut *column_5,
+                                                        &mut *column_6,
+                                                        &mut *column_7,
+                                                        &mut *column_8,
+                                                        &mut *column_9,
+                                                        &mut *column_10,
+                                                        &mut *column_11,
+                                                        &mut *column_12,
+                                                        &mut *column_13,
+                                                        &mut *column_14,
+                                                        &mut *column_15,
+                                                        &mut *column_16,
+                                                        &mut *column_17,
+                                                        &mut *column_18,
+                                                        &mut *column_19,
+                                                        &mut *column_20,
+                                                        &mut *column_21,
+                                                        &mut *column_22,
+                                                        &mut *column_23,
+                                                        &mut *column_24,
+                                                        &mut *column_25,
+                                                        &mut *column_26,
+                                                        &mut *column_27,
+                                                        &mut *column_28,
+                                                        &mut *column_29,
+                                                        &mut *column_30,
+                                                        &mut *column_31,
+                                                        &mut *column_32,
+                                                        &mut *column_33,
+                                                        &mut *column_34,
+                                                        row.0,
+                                                        cx,
+                                                    )
+                                                },
+                                            )
+                                    },
+                                ),
+                        );
+                    status
+                };
+                if clean {
+                    debug_assert!(
+                        ! status.propagates_null() && scratch.is_empty(),
+                        "clean columns must produce no completion failures"
+                    );
+                    return ::gqlift::wiring::output::CompletionStatus::Complete;
+                }
+                status
+            }
+            fn encode_data(
+                &self,
+                output: &mut ::gqlift::wiring::output::Buffer<'_>,
+            ) -> ::std::result::Result<(), ::gqlift::wiring::output::Aborted> {
+                let Self {
+                    column_0,
+                    column_1,
+                    column_2,
+                    column_3,
+                    column_4,
+                    column_5,
+                    column_6,
+                    column_7,
+                    column_8,
+                    column_9,
+                    column_10,
+                    column_11,
+                    column_12,
+                    column_13,
+                    column_14,
+                    column_15,
+                    column_16,
+                    column_17,
+                    column_18,
+                    column_19,
+                    column_20,
+                    column_21,
+                    column_22,
+                    column_23,
+                    column_24,
+                    column_25,
+                    column_26,
+                    column_27,
+                    column_28,
+                    column_29,
+                    column_30,
+                    column_31,
+                    column_32,
+                    column_33,
+                    column_34,
+                    _types: _,
+                } = self;
+                {
+                    let mut writer = ::gqlift::wiring::output::ObjectWriter::new(output);
+                    writer
+                        .field_literal(
+                            b"\"value\":",
+                            |output| column_0.write(0, output),
+                        )?;
+                    writer
+                        .field_literal(
+                            b"\"item\":",
+                            |output| {
+                                column_1
+                                    .write(
+                                        0,
+                                        output,
+                                        |
+                                            row: &::gqlift::wiring::output::RowId,
+                                            output: &mut ::gqlift::wiring::output::Buffer<'_>|
+                                        {
+                                            __gqlift_encode_1(
+                                                column_2,
+                                                column_3,
+                                                column_4,
+                                                column_5,
+                                                column_6,
+                                                column_7,
+                                                column_8,
+                                                column_9,
+                                                column_10,
+                                                column_11,
+                                                column_12,
+                                                column_13,
+                                                column_14,
+                                                column_15,
+                                                column_16,
+                                                column_17,
+                                                column_18,
+                                                column_19,
+                                                column_20,
+                                                column_21,
+                                                column_22,
+                                                column_23,
+                                                column_24,
+                                                column_25,
+                                                column_26,
+                                                column_27,
+                                                column_28,
+                                                column_29,
+                                                column_30,
+                                                column_31,
+                                                column_32,
+                                                column_33,
+                                                column_34,
+                                                row.0,
+                                                output,
+                                            )
+                                        },
+                                    )
+                            },
+                        )?;
+                    writer.finish()
+                }
+            }
+        }
+        fn __gqlift_work<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + ::std::marker::Send + 'a {
+            storage.reset();
+            let Storage { models_1, response, _types: _ } = storage;
+            let response = &*response;
+            let on_error = context.on_error;
+            let context = context.with_response(response);
+            let work = ::gqlift::wiring::output::map(
+                async move {
+                    let ready_parents_1: ::gqlift::wiring::output::ParentValue<
+                        ::std::option::Option<&'a A::ModelItem>,
+                    > = ::gqlift::wiring::output::ParentValue::new();
+                    ::gqlift::wiring::output::join(
+                            ::gqlift::wiring::output::join(
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            __gqlift_field_0::<A>(api, context, budget),
+                                            __gqlift_field_1::<
+                                                A,
+                                            >(api, context, budget, models_1, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                    ),
+                                ),
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            ::gqlift::wiring::output::join(
+                                                super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                                super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            ::gqlift::wiring::output::join(
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            ::gqlift::wiring::output::join(
+                                                super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                                super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                ::gqlift::wiring::output::join(
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                    ),
+                                    ::gqlift::wiring::output::join(
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                        ),
+                                        ::gqlift::wiring::output::join(
+                                            super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                A,
+                                            >(api, context, budget, &ready_parents_1),
+                                            ::gqlift::wiring::output::join(
+                                                super::super::objects::item::__gqlift_leaf_bd26ab846ff5ccfb::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                                super::super::objects::item::__gqlift_leaf_13cccccdcd33c253::<
+                                                    A,
+                                                >(api, context, budget, &ready_parents_1),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        .await
+                },
+                move |columns| __gqlift_assemble(columns, on_error),
+            );
+            ::gqlift::wiring::output::map(
+                work,
+                move |result| ::gqlift::wiring::with_response_policy(
+                    result,
+                    response,
+                    ::gqlift::operation::Kind::Query,
+                ),
+            )
+        }
+        fn __gqlift_execute<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            async move {
+                ::gqlift::wiring::drive_with(
+                        move || ::gqlift::execution::optional_query(
+                            budget,
+                            __gqlift_work::<A>(api, context, budget, storage),
+                        ),
+                        context.loaders,
+                        context.request,
+                    )
+                    .await
+            }
+        }
+        ///Execute with an operation budget, cancelling at query or mutation-root boundaries.
+        pub fn execute_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            __gqlift_execute(api, context, ::std::option::Option::Some(budget), storage)
+        }
+        /// Execute with caller-owned model storage and explicit request context.
+        pub fn execute<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &'a A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            storage: &'a mut Storage<A>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::Response<Data<'a>>,
+        > + Send + 'a
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            __gqlift_execute(api, context, ::std::option::Option::None, storage)
+        }
+        /// Bind variables, execute, and return an owned encoded response.
+        /// Temporary inputs and model storage are released before returning.
+        /// Resolver errors remain in the response; inspect its status separately.
+        /// Use [`run_into`] to reuse an output buffer, or [`execute`] to reuse model storage.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+        ) -> ::std::result::Result<
+            ::gqlift::operation::EncodedResponse,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let mut body = ::std::vec::Vec::new();
+            let result = run_into(api, context, variables, &mut body).await?;
+            Ok(::gqlift::operation::EncodedResponse {
+                body,
+                status: result.status,
+                cache_policy: result.cache_policy,
+                vary: result.vary,
+            })
+        }
+        /// Bind variables, execute, and return an owned encoded response.
+        /// Temporary inputs and model storage are released before returning.
+        /// Resolver errors remain in the response; inspect its status separately.
+        /// Use [`run_into_budgeted`] to reuse an output buffer, or [`execute_budgeted`] to reuse model storage.
+        /// Resolver and budget errors remain in the encoded GraphQL response.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+        ) -> ::std::result::Result<
+            ::gqlift::operation::EncodedResponse,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let mut body = ::std::vec::Vec::new();
+            let result = run_into_budgeted(api, context, budget, variables, &mut body)
+                .await?;
+            Ok(::gqlift::operation::EncodedResponse {
+                body,
+                status: result.status,
+                cache_policy: result.cache_policy,
+                vary: result.vary,
+            })
+        }
+        /// Decode variables, execute with temporary storage, and append encoded response bytes.
+        /// Request resources remain borrowed until encoding finishes.
+        /// Returns the encoded response's status and cache policy.
+        /// Resolver errors are included in the encoded GraphQL response.
+        /// Use [`run`] for owned output.
+        /// Use [`execute`] with caller-owned [`Storage`] to reuse model capacity.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_into<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            ::gqlift::__gqlift_operation!(
+                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Second"),
+                { ::gqlift::__gqlift_phase!("variable_coercion",
+                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
+                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
+                Storage::default(); let response = execute(api, & context, & mut storage)
+                . await; response.encode_into(output).map_err(| source |
+                ::gqlift::operation::Error::Encoding { source }) }
+            )
+        }
+        /// Decode variables, execute with an explicit budget and temporary storage,
+        /// and append encoded response bytes. Request resources remain borrowed
+        /// until encoding finishes. Returns the response's status and cache policy.
+        /// Resolver and budget errors are included in the GraphQL response.
+        /// Use [`run_budgeted`] for owned output.
+        /// Use [`execute_budgeted`] with caller-owned [`Storage`] to reuse model capacity.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        pub async fn run_into_budgeted<
+            'a,
+            A: Schema + super::super::objects::Item + super::super::objects::Query,
+        >(
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            ::gqlift::__gqlift_operation!(
+                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Second"),
+                { ::gqlift::__gqlift_phase!("variable_coercion",
+                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
+                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
+                Storage::default(); let response = execute_budgeted(api, & context,
+                budget, & mut storage). await; response
+                .encode_into_budgeted(::std::option::Option::Some(budget), output)
+                .map_err(| source | ::gqlift::operation::Error::Encoding { source }) }
+            )
+        }
+    }
+}
+/// Generated schema connection for server selection and execution.
+#[derive(Clone, Copy, Debug)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub struct Definition;
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+impl ::gqlift::schema::Definition for Definition {
+    type Operation = registered::Operation;
+    const RUNTIME_SCHEMA: ::std::option::Option<&'static ::gqlift::dynamic::Schema> = ::std::option::Option::None;
+}
+/// Name-addressable registered operations with concrete generated dispatch.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod registered {
+    /// An operation compiled into this schema. Resolve names through [`Operation::by_name`].
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct Operation(usize);
+    impl ::gqlift::operation::Registered for Operation {
+        const ALL: &'static [Self] = &[Self(0usize), Self(1usize)];
+        fn name(self) -> &'static str {
+            match self.0 {
+                0usize => "First",
+                1usize => "Second",
+                _ => unreachable!("registered operation"),
+            }
+        }
+        fn document(self) -> &'static str {
+            match self.0 {
+                0usize => {
+                    "query First { item { field0: id field1: name field2: id field3: name field4: id field5: name field6: id field7: name field8: id field9: name field10: id field11: name field12: id field13: name field14: id field15: name field16: id field17: name field18: id field19: name field20: id field21: name field22: id field23: name field24: id field25: name field26: id field27: name field28: id field29: name field30: id field31: name field32: id } }"
+                }
+                1usize => {
+                    "query Second { value item { field0: id field1: name field2: id field3: name field4: id field5: name field6: id field7: name field8: id field9: name field10: id field11: name field12: id field13: name field14: id field15: name field16: id field17: name field18: id field19: name field20: id field21: name field22: id field23: name field24: id field25: name field26: id field27: name field28: id field29: name field30: id field31: name field32: id } }"
+                }
+                _ => unreachable!("registered operation"),
+            }
+        }
+        fn kind(self) -> ::gqlift::operation::Kind {
+            match self.0 {
+                0usize | 1usize => ::gqlift::operation::Kind::Query,
+                _ => unreachable!("registered operation"),
+            }
+        }
+    }
+    impl<A: super::Resolvers> ::gqlift::schema::Executable<A> for super::Definition {
+        type Request = A::Request;
+        type Loaders = A::Loaders;
+        async fn execute_registered(
+            operation: Self::Operation,
+            api: &A,
+            context: ::gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        > {
+            operation.execute(api, &context, variables, output).await
+        }
+    }
+    impl<A: super::Resolvers> ::gqlift::subscription::Executable<A> for super::Definition
+    where
+        A::Request: ::std::marker::Send,
+        A::Loaders: ::std::marker::Send,
+    {
+        async fn execute_subscription_with_options<F, Fut, S, SendFut>(
+            operation: Self::Operation,
+            api: &A,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            options: ::gqlift::subscription::Options,
+            resources: F,
+            send: S,
+        ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
+        where
+            F: FnMut() -> Fut + ::std::marker::Send,
+            Fut: ::std::future::Future<
+                    Output = ::gqlift::Result<(Self::Request, Self::Loaders)>,
+                > + ::std::marker::Send,
+            S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut
+                + ::std::marker::Send,
+            SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>>
+                + ::std::marker::Send,
+        {
+            Err(::gqlift::subscription::Error::NotSubscription)
+        }
+    }
+    impl<A: super::Resolvers> ::gqlift::schema::BudgetedExecutable<A>
+    for super::Definition {
+        async fn execute_registered_budgeted(
+            operation: Self::Operation,
+            api: &A,
+            context: ::gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
+            budget: &::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        > {
+            operation.execute_budgeted(api, &context, budget, variables, output).await
+        }
+    }
+    impl Operation {
+        /// Look up an exact, case-sensitive operation name without query text.
+        /// This convenience method scans the registry. Server resolvers can
+        /// build a hash index from [`Registered::ALL`](::gqlift::operation::Registered::ALL).
+        #[must_use]
+        pub fn by_name(name: &str) -> ::std::option::Option<Self> {
+            use ::gqlift::operation::Registered;
+            Self::ALL.iter().copied().find(|operation| operation.name() == name)
+        }
+        /// Bind variables, execute with concrete storage, and append encoded response bytes.
+        /// Request resources remain borrowed until encoding finishes.
+        /// Returns the encoded response's status and cache policy.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        /// Subscriptions require their generated streaming entry points.
+        pub async fn execute<'a, A: super::Resolvers>(
+            self,
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            match self.0 {
+                0usize => {
+                    super::operations::first::run_into(api, &context, variables, output)
+                        .await
+                }
+                1usize => {
+                    super::operations::second::run_into(api, &context, variables, output)
+                        .await
+                }
+                _ => unreachable!("registered operation"),
+            }
+        }
+        /// Bind variables, execute with an explicit operation budget, and append
+        /// encoded response bytes. Request resources remain borrowed until
+        /// encoding finishes. Returns the response's execution status.
+        /// Resolver and budget errors are included in the GraphQL response.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures.
+        /// Subscriptions require their generated streaming entry points.
+        pub async fn execute_budgeted<'a, A: super::Resolvers>(
+            self,
+            api: &A,
+            context: impl ::gqlift::wiring::IntoResolverContext<
+                'a,
+                A::Request,
+                A::Loaders,
+            >,
+            budget: &'a ::gqlift::execution::ExecutionBudget,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            output: &mut ::std::vec::Vec<u8>,
+        ) -> ::std::result::Result<
+            ::gqlift::operation::ExecutionResult,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let context = context.into_resolver_context();
+            match self.0 {
+                0usize => {
+                    super::operations::first::run_into_budgeted(
+                            api,
+                            &context,
+                            budget,
+                            variables,
+                            output,
+                        )
+                        .await
+                }
+                1usize => {
+                    super::operations::second::run_into_budgeted(
+                            api,
+                            &context,
+                            budget,
+                            variables,
+                            output,
+                        )
+                        .await
+                }
+                _ => unreachable!("registered operation"),
+            }
+        }
+    }
+}

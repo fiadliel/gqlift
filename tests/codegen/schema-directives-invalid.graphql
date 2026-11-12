@@ -1,0 +1,4 @@
+scalar Label
+scalar Positive
+directive @range(value: Positive!) on FIELD_DEFINITION
+type Query { value: String @range(value: 0) }

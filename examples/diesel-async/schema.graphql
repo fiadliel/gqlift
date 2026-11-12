@@ -1,0 +1,28 @@
+directive @requiresScope(name: String!) on FIELD_DEFINITION
+
+type Query {
+  people(first: Int! = 2, after: String = null): PersonConnection!
+}
+type Mutation {
+  renamePersonAndTeam(id: ID!, name: String!, teamName: String!): Person
+    @requiresScope(name: "people:write")
+}
+type PersonConnection {
+  edges: [PersonEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+type PersonEdge { node: Person! cursor: String! }
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+type Person {
+  id: ID!
+  name: String!
+  email: String @requiresScope(name: "people:email")
+  team: Team!
+}
+type Team { id: ID! name: String! }

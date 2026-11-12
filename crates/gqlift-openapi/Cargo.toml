@@ -1,0 +1,23 @@
+[package]
+name = "gqlift-openapi"
+version = "0.1.0"
+edition = "2024"
+description = "OpenAPI schemas for compiled gqlift operations"
+license = "MIT OR Apache-2.0"
+
+[features]
+operation-directives = ["gqlift/operation-directives", "gqlift-server/operation-directives"]
+
+[dependencies]
+gqlift-http-contract = { path = "../gqlift-http-contract" }
+bon.workspace = true
+snafu.workspace = true
+gqlift = { path = "../gqlift" }
+serde_json = "1"
+http = "1"
+sha2 = "0.10"
+url = "2"
+gqlift-server = { path = "../gqlift-server" }
+
+[lints]
+workspace = true

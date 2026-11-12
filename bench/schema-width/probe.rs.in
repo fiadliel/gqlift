@@ -1,0 +1,186 @@
+#![allow(dead_code, unused_imports)]
+
+use std::{
+    alloc::System,
+    borrow::Cow,
+    future::{Future, poll_fn, ready},
+    hint::black_box,
+    pin::pin,
+    sync::{Arc, atomic::{AtomicUsize, Ordering}},
+    task::{Context, Poll},
+};
+
+use gqlift::serde_json::{Value, json};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
+
+#[global_allocator]
+static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+mod schema { include!(concat!(env!("OUT_DIR"), "/schema.rs")); }
+use schema::objects::Wide as _;
+
+const FIELD_COUNT: usize = @@COUNT@@;
+const ONE: &str = "query One { row { first: field0 } }";
+const FEW: &str = "query Few { row { first: field0 middle: field@@MIDDLE@@ last: field@@LAST@@ } }";
+const ONE_RESPONSE: &[u8] = br#"{"data":{"row":{"first":"parent"}}}"#;
+const FEW_RESPONSE: &[u8] = br#"{"data":{"row":{"first":"parent","middle":"parent","last":"parent"}}}"#;
+
+struct Record { values: Vec<String> }
+struct Api { record: Arc<Record>, calls: Vec<AtomicUsize> }
+impl Api {
+    fn new() -> Self {
+        Self {
+            record: Arc::new(Record { values: (0..FIELD_COUNT).map(|_| "parent".to_owned()).collect() }),
+            calls: (0..FIELD_COUNT).map(|_| AtomicUsize::new(0)).collect(),
+        }
+    }
+    async fn field<'a>(&'a self, index: usize, record: &'a Arc<Record>) -> Result<Cow<'a, str>, gqlift::ResolverError> {
+        self.calls[index].fetch_add(1, Ordering::Relaxed);
+        let mut pending = true;
+        poll_fn(|cx| {
+            if std::mem::take(&mut pending) {
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            } else { Poll::Ready(()) }
+        }).await;
+        Ok(Cow::Borrowed(record.values[index].as_str()))
+    }
+    fn reset(&self) { for calls in &self.calls { calls.store(0, Ordering::Relaxed); } }
+    fn check(&self, selected: &[usize]) {
+        for (index, calls) in self.calls.iter().enumerate() {
+            assert_eq!(calls.load(Ordering::Relaxed), usize::from(selected.contains(&index)), "resolver {index}");
+        }
+    }
+}
+impl schema::Schema for Api {
+    type Context = ();
+    type Loaders = ();
+    type ModelWide = Arc<Record>;
+}
+impl schema::objects::Query for Api {
+    fn resolve_row<'a>(&'a self, _: schema::objects::query::Row<'a, Self>)
+        -> impl Future<Output=Result<Arc<Record>, gqlift::ResolverError>> + Send + 'a {
+        ready(Ok(Arc::clone(&self.record)))
+    }
+}
+impl schema::objects::Wide for Api {
+@@METHODS@@
+}
+
+fn stats(stats: &Stats) -> Value {
+    json!({"allocations":stats.allocations,"deallocations":stats.deallocations,
+        "reallocations":stats.reallocations,"bytes_allocated":stats.bytes_allocated,
+        "bytes_deallocated":stats.bytes_deallocated,"bytes_reallocated":stats.bytes_reallocated})
+}
+struct Sample { future_bytes: usize, response_bytes: usize, pending: Stats, complete: Stats }
+impl Sample {
+    fn json(&self) -> Value {
+        json!({"future_bytes":self.future_bytes,"response_bytes":self.response_bytes,
+            "at_first_pending":stats(&self.pending),"execute_encode_drop":stats(&self.complete)})
+    }
+}
+
+fn measure<'a, D: gqlift::wiring::Completed<'a>>(
+    future: impl Future<Output=gqlift::Response<D>> + Send,
+    bytes: &mut Vec<u8>, expected: &[u8],
+) -> Sample {
+    let future_bytes = size_of_val(&future);
+    assert!(future_bytes < 65_536, "unselected resolver inflated operation future");
+    let region = Region::new(GLOBAL);
+    let (pending, response_bytes) = {
+        let mut future = pin!(future);
+        assert!(future.as_mut().poll(&mut Context::from_waker(futures::task::noop_waker_ref())).is_pending());
+        let pending = region.change();
+        let response = futures::executor::block_on(future);
+        let response_bytes = size_of_val(&response);
+        assert!(response.errors().is_empty());
+        bytes.clear();
+        response.encode_into(bytes).unwrap();
+        assert_eq!(bytes.as_slice(), expected);
+        (pending, response_bytes)
+    };
+    let complete = region.change();
+    assert!(pending.bytes_allocated < 65_536, "unselected resolver inflated pending allocations");
+    assert!(complete.bytes_allocated < 65_536, "unselected resolver inflated request allocations");
+    Sample { future_bytes, response_bytes, pending, complete }
+}
+
+fn steady(samples: &[Sample]) {
+    for sample in samples {
+        assert_eq!(sample.complete.bytes_allocated, samples[0].complete.bytes_allocated);
+        assert_eq!(sample.complete.allocations, samples[0].complete.allocations);
+        assert_eq!(sample.complete.reallocations, 0);
+        assert_eq!(sample.complete.bytes_allocated, sample.complete.bytes_deallocated);
+    }
+}
+
+#[cfg(runtime_dispatch)]
+fn dynamic(api: &Api, interpreter: &gqlift::interpreter::Schema, query: &str, expected: &[u8], selected: &[usize]) -> Value {
+    let plan_region = Region::new(GLOBAL);
+    let plan = interpreter.prepare(query, None).unwrap();
+    let prepare = plan_region.change();
+    let variables = json!({});
+    let bind_region = Region::new(GLOBAL);
+    let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+    let binding = bind_region.change();
+    let mut storage = schema::dynamic::Storage::default();
+    let mut bytes = Vec::new();
+    api.reset();
+    let cold = measure(schema::dynamic::execute(api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage), &mut bytes, expected);
+    api.check(selected);
+    let mut warm = Vec::with_capacity(32);
+    for _ in 0..32 {
+        api.reset();
+        warm.push(measure(schema::dynamic::execute(api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage), &mut bytes, expected));
+        api.check(selected);
+    }
+    steady(&warm);
+    json!({"prepare":stats(&prepare),"bind":stats(&binding),"cold":cold.json(),"warm":warm[0].json(),"warm_repetitions":warm.len(),"verified":true})
+}
+
+fn main() {
+    // Initialize executor thread-local state outside measured regions.
+    futures::executor::block_on(ready(()));
+    let api = Api::new();
+    let model = Arc::clone(&api.record);
+    let small = api.resolve_field0(schema::objects::wide::Field0 { parent:&model, args:(), application:&(), loaders:&() });
+    let small_bytes = size_of_val(&small);
+    drop(small);
+    let large = api.resolve_field@@BIG@@(schema::objects::wide::Field@@BIG@@ { parent:&model, args:(), application:&(), loaders:&() });
+    let large_bytes = size_of_val(&large);
+    drop(large);
+    assert!(large_bytes >= 65_536);
+    let mut results = Vec::new();
+    macro_rules! registered {
+        ($operation:ident,$expected:expr,$selected:expr) => {{
+            let mut storage=schema::operations::$operation::Storage::default();
+            let mut bytes=Vec::new();
+            api.reset();
+            let cold=measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::new(&(),&()),&mut storage),&mut bytes,$expected);
+            api.check($selected);
+            let mut warm=Vec::with_capacity(32);
+            for _ in 0..32 {
+                api.reset();
+                warm.push(measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::new(&(),&()),&mut storage),&mut bytes,$expected));
+                api.check($selected);
+            }
+            steady(&warm);
+            json!({"cold":cold.json(),"warm":warm[0].json(),"warm_repetitions":warm.len(),"verified":true})
+        }};
+    }
+    results.push(json!({"path":"registered","selected":1,"measurements":registered!(one,ONE_RESPONSE,&[0])}));
+    results.push(json!({"path":"registered","selected":3,"measurements":registered!(few,FEW_RESPONSE,&[0,@@MIDDLE@@,@@LAST@@])}));
+    #[cfg(runtime_dispatch)]
+    let schema_allocations={
+        let schema_region=Region::new(GLOBAL);
+        let interpreter=gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let setup=schema_region.change();
+        results.push(json!({"path":"interpreted","selected":1,"measurements":dynamic(&api,&interpreter,ONE,ONE_RESPONSE,&[0])}));
+        results.push(json!({"path":"interpreted","selected":3,"measurements":dynamic(&api,&interpreter,FEW,FEW_RESPONSE,&[0,@@MIDDLE@@,@@LAST@@])}));
+        stats(&setup)
+    };
+    #[cfg(not(runtime_dispatch))]
+    let schema_allocations=Value::Null;
+    println!("{}",json!({"declared_fields":FIELD_COUNT,"selected_resolver_future_bytes":small_bytes,
+        "unselected_large_resolver_future_bytes":large_bytes,"schema_setup":schema_allocations,"results":results}));
+}

@@ -1,0 +1,13 @@
+{
+  "request": {
+    "query": "query People($ids: [ID!]!, $prefix: String = \"Hello, \", $withNote: Boolean! = false) { people(ids: $ids) { id name(prefix: $prefix) status note @include(if: $withNote) } }",
+    "operationName": "People",
+    "variables": {"ids": ["1", "2"], "prefix": "", "withNote": false}
+  },
+  "expected": {
+    "data": {"people": [
+      {"id": "1", "name": "Ada", "status": "ACTIVE"},
+      {"id": "2", "name": "Grace", "status": "ACTIVE"}
+    ]}
+  }
+}

@@ -1,0 +1,22 @@
+mutation Readback($include: Boolean! = true) {
+  first: set(value: 1) {
+    query { value again { current value(offset: 2) } }
+  }
+  second: query(value: 2) { current value }
+  third: set(value: 3) { query @include(if: $include) { value } }
+}
+
+query Shapes {
+  payload {
+    query { __typename value }
+    roots { current value(offset: 1) }
+    views { value ... on Root { again { current } } }
+    mixed {
+      __typename
+      ... on Root { value }
+      ... on Payload { query { value } }
+    }
+  }
+  only { ... on Root { value } }
+}
+

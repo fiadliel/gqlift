@@ -1,0 +1,31 @@
+schema { query: Query }
+
+interface Node { id: ID! name(prefix: String = "", fail: Boolean! = false): String! }
+type Person implements Node {
+  id: ID!
+  name(prefix: String = "", fail: Boolean! = false): String!
+  scores(fail: Boolean! = false): [Int]
+}
+type Team implements Node {
+  id: ID!
+  name(prefix: String = "", fail: Boolean! = false): String!
+  size(fail: Boolean! = false): Int!
+}
+union Search = Person | Team
+
+type Group {
+  node: Node!
+  nodes: [Node!]!
+  maybeNodes: [Node!]
+  search: [Search]!
+}
+
+type Query {
+  node: Node
+  nodes: [Node]
+  search: [Search]
+  echo(value: String): String
+  numbers: [Int!]!
+  group: Group
+  requiredGroup: Group!
+}

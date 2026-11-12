@@ -1,0 +1,71 @@
+query People($ids: [ID!]!, $limit: Int = 3, $note: String, $prefix: String = "default") {
+  first: people(ids: $ids, limit: $limit, note: $note) {
+    id: identifier
+    name(prefix: $prefix)
+    echo(text: $note)
+  }
+  second: people(ids: ["2", "3"], limit: 2) { name(prefix: "alias") }
+}
+query Defaults($limit: Int, $text: String, $required: Int, $prefix: String) {
+  people(ids: ["1"], limit: $limit, note: $text) { name(prefix: $prefix) }
+  missing: echo
+  explicit: echo(text: null)
+  variable: echo(text: $text)
+  required: require(value: $required)
+  after: echo(text: "after")
+}
+query NullDefault($text: String = null) { echo(text: $text) }
+query RequiredDefault($value: Int! = 9) { require(value: $value) }
+query Lists($grid: [[Int]], $ids: [ID!]!, $i: Int!, $f: Float!, $flag: Boolean!) {
+  scalars(i: $i, f: $f, flag: $flag, id: 4, grid: $grid)
+  people(ids: $ids) { identifier }
+}
+query Embedded($id: ID = "fallback", $suffix: String) {
+  results: people(ids: [$id, "2"]) { name(prefix: $suffix) }
+  after: echo(text: "after")
+}
+query Literal {
+  people(ids: 5) { name }
+  big: people(ids: 12345678901234567890123456789012345678901234567890) { identifier }
+}
+
+query EmbeddedLists($item: Int) {
+  scalars(i: 1, f: 1, flag: true, id: "x", grid: [[$item, 2]])
+}
+
+query ChildArgument($value: Int) {
+  people(ids: ["1", "2"]) { required(value: $value) identifier }
+  after: echo(text: "after")
+}
+query DefaultList($ids: [ID!]! = [1, "2"]) {
+  people(ids: $ids) { identifier }
+}
+
+query Parity($ids: [ID!]!, $prefix: String = "default", $limit: Int = 3, $required: Int) {
+  z: echo(text: "wait")
+  group: people(ids: $ids, limit: $limit) {
+    label: name(prefix: $prefix)
+    code: identifier
+    children: friends(ids: ["2", "3"]) {
+      leaf: name(prefix: $prefix)
+      grandchildren: friends(ids: ["4"]) { tag: identifier }
+      maybe: required(value: $required)
+    }
+  }
+  a: echo(text: "after")
+}
+
+query SharedFailure {
+  first: people(ids: ["7"]) {
+    left: name
+    left: name
+  }
+  second: people(ids: ["7"]) {
+    right: name
+  }
+  after: echo(text: "after")
+}
+
+query DefaultedLists($ids: [ID!], $flag: Boolean) {
+  defaulted(ids: $ids, flag: $flag)
+}

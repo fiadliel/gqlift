@@ -1,0 +1,33 @@
+schema { query: Root mutation: Mutation subscription: Subscription }
+
+interface RootView { value(offset: Int! = 0): Int! }
+union RootOnly = Root
+union RootOrPayload = Root | Payload
+
+type Root implements RootView {
+  value(offset: Int! = 0): Int!
+  current: Int!
+  again: Root!
+  payload: Payload!
+  only: RootOnly!
+  broken: Root!
+}
+
+type Payload {
+  query: Root!
+  roots: [Root]
+  views: [RootView!]!
+  mixed: [RootOrPayload!]!
+}
+
+type Mutation {
+  set(value: Int!): Payload!
+  query(value: Int!): Root!
+}
+
+type Subscription {
+  root: Root!
+  roots: [Root]
+  abstractRoot: RootOnly!
+  mixed: RootOrPayload!
+}

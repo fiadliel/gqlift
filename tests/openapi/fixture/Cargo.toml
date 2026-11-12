@@ -1,0 +1,19 @@
+[package]
+name = "gqlift-openapi-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gqlift = { path = "../../../crates/gqlift", features = ["uuid", "jiff", "regexp"] }
+gqlift-openapi = { path = "../../../crates/gqlift-openapi" }
+serde_json = "1"
+gqlift-axum = { path = "../../../crates/gqlift-axum", features = ["openapi"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net"] }
+
+[build-dependencies]
+gqlift-build = { path = "../../../crates/gqlift-build" }
+
+[lints]
+workspace = true

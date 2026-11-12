@@ -1,0 +1,25 @@
+query Values($value: Status! = IN_PROGRESS, $optional: Status, $defaulted: Status, $values: [Status] = [ACTIVE, null, archived]) {
+  current
+  echo(value: $value)
+  missing: optional
+  explicit: optional(value: null)
+  optional(value: $optional)
+  defaulted(value: $defaulted)
+  statuses(values: $values)
+  literal: echo(value: archived)
+}
+query NativeEnum($value: Status!, $values: [Status]) {
+  echo(value: $value)
+  statuses(values: $values)
+}
+query Matrix($values: [[Status!]!]!) { matrix(values: $values) }
+query ArgumentError($value: Status) {
+  bad: required(value: $value)
+  after: current
+}
+mutation SetStatus($value: Status!) {
+  first: setStatus(value: $value) { status previousStatus history }
+  second: setStatus(value: IN_PROGRESS) { status previousStatus history }
+}
+
+query InputOnly($value: Status!) { accept(value: $value) }

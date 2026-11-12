@@ -1,0 +1,116 @@
+use std::{borrow::Cow, collections::HashMap, fmt};
+
+use gqlift::input::{Input, InputError, Value, VariableValues};
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor},
+};
+use serde_json::value::RawValue;
+
+/// A borrowed variable object. Values remain raw JSON until binding requests them.
+/// Unescaped strings in requested values borrow the HTTP body through encoding.
+#[derive(Debug, Default)]
+pub struct JsonVariables<'a>(HashMap<Cow<'a, str>, &'a RawValue>);
+
+struct Key<'a>(Cow<'a, str>);
+
+impl<'de> Deserialize<'de> for Key<'de> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct KeyVisitor;
+        impl<'de> Visitor<'de> for KeyVisitor {
+            type Value = Key<'de>;
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a variable name")
+            }
+            fn visit_borrowed_str<E: serde::de::Error>(
+                self,
+                value: &'de str,
+            ) -> Result<Self::Value, E> {
+                Ok(Key(Cow::Borrowed(value)))
+            }
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                Ok(Key(Cow::Owned(value.to_owned())))
+            }
+            fn visit_string<E: serde::de::Error>(self, value: String) -> Result<Self::Value, E> {
+                Ok(Key(Cow::Owned(value)))
+            }
+        }
+        deserializer.deserialize_str(KeyVisitor)
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for JsonVariables<'a> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct VariablesVisitor;
+        impl<'de> Visitor<'de> for VariablesVisitor {
+            type Value = JsonVariables<'de>;
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a variables object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut values = HashMap::new();
+                while let Some((Key(key), value)) = map.next_entry::<Key<'de>, &'de RawValue>()? {
+                    values.insert(key, value);
+                }
+                Ok(JsonVariables(values))
+            }
+        }
+        let values: JsonVariables<'de> = deserializer.deserialize_map(VariablesVisitor)?;
+        Ok(values)
+    }
+}
+
+impl VariableValues for JsonVariables<'_> {
+    fn validate(&self) -> Result<(), InputError> {
+        Ok(())
+    }
+
+    fn visit_names(
+        &self,
+        visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
+    ) -> Result<(), InputError> {
+        self.0.keys().try_for_each(|name| visit(name))
+    }
+    fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError> {
+        let Some(raw) = self.0.get(name) else {
+            return Ok(Input::Missing);
+        };
+        serde_json::from_str::<Value<'_>>(raw.get())
+            .map(|value| match value {
+                Value::Null => Input::Null,
+                value => Input::Value(value),
+            })
+            .map_err(|_| {
+                InputError::new("invalid_json")
+                    .under(gqlift::PathSegment::OwnedField(name.to_owned()))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn variable_keys_borrow_unescaped_text_and_decode_escaped_names() {
+        let text = r#"{"plain":1,"esc\u0061ped":2,"plain":3}"#;
+        let variables: JsonVariables<'_> = serde_json::from_str(text).unwrap();
+        assert!(
+            variables
+                .0
+                .keys()
+                .any(|key| matches!(key, Cow::Borrowed("plain")))
+        );
+        assert!(
+            variables
+                .0
+                .keys()
+                .any(|key| matches!(key, Cow::Owned(name) if name == "escaped"))
+        );
+        std::assert_matches!(variables.get("plain").unwrap(), Input::Value(Value::Int(3)));
+        std::assert_matches!(
+            variables.get("escaped").unwrap(),
+            Input::Value(Value::Int(2))
+        );
+    }
+}

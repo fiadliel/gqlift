@@ -1,0 +1,25 @@
+scalar Positive
+enum Status { ACTIVE ARCHIVED }
+input Details { name: String! size: Int! = 5 }
+input Choice @oneOf {
+  id: ID
+  displayName: String
+  count: Int
+  numbers: [Int]
+  status: Status
+  details: Details
+  next: Choice
+  children: [Choice!]
+  positive: Positive
+}
+input NumericChoice @oneOf { count: Int enabled: Boolean }
+input Envelope {
+  choice: Choice!
+  numeric: NumericChoice
+  choices: [Choice!]
+  defaultChoice: Choice! = {count: 7}
+}
+type Query {
+  echo(input: Envelope!): String!
+  optional(choice: Choice): String!
+}

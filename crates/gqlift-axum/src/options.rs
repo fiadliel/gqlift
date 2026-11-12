@@ -1,0 +1,233 @@
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use gqlift::execution::ExecutionLimits;
+use gqlift_server::http::MediaType;
+
+use crate::GraphqlResponse;
+
+/// HTTP route policy for GraphQL JSON, fixed endpoints, and SSE.
+///
+/// Build once with [`Self::builder`] and attach one `Extension(options)` to a
+/// route or router. Defaults require query documents, contribute no cache floor,
+/// enforce [`ExecutionLimits::default`] (10,000 resolver calls, 100,000 list
+/// items, 16 MiB response bytes), and apply a 30-second execution timeout.
+/// Because the default timeout uses Tokio timers, routes require a Tokio runtime
+/// with its time driver enabled unless `timeout` is cleared or
+/// [`Self::unrestricted`] is attached.
+/// More local extensions replace the complete configuration rather than merging
+/// individual fields.
+///
+/// Clone existing options before applying a local override to retain their
+/// registered-name setting and endpoint error policy:
+///
+/// ```
+/// use std::time::Duration;
+///
+/// use gqlift_axum::RouteOptions;
+///
+/// let options = RouteOptions::builder().allow_registered_names(true).build();
+/// let mut faster = options.clone();
+/// faster.timeout = Some(Duration::from_secs(2));
+/// assert!(faster.allow_registered_names);
+/// // Attach `faster` to the route that needs the shorter timeout.
+/// ```
+///
+/// SSE reads the registered-name policy, execution limits, and timeout (for
+/// queries, mutations, subscription setup, and per-event execution). Unlike
+/// per-event limit exhaustion (which emits an event error and continues), a
+/// subscription setup or per-event timeout terminates the stream. Idle time
+/// awaiting source events and overall stream lifetime are not timed; use
+/// shutdown handling for stream lifetime. Cache grants do not apply to streams.
+#[derive(Clone, Debug, bon::Builder)]
+#[non_exhaustive]
+pub struct RouteOptions {
+    /// Async deadline for resolution, variable binding, execution, and encoding.
+    /// Defaults to 30 seconds (`Some(Duration::from_secs(30))`).
+    /// Body buffering and application resource construction happen beforehand for
+    /// JSON and fixed endpoints. Expiration drops pending execution and returns
+    /// HTTP 504 (`execution_timeout` for GraphQL, configured format for fixed
+    /// endpoints). For SSE, the deadline applies to queries/mutations, subscription
+    /// setup, and each event's execution (not idle waits or overall stream lifetime);
+    /// a subscription setup or per-event timeout terminates the stream.
+    /// It cannot preempt synchronous work or undo completed writes.
+    /// Configuring a timeout requires a Tokio runtime with its time driver enabled.
+    #[builder(required, default = Some(RouteOptions::DEFAULT_TIMEOUT), into)]
+    pub timeout: Option<Duration>,
+    /// Resolver-call, returned-list-item, and response-byte maxima.
+    /// Defaults to `Some(ExecutionLimits::default())`.
+    /// JSON and fixed endpoints get a fresh budget per request. SSE subscriptions
+    /// get a fresh budget per event and retry. An explicit `execute_budgeted`
+    /// budget or `GraphqlSseRequest::with_limits` overrides this setting.
+    #[builder(required, default = Some(ExecutionLimits::default()), into)]
+    pub limits: Option<ExecutionLimits>,
+    /// Accept `operationName` without `query` as an exact registered-name lookup.
+    /// Disabled by default. Applies to GraphQL JSON and SSE envelopes; fixed
+    /// endpoints already identify their operation through their route.
+    #[builder(default)]
+    pub allow_registered_names: bool,
+    /// Route-wide cache floor joined with completed execution policy.
+    /// Fields cannot relax it. Authorization also restricts successful responses
+    /// to private caches without granting a lifetime. Streams always use no-store.
+    #[builder(default)]
+    pub cache_policy: gqlift::CachePolicy,
+    /// Problem definitions, full-batch matching, and response format for fixed
+    /// endpoint errors. `EndpointRouter` selects applicable responses from this
+    /// policy for `OpenAPI` metadata. GraphQL JSON and SSE keep their error contracts.
+    /// A more local `RouteOptions` replaces this policy too; clone the existing
+    /// options before changing another field to retain document agreement.
+    #[cfg(feature = "openapi")]
+    #[builder(default)]
+    pub endpoint_errors: crate::EndpointErrorPolicy,
+    /// `Origin` header validation policy for stateless MCP HTTP requests.
+    ///
+    /// Defaults to [`crate::McpOriginPolicy::DenyAll`], rejecting any request
+    /// carrying an `Origin` header with HTTP `403 Forbidden` to prevent DNS
+    /// rebinding attacks. Configure [`crate::McpOriginPolicy::AllowList`] for
+    /// browser-based MCP clients, or [`crate::McpOriginPolicy::AllowAny`] only
+    /// when an upstream middleware enforces origin checks.
+    #[cfg(feature = "mcp")]
+    #[builder(default)]
+    pub mcp_origins: crate::McpOriginPolicy,
+    /// `Host` header validation policy for stateless MCP HTTP requests.
+    ///
+    /// Defaults to [`crate::McpHostPolicy::AllowAny`] so deployed servers behind
+    /// proxies and load balancers work without extra configuration. Use
+    /// [`crate::McpHostPolicy::LoopbackOnly`] for local development servers or
+    /// [`crate::McpHostPolicy::AllowList`] to harden against DNS rebinding from
+    /// non-browser clients that omit `Origin`.
+    #[cfg(feature = "mcp")]
+    #[builder(default)]
+    pub mcp_hosts: crate::McpHostPolicy,
+}
+
+impl Default for RouteOptions {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
+impl RouteOptions {
+    /// Default execution timeout applied when no explicit timeout is configured.
+    pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+    /// Construct route options with no execution budget and no timeout.
+    #[must_use]
+    pub fn unrestricted() -> Self {
+        Self::builder().timeout(None).limits(None).build()
+    }
+
+    pub(crate) fn from_extensions(extensions: &axum::http::Extensions) -> Self {
+        extensions.get::<Self>().cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn http_options(&self) -> gqlift_server::http::RequestOptions {
+        gqlift_server::http::RequestOptions {
+            allow_registered_names: self.allow_registered_names,
+            cache_policy: self.cache_policy,
+        }
+    }
+
+    pub(crate) fn constrain_response(
+        &self,
+        headers: &axum::http::HeaderMap,
+        result: &mut gqlift::operation::ExecutionResult,
+    ) {
+        self.http_options().constrain_response(headers, result);
+    }
+
+    pub(crate) async fn run(
+        &self,
+        media: MediaType,
+        work: impl Future<Output = GraphqlResponse>,
+    ) -> GraphqlResponse {
+        self.run_with_timeout(work).await.unwrap_or_else(|_| {
+            media
+                .error(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "execution_timeout",
+                    "The operation timed out.",
+                )
+                .into()
+        })
+    }
+
+    pub(crate) async fn run_with_timeout<T>(
+        &self,
+        work: impl Future<Output = T>,
+    ) -> Result<T, tokio::time::error::Elapsed> {
+        match self.timeout {
+            Some(timeout) => tokio::time::timeout(timeout, work).await,
+            None => Ok(work.await),
+        }
+    }
+
+    #[cfg(any(feature = "sse", feature = "ws"))]
+    pub(crate) fn subscription_timeout(&self) -> Option<gqlift::subscription::Timeout> {
+        self.timeout.map(|timeout| {
+            // Poll the deadline outside Tokio's cooperative budget so work that
+            // repeatedly exhausts the coop budget cannot starve an expired timer.
+            gqlift::subscription::Timeout::new(move || {
+                tokio::task::unconstrained(tokio::time::sleep(timeout))
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use gqlift::execution::ExecutionLimits;
+
+    use super::RouteOptions;
+
+    #[test]
+    fn default_and_builder_enable_limits_and_timeout() {
+        let default = RouteOptions::default();
+        let built = RouteOptions::builder().build();
+        assert_eq!(default.timeout, Some(RouteOptions::DEFAULT_TIMEOUT));
+        assert_eq!(built.timeout, Some(RouteOptions::DEFAULT_TIMEOUT));
+        assert!(default.limits.is_some());
+        assert!(built.limits.is_some());
+
+        let unrestricted = RouteOptions::unrestricted();
+        assert_eq!(unrestricted.timeout, None);
+        assert!(unrestricted.limits.is_none());
+
+        let custom = RouteOptions::builder()
+            .timeout(Duration::from_secs(5))
+            .limits(ExecutionLimits::builder().max_list_items(10).build())
+            .build();
+        assert_eq!(custom.timeout, Some(Duration::from_secs(5)));
+        assert_eq!(custom.limits.unwrap().max_list_items, 10);
+
+        let cleared = RouteOptions::builder().timeout(None).limits(None).build();
+        assert_eq!(cleared.timeout, None);
+        assert!(cleared.limits.is_none());
+    }
+
+    #[cfg(feature = "sse")]
+    #[tokio::test(start_paused = true)]
+    async fn subscription_timeout_is_not_starved_by_cooperative_budget_exhaustion() {
+        let options = RouteOptions::builder()
+            .timeout(Duration::from_millis(10))
+            .build();
+        for timeout in [
+            options.subscription_timeout().unwrap(),
+            // Also verify a plain sleep (without `unconstrained`) is not starved.
+            gqlift::subscription::Timeout::new(|| tokio::time::sleep(Duration::from_millis(10))),
+        ] {
+            let mut deadline = Some(timeout.start());
+            tokio::time::advance(Duration::from_millis(20)).await;
+
+            let result = gqlift::wiring::subscription::with_deadline(&mut deadline, async {
+                for _ in 0..200 {
+                    tokio::task::consume_budget().await;
+                }
+            })
+            .await;
+            assert!(matches!(result, Err(gqlift::subscription::Error::Timeout)));
+        }
+    }
+}

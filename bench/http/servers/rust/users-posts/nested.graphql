@@ -1,0 +1,5 @@
+query Nested {
+  people: users {
+    entries: posts(first: 3) { title again: title subtitle }
+  }
+}

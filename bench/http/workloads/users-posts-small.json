@@ -1,0 +1,213 @@
+{
+  "request": {
+    "operation": "nested",
+    "query": "query Nested {\n  people: users {\n    entries: posts(first: 3) { title again: title subtitle }\n  }\n}\n",
+    "rows": 10,
+    "string_bytes": 16,
+    "unique_keys": 10,
+    "pattern": "a\"\\\nb"
+  },
+  "expected": {
+    "data": {
+      "people": [
+        {
+          "entries": [
+            {
+              "title": "00000000a\"\\\nba\"\\",
+              "again": "00000000a\"\\\nba\"\\",
+              "subtitle": "00000000a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000001a\"\\\nba\"\\",
+              "again": "00000001a\"\\\nba\"\\",
+              "subtitle": "00000001a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000000a\"\\\nba\"\\",
+              "again": "00000000a\"\\\nba\"\\",
+              "subtitle": "00000000a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000001a\"\\\nba\"\\",
+              "again": "00000001a\"\\\nba\"\\",
+              "subtitle": "00000001a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000002a\"\\\nba\"\\",
+              "again": "00000002a\"\\\nba\"\\",
+              "subtitle": "00000002a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000001a\"\\\nba\"\\",
+              "again": "00000001a\"\\\nba\"\\",
+              "subtitle": "00000001a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000002a\"\\\nba\"\\",
+              "again": "00000002a\"\\\nba\"\\",
+              "subtitle": "00000002a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000003a\"\\\nba\"\\",
+              "again": "00000003a\"\\\nba\"\\",
+              "subtitle": "00000003a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000002a\"\\\nba\"\\",
+              "again": "00000002a\"\\\nba\"\\",
+              "subtitle": "00000002a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000003a\"\\\nba\"\\",
+              "again": "00000003a\"\\\nba\"\\",
+              "subtitle": "00000003a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000004a\"\\\nba\"\\",
+              "again": "00000004a\"\\\nba\"\\",
+              "subtitle": "00000004a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000003a\"\\\nba\"\\",
+              "again": "00000003a\"\\\nba\"\\",
+              "subtitle": "00000003a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000004a\"\\\nba\"\\",
+              "again": "00000004a\"\\\nba\"\\",
+              "subtitle": "00000004a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000005a\"\\\nba\"\\",
+              "again": "00000005a\"\\\nba\"\\",
+              "subtitle": "00000005a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000004a\"\\\nba\"\\",
+              "again": "00000004a\"\\\nba\"\\",
+              "subtitle": "00000004a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000005a\"\\\nba\"\\",
+              "again": "00000005a\"\\\nba\"\\",
+              "subtitle": "00000005a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000006a\"\\\nba\"\\",
+              "again": "00000006a\"\\\nba\"\\",
+              "subtitle": "00000006a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000005a\"\\\nba\"\\",
+              "again": "00000005a\"\\\nba\"\\",
+              "subtitle": "00000005a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000006a\"\\\nba\"\\",
+              "again": "00000006a\"\\\nba\"\\",
+              "subtitle": "00000006a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000007a\"\\\nba\"\\",
+              "again": "00000007a\"\\\nba\"\\",
+              "subtitle": "00000007a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000006a\"\\\nba\"\\",
+              "again": "00000006a\"\\\nba\"\\",
+              "subtitle": "00000006a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000007a\"\\\nba\"\\",
+              "again": "00000007a\"\\\nba\"\\",
+              "subtitle": "00000007a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000008a\"\\\nba\"\\",
+              "again": "00000008a\"\\\nba\"\\",
+              "subtitle": "00000008a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000007a\"\\\nba\"\\",
+              "again": "00000007a\"\\\nba\"\\",
+              "subtitle": "00000007a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000008a\"\\\nba\"\\",
+              "again": "00000008a\"\\\nba\"\\",
+              "subtitle": "00000008a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000009a\"\\\nba\"\\",
+              "again": "00000009a\"\\\nba\"\\",
+              "subtitle": "00000009a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000008a\"\\\nba\"\\",
+              "again": "00000008a\"\\\nba\"\\",
+              "subtitle": "00000008a\"\\\nba\"\\"
+            }
+          ]
+        },
+        {
+          "entries": [
+            {
+              "title": "00000009a\"\\\nba\"\\",
+              "again": "00000009a\"\\\nba\"\\",
+              "subtitle": "00000009a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000000a\"\\\nba\"\\",
+              "again": "00000000a\"\\\nba\"\\",
+              "subtitle": "00000000a\"\\\nba\"\\"
+            },
+            {
+              "title": "00000009a\"\\\nba\"\\",
+              "again": "00000009a\"\\\nba\"\\",
+              "subtitle": "00000009a\"\\\nba\"\\"
+            }
+          ]
+        }
+      ]
+    },
+    "extensions": {
+      "post_delay_ms": 0,
+      "title_delay_ms": 0,
+      "loads": 2,
+      "post_keys": 10,
+      "title_keys": 10
+    }
+  }
+}

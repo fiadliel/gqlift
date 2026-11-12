@@ -1,0 +1,29 @@
+input Numeric {
+  n0: Int! n1: Int! n2: Int! n3: Int! n4: Int! n5: Int! n6: Int! n7: Int!
+  n8: Int! n9: Int! n10: Int! n11: Int! n12: Int! n13: Int! n14: Int! n15: Int!
+  n16: Int! n17: Int! n18: Int! n19: Int! n20: Int! n21: Int! n22: Int! n23: Int!
+  n24: Int! n25: Int! n26: Int! n27: Int! n28: Int! n29: Int! n30: Int! n31: Int!
+}
+input Flat {
+  count: Int!
+  active: Boolean!
+  ratio: Float!
+  text: String!
+  tags: [String!]!
+  note: String = "default"
+}
+input Branch {
+  head: Flat!
+  children: [Flat!]!
+  optional: Flat
+}
+input Recursive {
+  value: Flat!
+  next: Recursive
+}
+type Query {
+  numeric(input: Numeric!): Int!
+  flat(input: Flat!): Int!
+  branch(input: Branch!): Int!
+  recursive(input: Recursive!): Int!
+}

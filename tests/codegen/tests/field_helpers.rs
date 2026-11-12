@@ -1,0 +1,232 @@
+//! Direct-member resolvers preserve shapes and make object ownership explicit.
+
+use std::{borrow::Cow, sync::Arc};
+
+use futures::executor::block_on;
+use gqlift::ResolverContext;
+
+mod generated {
+    gqlift::include_schema!("field-helpers.rs");
+}
+use generated::enums::Status;
+
+#[derive(Clone)]
+struct CoercedText(String);
+impl std::ops::Deref for CoercedText {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone)]
+struct Person {
+    id: String,
+    name: Arc<str>,
+    coerced_name: CoercedText,
+    note: Option<String>,
+    age: Option<i32>,
+    active: bool,
+    rating: f64,
+    r#type: &'static str,
+    labels: Option<Vec<Option<String>>>,
+    matrix: Option<Vec<Option<Vec<Option<i32>>>>>,
+    statuses: Vec<Status>,
+    child: Option<Arc<Child>>,
+    descendants: Vec<Arc<Child>>,
+    badge: Badge,
+}
+struct Child {
+    id: String,
+}
+#[derive(Clone, Copy)]
+struct Badge {
+    rank: i32,
+}
+struct Api(Person);
+
+impl generated::Schema for Api {
+    type Request = ();
+    type Loaders = ();
+    type ModelPerson = Person;
+    type ModelChild = Arc<Child>;
+    type ModelBadge = Badge;
+}
+impl generated::objects::Query for Api {
+    fn resolve_person<'a>(
+        &'a self,
+        _cx: generated::objects::query::Person<'a, Self>,
+    ) -> impl Future<Output = gqlift::Result<Person>> + Send + 'a {
+        std::future::ready(Ok(self.0.clone()))
+    }
+}
+// Resolve a multi-segment path from a different module, without any `schema` alias.
+mod resolvers {
+    use super::Api;
+
+    impl crate::generated::objects::Person for Api {
+        crate::generated::objects::person::fields!(in crate::generated;
+            id, display_name = name, coerced_name,
+            note, age, active, rating, r#type,
+            labels, matrix, statuses,
+            child = |person| person.child.clone(),
+            children = |person| person.descendants.clone(),
+            badge = |person| person.badge,
+        );
+
+        fn resolve_lookup<'a>(
+            &'a self,
+            cx: crate::generated::objects::person::Lookup<'a, Self>,
+        ) -> impl Future<Output = gqlift::Result<Option<std::borrow::Cow<'a, str>>>> + Send + 'a
+        {
+            std::future::ready(Ok(Some(std::borrow::Cow::Borrowed(cx.args.prefix))))
+        }
+    }
+    impl crate::generated::objects::Child for Api {
+        crate::generated::objects::child::fields!(in crate::generated; id);
+    }
+    impl crate::generated::objects::Badge for Api {
+        crate::generated::objects::badge::fields!(in crate::generated; rank);
+    }
+}
+
+fn person() -> Person {
+    Person {
+        id: "1".into(),
+        name: "Ada".into(),
+        coerced_name: CoercedText("coerced".into()),
+        note: Some("borrowed note".into()),
+        age: Some(37),
+        active: true,
+        rating: 1.5,
+        r#type: "person",
+        labels: Some(vec![Some("borrowed label".into()), None]),
+        matrix: Some(vec![Some(vec![Some(1), None]), None, Some(vec![])]),
+        statuses: Status::ALL.to_vec(),
+        child: Some(Arc::new(Child { id: "2".into() })),
+        descendants: vec![Arc::new(Child { id: "3".into() })],
+        badge: Badge { rank: 4 },
+    }
+}
+
+macro_rules! resolve_field {
+    ($api:expr, $parent:expr, $method:ident, $context:ident) => {
+        block_on(generated::objects::Person::$method(
+            $api,
+            generated::objects::person::$context {
+                parent: $parent,
+                args: (),
+                request: &(),
+                loaders: &(),
+                response: &gqlift::ResponsePolicy::STREAM,
+            },
+        ))
+        .unwrap()
+    };
+}
+
+#[test]
+fn helpers_borrow_members_without_copying_text_and_preserve_nulls() {
+    let api = Api(person());
+    for present in [false, true] {
+        let mut parent = person();
+        if !present {
+            parent.note = None;
+            parent.age = None;
+        }
+        let id = resolve_field!(&api, &parent, resolve_id, Id);
+        std::assert_matches!(id, Cow::Borrowed(_));
+        assert_eq!(id.as_ptr(), parent.id.as_ptr());
+        let name = resolve_field!(&api, &parent, resolve_display_name, DisplayName);
+        std::assert_matches!(name, Cow::Borrowed(_));
+        assert_eq!(name.as_ptr(), parent.name.as_ptr());
+        let coerced = resolve_field!(&api, &parent, resolve_coerced_name, CoercedName);
+        std::assert_matches!(coerced, Cow::Borrowed(_));
+        assert_eq!(coerced.as_ptr(), parent.coerced_name.as_ptr());
+        let note = resolve_field!(&api, &parent, resolve_note, Note);
+        assert_eq!(note.as_deref(), parent.note.as_deref());
+        if let Some(note) = note {
+            std::assert_matches!(note, Cow::Borrowed(_));
+            assert_eq!(note.as_ptr(), parent.note.as_ref().unwrap().as_ptr());
+        }
+        let age = resolve_field!(&api, &parent, resolve_age, Age);
+        assert_eq!(age, parent.age);
+    }
+}
+
+#[test]
+fn helpers_coexist_with_custom_resolvers() {
+    use generated::objects::{Person as _, person};
+
+    let api = Api(person());
+    let lookup = block_on(api.resolve_lookup(person::Lookup {
+        parent: &api.0,
+        args: person::args::Lookup::new("custom resolver"),
+        request: &(),
+        loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    }))
+    .unwrap();
+    assert_eq!(lookup.as_deref(), Some("custom resolver"));
+}
+
+#[test]
+fn helpers_execute_with_normalized_names_keywords_and_scalar_outputs() {
+    let api = Api(person());
+    let mut storage = generated::operations::fields::Storage::default();
+    let context = ResolverContext::new(&(), &());
+    let response = block_on(generated::operations::fields::execute(
+        &api,
+        &context,
+        &mut storage,
+    ));
+    let mut bytes = Vec::new();
+    response.encode_into(&mut bytes).unwrap();
+    assert_eq!(bytes, br#"{"data":{"person":{"id":"1","displayName":"Ada","coercedName":"coerced","note":"borrowed note","age":37,"active":true,"rating":1.5,"type":"person","labels":["borrowed label",null],"matrix":[[1,null],null,[]],"statuses":["ACTIVE","ARCHIVED"],"child":{"id":"2"},"children":[{"id":"3"}],"badge":{"rank":4}}}}"#);
+}
+
+#[test]
+fn helpers_borrow_list_text_share_child_handles_and_preserve_absent_members() {
+    let api = Api(person());
+    for present in [false, true] {
+        let mut parent = person();
+        if !present {
+            parent.labels = None;
+            parent.matrix = None;
+            parent.child = None;
+            parent.descendants.clear();
+        }
+        let labels = resolve_field!(&api, &parent, resolve_labels, Labels);
+        assert_eq!(labels.is_some(), present);
+        if let Some(labels) = labels {
+            let label = labels[0].as_ref().unwrap();
+            std::assert_matches!(label, Cow::Borrowed(_));
+            assert_eq!(
+                label.as_ptr(),
+                parent.labels.as_ref().unwrap()[0]
+                    .as_ref()
+                    .unwrap()
+                    .as_ptr()
+            );
+            assert!(labels[1].is_none());
+        }
+        assert_eq!(
+            resolve_field!(&api, &parent, resolve_matrix, Matrix),
+            parent.matrix
+        );
+        let child = resolve_field!(&api, &parent, resolve_child, Child);
+        assert_eq!(child.is_some(), present);
+        if let Some(child) = child {
+            assert!(Arc::ptr_eq(&child, parent.child.as_ref().unwrap()));
+        }
+        let children = resolve_field!(&api, &parent, resolve_children, Children);
+        assert_eq!(children.len(), parent.descendants.len());
+        for (child, original) in children.iter().zip(&parent.descendants) {
+            assert!(Arc::ptr_eq(child, original));
+        }
+        assert_eq!(
+            resolve_field!(&api, &parent, resolve_badge, Badge).rank,
+            parent.badge.rank
+        );
+    }
+}

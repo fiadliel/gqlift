@@ -1,0 +1,1 @@
+query People($limit: Int! = 2, $details: Boolean! = true) { result: people(limit: $limit) { id name note @include(if: $details) } count maybe: missing }

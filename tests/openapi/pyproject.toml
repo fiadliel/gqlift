@@ -1,0 +1,16 @@
+[project]
+name = "gqlift-contract-tests"
+version = "0.0.0"
+requires-python = ">=3.13"
+dependencies = [
+  "openapi-python-client==0.29.1",
+  "schemathesis==4.34.1",
+  "pytest==9.2.0",
+  "hypothesis==6.170.14",
+  "jsonschema-rs==0.63.1",
+  "requests==2.34.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["test_contract.py"]
+addopts = "--hypothesis-profile=ci"

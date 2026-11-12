@@ -1,0 +1,22 @@
+mutation Rename($id: ID! = "1") {
+  first: renamePerson(id: $id, name: "Ada") { id name label }
+  second: renamePerson(id: $id, name: "Grace") { id name label }
+}
+mutation Required {
+  first: renameRequired(id: "1", name: "Ada") { id name label }
+  second: renamePerson(id: "1", name: "Grace") { id name label }
+}
+mutation Scalars {
+  first: setMaybeNumber(value: -1)
+  second: setNumber(value: 2)
+}
+mutation ScalarRequired {
+  first: setNumber(value: -1)
+  second: setNumber(value: 2)
+}
+mutation ArgumentFailure($value: Int) {
+  first: setNumber(value: $value)
+  second: setNumber(value: 2)
+}
+mutation RootName { __typename }
+query Read { person(id: "1") { id name } }

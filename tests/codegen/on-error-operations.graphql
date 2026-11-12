@@ -1,0 +1,15 @@
+query Read @context(value: 1) {
+    item { value score }
+    optionalItem { value score }
+    items { value score }
+    values
+    named { value }
+    semantic { value score }
+}
+query Required { required }
+query Conditional($show: Boolean!) { x: item @include(if: $show) { value score } }
+query Args($value: Int!) { argument(required: $value) }
+mutation Change { first { value score } second }
+subscription Watch { item { value score } }
+
+query BadArgument($value: Int) { bad: argument(required: $value) required }

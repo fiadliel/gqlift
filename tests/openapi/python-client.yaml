@@ -1,0 +1,2 @@
+package_name_override: gqlift_client
+project_name_override: gqlift-client

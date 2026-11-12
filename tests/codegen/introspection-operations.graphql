@@ -1,0 +1,85 @@
+query IntrospectionQuery {
+  __schema {
+    description
+    queryType { name }
+    mutationType { name }
+    subscriptionType { name }
+    types { ...FullType }
+    directives(includeDeprecated: true) {
+      name description isRepeatable locations isDeprecated deprecationReason
+      args(includeDeprecated: true) { ...InputValue }
+    }
+  }
+}
+
+fragment FullType on __Type {
+  kind name description specifiedByURL isOneOf
+  fields(includeDeprecated: true) {
+    name description
+    args(includeDeprecated: true) { ...InputValue }
+    type { ...TypeRef }
+    isDeprecated deprecationReason
+  }
+  inputFields(includeDeprecated: true) { ...InputValue }
+  interfaces { ...TypeRef }
+  enumValues(includeDeprecated: true) { name description isDeprecated deprecationReason }
+  possibleTypes { ...TypeRef }
+}
+
+fragment InputValue on __InputValue {
+  name description type { ...TypeRef } defaultValue isDeprecated deprecationReason
+}
+
+fragment TypeRef on __Type {
+  kind name
+  ofType { kind name ofType { kind name ofType { kind name
+    ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } }
+  } } }
+}
+
+query Probe($name: String!, $deprecated: Boolean = false, $show: Boolean! = true) {
+  before: greeting
+  selected: __type(name: $name) { __typename name kind fields { name } }
+  ...RootFields
+  __schema @include(if: $show) { __typename queryType { __typename name } }
+  after: type
+  schema
+}
+
+fragment RootFields on Root {
+  directives: __schema {
+    directives(includeDeprecated: $deprecated) {
+      name isDeprecated deprecationReason
+      args(includeDeprecated: $deprecated) { name }
+    }
+  }
+  input: __type(name: "Filter") {
+    inputFields(includeDeprecated: $deprecated) {
+      name defaultValue isDeprecated deprecationReason type { kind ofType { kind name } }
+    }
+  }
+  status: __type(name: "Status") {
+    enumValues(includeDeprecated: $deprecated) { name isDeprecated deprecationReason }
+  }
+  person: __type(name: "Person") {
+    fields(includeDeprecated: $deprecated) {
+      name args(includeDeprecated: $deprecated) { name isDeprecated deprecationReason }
+    }
+  }
+}
+
+query SkippedIntrospection {
+  greeting
+  ...Skipped
+}
+
+fragment Skipped on Root {
+  hidden: __schema @skip(if: true) { queryType { name } }
+}
+
+query Ordinary {
+  __typename
+  greeting
+  schema
+  type
+}

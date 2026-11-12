@@ -1,0 +1,29 @@
+type Query {
+  done: String!
+  pending: String
+  nullable: String
+  node: Node!
+  maybeNode: Node
+  people: [Node!]!
+  numbers: [Int!]
+  matrix: [[Int]]
+  argument(value: Int!): String
+  empty: [Int!]!
+  loaded: Int
+  delayedNumbers: [Int!]
+}
+type Node {
+  name: String!
+  optional: String
+  next: Node
+}
+type Mutation {
+  first: String
+  second: String!
+  third: String
+  node: Node
+  requiredNode: Node!
+  people: [Node!]
+  values: [Int!]
+  fails: String
+}

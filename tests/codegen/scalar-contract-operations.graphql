@@ -1,0 +1,4 @@
+query Token($value: Token!) { token(value: $value) }
+query Tokens($values: [Token!]!) { tokens(values: $values) }
+query OtherToken($value: Token!) { token(value: $value) }
+query Count { count }

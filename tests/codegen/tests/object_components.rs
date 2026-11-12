@@ -1,0 +1,123 @@
+//! Reuse an ordinary object's named fragment across projected endpoint responses.
+
+use gqlift_openapi::{Document, Endpoint, EndpointMetadata, Method};
+use serde_json::json;
+
+mod schema {
+    gqlift::include_schema!("object-components.rs");
+}
+
+#[test]
+fn object_fragment_is_shared_by_single_list_and_mutation_responses() {
+    use schema::operations::{add_book, get_book, list_books};
+
+    let mut document = Document::new("Books", "1");
+    document
+        .route(
+            Method::Get,
+            "GetBook",
+            &Endpoint::<get_book::Op>::new("/book", &[])
+                .unwrap()
+                .project("book")
+                .unwrap(),
+            EndpointMetadata::default(),
+        )
+        .unwrap();
+    document
+        .route(
+            Method::Get,
+            "ListBooks",
+            &Endpoint::<list_books::Op>::new("/books", &[])
+                .unwrap()
+                .project("books")
+                .unwrap(),
+            EndpointMetadata::default(),
+        )
+        .unwrap();
+    document
+        .route(
+            Method::Post,
+            "AddBook",
+            &Endpoint::<add_book::Op>::new("/books", &[])
+                .unwrap()
+                .project("addBook")
+                .unwrap(),
+            EndpointMetadata::default(),
+        )
+        .unwrap();
+
+    let document = document.into_json().unwrap();
+    let schemas = &document["components"]["schemas"];
+    let reference = json!({"$ref": "#/components/schemas/BookFields"});
+    assert_eq!(schemas["GetBook.ResponseBody"], reference);
+    assert_eq!(schemas["ListBooks.ResponseBody"]["items"], reference);
+    assert_eq!(schemas["AddBook.ResponseBody"], reference);
+    assert_eq!(schemas["BookFields"]["x-graphql-type"], "Book");
+    assert_eq!(schemas["BookFields"]["required"], json!(["id", "title"]));
+    assert_eq!(
+        schemas["BookFields"]["properties"]["title"]["type"],
+        "string"
+    );
+}
+
+#[test]
+fn ordinary_selections_and_fragments_with_extra_fields_stay_inline() {
+    use gqlift_openapi::OperationSchema;
+    use schema::operations::{
+        extra_book_field, inline_add_book, inline_get_book, inline_list_books,
+    };
+
+    for (contract, root, list) in [
+        (&inline_get_book::CONTRACT, "book", false),
+        (&inline_list_books::CONTRACT, "books", true),
+        (&inline_add_book::CONTRACT, "addBook", false),
+        (&extra_book_field::CONTRACT, "book", false),
+    ] {
+        let data = OperationSchema::new(contract).unwrap().data;
+        assert!(data.get("$defs").is_none());
+        let mut book = &data["properties"][root];
+        if list {
+            book = &book["items"];
+        }
+        assert_eq!(book["type"], "object");
+        assert_eq!(book["properties"]["id"]["type"], "string");
+        assert_eq!(book["properties"]["title"]["type"], "string");
+        assert!(book.get("$ref").is_none());
+    }
+}
+
+#[test]
+fn location_rejects_float_fields_and_identifies_unselected_fields() {
+    use gqlift_openapi::Response;
+    use schema::operations::{add_book, book_rating};
+
+    let endpoint = Endpoint::<book_rating::Op>::new("/books", &[])
+        .unwrap()
+        .project("book")
+        .unwrap()
+        .with_responses(vec![Response::json(201).location("/books/{rating}")])
+        .unwrap();
+    let error = endpoint.validate_http().unwrap_err().to_string();
+    assert!(
+        error.contains("must be an unconditional, non-null ID, String, Int, Boolean, or enum"),
+        "{error}"
+    );
+    assert!(!error.contains("not selected"), "{error}");
+    assert!(
+        gqlift::wiring::output::Value::Float(1e21)
+            .primitive_text()
+            .is_none()
+    );
+
+    let endpoint = Endpoint::<add_book::Op>::new("/books", &[])
+        .unwrap()
+        .project("addBook")
+        .unwrap()
+        .with_responses(vec![Response::json(201).location("/books/{isbn}")])
+        .unwrap();
+    let error = endpoint.validate_http().unwrap_err().to_string();
+    assert!(
+        error.contains("Location field \"isbn\" is not selected by AddBook's projection"),
+        "{error}"
+    );
+}

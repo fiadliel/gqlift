@@ -1,0 +1,164 @@
+//! End-to-end MCP POC against the real compiled `people` GraphQL schema.
+#![cfg(feature = "server")]
+
+use gqlift::ResolverContext;
+use gqlift_example_people::{Api, Directory, Request, schema};
+use gqlift_loader::Loader;
+use gqlift_mcp::{Error, JsonRpcOutcome, McpServer, Tool};
+use serde_json::{Value, json};
+
+async fn rpc(
+    mcp: &McpServer<Api, Request, Loader<Directory>>,
+    api: &Api,
+    context: &ResolverContext<Request, Loader<Directory>>,
+    mut body: Value,
+) -> Value {
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+    });
+    if let Value::Object(map) = &mut body {
+        let params = map
+            .entry("params")
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if let Value::Object(params_map) = params {
+            params_map.entry("_meta").or_insert(meta);
+        }
+    }
+    let JsonRpcOutcome::Response(response) = mcp
+        .handle_jsonrpc(body.to_string().as_bytes(), api, context, None)
+        .await
+    else {
+        panic!("expected JSON-RPC response");
+    };
+    response
+}
+
+fn build_server() -> McpServer<Api, Request, Loader<Directory>> {
+    let mut mcp = McpServer::new("people-directory", "1.0.0")
+        .with_instructions("Query and update the demo people directory.");
+    mcp.register(
+        Tool::<schema::operations::people_directory::Op>::new()
+            .name("list_people")
+            .project("directory")
+            .unwrap(),
+    )
+    .unwrap();
+    mcp.register(
+        Tool::<schema::operations::get_person::Op>::new()
+            .name("get_person")
+            .project("person")
+            .unwrap(),
+    )
+    .unwrap();
+    mcp.register(
+        Tool::<schema::operations::rename_person::Op>::new()
+            .name("rename_person")
+            .project("renamePerson")
+            .unwrap()
+            .destructive(false)
+            .idempotent(true),
+    )
+    .unwrap();
+    mcp
+}
+
+#[tokio::test]
+async fn compiled_people_operations_work_as_mcp_tools() {
+    let api = Api {
+        directory: Directory::demo(),
+    };
+    let mut mcp = build_server();
+
+    // Duplicate tool names are rejected cleanly at registration time.
+    let dup_err = mcp
+        .register(
+            Tool::<schema::operations::get_person::Op>::new()
+                .name("get_person")
+                .project("person")
+                .unwrap(),
+        )
+        .err()
+        .expect("duplicate tool name must be rejected");
+    std::assert_matches!(dup_err, Error::DuplicateTool { .. });
+
+    let context = ResolverContext::new(
+        Request { tenant: "demo" },
+        Loader::new(api.directory.clone()),
+    );
+
+    // 1. server/discover advertises 2026-07-28 and serverInfo
+    let discover = rpc(
+        &mcp,
+        &api,
+        &context,
+        json!({"jsonrpc":"2.0","id":0,"method":"server/discover"}),
+    )
+    .await;
+    assert_eq!(discover["result"]["resultType"], "complete");
+    assert_eq!(
+        discover["result"]["supportedVersions"],
+        json!(["2026-07-28"])
+    );
+
+    // 2. tools/list exposes generated JSON Schema 2020-12 input/output schemas + annotations
+    let list = rpc(
+        &mcp,
+        &api,
+        &context,
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+    )
+    .await;
+    assert_eq!(list["result"]["resultType"], "complete");
+    assert_eq!(list["result"]["cacheScope"], "public");
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 3);
+    let rename = tools.iter().find(|t| t["name"] == "rename_person").unwrap();
+    assert_eq!(rename["annotations"]["readOnlyHint"], false);
+    assert_eq!(rename["annotations"]["idempotentHint"], true);
+    assert_eq!(rename["inputSchema"]["required"], json!(["id", "name"]));
+    assert_eq!(rename["outputSchema"]["type"], "object");
+
+    // 3. Query tool executes real compiled resolvers + DataLoader batching
+    let list_call = rpc(
+        &mcp,
+        &api,
+        &context,
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_people","arguments":{"first":5}}}),
+    )
+    .await;
+    assert!(list_call["result"].get("isError").is_none());
+    let nodes = list_call["result"]["structuredContent"]["nodes"]
+        .as_array()
+        .unwrap();
+    assert_ne!(nodes.len(), 0);
+
+    // 4. Mutation tool updates state and returns structured output
+    let rename_call = rpc(
+        &mcp,
+        &api,
+        &context,
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"rename_person","arguments":{"id":"1","name":"Ada Lovelace"}}}),
+    )
+    .await;
+    assert_eq!(
+        rename_call["result"]["structuredContent"]["name"],
+        "Ada Lovelace"
+    );
+
+    // 5. Subsequent query with fresh loaders observes the mutation
+    let fresh_context = ResolverContext::new(
+        Request { tenant: "demo" },
+        Loader::new(api.directory.clone()),
+    );
+    let get_call = rpc(
+        &mcp,
+        &api,
+        &fresh_context,
+        json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_person","arguments":{"id":"1"}}}),
+    )
+    .await;
+    let person: Value =
+        serde_json::from_str(get_call["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(person["name"], "Ada Lovelace");
+}

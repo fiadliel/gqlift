@@ -1,0 +1,16 @@
+type Query { people(ids: [ID!]!): [Person!]! }
+type Person { id: ID! name(prefix: String = ""): String! status: PersonStatus! note: String }
+
+type Mutation {
+  updatePerson(input: UpdatePersonInput!): Person!
+  renamePerson(id: ID!, name: String!): Person!
+  setPersonStatus(id: ID!, status: PersonStatus!): Person!
+}
+enum PersonStatus { ACTIVE ARCHIVED }
+
+input UpdatePersonInput {
+  id: ID!
+  name: String
+  status: PersonStatus
+  note: String
+}

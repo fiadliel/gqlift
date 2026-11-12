@@ -1,0 +1,8 @@
+type Query { person(id: ID!): Person }
+type Mutation {
+  renamePerson(id: ID!, name: String!): Person
+  renameRequired(id: ID!, name: String!): Person!
+  setNumber(value: Int! = 0): Float!
+  setMaybeNumber(value: Int!): Float
+}
+type Person { id: ID! name: String! label: String }

@@ -1,0 +1,3 @@
+scalar FieldSet
+directive @key(fields: FieldSet!) repeatable on OBJECT | INTERFACE
+type Query { _: Int! }

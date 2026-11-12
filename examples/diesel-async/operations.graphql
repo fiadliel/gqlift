@@ -1,0 +1,30 @@
+query People($first: Int! = 2, $after: String, $withEmail: Boolean! = false, $withCount: Boolean! = false) {
+  people(first: $first, after: $after) {
+    edges {
+      cursor
+      node {
+        id name
+        email @include(if: $withEmail)
+        team { id name }
+      }
+    }
+    pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+    totalCount @include(if: $withCount)
+  }
+}
+
+mutation RenamePersonAndTeam($id: ID!, $name: String!, $teamName: String!) {
+  renamePersonAndTeam(id: $id, name: $name, teamName: $teamName) {
+    id name team { id name }
+  }
+}
+
+# Serial roots exercise cache invalidation without changing earlier response models.
+mutation RenameTwice($id: ID!, $firstName: String!, $firstTeam: String!, $secondName: String!, $secondTeam: String!) {
+  first: renamePersonAndTeam(id: $id, name: $firstName, teamName: $firstTeam) {
+    id name team { id name }
+  }
+  second: renamePersonAndTeam(id: $id, name: $secondName, teamName: $secondTeam) {
+    id name team { id name }
+  }
+}

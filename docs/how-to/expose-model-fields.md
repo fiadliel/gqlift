@@ -1,0 +1,198 @@
+# Expose model fields
+
+Expose model members and computed values with the generated `fields!` macro.
+
+Start with a Gqlift application that generates bindings from `schema.graphql`.
+Your root resolver should already return the model handle: `Arc<Person>` for
+the first example or `Loaded<Person>` for the second. The loaded-row example
+also requires `gqlift-loader`. Paths are relative to your application directory.
+For project setup, follow
+[Return domain models](../tutorials/domain-models.md).
+
+## Expose members and expressions
+
+1. Define the fields in `schema.graphql`:
+
+   <!-- snippet: fields-schema -->
+   ```graphql
+   type Query { person: Person! }
+   type Person {
+     id: ID!
+     displayName: String!
+     uppercaseName: String!
+     team: Team!
+     badge: Badge!
+   }
+   type Team { name: String! }
+   type Badge { rank: Int! }
+   ```
+
+2. Bind the objects to your Rust models. Here, the root resolver supplies an
+   `Arc<Person>`, each team is already shared, and `Badge` is a small copied
+   value. Put the bindings and models in your application module:
+
+   <!-- snippet: fields-models -->
+   ```rust
+   use std::sync::Arc;
+
+   mod schema {
+       gqlift::include_schema!("fields-example.rs");
+   }
+
+   struct Person {
+       id: String,
+       name: String,
+       team: Arc<Team>,
+       badge: Badge,
+   }
+   struct Team { name: String }
+   #[derive(Clone, Copy)]
+   struct Badge { rank: i32 }
+   struct Api { person: Arc<Person> }
+
+   impl schema::Schema for Api {
+       type Request = ();
+       type Loaders = ();
+       type ModelPerson = Arc<Person>;
+       type ModelTeam = Arc<Team>;
+       type ModelBadge = Badge;
+   }
+   ```
+
+   Configure your compiler to emit `fields-example.rs` with
+   `.output("fields-example.rs")`, or use the output filename already configured
+   by your application.
+
+3. Implement the object traits. Use member shorthand for `id`, rename `name`,
+   compute the uppercase name, clone the existing team handle, and copy the badge:
+
+   ```rust
+   # include!(concat!(env!("OUT_DIR"), "/fields-models.rs"));
+   impl schema::objects::Person for Api {
+       schema::objects::person::fields!(
+           id,
+           display_name = name,
+           uppercase_name = |person| person.name.to_uppercase().into(),
+           team = |person| person.team.clone(),
+           badge = |person| person.badge,
+       );
+   }
+   impl schema::objects::Team for Api {
+       schema::objects::team::fields!(name);
+   }
+   impl schema::objects::Badge for Api {
+       schema::objects::badge::fields!(rank);
+   }
+   # impl schema::objects::Query for Api {
+   #     async fn resolve_person(
+   #         &self,
+   #         _cx: schema::objects::query::Person<'_, Self>,
+   #     ) -> gqlift::Result<Arc<Person>> {
+   #         Ok(Arc::clone(&self.person))
+   #     }
+   # }
+   # fn main() {
+   # let team = Arc::new(Team { name: "Research".into() });
+   # let api = Api { person: Arc::new(Person {
+   #     id: "1".into(), name: "Ada".into(), team, badge: Badge { rank: 3 },
+   # }) };
+   # let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+   # let variables = serde_json::json!({});
+   # let response = futures::executor::block_on(
+   #     schema::operations::fields::run(&api, &context, &variables)
+   # ).unwrap();
+   # let value: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+   # assert_eq!(value, serde_json::json!({"data": {"person": {
+   #     "id": "1", "displayName": "Ada", "uppercaseName": "ADA",
+   #     "team": {"name": "Research"}, "badge": {"rank": 3}
+   # }}}));
+   # }
+   ```
+
+   Return expression values directly, without `Ok(...)` or a future. Here,
+   `.into()` converts the computed name into the required `Cow<'a, str>`.
+   Look up other [output value types](../reference/compiler.md#output-values)
+   when adapting the expressions to your schema.
+
+4. Rebuild your application and query the fields through your existing GraphQL
+   endpoint. For the registered execution path, add this operation to your
+   configured operations file before rebuilding:
+
+   <!-- snippet: fields-operation -->
+   ```graphql
+   query Fields {
+     person {
+       id displayName uppercaseName
+       team { name }
+       badge { rank }
+     }
+   }
+   ```
+
+   With person ID `1`, name `Ada`, team `Research`, and badge rank `3`, verify:
+
+   ```json
+   {"data":{"person":{"id":"1","displayName":"Ada","uppercaseName":"ADA","team":{"name":"Research"},"badge":{"rank":3}}}}
+   ```
+
+## Project an embedded object from a loaded row
+
+If your root resolver already returns `gqlift_loader::Loaded<Person>`, use its
+projection support to expose an embedded address without requiring `Address`
+to implement `Clone`.
+
+1. Define the object field in your schema. This is a separate schema from the
+   preceding example:
+
+   <!-- snippet: fields-projection-schema -->
+   ```graphql
+   type Query { person: Person! }
+   type Person { address: Address }
+   type Address { city: String! }
+   ```
+
+2. Bind the child to `Projected<Person, Address>` and expose the members:
+
+   ```rust
+   use gqlift_loader::{Loaded, Projected};
+
+   mod schema {
+       gqlift::include_schema!("fields-projection-example.rs");
+   }
+
+   struct Person { address: Option<Address> }
+   struct Address { city: String }
+   struct Api;
+
+   impl schema::Schema for Api {
+       type Request = ();
+       type Loaders = ();
+       type ModelPerson = Loaded<Person>;
+       type ModelAddress = Projected<Person, Address>;
+   }
+   impl schema::objects::Person for Api {
+       schema::objects::person::fields!(
+           address = |person| person.project_opt(|person| person.address.as_ref()),
+       );
+   }
+   impl schema::objects::Address for Api {
+       schema::objects::address::fields!(city);
+   }
+   ```
+
+   Configure the compiler output as `fields-projection-example.rs`. Keep your
+   existing loader and root resolver that produce `Loaded<Person>`.
+
+3. Rebuild and query `person { address { city } }`. Verify that a missing
+   address produces `"address": null` and a present address exposes its city.
+
+Keep the address's presence stable while projected handles are alive. See the
+[loader handle API](../../crates/gqlift-loader/src/handles.rs) for selector
+constraints and panic behavior.
+
+## Related guides
+
+- [Macro syntax and limits](../reference/compiler.md#fields-macro).
+- [Projection and cloning tradeoffs](../explanation/state-and-borrowing.md#projections-and-independent-child-ownership).
+- [Batch backend reads](batch-reads.md) for fields that load data asynchronously.
+- [Return structured errors and borrow strings](handle-errors.md) for fallible fields.

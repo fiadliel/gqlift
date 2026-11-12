@@ -1,0 +1,9 @@
+query GetPerson($id: ID!, $prefix: String! = "Hello") {
+  person(id: $id) {
+    id
+    name
+    active
+    greeting(prefix: $prefix)
+    note
+  }
+}

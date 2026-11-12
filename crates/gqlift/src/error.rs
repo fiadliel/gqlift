@@ -1,0 +1,333 @@
+//! Shared public failures and occurrence-specific GraphQL diagnostics.
+
+use std::{borrow::Cow, collections::BTreeMap, error::Error, sync::Arc};
+
+use snafu::{IntoError, Snafu};
+
+/// An owned, format-neutral error extension value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExtensionValue {
+    /// Explicit null.
+    Null,
+    /// Text, including application codes and enum values.
+    String(Cow<'static, str>),
+    /// A signed integer.
+    Int(i64),
+    /// A floating point number. JSON encodes nonfinite values as null.
+    Float(f64),
+    /// A boolean.
+    Boolean(bool),
+    /// Ordered list items.
+    List(Vec<Self>),
+    /// Named entries, encoded in key order by the JSON adapter.
+    Map(BTreeMap<String, Self>),
+}
+
+impl From<&'static str> for ExtensionValue {
+    fn from(value: &'static str) -> Self {
+        Self::String(value.into())
+    }
+}
+impl From<String> for ExtensionValue {
+    fn from(value: String) -> Self {
+        Self::String(value.into())
+    }
+}
+impl From<bool> for ExtensionValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl From<i32> for ExtensionValue {
+    fn from(value: i32) -> Self {
+        Self::Int(value.into())
+    }
+}
+impl From<i64> for ExtensionValue {
+    fn from(value: i64) -> Self {
+        Self::Int(value)
+    }
+}
+impl From<f64> for ExtensionValue {
+    fn from(value: f64) -> Self {
+        Self::Float(value)
+    }
+}
+
+#[derive(Debug)]
+struct PublicFailure {
+    message: Cow<'static, str>,
+    extensions: BTreeMap<String, ExtensionValue>,
+}
+
+#[derive(Debug, Snafu)]
+enum Failure {
+    #[snafu(display("{}", public.message))]
+    Public { public: PublicFailure },
+    #[snafu(display("{}", public.message))]
+    Backend {
+        public: PublicFailure,
+        source: Box<dyn Error + Send + Sync>,
+    },
+}
+impl Failure {
+    fn public(&self) -> &PublicFailure {
+        match self {
+            Self::Public { public } | Self::Backend { public, .. } => public,
+        }
+    }
+}
+
+/// A public failure shared by resolvers, loader cache entries, and response errors.
+///
+/// Create a failure with [`Self::new`], or use [`Self::builder`] to add extensions
+/// and a private cause. Cloning retains the same
+/// payload without copying messages or extensions. Only the message and
+/// extensions are encoded; the backend cause remains in SNAFU's source chain.
+/// Add context by wrapping the failure in another error type, as [`FieldError`]
+/// does for response paths and query locations.
+///
+/// ```
+/// let error = gqlift::ResolverError::builder()
+///     .message("Profile is unavailable")
+///     .code("profile_unavailable")
+///     .extension("retryable", true)
+///     .source(std::io::Error::other("backend disconnected"))
+///     .build();
+/// assert_eq!(error.code(), Some("profile_unavailable"));
+/// ```
+///
+/// Completed failures cannot be modified:
+///
+/// ```compile_fail
+/// let error = gqlift::ResolverError::from_code("backend_unavailable");
+/// let changed = error.extension("retryable", true);
+/// ```
+#[derive(Clone, Debug, Snafu)]
+#[snafu(transparent)]
+pub struct ResolverError {
+    source: Arc<Failure>,
+}
+
+/// Translate a shared backend failure into its public resolver representation.
+///
+/// Implement this on an application's source error type to propagate loader
+/// failures through `?` in resolvers returning [`ResolverError`]. The `Arc`
+/// receiver preserves the cached cause without requiring the backend error to
+/// implement `Clone`. Only backend failures use this policy; Gqlift maps loader
+/// lifecycle failures to its standard messages and codes.
+/// The mapping runs on every conversion, so logging or metrics here may repeat
+/// for callers sharing one cached backend failure.
+///
+/// Backend errors need no `std::error::Error` implementation or static lifetime;
+/// retaining the cause with `.source(self)` requires
+/// `Self: std::error::Error + Send + Sync + 'static`.
+///
+/// For third-party errors or field-specific mappings, use
+/// [`ResolverError::from_load_error`] instead.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use gqlift::{IntoResolverError, ResolverError};
+/// use gqlift_loader::LoadError;
+///
+/// #[derive(Debug, snafu::Snafu)]
+/// #[snafu(display("database disconnected"))]
+/// struct DbError;
+///
+/// impl IntoResolverError for DbError {
+///     fn into_resolver_error(self: Arc<Self>) -> ResolverError {
+///         ResolverError::builder()
+///             .message("Database unavailable")
+///             .code("database_unavailable")
+///             .source(self)
+///             .build()
+///     }
+/// }
+///
+/// fn propagate(result: Result<(), LoadError<DbError>>) -> gqlift::Result<()> {
+///     result?;
+///     Ok(())
+/// }
+///
+/// let error = propagate(Err(LoadError::Backend(Arc::new(DbError)))).unwrap_err();
+/// assert_eq!(error.code(), Some("database_unavailable"));
+/// ```
+pub trait IntoResolverError {
+    /// Choose public metadata and optionally retain this shared failure as a cause.
+    fn into_resolver_error(self: Arc<Self>) -> ResolverError;
+}
+
+impl IntoResolverError for ResolverError {
+    fn into_resolver_error(self: Arc<Self>) -> ResolverError {
+        Arc::unwrap_or_clone(self)
+    }
+}
+
+impl IntoResolverError for ! {
+    fn into_resolver_error(self: Arc<Self>) -> ResolverError {
+        match *self {}
+    }
+}
+
+impl<E: IntoResolverError> From<gqlift_loader::LoadError<E>> for ResolverError {
+    fn from(error: gqlift_loader::LoadError<E>) -> Self {
+        Self::from_load_error(error, E::into_resolver_error)
+    }
+}
+
+impl ResolverError {
+    /// Map a loader failure, using `backend` only for its shared backend cause.
+    ///
+    /// Loader failures retain Gqlift's standard messages and codes, including a
+    /// fallback for future variants. The backend type needs no error traits or
+    /// static lifetime. Use this for third-party types or contextual mappings;
+    /// implement [`IntoResolverError`] for a reusable application policy.
+    ///
+    /// ```
+    /// use gqlift::ResolverError;
+    /// use gqlift_loader::LoadError;
+    ///
+    /// let failure = LoadError::Backend(std::sync::Arc::new(std::io::Error::other(
+    ///     "connection lost",
+    /// )));
+    /// let error = ResolverError::from_load_error(failure, |cause| {
+    ///     ResolverError::builder()
+    ///         .message("Could not load this user")
+    ///         .code("user_unavailable")
+    ///         .source(cause)
+    ///         .build()
+    /// });
+    /// assert_eq!(error.code(), Some("user_unavailable"));
+    /// ```
+    pub fn from_load_error<E>(
+        error: gqlift_loader::LoadError<E>,
+        backend: impl FnOnce(Arc<E>) -> Self,
+    ) -> Self {
+        use gqlift_loader::LoadError;
+        let (message, code) = match error {
+            LoadError::Backend(error) => return backend(error),
+            LoadError::MissingRecord => ("The requested record was not found.", "missing_record"),
+            LoadError::Cancelled => ("The request was cancelled.", "driver_cancelled"),
+            LoadError::Misuse(message) => (message, "loader_misuse"),
+            _ => ("The request could not complete.", "loader_error"),
+        };
+        Self::new(message, code)
+    }
+}
+
+#[bon::bon]
+impl ResolverError {
+    /// Create a failure with a public message and a diagnostic code.
+    ///
+    /// Use [`Self::builder`] to add extensions or retain a private cause.
+    ///
+    /// ```
+    /// let error = gqlift::ResolverError::new("Profile is unavailable", "profile_unavailable");
+    /// assert_eq!(error.message(), "Profile is unavailable");
+    /// assert_eq!(error.code(), Some("profile_unavailable"));
+    /// ```
+    #[must_use]
+    pub fn new(message: impl Into<Cow<'static, str>>, code: impl Into<Cow<'static, str>>) -> Self {
+        Self::builder().message(message).code(code).build()
+    }
+
+    /// Build a failure with a safe public message and an optional private cause.
+    #[builder]
+    pub fn builder(
+        #[builder(field)] extensions: BTreeMap<String, ExtensionValue>,
+        #[builder(into)] message: Cow<'static, str>,
+        #[builder(into)] source: Option<Box<dyn Error + Send + Sync>>,
+    ) -> Self {
+        let public = PublicFailure {
+            message,
+            extensions,
+        };
+        let failure = match source {
+            Some(source) => BackendSnafu { public }.into_error(source),
+            None => PublicSnafu { public }.build(),
+        };
+        Self {
+            source: Arc::new(failure),
+        }
+    }
+    /// Use a diagnostic code as both the public message and `extensions.code`.
+    pub fn from_code(code: impl Into<Cow<'static, str>>) -> Self {
+        let code = code.into();
+        Self::new(code.clone(), code)
+    }
+    /// Public text sent to the client.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.source.public().message
+    }
+    /// The conventional code, if the application supplied a string-valued one.
+    #[must_use]
+    pub fn code(&self) -> Option<&str> {
+        match self.extensions().get("code") {
+            Some(ExtensionValue::String(code)) => Some(code),
+            _ => None,
+        }
+    }
+    /// Format-neutral public metadata.
+    #[must_use]
+    pub fn extensions(&self) -> &BTreeMap<String, ExtensionValue> {
+        &self.source.public().extensions
+    }
+
+    /// Append a GraphQL error object with public message and extensions only.
+    /// Request and source errors have no response path or field locations.
+    pub fn encode_into(&self, output: &mut Vec<u8>) {
+        output.extend_from_slice(b"{\"message\":");
+        crate::json::string(output, self.message());
+        if !self.extensions().is_empty() {
+            output.extend_from_slice(b",\"extensions\":");
+            crate::json::map(output, self.extensions());
+        }
+        output.push(b'}');
+    }
+}
+
+impl<S: resolver_error_builder::State> ResolverErrorBuilder<S> {
+    /// Insert or replace the conventional string-valued `code` extension.
+    pub fn code(self, code: impl Into<Cow<'static, str>>) -> Self {
+        self.extension("code", ExtensionValue::String(code.into()))
+    }
+
+    /// Insert or replace a public extension before building the failure.
+    pub fn extension(mut self, name: impl Into<String>, value: impl Into<ExtensionValue>) -> Self {
+        self.extensions.insert(name.into(), value.into());
+        self
+    }
+}
+
+/// A position in query text, starting at line 1 and column 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Location {
+    /// One-based line number.
+    pub line: usize,
+    /// One-based column number, counting Unicode scalar values.
+    pub column: usize,
+}
+
+/// A shared failure attached to one completed field occurrence.
+#[derive(Clone, Debug, Snafu)]
+#[snafu(display("GraphQL field error at {path:?}"), visibility(pub(crate)))]
+pub struct FieldError {
+    /// Public payload and private cause, shared with the resolver or loader cache.
+    #[snafu(source)]
+    pub error: ResolverError,
+    /// Aliases and list indices from the response root to the failed value.
+    pub path: Vec<crate::PathSegment>,
+    /// Query positions of merged occurrences, in collection order. Empty when
+    /// client query text is unavailable, including registered execution.
+    pub locations: Vec<Location>,
+}
+impl FieldError {
+    /// Public text sent to the client.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        self.error.message()
+    }
+}

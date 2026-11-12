@@ -1,0 +1,5 @@
+enum Genre { FICTION NONFICTION }
+input Edition { year: Int! genre: Genre! }
+input BookInput { editions: [Edition!]! }
+type Query { books(first: Int!, genre: Genre): [String!]! book(id: Int!): String! }
+type Mutation { addBook(isbn: String!, genre: Genre!, metadata: BookInput): String! }

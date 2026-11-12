@@ -1,0 +1,101 @@
+# Error types and codes
+
+Reference for Gqlift's error types and built-in `extensions.code` values.
+
+## Core error types
+
+| Type | Crate | Role |
+| --- | --- | --- |
+| `ResolverError` | `gqlift` | Immutable `Arc`-backed failure returned by resolvers and guards (`gqlift::Result<T>`). Carries public `message`, `extensions`, and optional private `source()`. |
+| `FieldError` | `gqlift` | Execution error recorded during completion, wrapping a `ResolverError` with its response `path` and optional interpreted `locations`. |
+| `InputError` | `gqlift` | Variable or field-argument coercion failure with nested input paths and optional structured codec cause. |
+| `LoadError<E>` | `gqlift-loader` | Loader outcome error: `Backend(Arc<E>)`, `MissingRecord`, `Cancelled`, or `Misuse`. Converted to `ResolverError` via `IntoResolverError` or `ResolverError::from_load_error`. |
+| `ExtensionValue` | `gqlift` | Format-neutral extension payload (`Null`, `String`, `Int`, `Float`, `Boolean`, `List`, `Map`). |
+
+## Built-in `extensions.code` values
+
+### Request and preparation errors
+
+These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
+[Default error status codes](openapi.md#default-error-status-codes).
+
+| Code | HTTP status | Cause |
+| --- | --- | --- |
+| `document_parse` | `400` | Invalid GraphQL syntax in the submitted document. |
+| `invalid_operation` | `422` | Document validation or operation selection failure. |
+| `unknown_operation` | `422` | Unknown registered operation name in a name-only request. |
+| `documents_disabled` | `422` | Unrecognized document sent to a resolver without runtime documents enabled. |
+| `runtime_subscriptions_disabled` | `422` / SSE | Unregistered subscription sent without `.runtime_subscriptions(true)`. |
+| `query_limit` | `422` | Runtime document exceeded `gqlift::interpreter::Limits`. |
+| `introspection_disabled` | `403` | Schema introspection was disabled with `.introspection(false)`, or `Schema::allow_introspection` returned `false`. |
+| `input_required` | `422` | A required variable was omitted. |
+| `input_non_null` | `422` (var) / `294` (arg) | A non-null input received `null`. |
+| `input_type` | `422` (var) / `294` (arg) | An input value does not match its declared type. |
+| `input_enum_value` | `422` (var) / `294` (arg) | Wire value does not match any variant of the target GraphQL enum. |
+| `execution_timeout` | `504` | `RouteOptions::timeout` expired before completion. |
+
+### Execution and loader errors
+
+| Code | Cause |
+| --- | --- |
+| `execution_limit` | Operation exceeded `ExecutionLimits::max_resolver_calls` or `max_list_items`. |
+| `required_field_null` | A non-nullable field resolved to `null` (or a non-finite float). |
+| `missing_record` | `gqlift-loader` `Source::fetch` omitted a requested key (`LoadError::MissingRecord`). |
+| `driver_cancelled` | Pending loader demand was orphaned because its operation driver ended (`LoadError::Cancelled`). |
+| `loader_misuse` | Invalid loader ownership, such as sharing one loader across two concurrent drivers (`LoadError::Misuse`). |
+| `invalid_vary_field` | A `ResponsePolicy::vary` call supplied an invalid request header name; emitted when its `InvalidVaryField` error is converted to `ResolverError`. |
+
+## JSON serialization rules
+
+- Encoded error entries contain `message`, nonempty `locations` (interpreted
+  queries only, counted in Unicode scalar values), `path` (field errors), and
+  nonempty `extensions`.
+- The Rust `std::error::Error::source()` chain is **never** serialized to JSON.
+
+Syntax and validation failures produce one error entry per diagnostic. Each
+entry contains a short `message` and, when available, query `locations` with
+one-based line and column numbers. Messages omit terminal formatting, schema
+excerpts, and suggestions.
+
+`ErrorDisclosure` controls runtime document validation messages independently
+of introspection access:
+
+| Mode | Validation message | Intended use |
+| --- | --- | --- |
+| `Redacted` (default) | Short explanations for document-only errors; `"The document is not valid for this schema."` for other validation errors. | Public clients and production services. |
+| `Detailed` | The compiler's short explanation, including schema names and expected types. | Development and trusted clients. |
+
+Both modes retain query locations and diagnostic codes. Syntax errors retain
+their request-specific explanations. Document-only explanations cover undeclared,
+unused, or duplicate variables; duplicate arguments; undefined, unused, or cyclic
+fragments; duplicate operation or fragment names; and ambiguous anonymous
+operations. Unrecognized diagnostic kinds use the generic message in redacted
+mode.
+
+Local compiler reports retain full details
+for server-side reporting in either mode. See
+[Configure validation error disclosure](http.md#validation-error-disclosure).
+
+Redaction reduces diagnostic detail. Validation outcomes still reveal whether
+a query is valid; use authorization to protect application data.
+
+Variable coercion failures identify the variable and its declared GraphQL type.
+For example, omitting a required `$n: String!` produces:
+
+```json
+{
+  "errors": [
+    {
+      "message": "Variable $n of type String! was not provided.",
+      "extensions": {
+        "code": "input_required",
+        "inputPath": ["n"]
+      }
+    }
+  ]
+}
+```
+
+Nested variable failures retain field names and list indices in
+`extensions.inputPath`. Custom scalar failures retain the codec's public
+explanation.

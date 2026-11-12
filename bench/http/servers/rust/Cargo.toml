@@ -1,0 +1,51 @@
+[package]
+name = "gqlift-bench-http"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+server = ["dep:axum", "dep:tokio", "dep:gqlift-server", "dep:gqlift-axum", "dep:gqlift-openapi", "dep:serde", "gqlift-axum/interpreter", "gqlift-axum/openapi"]
+async-graphql-server = ["server", "dep:async-graphql"]
+juniper-server = ["server", "dep:juniper", "dep:dataloader"]
+
+[[bin]]
+name = "server"
+required-features = ["server"]
+
+[[bin]]
+name = "async-graphql-server"
+required-features = ["async-graphql-server"]
+
+[[bin]]
+name = "users-posts-server"
+required-features = ["server"]
+
+[[bin]]
+name = "rest-server"
+required-features = ["server"]
+
+[dependencies]
+gqlift-loader = { path = "../../../../crates/gqlift-loader" }
+gqlift = { path = "../../../../crates/gqlift" }
+futures = "0.3"
+serde_json = "1"
+gqlift-server = { path = "../../../../crates/gqlift-server", optional = true }
+gqlift-axum = { path = "../../../../crates/gqlift-axum", optional = true }
+gqlift-openapi = { path = "../../../../crates/gqlift-openapi", optional = true }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"], optional = true }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "time", "signal"], optional = true }
+async-graphql = { version = "=7.2.1", default-features = false, features = ["dataloader"], optional = true }
+juniper = { version = "=0.18.0", default-features = false, optional = true }
+dataloader = { version = "=0.18.0", default-features = false, features = ["runtime-tokio"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+snafu.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[build-dependencies]
+gqlift-build = { path = "../../../../crates/gqlift-build" }
+
+[lints]
+workspace = true

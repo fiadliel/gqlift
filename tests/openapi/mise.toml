@@ -1,0 +1,28 @@
+[settings]
+experimental = true
+
+[tools]
+node = "26.8.2"
+pnpm = "10.34.9"
+python = "3.13.18"
+uv = "0.13.6"
+
+[deps.pnpm]
+auto = true
+run = "pnpm install --frozen-lockfile"
+
+[deps.uv]
+auto = true
+run = "uv sync --locked"
+
+[tasks.conformance]
+description = "Validate OpenAPI, generated clients, and live HTTP contracts"
+run = "node run.mjs"
+
+[tasks.client]
+description = "Lint OpenAPI and generate, compile, and exercise TypeScript and Python clients"
+run = "node run.mjs client"
+
+[tasks.contract]
+description = "Run generated and deterministic live HTTP contract tests"
+run = "node run.mjs contract"

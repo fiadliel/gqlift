@@ -1,0 +1,53 @@
+query People($ids: [ID!]!, $prefix: String = "Hello, ", $withNote: Boolean! = false) {
+  people(ids: $ids) {
+    id
+    name(prefix: $prefix)
+    status
+    note @include(if: $withNote)
+  }
+}
+
+query GetPerson($id: ID!) {
+  person(id: $id) { id name status note }
+}
+
+mutation CreatePerson($id: ID!, $name: String!) {
+  createPerson(id: $id, name: $name) { id name status note }
+}
+
+mutation PatchPerson($id: ID!, $name: String, $status: PersonStatus, $note: String) {
+  updatePerson(input: { id: $id, name: $name, status: $status, note: $note }) {
+    id name status note
+  }
+}
+
+mutation RenamePerson($id: ID!, $name: String!) {
+  renamePerson(id: $id, name: $name) { id name status }
+}
+
+mutation RenameAndSetStatus($id: ID!, $name: String!, $statusId: ID!, $status: PersonStatus!) {
+  renamed: renamePerson(id: $id, name: $name) { id name status }
+  updated: setPersonStatus(id: $statusId, status: $status) { id name status }
+}
+
+query PeopleDirectory($first: Int! = 20, $after: ID, $search: String, $status: PersonStatus) {
+  directory(first: $first, after: $after, search: $search, status: $status) {
+    nodes { id name status }
+    endCursor
+    hasNextPage
+  }
+}
+
+mutation SetPersonStatus($id: ID!, $status: PersonStatus!) {
+  setPersonStatus(id: $id, status: $status) { id name status }
+}
+
+mutation UpdatePerson($input: UpdatePersonInput!) {
+  updatePerson(input: $input) { id name status note }
+}
+
+subscription PersonChanged($id: ID!, $withNote: Boolean! = false) {
+  personChanged(id: $id) {
+    person { id name status note @include(if: $withNote) }
+  }
+}

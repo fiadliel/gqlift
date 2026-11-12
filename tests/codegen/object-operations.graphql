@@ -1,0 +1,49 @@
+query Tree {
+  viewers: people {
+    label: name
+    note
+    friends {
+      label: name
+      friends { label: name }
+    }
+  }
+}
+
+query ShiftedTree {
+  stats
+  viewers: people {
+    label: name
+    note
+    friends {
+      label: name
+      friends { label: name }
+    }
+  }
+}
+
+query Matrix {
+  matrix { label: name }
+}
+
+query Scalars {
+  values: numbers
+  required: requiredNumbers
+}
+
+query Aliases {
+  first: people { label: name }
+  second: people { label: name }
+}
+
+query Empty {}
+
+query DirectObjects {
+  viewer { label: name }
+  required: requiredViewer { label: name }
+}
+
+query Independent {
+  stats
+  viewer { name friends { name friends { name } } }
+  requiredViewer { name }
+}

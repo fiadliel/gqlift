@@ -1,0 +1,587 @@
+//! Check native input guarantees against the actual generated API with Cargo.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[path = "support/resolver_api.rs"]
+mod resolver_api;
+
+#[path = "support/cargo.rs"]
+mod cargo;
+
+fn compile(source: &Path) -> cargo::Check {
+    let name = source.file_stem().unwrap().to_str().unwrap();
+    let manifest = cargo::package(&cargo::directory("native_compile", name), name, source, &[]);
+    cargo::check(&manifest)
+}
+
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "The include path must be a Rust string literal with quotes and escapes."
+)]
+fn write_case(out: &Path, name: &str, body: &str) -> PathBuf {
+    let source = out.join(format!("{name}.rs"));
+    fs::write(&source, format!(
+        "#![allow(dead_code, unused_imports)]\nuse gqlift::input::Input;\nmod schema {{ include!({:?}); }}\nfn main() {{ {body} }}\n",
+        Path::new(env!("OUT_DIR")).join("native-compile.rs"),
+    )).unwrap();
+    source
+}
+
+fn assert_compiles(source: &Path) {
+    let output = compile(source);
+    assert!(
+        output.status.success(),
+        "valid API did not compile: {}",
+        output.diagnostics
+    );
+}
+
+#[test]
+fn native_builders_require_fields_without_defaults_at_compile_time() {
+    let directory = tempfile::tempdir().unwrap();
+    let valid = write_case(
+        directory.path(),
+        "valid",
+        r#"
+        let edit = schema::inputs::Edit::builder().id("1").note("x")
+            .status(schema::enums::Status::Archived).count(3).build();
+        let _ = schema::inputs::Edit::builder().id("1").note(Input::Null).build();
+        let _ = schema::inputs::Edit::builder().id("1").note(Input::Missing).build();
+        let _ = schema::inputs::Edit::builder().id("1").note(String::from("owned")).build();
+        let _ = schema::inputs::Edit::builder().id("1").note(std::borrow::Cow::Borrowed("cow")).build();
+        let _ = schema::operations::read::Variables::builder().input(edit).build();
+    "#,
+    );
+    assert_compiles(&valid);
+    let cases = [
+        (
+            "missing_input_field",
+            "let _ = schema::inputs::Edit::builder().build();",
+            "E0277",
+        ),
+        (
+            "missing_variable",
+            "let _ = schema::operations::read::Variables::builder().build();",
+            "E0277",
+        ),
+        (
+            "null_required_field",
+            "let _ = schema::inputs::Edit::builder().id(Input::Null).build();",
+            "E0277",
+        ),
+        (
+            "null_required_variable",
+            "let _ = schema::operations::read::Variables { input: Input::Null };",
+            "E0308",
+        ),
+        (
+            "default_required_field",
+            "let _ = schema::inputs::Edit::default();",
+            "E0599",
+        ),
+        (
+            "default_required_variable",
+            "let _ = schema::operations::read::Variables::default();",
+            "E0599",
+        ),
+    ];
+    for (name, body, expected_error) in cases {
+        let source = write_case(directory.path(), name, body);
+        let output = compile(&source);
+        let diagnostics = &output.diagnostics;
+        assert!(!output.status.success(), "{name} compiled unexpectedly");
+        let codes = output
+            .errors
+            .iter()
+            .filter_map(|message| message["code"]["code"].as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            !codes.is_empty() && codes.iter().all(|code| *code == expected_error),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "The include path must be a Rust string literal with quotes and escapes."
+)]
+fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
+    let directory = tempfile::tempdir().unwrap();
+    let write = |name: &str, entries: &str| {
+        let source = directory.path().join(format!("{name}.rs"));
+        fs::write(&source, format!(
+            "#![allow(dead_code, unused_imports)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ id: String }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entries}); }}\nfn main() {{}}\n",
+            Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
+        )).unwrap();
+        source
+    };
+    let valid = write(
+        "valid_fields",
+        "id = |person| std::borrow::Cow::Borrowed(&person.id)",
+    );
+    assert_compiles(&valid);
+    for (name, entries, expected) in [
+        (
+            "unknown_field",
+            "disply_name = name",
+            "Unknown fields! field on Person: disply_name",
+        ),
+        (
+            "field_arguments",
+            "lookup",
+            "Person.lookup takes arguments; write a resolver",
+        ),
+        (
+            "field_arguments_expression",
+            "lookup = |parent| parent.name.clone()",
+            "Person.lookup takes arguments; write a resolver",
+        ),
+        (
+            "object_shorthand",
+            "child",
+            "Person.child requires an expression; use child = |parent| expression",
+        ),
+        (
+            "renamed_object_shorthand",
+            "child = other_child",
+            "Person.child requires an expression; use child = |parent| expression",
+        ),
+        (
+            "object_list_shorthand",
+            "children",
+            "Person.children requires an expression; use children = |parent| expression",
+        ),
+        (
+            "copy_object_shorthand",
+            "badge",
+            "Person.badge requires an expression; use badge = |parent| expression",
+        ),
+        (
+            "expression_result_wrapper",
+            "id = |person| Ok(std::borrow::Cow::Borrowed(&person.id))",
+            "mismatched types",
+        ),
+        (
+            "expression_future_wrapper",
+            "id = |person| std::future::ready(std::borrow::Cow::Borrowed(&person.id))",
+            "mismatched types",
+        ),
+        (
+            "expression_raw_reference",
+            "id = |person| &person.id",
+            "mismatched types",
+        ),
+        (
+            "removed_clone_mode",
+            "child => clone",
+            "Invalid fields! entry",
+        ),
+        (
+            "removed_copy_mode",
+            "child => copy",
+            "Invalid fields! entry",
+        ),
+        (
+            "removed_project_mode",
+            "child => project",
+            "Invalid fields! entry",
+        ),
+        ("malformed_entry", "id =", "Invalid fields! entry"),
+        (
+            "projection_expression",
+            "id => |p| p.id.clone()",
+            "Invalid fields! entry",
+        ),
+    ] {
+        let source = write(name, entries);
+        let output = compile(&source);
+        assert!(!output.status.success(), "{name} compiled unexpectedly");
+        let diagnostics = &output.diagnostics;
+        let errors = &output.errors;
+        assert_eq!(errors.len(), 1, "{name}: {diagnostics}");
+        assert!(
+            errors[0]["message"].as_str().unwrap().contains(expected),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn registered_operations_execute_with_only_their_selected_resolver_traits() {
+    use futures::executor::block_on;
+    use resolver_api::{BareApi, ReadApi, RootOnlyApi, WriteApi, schema};
+    use serde_json::{Value, json};
+
+    let context = gqlift::ResolverContext {
+        request: (),
+        loaders: (),
+    };
+    macro_rules! run {
+        ($operation:ident, $api:expr, $variables:expr, $expected:expr) => {{
+            let mut output = Vec::new();
+            block_on(schema::operations::$operation::run_into(
+                &$api,
+                &context,
+                &$variables,
+                &mut output,
+            ))
+            .unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&output).unwrap(), $expected);
+        }};
+    }
+    run!(
+        read,
+        ReadApi,
+        json!({}),
+        json!({"data":{"person":{"name":"reader"}}})
+    );
+    run!(
+        person_node,
+        ReadApi,
+        json!({}),
+        json!({"data":{"node":{"__typename":"Person","name":"node"}}})
+    );
+    run!(
+        person_type,
+        RootOnlyApi,
+        json!({}),
+        json!({"data":{"person":{"__typename":"Person"}}})
+    );
+    run!(
+        root_type,
+        BareApi,
+        json!({}),
+        json!({"data":{"__typename":"RootQuery"}})
+    );
+    run!(
+        introspection,
+        BareApi,
+        json!({}),
+        json!({"data":{"__schema":{"queryType":{"name":"RootQuery"}}}})
+    );
+    run!(
+        conditional,
+        ReadApi,
+        json!({}),
+        json!({"data":{"person":{"name":"reader"}}})
+    );
+    run!(
+        conditional,
+        ReadApi,
+        json!({"show":false}),
+        json!({"data":{}})
+    );
+    let roots: serde_json::Map<String, Value> = (0..33)
+        .map(|index| (format!("a{index}"), json!({"name":"reader"})))
+        .collect();
+    run!(wide_roots, ReadApi, json!({}), json!({"data":roots}));
+    let fields: serde_json::Map<String, Value> = (0..33)
+        .map(|index| (format!("a{index}"), json!("reader")))
+        .collect();
+    run!(
+        wide_person,
+        ReadApi,
+        json!({}),
+        json!({"data":{"person":fields}})
+    );
+
+    let writer = WriteApi(std::sync::Mutex::new("before".into()));
+    run!(
+        rename,
+        writer,
+        json!({"name":"after"}),
+        json!({"data":{"rename":{"name":"after"}}})
+    );
+    assert_eq!(*writer.0.lock().unwrap(), "after");
+}
+
+#[test]
+fn registered_subscriptions_execute_with_only_their_selected_resolver_traits() {
+    use futures::executor::block_on;
+    use resolver_api::{ListenApi, schema};
+    use serde_json::{Value, json};
+
+    let context = gqlift::ResolverContext {
+        request: (),
+        loaders: (),
+    };
+    block_on(async {
+        let mut storage = schema::operations::changed::Storage::default();
+        let response = schema::operations::changed::execute_event(
+            &ListenApi,
+            &context,
+            Ok("event".into()),
+            &mut storage,
+        )
+        .await;
+        let mut output = Vec::new();
+        response.encode_into(&mut output).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&output).unwrap(),
+            json!({"data":{"changed":{"name":"event"}}})
+        );
+        let result = schema::operations::changed::run(&ListenApi, &(), &(), || {
+            std::future::ready(Ok(((), ())))
+        })
+        .await;
+        std::assert_matches!(
+            result.err(),
+            Some(gqlift::subscription::Error::Source { .. })
+        );
+        let result = schema::operations::changed::stream(
+            &ListenApi,
+            &json!({}),
+            || std::future::ready(Ok(((), ()))),
+            |_| std::future::ready(std::ops::ControlFlow::Continue(())),
+        )
+        .await;
+        std::assert_matches!(result, Err(gqlift::subscription::Error::Source { .. }));
+    });
+}
+
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "Rust include paths require quoted string literals."
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the diagnostic case table alongside its assertions."
+)]
+fn missing_resolvers_report_the_selected_graphql_object() {
+    let directory = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &str| {
+        let path = directory.path().join(format!("{name}.rs"));
+        fs::write(&path, format!(
+            "#![allow(dead_code, unused_imports, unused_variables, unused_mut)]\n#[path = {:?}] mod fixture;\nuse fixture::*;\nasync fn check() {{\nlet context = gqlift::ResolverContext {{ request: (), loaders: (), }};\nlet variables = gqlift::wiring::serde_json::json!({{}});\nlet mut output: Vec<u8> = Vec::new();\n{body}\n}}\nfn main() {{}}\n",
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/resolver_api.rs"),
+        )).unwrap();
+        path
+    };
+    let valid = write(
+        "partial",
+        r"
+        let _ = schema::operations::read::run(&ReadApi, &context, &variables).await;
+        let _ = schema::operations::person_node::run(&ReadApi, &context, &variables).await;
+        let _ = schema::operations::root_type::run(&BareApi, &context, &variables).await;
+        let _ = schema::operations::introspection::run(&BareApi, &context, &variables).await;
+        let mut subscription = schema::operations::changed::run(&ListenApi, &(), &(), || std::future::ready(Ok(((), ())))).await.unwrap();
+        let _ = subscription.next().await;
+    ",
+    );
+    assert_compiles(&valid);
+    let cases = [
+        (
+            "missing_person",
+            "let _ = schema::operations::read::run(&RootOnlyApi, &context, &variables).await;",
+            "E0277",
+            "GraphQL object `Person`",
+            "objects::Person",
+        ),
+        (
+            "missing_page",
+            "let _ = schema::operations::page::run(&ReadApi, &context, &variables).await;",
+            "E0277",
+            "GraphQL object `PeoplePage`",
+            "objects::PeoplePage",
+        ),
+        (
+            "missing_abstract_member",
+            "let _ = schema::operations::node::run(&ReadApi, &context, &variables).await;",
+            "E0277",
+            "GraphQL object `Other`",
+            "objects::Other",
+        ),
+        (
+            "missing_conditional_person",
+            "let _ = schema::operations::conditional::run(&RootOnlyApi, &context, &variables).await;",
+            "E0277",
+            "GraphQL object `Person`",
+            "objects::Person",
+        ),
+        (
+            "missing_query",
+            "let api = WriteApi(std::sync::Mutex::new(String::new())); let _ = schema::operations::read::run(&api, &context, &variables).await;",
+            "E0277",
+            "GraphQL object `RootQuery`",
+            "objects::RootQuery",
+        ),
+        (
+            "missing_source",
+            "let _ = schema::operations::changed::run(&ReadApi, &(), &(), || std::future::ready(Ok(((), ())))).await;",
+            "E0277",
+            "GraphQL object `RootSubscription`",
+            "objects::RootSubscription",
+        ),
+        (
+            "missing_model",
+            r"struct Broken; impl schema::Schema for Broken { type Request = (); type Loaders = (); type ModelPerson = String; type ModelOther = (); }",
+            "E0046",
+            "ModelPeoplePage",
+            "ModelPeoplePage",
+        ),
+        (
+            "missing_method",
+            r"impl schema::objects::PeoplePage for ReadApi {}",
+            "E0046",
+            "resolve_count",
+            "resolve_count",
+        ),
+        (
+            "incomplete_registry",
+            r"fn complete<T: gqlift::schema::Executable<ReadApi>>() {} complete::<schema::Definition>();",
+            "E0277",
+            "GraphQL object",
+            "objects::",
+        ),
+        (
+            "incomplete_dynamic",
+            r"async fn interpreted(inputs: &schema::dynamic::Inputs<'_>) { let context = gqlift::ResolverContext { request: (), loaders: () ,}; let mut storage = schema::dynamic::Storage::default(); let _ = schema::dynamic::execute(&ReadApi, &context, inputs, &mut storage).await; }",
+            "E0277",
+            "must implement every generated resolver trait",
+            "objects::Other",
+        ),
+    ];
+    for (name, body, code, message, hint) in cases {
+        let source = write(name, body);
+        let output = compile(&source);
+        let diagnostics = &output.diagnostics;
+        assert!(!output.status.success(), "{name} compiled unexpectedly");
+        let errors = output
+            .errors
+            .iter()
+            .filter(|diagnostic| diagnostic["code"]["code"].is_string())
+            .collect::<Vec<_>>();
+        assert!(!errors.is_empty(), "{name}: {diagnostics}");
+        for error in &errors {
+            assert_eq!(error["code"]["code"], code, "{name}: {diagnostics}");
+        }
+        // Dynamic execution reports the umbrella Resolvers contract in the
+        // primary message and identifies the missing object trait in its help.
+        // Registered operations report their selected object traits directly.
+        assert!(
+            errors
+                .iter()
+                .any(|error| error["message"].as_str().unwrap().contains(message)),
+            "{name}: {diagnostics}"
+        );
+        assert!(diagnostics.contains(hint), "{name}: {diagnostics}");
+        assert!(
+            !diagnostics.contains("internal compiler error"),
+            "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "Include paths are Rust string literals."
+)]
+fn operation_contracts_require_schema_from_the_configured_codec() {
+    let out = Path::new(env!("OUT_DIR"));
+    let directory = tempfile::tempdir().unwrap();
+    let codec = CONTRACT_CODEC;
+    let write = |name: &str, generated: &str, companion: &str| {
+        let path = directory.path().join(format!("{name}.rs"));
+        fs::write(&path, format!(
+            "#![allow(dead_code)]\n{codec}\n{companion}\nmod schema {{ include!({:?}); }}\nfn main() {{}}",
+            out.join(generated),
+        )).unwrap();
+        path
+    };
+    let disabled = write("disabled", "scalar-contract-disabled.rs", "");
+    assert_compiles(&disabled);
+    let selected = write("selected", "scalar-contract-selected.rs", "");
+    let output = compile(&selected);
+    assert!(output.status.success(), "{}", output.diagnostics);
+    let enabled = write("missing_schema", "scalar-contract.rs", "");
+    let output = compile(&enabled);
+    let diagnostics = &output.diagnostics;
+    assert!(!output.status.success());
+    assert!(
+        diagnostics.contains("E0277") && diagnostics.contains("ScalarContract"),
+        "{diagnostics}"
+    );
+    let valid = write(
+        "with_schema",
+        "scalar-contract.rs",
+        r"
+        impl gqlift::contract::ScalarContract for Codec {
+            fn json_input() -> gqlift::wiring::serde_json::Value {
+                <std::num::NonZeroU32 as gqlift::contract::ScalarContract>::json_input()
+            }
+            fn json_output() -> gqlift::wiring::serde_json::Value {
+                <std::num::NonZeroU32 as gqlift::contract::ScalarContract>::json_output()
+            }
+        }
+    ",
+    );
+    let output = compile(&valid);
+    assert!(output.status.success(), "{}", output.diagnostics);
+}
+
+const CONTRACT_CODEC: &str = r"
+        pub struct Codec;
+        impl gqlift::scalar::Scalar for Codec {
+            type Value<'a> = std::num::NonZeroU32;
+            fn parse(value: gqlift::scalar::Value<'_>) -> Result<Self::Value<'_>, gqlift::scalar::Error> {
+                <std::num::NonZeroU32 as gqlift::scalar::Scalar>::parse(value)
+            }
+            fn serialize<'a>(value: Self::Value<'a>) -> Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error> {
+                <std::num::NonZeroU32 as gqlift::scalar::Scalar>::serialize(value)
+            }
+            fn borrow<'a, 'input: 'a>(value: &'a Self::Value<'input>) -> Self::Value<'a> { *value }
+        }
+    ";
+
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "Include paths are Rust literals."
+)]
+fn typed_endpoints_reject_cross_operation_wiring() {
+    let directory = tempfile::tempdir().unwrap();
+    let out = Path::new(env!("OUT_DIR"));
+    let companion = r"
+        impl gqlift::contract::ScalarContract for Codec {
+            fn json_input() -> gqlift::wiring::serde_json::Value { <std::num::NonZeroU32 as gqlift::contract::ScalarContract>::json_input() }
+            fn json_output() -> gqlift::wiring::serde_json::Value { Self::json_input() }
+        }
+        use schema::operations::{token, other_token};
+        use gqlift_openapi::{Endpoint, Variables, Decoded};
+    ";
+    let write = |name: &str, body: &str| {
+        let path = directory.path().join(format!("{name}.rs"));
+        fs::write(&path, format!("#![allow(dead_code, unused_imports)]\n{CONTRACT_CODEC}\nmod schema {{ include!({:?}); }}\n{companion}\n{body}\nfn main() {{}}", out.join("scalar-contract.rs"))).unwrap();
+        path
+    };
+    let valid_body = r"
+        fn valid_request(bound: &Variables<'_, token::Op>) { let _ = bound.decode(); }
+        fn valid_response(endpoint: &Endpoint<token::Op>, response: &gqlift::Response<token::Data<'_>>) { let _ = endpoint.encode(response, &mut Vec::new()); }
+        fn valid_execute<'a, A: schema::Schema + schema::objects::Query>(endpoint: &Endpoint<token::Op>, api: &'a A, context: gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Decoded<'a, token::Op>, storage: &'a mut token::Storage<A>) where A::Request: 'a, A::Loaders: 'a {
+            let _ = endpoint.execute(api, &context, inputs, storage);
+        }
+    ";
+    let valid = write("typed_valid", valid_body);
+    assert_compiles(&valid);
+    let cases = [
+        ("wrong_decoder", "fn bad(bound: &Variables<'_, token::Op>) { let _ = other_token::decode_endpoint(bound); }".to_owned(), "E0277"),
+        ("wrong_response", valid_body.replace("Response<token::Data", "Response<other_token::Data"), "E0271"),
+        ("wrong_inputs", valid_body.replace("Decoded<'a, token::Op>", "Decoded<'a, other_token::Op>"), "E0308"),
+    ];
+    for (name, body, code) in cases {
+        let source = write(name, &body);
+        let output = compile(&source);
+        let diagnostics = &output.diagnostics;
+        assert!(
+            !output.status.success() && diagnostics.contains(code),
+            "{name}: {diagnostics}"
+        );
+    }
+}

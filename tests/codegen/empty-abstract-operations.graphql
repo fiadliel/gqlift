@@ -1,0 +1,8 @@
+query EmptyAbstracts($skip: Boolean! = false) {
+  node @skip(if: $skip) { __typename id }
+  emptySelection: node { }
+  nodes { id }
+  requiredNodes { __typename }
+  container { node { id } }
+}
+query RequiredEmptyAbstract { requiredNode { id } }

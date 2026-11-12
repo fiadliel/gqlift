@@ -1,0 +1,6 @@
+type Query { users: [User!]! }
+type User {
+  id: ID!
+  posts(first: Int!): [Post!]!
+}
+type Post { id: ID! score: Int! active: Boolean! title: String! subtitle: String }

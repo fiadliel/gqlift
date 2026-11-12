@@ -1,0 +1,75 @@
+[package]
+name = "gqlift-codegen-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+rust-version = "1.100"
+
+[features]
+depth-tests = []
+telemetry-operations = ["gqlift/telemetry-operations"]
+telemetry-phases = ["gqlift/telemetry-phases"]
+telemetry-resolvers = ["gqlift/telemetry-resolvers"]
+
+opentelemetry = ["gqlift/opentelemetry", "dep:opentelemetry", "dep:opentelemetry_sdk"]
+fastrace = ["gqlift/fastrace", "dep:fastrace"]
+
+[[test]]
+name = "depth"
+required-features = ["depth-tests"]
+
+[[test]]
+name = "interpreted_depth"
+required-features = ["depth-tests"]
+
+[[bench]]
+name = "tuple-probe"
+path = "../../bench/future-layout/probe.rs"
+harness = false
+
+[[bench]]
+name = "scalar-binding"
+path = "../../bench/scalar-inputs/probe.rs"
+harness = false
+
+[dependencies]
+gqlift-loader = { path = "../../crates/gqlift-loader" }
+gqlift = { path = "../../crates/gqlift" }
+futures = "0.3"
+opentelemetry = { version = "0.33", optional = true, default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33", optional = true, default-features = false, features = ["trace"] }
+
+fastrace = { version = "0.7.19", optional = true, features = ["enable"] }
+
+[dev-dependencies]
+criterion.workspace = true
+rstest = { version = "0.29", default-features = false }
+gqlift-axum = { path = "../../crates/gqlift-axum", features = ["openapi", "mcp", "sse", "operation-directives"] }
+axum = { version = "0.8", default-features = false }
+tokio = { version = "1.54", features = ["macros", "rt", "test-util"] }
+tower = { version = "0.5", features = ["util"] }
+gqlift-openapi = { path = "../../crates/gqlift-openapi" }
+gqlift-mcp = { path = "../../crates/gqlift-mcp" }
+gqlift-server = { path = "../../crates/gqlift-server", features = ["interpreter", "operation-directives"] }
+stats_alloc = "0.1.10"
+apollo-compiler.workspace = true
+apollo-parser.workspace = true
+apollo-smith.workspace = true
+arbitrary.workspace = true
+proptest.workspace = true
+tempfile = "3"
+gqlift = { path = "../../crates/gqlift", features = ["interpreter"] }
+insta = { version = "1.49", default-features = false, features = ["json"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[build-dependencies]
+apollo-compiler.workspace = true
+apollo-parser.workspace = true
+apollo-smith.workspace = true
+arbitrary.workspace = true
+proptest.workspace = true
+serde_json = "1"
+gqlift-build = { path = "../../crates/gqlift-build" }
+
+[lints]
+workspace = true

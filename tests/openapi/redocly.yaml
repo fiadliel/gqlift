@@ -1,0 +1,6 @@
+# Validate the published contract against OpenAPI, including reference resolution.
+# Documentation and deployment policy belong to applications using gqlift.
+extends:
+  - spec
+rules:
+  operation-operationId: error

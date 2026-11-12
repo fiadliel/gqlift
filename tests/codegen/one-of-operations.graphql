@@ -1,0 +1,11 @@
+query Choose($choice: Choice!, $numeric: NumericChoice, $choices: [Choice!]) {
+  echo(input: {choice: $choice, numeric: $numeric, choices: $choices})
+}
+query Literal($id: ID!) { echo(input: {choice: {id: $id}}) }
+query DefaultedLiteral($id: ID = "default") { echo(input: {choice: {id: $id}}) }
+query Defaults($input: Envelope! = {choice: {count: 3}}) { echo(input: $input) }
+query Nullable($choice: Choice) { optional(choice: $choice) }
+query OneOfTypes {
+  __type(name: "Choice") { isOneOf inputFields { name type { kind } } }
+  ordinary: __type(name: "Envelope") { isOneOf }
+}

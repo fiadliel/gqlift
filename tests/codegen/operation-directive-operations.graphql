@@ -1,0 +1,12 @@
+query Read($level: Consistency = STRONG, $tag: String! = "variable")
+  @tag(value: "first") @consistency(level: $level) @tag(value: $tag)
+  @options(value: {tags: ["one", "two"]}) { echo }
+query Defaults @consistency { echo }
+query Plain { echo }
+query Invalid @positive(value: 0) { echo }
+query Borrowed($value: Label!) @label(value: $value) { echo }
+mutation Write @tag(value: "write") @consistency(level: STRONG) { echo }
+subscription Watch($value: Label! = "watch") @label(value: $value) @tag(value: "event") { echo }
+subscription Rows($value: Label! = "watch") @label(value: $value) @tag(value: "event") { rows { echo } }
+query Nested @tag(value: "nested") { row { echo } }
+query Optional($value: String) @optional(value: $value) { echo }

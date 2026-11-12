@@ -1,0 +1,17 @@
+directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+directive @context(value: Int!) on QUERY | MUTATION | SUBSCRIPTION
+
+interface Named { value: String! }
+type Item implements Named { value: String! score: Float! }
+type Query {
+    required: String!
+    item: Item!
+    optionalItem: Item
+    items: [Item!]!
+    values: [[Float!]!]!
+    named: Named!
+    semantic: Item @semanticNonNull
+    argument(required: Int! = 1): String!
+}
+type Mutation { first: Item! second: String! }
+type Subscription { item: Item! }

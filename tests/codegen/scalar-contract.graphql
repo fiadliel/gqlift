@@ -1,0 +1,2 @@
+scalar Token
+type Query { count: Int! token(value: Token!): Token! tokens(values: [Token!]!): [Token!]! }

@@ -1,0 +1,66 @@
+scalar Score
+"""Permission assigned to a person."""
+enum Role {
+  """Administrator access."""
+  ADMIN
+  """Legacy member access."""
+  USER @deprecated(reason: "Use ADMIN")
+}
+"""Select one identity."""
+input Choice @oneOf {
+  """Look up by identifier."""
+  id: ID @deprecated(reason: "Use name")
+  name: String
+}
+"""Recursive filtering options."""
+input Filter {
+  """Maximum rows, including nested filters."""
+  limit: Int! = 10 @deprecated
+  ids: [ID!]! = 7 @deprecated(reason: "")
+  next: Filter @deprecated(reason: "")
+  choice: Choice
+}
+type FilterResult { limit: Int! ids: [ID!]! next: FilterResult choice: String }
+type Echo {
+  id: ID!
+  count: Int!
+  ids: [ID!]!
+  role: Role! @deprecated(reason: "Use permissions")
+  score: Score!
+  matrix: [[Int!]]
+  filter: FilterResult
+}
+interface Node { id: ID! }
+type Person implements Node { id: ID! name: String! }
+type Team implements Node { id: ID! title: String! }
+type Query {
+  echo(id: ID!, count: Int!, ids: [ID!]!, role: Role!, score: Score!, matrix: [[Int!]], filter: Filter): Echo!
+  nodes: [Node!]!
+  featured: Person
+  missingPerson: Person
+  missing: String
+  fail: String
+}
+type Mutation { rename(id: ID!, name: String!): Person! }
+
+scalar UUID
+scalar NonNilUUID
+scalar Date
+scalar LocalTime
+scalar LocalDateTime
+scalar Timestamp
+scalar Span
+scalar Label
+type ScalarResult {
+  uuid: UUID!
+  nonNil: NonNilUUID!
+  date: Date!
+  time: LocalTime!
+  datetime: LocalDateTime!
+  timestamp: Timestamp!
+  span: Span!
+  label: Label!
+}
+extend type Query {
+  scalars(uuid: UUID!, nonNil: NonNilUUID!, date: Date!, time: LocalTime!, datetime: LocalDateTime!, timestamp: Timestamp!, span: Span!, label: Label!): ScalarResult!
+}

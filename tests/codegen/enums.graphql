@@ -1,0 +1,13 @@
+enum Status { ACTIVE IN_PROGRESS archived }
+type Query {
+  current: Status!
+  accept(value: Status!): Boolean!
+  echo(value: Status!): Status!
+  optional(value: Status): Status
+  defaulted(value: Status = IN_PROGRESS): Status
+  required(value: Status! = ACTIVE): Status!
+  statuses(values: [Status]): [Status]
+  matrix(values: [[Status!]!]!): [[Status!]!]!
+}
+type Mutation { setStatus(value: Status!): Person! }
+type Person { status: Status! previousStatus: Status history: [Status!]! }

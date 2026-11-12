@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/people/1?prefix=Hi%20there",
+  "request": {},
+  "expected": {
+    "id": "1",
+    "name": "Ada",
+    "active": true,
+    "greeting": "Hi there, Ada!",
+    "note": "Quotes: \"hello\"; newline:\n; Unicode: λ"
+  }
+}

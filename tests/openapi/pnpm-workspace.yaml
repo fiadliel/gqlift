@@ -1,0 +1,22 @@
+allowBuilds:
+  esbuild: true
+overrides:
+  'js-yaml@<4.3.2': 4.3.2
+minimumReleaseAgeExclude:
+  - '@redocly/cli@2.85.0'
+  - '@kubb/adapter-oas@5.29.0'
+  - '@kubb/ast@5.29.0'
+  - '@kubb/cli@5.29.0'
+  - '@kubb/core@5.29.0'
+  - '@kubb/kit@5.29.0'
+  - '@kubb/mcp@5.29.0'
+  - '@kubb/parser-md@5.29.0'
+  - '@kubb/parser-ts@5.29.0'
+  - '@kubb/plugin-barrel@5.29.0'
+  - '@kubb/plugin-client@6.7.5'
+  - '@kubb/plugin-fetch@6.7.5'
+  - '@kubb/plugin-ts@6.0.4'
+  - '@kubb/renderer-jsx@5.29.0'
+  - '@kubb/studio@5.29.0'
+  - kubb@5.29.0
+  - unplugin-kubb@5.29.0

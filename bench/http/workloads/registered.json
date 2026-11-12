@@ -1,0 +1,12 @@
+{
+  "request": {
+    "operationName": "People",
+    "variables": {"ids": ["1", "2"], "prefix": "", "withNote": false}
+  },
+  "expected": {
+    "data": {"people": [
+      {"id": "1", "name": "Ada", "status": "ACTIVE"},
+      {"id": "2", "name": "Grace", "status": "ACTIVE"}
+    ]}
+  }
+}

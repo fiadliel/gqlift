@@ -1,0 +1,65 @@
+---
+source: tests/codegen/tests/inputs.rs
+expression: body
+---
+{
+  "data": null,
+  "errors": [
+    {
+      "extensions": {
+        "code": "profile_unavailable",
+        "detail": {
+          "attempt": 2,
+          "delay": 0.5,
+          "labels": [
+            "profile",
+            null
+          ]
+        },
+        "retryable": true
+      },
+      "locations": [
+        {
+          "column": 5,
+          "line": 3
+        },
+        {
+          "column": 5,
+          "line": 4
+        }
+      ],
+      "message": "Profile 7 is temporarily unavailable",
+      "path": [
+        "first",
+        0,
+        "left"
+      ]
+    },
+    {
+      "extensions": {
+        "code": "profile_unavailable",
+        "detail": {
+          "attempt": 2,
+          "delay": 0.5,
+          "labels": [
+            "profile",
+            null
+          ]
+        },
+        "retryable": true
+      },
+      "locations": [
+        {
+          "column": 5,
+          "line": 7
+        }
+      ],
+      "message": "Profile 7 is temporarily unavailable",
+      "path": [
+        "second",
+        0,
+        "right"
+      ]
+    }
+  ]
+}

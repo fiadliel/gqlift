@@ -1,0 +1,7 @@
+query Hello {
+  message: greeting
+  note
+  score
+}
+
+query Empty {}

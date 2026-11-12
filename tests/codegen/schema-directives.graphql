@@ -1,0 +1,64 @@
+"A role requirement, read explicitly by the application."
+directive @auth(
+  "Required role."
+  role: Role! = USER
+  alternatives: [Role!]! = []
+  policy: Policy
+  label: Label
+  matrix: [[Int]]
+  explanation: String = "default"
+) on FIELD_DEFINITION | OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on
+  SCHEMA | SCALAR | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION |
+  INTERFACE | UNION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION |
+  DIRECTIVE_DEFINITION
+directive @marker on FIELD_DEFINITION
+directive @unapplied(value: Label!) on FIELD_DEFINITION
+directive @clone(value: Int!) on FIELD_DEFINITION
+directive @cloneFrom on FIELD_DEFINITION
+directive @fmt on FIELD_DEFINITION
+directive @iter(name: String!) repeatable on FIELD_DEFINITION
+directive @len on FIELD_DEFINITION
+directive @isEmpty on FIELD_DEFINITION
+directive @values on FIELD_DEFINITION
+directive @new on FIELD_DEFINITION
+directive @intoIter on FIELD_DEFINITION
+directive @type(type: Int!) on FIELD_DEFINITION
+directive @legacy(note: String @deprecated) @tag(name: "security") on FIELD_DEFINITION
+extend directive @legacy @deprecated(reason: "Use auth")
+
+schema @tag(name: "schema") { query: Query mutation: Mutation subscription: Subscription }
+scalar Label @tag(name: "scalar")
+scalar Positive
+enum Role @tag(name: "enum") { USER ADMIN @tag(name: "value") }
+input Choice @oneOf { id: ID name: String }
+input Policy @tag(name: "input") {
+  enabled: Boolean! = true
+  note: String @tag(name: "input-field")
+  defaultNote: String = "nested-default"
+  positive: Positive = 3
+  child: Policy
+  choice: Choice
+}
+interface Node @auth(role: ADMIN) @tag(name: "interface") {
+  id: ID! @auth(role: ADMIN)
+}
+type Person implements Node { id: ID! }
+union Result @tag(name: "union") = Person
+type Query @tag(name: "base") {
+  secret: String!
+    @tag(name: "before")
+    @auth(role: ADMIN, alternatives: USER, policy: {
+      note: null, child: { enabled: false }, choice: {id: 7}
+    }, label: "audit", matrix: [1, [2, null], null], explanation: null)
+    @tag(name: "after")
+  public: String! @tag(name: "é") @marker @type(type: 9)
+    @clone(value: 7) @cloneFrom @fmt @iter(name: "first") @iter(name: "second")
+    @len @isEmpty @values @new @intoIter
+  echo(value: String @tag(name: "argument")): String! @auth
+  person: Person!
+}
+extend type Query @tag(name: "extension")
+type Mutation { write: String! @auth(role: ADMIN) }
+type Subscription { events: String! @auth(role: ADMIN) }

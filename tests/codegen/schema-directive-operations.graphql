@@ -1,0 +1,2 @@
+query Read { secret public echo(value: "hello") person { id } }
+mutation Write { write }

@@ -1,0 +1,9 @@
+scalar Opaque
+input Leaf { value: Opaque! }
+input Node { value: Opaque next: Node }
+input Choice @oneOf { object: Leaf next: Choice }
+input Envelope { choice: Choice! nodes: [Node!]! }
+type Query {
+  direct(value: Opaque!): Opaque!
+  nested(input: Envelope!): Opaque!
+}

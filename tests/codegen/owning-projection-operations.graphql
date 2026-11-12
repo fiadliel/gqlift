@@ -1,0 +1,26 @@
+query Views {
+  person {
+    name
+    uppercaseName
+    label(prefix: "Dr. ")
+    team { name }
+    groups { name }
+    address { city { name } }
+    children {
+      name
+      address { city { name } }
+      children { name }
+    }
+  }
+  company {
+    name
+    address { city { name } }
+    teams { name }
+    headcount
+    location {
+      __typename
+      ... on Address { city { name } }
+      ... on Team { name }
+    }
+  }
+}

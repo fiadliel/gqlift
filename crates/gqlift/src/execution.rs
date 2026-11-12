@@ -1,0 +1,855 @@
+//! Per-execution error behavior and optional budgets cancelled at query or mutation-root boundaries.
+
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::{Context, Poll, Waker},
+};
+
+use crate::ResolverError;
+
+/// How execution errors affect the GraphQL response.
+///
+/// This is selected per execution, independently of schema nullability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ErrorBehavior {
+    /// Bubble errors through non-null positions to the nearest nullable ancestor.
+    #[default]
+    Propagate,
+    /// Replace only the failed position with null, including non-null positions.
+    /// Clients must inspect error paths before reading these values.
+    Null,
+}
+
+impl<'de> serde::Deserialize<'de> for ErrorBehavior {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // JSON's enum deserializer also accepts externally tagged objects.
+        // A request's onError property must be a string.
+        struct Visitor;
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = ErrorBehavior;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("PROPAGATE or NULL")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                match value {
+                    "PROPAGATE" => Ok(ErrorBehavior::Propagate),
+                    "NULL" => Ok(ErrorBehavior::Null),
+                    _ => Err(E::unknown_variant(value, &["PROPAGATE", "NULL"])),
+                }
+            }
+        }
+        deserializer.deserialize_str(Visitor)
+    }
+}
+
+/// Limits shared by one execution. Zero admits no work of that kind.
+#[derive(Clone, Copy, Debug, bon::Builder)]
+#[non_exhaustive]
+pub struct ExecutionLimits {
+    /// Maximum field resolver calls, across all parent rows.
+    #[builder(default = 10_000)]
+    pub max_resolver_calls: usize,
+    /// Maximum returned GraphQL list items, including nested lists and null items.
+    #[builder(default = 100_000)]
+    pub max_list_items: usize,
+    /// Maximum encoded JSON response bytes.
+    #[builder(default = 16 * 1024 * 1024)]
+    pub max_response_bytes: usize,
+}
+impl Default for ExecutionLimits {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
+/// Work admitted by an operation budget.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ExecutionStats {
+    /// Admitted resolver calls, including calls interrupted later.
+    pub resolver_calls: usize,
+    /// Admitted list items.
+    pub list_items: usize,
+    /// Encoded response bytes admitted during serialization.
+    pub response_bytes: usize,
+    /// Whether a limit stopped execution.
+    pub stopped: bool,
+}
+#[derive(Default)]
+struct State {
+    stats: ExecutionStats,
+    error: Option<ResolverError>,
+    waker: Option<Waker>,
+}
+
+/// Create one fresh budget per operation; do not share it across concurrent executions.
+///
+/// Budgeted queries discard their data on exhaustion. Mutations preserve completed
+/// roots where nullability permits. Cancellation cannot roll back writes or
+/// preempt synchronous resolver work.
+pub struct ExecutionBudget {
+    limits: ExecutionLimits,
+    state: Mutex<State>,
+    stopped: AtomicBool,
+}
+impl ExecutionBudget {
+    /// Start an unused budget.
+    #[must_use]
+    pub fn new(limits: ExecutionLimits) -> Self {
+        Self {
+            limits,
+            state: Mutex::default(),
+            stopped: AtomicBool::new(false),
+        }
+    }
+    /// Read the admitted work and stop state.
+    #[must_use]
+    pub fn stats(&self) -> ExecutionStats {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stats
+    }
+    fn charge(&self, items: Option<usize>) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.error.is_some() {
+            return false;
+        }
+        let (counter, amount, limit, resource) = match items {
+            None => (
+                &mut state.stats.resolver_calls,
+                1,
+                self.limits.max_resolver_calls,
+                "resolver_calls",
+            ),
+            Some(n) => (
+                &mut state.stats.list_items,
+                n,
+                self.limits.max_list_items,
+                "list_items",
+            ),
+        };
+        if let Some(next) = counter.checked_add(amount).filter(|n| *n <= limit) {
+            *counter = next;
+            return true;
+        }
+        state.error = Some(
+            ResolverError::builder()
+                .message(format!("{resource} exceeds {limit}"))
+                .code("execution_limit")
+                .extension("resource", resource)
+                .extension("limit", limit.to_string())
+                .build(),
+        );
+        state.stats.stopped = true;
+        self.stopped.store(true, Ordering::Relaxed);
+        let waker = state.waker.take();
+        drop(state);
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+        false
+    }
+    /// Reserve returned items before publication or descendant execution.
+    #[doc(hidden)]
+    pub fn list_items(&self, n: usize) -> bool {
+        self.charge(Some(n))
+    }
+    pub(crate) fn max_response_bytes(&self) -> usize {
+        self.limits.max_response_bytes
+    }
+    pub(crate) fn record_response_bytes(&self, bytes: usize) {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stats
+            .response_bytes = bytes;
+    }
+    pub(crate) fn response_limit_exceeded(&self) -> ResolverError {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let limit = self.limits.max_response_bytes;
+        let error = ResolverError::builder()
+            .message(format!("response_bytes exceeds {limit}"))
+            .code("execution_limit")
+            .extension("resource", "response_bytes")
+            .extension("limit", limit.to_string())
+            .build();
+        if state.error.is_none() {
+            state.error = Some(error.clone());
+        }
+        state.stats.stopped = true;
+        self.stopped.store(true, Ordering::Relaxed);
+        error
+    }
+    fn error(&self) -> Option<ResolverError> {
+        if !self.stopped.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .error
+            .clone()
+    }
+    fn register(&self, waker: &Waker) {
+        if self
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waker
+            .as_ref()
+            .is_some_and(|old| old.will_wake(waker))
+        {
+            return;
+        }
+        let next = waker.clone();
+        let old = self
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waker
+            .replace(next);
+        drop(old);
+    }
+}
+
+/// Result-size check applied when a budgeted field resolves.
+#[doc(hidden)]
+pub trait ListCheck<T>: Send + Sync {
+    fn check(&self, value: &T, budget: &ExecutionBudget) -> bool;
+}
+/// Zero-sized check for non-list fields.
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct NoCheck;
+impl<T> ListCheck<T> for NoCheck {
+    #[inline]
+    fn check(&self, _: &T, _: &ExecutionBudget) -> bool {
+        true
+    }
+}
+impl<T> ListCheck<T> for fn(&T, &ExecutionBudget) -> bool {
+    #[inline]
+    fn check(&self, value: &T, budget: &ExecutionBudget) -> bool {
+        self(value, budget)
+    }
+}
+
+pin_project_lite::pin_project! {
+    /// A denied field stays pending until its execution boundary is dropped.
+    ///
+    /// Every budgeted caller must enclose this future in `query`, `optional_query`,
+    /// or `root`: the owner reports the single budget error and drops unfinished
+    /// fields. Without that boundary a denied field will never complete or arrange
+    /// its own wakeup.
+    #[project = CountedProj]
+    #[doc(hidden)]
+    pub enum Counted<'a, F, C> {
+        Denied,
+        Unrestricted {
+            #[pin]
+            future: F,
+        },
+        Budgeted {
+            #[pin]
+            future: F,
+            budget: &'a ExecutionBudget,
+            check: C,
+        },
+    }
+}
+impl<F: Future<Output = crate::Result<T>>, T, C: ListCheck<T>> Future for Counted<'_, F, C> {
+    type Output = crate::Result<T>;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match self.project() {
+            CountedProj::Denied => Poll::Pending,
+            CountedProj::Unrestricted { future } => future.poll(cx),
+            CountedProj::Budgeted {
+                future,
+                budget,
+                check,
+            } => {
+                if budget.stopped.load(Ordering::Relaxed) {
+                    return Poll::Pending;
+                }
+                match future.poll(cx) {
+                    Poll::Ready(Ok(value)) if !check.check(&value, budget) => Poll::Pending,
+                    other => other,
+                }
+            }
+        }
+    }
+}
+
+/// Owns cancellation of the entire query or currently executing mutation root.
+#[doc(hidden)]
+pub struct Boundary<'a, F, H> {
+    future: Pin<Box<F>>,
+    budget: &'a ExecutionBudget,
+    abort: Option<H>,
+}
+impl<F: Future, H> Boundary<'_, F, H> {
+    fn poll_work(&mut self, cx: &mut Context<'_>) -> Result<Poll<F::Output>, ResolverError> {
+        self.budget.register(cx.waker());
+        if let Some(error) = self.budget.error() {
+            return Err(error);
+        }
+        let result = self.future.as_mut().poll(cx);
+        // Exhaustion wins even when this poll finishes a mutation root: that
+        // root is reported as interrupted rather than retaining its result.
+        if let Some(error) = self.budget.error() {
+            return Err(error);
+        }
+        Ok(result)
+    }
+}
+impl<F: Future, H: FnOnce(ResolverError) -> F::Output + Unpin> Future for Boundary<'_, F, H> {
+    type Output = F::Output;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        this.poll_work(cx)
+            .unwrap_or_else(|error| Poll::Ready(this.abort.take().expect("active boundary")(error)))
+    }
+}
+impl<F, H> Drop for Boundary<'_, F, H> {
+    fn drop(&mut self) {
+        let waker = self
+            .budget
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waker
+            .take();
+        drop(waker);
+    }
+}
+
+pin_project_lite::pin_project! {
+    /// Mutation-root cancellation boundary without boxing unbudgeted roots.
+    #[project = RootBoundaryProj]
+    #[doc(hidden)]
+    pub enum RootBoundary<'a, F, H> {
+        Unrestricted { #[pin] future: F },
+        Budgeted { boundary: Boundary<'a, F, H> },
+    }
+}
+impl<F: Future, H: FnOnce(ResolverError) -> F::Output + Unpin> Future for RootBoundary<'_, F, H> {
+    type Output = F::Output;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match self.project() {
+            RootBoundaryProj::Unrestricted { future } => future.poll(cx),
+            RootBoundaryProj::Budgeted { boundary } => Pin::new(boundary).poll(cx),
+        }
+    }
+}
+
+/// Query cancellation produces an operation error without retaining partial data.
+#[doc(hidden)]
+pub struct QueryBoundary<'a, F> {
+    inner: Boundary<'a, F, ()>,
+}
+impl<F: Future<Output = crate::Response<D>>, D> Future for QueryBoundary<'_, F> {
+    type Output = crate::Response<D>;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        self.get_mut()
+            .inner
+            .poll_work(cx)
+            .unwrap_or_else(|error| Poll::Ready(crate::wiring::aborted(error)))
+    }
+}
+/// Cancel a whole query while retaining ordinary mutation-root cancellation separately.
+#[doc(hidden)]
+pub fn query<F>(budget: &ExecutionBudget, future: F) -> QueryBoundary<'_, F> {
+    QueryBoundary {
+        inner: Boundary {
+            future: Box::pin(future),
+            budget,
+            abort: None,
+        },
+    }
+}
+
+pin_project_lite::pin_project! {
+    /// Optional query cancellation boundary without boxing unbudgeted queries.
+    #[project = OptionalQueryBoundaryProj]
+    #[doc(hidden)]
+    pub enum OptionalQueryBoundary<'a, F> {
+        Unrestricted { #[pin] future: F },
+        Budgeted { boundary: QueryBoundary<'a, F> },
+    }
+}
+impl<F: Future<Output = crate::Response<D>>, D> Future for OptionalQueryBoundary<'_, F> {
+    type Output = crate::Response<D>;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        match self.project() {
+            OptionalQueryBoundaryProj::Unrestricted { future } => future.poll(cx),
+            OptionalQueryBoundaryProj::Budgeted { boundary } => Pin::new(boundary).poll(cx),
+        }
+    }
+}
+/// Wrap a query in a cancellation boundary only when an explicit budget is active.
+#[doc(hidden)]
+#[inline]
+pub fn optional_query<F>(
+    budget: Option<&ExecutionBudget>,
+    future: F,
+) -> OptionalQueryBoundary<'_, F> {
+    match budget {
+        Some(budget) => OptionalQueryBoundary::Budgeted {
+            boundary: query(budget, future),
+        },
+        None => OptionalQueryBoundary::Unrestricted { future },
+    }
+}
+
+/// Whether the active execution budget has been exhausted.
+#[doc(hidden)]
+#[inline]
+#[must_use]
+pub fn stopped(budget: Option<&ExecutionBudget>) -> bool {
+    budget.is_some_and(|budget| budget.stopped.load(Ordering::Relaxed))
+}
+
+/// Charge returned list items against the active budget, if any.
+#[doc(hidden)]
+#[inline]
+pub fn check_result<T>(
+    budget: Option<&ExecutionBudget>,
+    value: &T,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> bool {
+    budget.is_none_or(|budget| check(value, budget))
+}
+
+/// Admit and wrap an asynchronous field resolver with optional budget accounting.
+#[doc(hidden)]
+#[inline]
+pub fn field<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
+    budget: Option<&'a ExecutionBudget>,
+    create: impl FnOnce() -> F,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> Counted<'a, F, fn(&T, &ExecutionBudget) -> bool> {
+    match budget {
+        None => Counted::Unrestricted { future: create() },
+        Some(budget) => {
+            if budget.charge(None) {
+                Counted::Budgeted {
+                    future: create(),
+                    budget,
+                    check,
+                }
+            } else {
+                Counted::Denied
+            }
+        }
+    }
+}
+
+/// Admit and wrap a non-list asynchronous field resolver without storing a check pointer.
+#[doc(hidden)]
+#[inline]
+pub fn field_unchecked<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
+    budget: Option<&'a ExecutionBudget>,
+    create: impl FnOnce() -> F,
+) -> Counted<'a, F, NoCheck> {
+    match budget {
+        None => Counted::Unrestricted { future: create() },
+        Some(budget) => {
+            if budget.charge(None) {
+                Counted::Budgeted {
+                    future: create(),
+                    budget,
+                    check: NoCheck,
+                }
+            } else {
+                Counted::Denied
+            }
+        }
+    }
+}
+
+/// Wrap an already-admitted asynchronous field resolver with optional budget accounting.
+#[doc(hidden)]
+#[inline]
+pub fn admitted_field<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
+    budget: Option<&'a ExecutionBudget>,
+    create: impl FnOnce() -> F,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> Counted<'a, F, fn(&T, &ExecutionBudget) -> bool> {
+    match budget {
+        None => Counted::Unrestricted { future: create() },
+        Some(budget) => Counted::Budgeted {
+            future: create(),
+            budget,
+            check,
+        },
+    }
+}
+
+/// Wrap an already-admitted non-list asynchronous field resolver without storing a check pointer.
+#[doc(hidden)]
+#[inline]
+pub fn admitted_field_unchecked<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
+    budget: Option<&'a ExecutionBudget>,
+    create: impl FnOnce() -> F,
+) -> Counted<'a, F, NoCheck> {
+    match budget {
+        None => Counted::Unrestricted { future: create() },
+        Some(budget) => Counted::Budgeted {
+            future: create(),
+            budget,
+            check: NoCheck,
+        },
+    }
+}
+
+/// Admit and run a synchronous resolver or guard with optional budget accounting.
+#[doc(hidden)]
+#[inline]
+pub fn ready<T>(
+    budget: Option<&ExecutionBudget>,
+    create: impl FnOnce() -> crate::Result<T>,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> crate::Result<T> {
+    let Some(budget) = budget else {
+        return create();
+    };
+    if !budget.charge(None) {
+        return Err(budget.error().expect("exhausted budget"));
+    }
+    let value = create()?;
+    if !check(&value, budget) {
+        return Err(budget.error().expect("exhausted budget"));
+    }
+    Ok(value)
+}
+
+/// Enclose a serial mutation root in a cancellation boundary when a budget is active.
+#[doc(hidden)]
+#[inline]
+pub fn root<
+    'a,
+    F: Future + Send + 'a,
+    H: FnOnce(ResolverError) -> F::Output + Send + Unpin + 'a,
+>(
+    budget: Option<&'a ExecutionBudget>,
+    future: F,
+    abort: H,
+) -> RootBoundary<'a, F, H> {
+    match budget {
+        Some(budget) => RootBoundary::Budgeted {
+            boundary: Boundary {
+                future: Box::pin(future),
+                budget,
+                abort: Some(abort),
+            },
+        },
+        None => RootBoundary::Unrestricted { future },
+    }
+}
+
+// Keep list accounting outside each boxed resolver future.
+pub(crate) enum FieldSlot<F, T> {
+    Running(F),
+    Done(crate::Result<T>),
+}
+
+pin_project_lite::pin_project! {
+    struct Fields<'a, F, T> {
+        slots: Vec<FieldSlot<F, T>>,
+        budget: Option<&'a ExecutionBudget>,
+        check: fn(&T, &ExecutionBudget) -> bool,
+    }
+}
+
+impl<F: Future<Output = crate::Result<T>> + Unpin, T> Future for Fields<'_, F, T> {
+    type Output = Vec<crate::Result<T>>;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.project();
+        let mut pending = false;
+        for slot in this.slots.iter_mut() {
+            if stopped(*this.budget) {
+                return Poll::Pending;
+            }
+            if let FieldSlot::Running(future) = slot {
+                match Pin::new(future).poll(cx) {
+                    Poll::Pending => pending = true,
+                    Poll::Ready(result) => {
+                        if let Ok(value) = &result
+                            && !check_result(*this.budget, value, *this.check)
+                        {
+                            return Poll::Pending;
+                        }
+                        *slot = FieldSlot::Done(result);
+                    }
+                }
+            }
+        }
+        if pending {
+            Poll::Pending
+        } else {
+            let slots = std::mem::take(this.slots);
+            let mut results = Vec::with_capacity(slots.len());
+            for slot in slots {
+                if let FieldSlot::Done(result) = slot {
+                    results.push(result);
+                }
+            }
+            Poll::Ready(results)
+        }
+    }
+}
+
+/// Join admitted movable resolver futures with one shared accounting state.
+pub(crate) fn join_fields<
+    'a,
+    T: Send + 'a,
+    F: Future<Output = crate::Result<T>> + Send + Unpin + 'a,
+>(
+    slots: Vec<FieldSlot<F, T>>,
+    budget: Option<&'a ExecutionBudget>,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> impl Future<Output = Vec<crate::Result<T>>> + Send + 'a {
+    Fields {
+        slots,
+        budget,
+        check,
+    }
+}
+
+/// Outcome of admitting a reached selection against argument validity, authorization, and budget.
+#[doc(hidden)]
+#[derive(Debug)]
+pub enum SelectionAdmission<A> {
+    /// No parent rows reached this selection.
+    Empty,
+    /// Proceed to resolve the selection (row 0 is already admitted).
+    Admitted(A),
+    /// Selection failed before resolver execution (argument error or authorization denial).
+    Denied(ResolverError),
+    /// Operation budget was exhausted; caller must park until its cancellation boundary drops it.
+    Stopped,
+}
+
+/// Admit a reached selection against argument errors, authorization, and the execution budget.
+///
+/// Zero-row selections skip argument errors, authorization, and charging.
+/// Otherwise argument failures precede authorization and charge no resolver calls.
+/// When `count > 0` and arguments are valid, row 0 is charged while running `authorize`.
+/// On denial, remaining reached rows (`1..count`) are charged so denial accounting
+/// matches per-row resolver charging.
+#[doc(hidden)]
+pub fn admit_selection<A>(
+    budget: Option<&ExecutionBudget>,
+    count: usize,
+    arguments: Result<A, &crate::input::InputError>,
+    authorize: impl FnOnce() -> crate::Result<()>,
+) -> SelectionAdmission<A> {
+    let outcome = if count == 0 {
+        Ok(None)
+    } else {
+        match arguments {
+            Err(error) => Err(error.resolver_error()),
+            Ok(arguments) => {
+                let decision = ready(budget, authorize, |(), _| true);
+                if decision.is_err() {
+                    for _ in 1..count {
+                        if stopped(budget) {
+                            break;
+                        }
+                        let _ = ready(budget, || Ok(()), |(), _| true);
+                    }
+                }
+                decision.map(|()| Some(arguments))
+            }
+        }
+    };
+    if stopped(budget) {
+        SelectionAdmission::Stopped
+    } else {
+        match outcome {
+            Ok(None) => SelectionAdmission::Empty,
+            Ok(Some(arguments)) => SelectionAdmission::Admitted(arguments),
+            Err(error) => SelectionAdmission::Denied(error),
+        }
+    }
+}
+
+// State Send explicitly across the generated dispatch boundary. Inferring it
+// through the loader driver's opaque future fails for borrowed schema families.
+#[doc(hidden)]
+pub fn drive<'a, C: Sync + 'a, L: gqlift_loader::Serve<C> + 'a, F: Future + Send + 'a>(
+    operation: F,
+    loaders: &'a L,
+    context: &'a C,
+) -> impl Future<Output = F::Output> + Send + 'a {
+    gqlift_loader::drive(operation, loaders, context)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExecutionBudget, ExecutionLimits, SelectionAdmission, admit_selection, ready};
+    use crate::{ResolverError, input::InputError};
+
+    fn sample_input_error() -> InputError {
+        InputError::new("invalid_argument")
+    }
+
+    #[test]
+    fn admit_selection_zero_count_skips_authorize_and_charging() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 0,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let mut called = false;
+        let outcome = admit_selection(Some(&budget), 0, Ok(&42), || {
+            called = true;
+            Ok(())
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Empty);
+        assert!(!called);
+        assert_eq!(budget.stats().resolver_calls, 0);
+        assert!(!budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_zero_count_ignores_argument_error() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 5,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let err = sample_input_error();
+        let mut called = false;
+        let outcome = admit_selection::<()>(Some(&budget), 0, Err(&err), || {
+            called = true;
+            Ok(())
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Empty);
+        assert!(!called);
+        assert_eq!(budget.stats().resolver_calls, 0);
+        assert!(!budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_argument_error_precedes_authorization_without_charging() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 5,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let err = sample_input_error();
+        let mut called = false;
+        let outcome = admit_selection::<()>(Some(&budget), 3, Err(&err), || {
+            called = true;
+            Ok(())
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Denied(_));
+        assert!(!called);
+        assert_eq!(budget.stats().resolver_calls, 0);
+    }
+
+    #[test]
+    fn admit_selection_argument_error_with_exhausted_budget_returns_stopped() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 0,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        // Trigger exhaustion on the budget first.
+        let _ = ready(Some(&budget), || Ok(()), |(), _| true);
+        assert!(budget.stats().stopped);
+
+        let err = sample_input_error();
+        let mut called = false;
+        let outcome = admit_selection::<()>(Some(&budget), 2, Err(&err), || {
+            called = true;
+            Ok(())
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Stopped);
+        assert!(!called);
+    }
+
+    #[test]
+    fn admit_selection_success_charges_first_row_only() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 5,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let outcome = admit_selection(Some(&budget), 4, Ok(&42), || Ok(()));
+        std::assert_matches!(outcome, SelectionAdmission::Admitted(&42));
+        assert_eq!(budget.stats().resolver_calls, 1);
+        assert!(!budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_denial_charges_all_reached_rows() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 5,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let outcome = admit_selection(Some(&budget), 3, Ok(()), || {
+            Err(ResolverError::new("denied", "forbidden"))
+        });
+        match outcome {
+            SelectionAdmission::Denied(error) => assert_eq!(error.code(), Some("forbidden")),
+            _ => panic!("expected denied"),
+        }
+        assert_eq!(budget.stats().resolver_calls, 3);
+        assert!(!budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_denial_stops_when_budget_exhausted() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 2,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let outcome = admit_selection(Some(&budget), 3, Ok(()), || {
+            Err(ResolverError::new("denied", "forbidden"))
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Stopped);
+        assert_eq!(budget.stats().resolver_calls, 2);
+        assert!(budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_exhausted_budget_skips_authorize() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 0,
+            max_list_items: 0,
+            max_response_bytes: usize::MAX,
+        });
+        let mut called = false;
+        let outcome = admit_selection(Some(&budget), 1, Ok(()), || {
+            called = true;
+            Ok(())
+        });
+        std::assert_matches!(outcome, SelectionAdmission::Stopped);
+        assert!(!called);
+        assert!(budget.stats().stopped);
+    }
+
+    #[test]
+    fn admit_selection_unrestricted_mode() {
+        let ok = admit_selection(None, 3, Ok(&7), || Ok(()));
+        std::assert_matches!(ok, SelectionAdmission::Admitted(&7));
+
+        let denied = admit_selection(None, 3, Ok(()), || {
+            Err(ResolverError::new("denied", "forbidden"))
+        });
+        std::assert_matches!(denied, SelectionAdmission::Denied(_));
+    }
+}

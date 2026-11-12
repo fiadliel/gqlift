@@ -1,0 +1,23 @@
+schema { query: _1 subscription: _1Subscription }
+
+type _1 {
+  _1Object(_1Input: _1Input!, _: Int!, choice: _1Choice!): _1Object!
+  _: Int!
+  interface: _1Interface
+  union: _1Union
+}
+
+type _1Object implements _1Interface {
+  _: Int!
+  enumValue: _1Enum!
+  scalarValue: _1Scalar!
+}
+
+interface _1Interface { _: Int! }
+union _1Union = _1Object
+enum _1Enum { _1Value _ }
+scalar _1Scalar
+input _1Input { _1Input: Int! _: Int! }
+input _1Choice @oneOf { _1Value: Int _: Int }
+
+type _1Subscription { _1Field: Int! _: Int! }

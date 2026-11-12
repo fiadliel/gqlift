@@ -1,0 +1,50 @@
+query Echo($value: PositiveU32!) { echo(value: $value) }
+query Optional($value: PositiveU32) { optional(value: $value) }
+query Defaults { defaulted explicit: defaulted(value: null) invalidDefault }
+query Bounds($percentage: Percentage!, $signed: SignedRange!, $huge: Huge!) {
+  percent(value: $percentage)
+  signed(value: $signed)
+  huge(value: $huge)
+}
+query Text($value: Label!, $values: [Label!]!) {
+  label(value: $value)
+  labels(values: $values)
+}
+query Nested($input: Filter!) { nested(input: $input) }
+query Literals {
+  echo(value: 4294967295)
+  percent(value: 100)
+  signed(value: -5)
+  huge(value: 18446744073709551615)
+  label(value: "literal")
+  labels(values: ["one", "two"])
+  item { value label }
+}
+query InvalidLiteral { optional(value: 0) echo(value: 1) }
+query FloatLiteral { optional(value: 1.0) }
+query BadOutput { bad badList }
+query RequiredOutput { badRequired echo(value: 1) }
+query Introspection { __type(name: "Percentage") { kind name specifiedByURL } }
+
+query Object($value: JSONObject!) { object(value: $value) }
+query Objects($values: [JSONObject!]!) { objects(values: $values) }
+query Coordinates($value: Coordinates!) { coordinates(value: $value) }
+query StructuredLiterals {
+  object(value: {nested: [null, {text: "literal", integer: 18446744073709551615, float: -0.0, boolean: true}]})
+  coordinates(value: [3, 4])
+}
+query StructuredDefaults($value: Coordinates! = [5, 6], $input: Filter! = {}) {
+  coordinates(value: $value)
+  schema: coordinates
+  filteredObject(input: $input)
+}
+query ObjectMembers($missing: JSONObject, $present: JSONObject) {
+  object(value: {omitted: $missing, provided: $present, list: [$missing, $present]})
+}
+query InvalidCoordinates { coordinates(value: [1, 100]) }
+query BadStructuredOutput { badObject badLargeObject badObjects }
+query RequiredStructuredOutput { badObjectRequired }
+query SharedObject($value: JSONObject!) {
+  first: object(value: $value)
+  second: object(value: $value)
+}

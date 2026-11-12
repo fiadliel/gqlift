@@ -1,0 +1,37 @@
+"""The fixture schema."""
+schema { query: Root mutation: Writes }
+
+"""A repeatable annotation."""
+directive @label(text: String = "tag", old: String @deprecated) repeatable on FIELD_DEFINITION | OBJECT
+directive @legacy @deprecated(reason: "Use label") on FIELD_DEFINITION
+
+type Root { greeting: String! schema: String! type: String! }
+type Writes { reset: Boolean! }
+
+interface Node { id: ID! }
+interface Resource implements Node { id: ID! }
+"""A person, intentionally unreachable from the root."""
+type Person implements Node & Resource {
+  id: ID!
+  name(prefix: String = "x", old: String @deprecated): String!
+  oldName: String @deprecated(reason: "Use name")
+  children: [Person!]!
+}
+extend type Person { extension: Boolean }
+type Team implements Node { id: ID! }
+union Search = Team | Person
+
+enum Status {
+  ACTIVE
+  ARCHIVED @deprecated(reason: "Old")
+  RETIRED @deprecated(reason: "")
+}
+input Filter {
+  text: String = "a\"b"
+  mode: Status = ACTIVE
+  children: [Filter!]! = []
+  old: String @deprecated
+  marker: String @deprecated(reason: "")
+}
+
+scalar URL @specifiedBy(url: "https://example.com/url")

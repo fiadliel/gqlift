@@ -1,0 +1,288 @@
+# HTTP, SSE, and WebSocket transport
+
+Reference for `gqlift-server` and `gqlift-axum` HTTP request handling, status
+codes, preparation limits, execution budgets, caching, GraphQL-over-SSE, and
+GraphQL-over-WebSocket.
+
+For framework integration details, see the [Axum adapter API](axum.md).
+For operation lookup and borrowed-input APIs, see
+[Operation resolution and HTTP policy](server.md).
+For all schema, endpoint, and middleware response controls in one place, see
+[Response customization](responses.md).
+
+## Configuration map
+
+Settings apply at three stages: build-time code generation, `Resolver`
+construction, and Axum route options (`Extension<RouteOptions>`).
+
+| Setting | Configured on | Default | Scope |
+| --- | --- | --- | --- |
+| Runtime dispatch | `Compiler::builder().runtime_dispatch(true)` | `false` | Generated schema |
+| Runtime parser | Cargo `interpreter` feature (`gqlift-server` / `gqlift-axum`) | Off | Binary |
+| Runtime documents | `Resolver::builder().runtime_documents(true)` | `false` | Resolver instance |
+| Runtime subscriptions | `Resolver::builder().runtime_subscriptions(true)` | `false` | Resolver instance |
+| Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
+| Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
+| Name-only requests | `RouteOptions::builder().allow_registered_names(true)` | `false` | GraphQL JSON and SSE routes |
+| Cache floor | `RouteOptions::builder().cache_policy(...)` | `Unspecified` | GraphQL JSON and fixed endpoints |
+| Execution budget | `RouteOptions::builder().limits(...)` | `Some(ExecutionLimits::default())` | JSON/REST per request; SSE/WebSockets per event/retry |
+| Execution timeout | `RouteOptions::builder().timeout(...)` | `Some(30s)` | JSON/fixed endpoints after extraction; SSE/WebSocket queries/mutations, subscription setup, and per-event execution |
+| Fixed-endpoint errors | `RouteOptions::builder().endpoint_errors(...)` | Adapter defaults | Fixed endpoints and OpenAPI responses |
+| Request body limit | Axum `DefaultBodyLimit::max(...)` | `2 MiB` | Body-consuming POST/PATCH/PUT routes |
+
+More local `Extension<RouteOptions>` layers replace the entire struct rather
+than merging individual fields. Clone an existing `RouteOptions` before
+overriding a single field on a route.
+
+## GraphQL JSON requests
+
+### POST
+
+- `Content-Type: application/json` (UTF-8).
+- `Accept: application/graphql-response+json` (recommended) or
+  `application/json` (negotiated for 2xx responses only; non-2xx responses use
+  `application/graphql-response+json`).
+
+| Envelope field | Type | Behavior |
+| --- | --- | --- |
+| `query` | String | GraphQL document; required unless `allow_registered_names(true)` is enabled. |
+| `operationName` | String | Selects an operation in `query`, or selects a registered name when `query` is omitted. |
+| `variables` | Object | Operation variables. Omission or `null` supplies an empty object. |
+| `extensions` | Object | Accepted and ignored (APQ is not implemented). |
+
+### GET and HEAD
+
+Mount GET and POST on the same handler with `post(graphql).get(graphql)`.
+
+- Reads form-encoded `query`, `operationName`, `variables` (JSON object), and
+  `extensions` (JSON object) from the URL query string.
+- Rejects mutations with HTTP 405 and `Allow: POST` before any resolver runs.
+- Rejects subscriptions; streaming uses an SSE or WebSocket endpoint.
+- `HEAD` runs the same query path and strips the body while preserving headers.
+
+## HTTP status codes
+
+The following table applies to GraphQL JSON requests. SSE errors after request
+extraction use HTTP 200 and stream their GraphQL errors; see
+[Subscription streams (SSE)](#subscription-streams-sse).
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Completed without field errors, or completed with field errors when `Accept: application/json`. |
+| `294` | Completed with field errors (including `data: null`) when `Accept: application/graphql-response+json`. |
+| `400` | Invalid JSON or GraphQL syntax (`document_parse`). |
+| `403` | Schema introspection was disabled with `.introspection(false)`, or `Schema::allow_introspection` denied the operation (`introspection_disabled`). |
+| `405` | Unsupported HTTP method, or a mutation sent over `GET`/`HEAD` (`Allow: POST`). |
+| `406` | No acceptable response media type. |
+| `413` | Request body exceeds Axum's `DefaultBodyLimit`. |
+| `415` | Unsupported `Content-Type` or encoding. |
+| `422` | Malformed envelope, validation/selection failure, preparation limit exceeded (`query_limit`), rejected unregistered document (`documents_disabled`), or variable coercion failure. |
+| `500` | Server configuration or encoding failure. |
+| `504` | `RouteOptions::timeout` expired (`execution_timeout`). |
+
+## Validation error disclosure
+
+With the `interpreter` feature enabled, configure client-facing validation
+messages on `Resolver::builder()`. The default is `ErrorDisclosure::Redacted`,
+which hides schema-dependent validation details. Document-only errors, such as
+undeclared variables or duplicate operation names, retain short explanations.
+Other validation errors return `"The document is not valid for this schema."`.
+Both forms include query locations and the `invalid_operation` code.
+
+For development or trusted clients, select `ErrorDisclosure::Detailed`:
+
+```rust,no_run
+use gqlift_server::{ErrorDisclosure, Resolver};
+use hello_api::schema;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _resolver = Resolver::<schema::Definition>::builder()
+        .runtime_documents(true)
+        .error_disclosure(ErrorDisclosure::Detailed)
+        .build()?;
+    Ok(())
+}
+```
+
+Detailed mode includes schema names and expected types in short validation
+messages. Both modes omit suggestions, schema excerpts, and terminal formatting.
+Syntax errors retain their request-specific explanations in either mode.
+Disclosure is independent of `.introspection(false)` and
+`Schema::allow_introspection`.
+
+When using the interpreter directly, call
+`Schema::with_error_disclosure(ErrorDisclosure::Detailed)` on the
+`gqlift::interpreter::Schema` instance. Full local diagnostic reports remain
+available for server-side reporting in both modes.
+
+## Query preparation limits
+
+`gqlift::interpreter::Limits` bounds untrusted runtime document processing
+before execution. Zero admits none of that resource.
+
+| Field | Default | Scope |
+| --- | --- | --- |
+| `max_document_bytes` | `262,144` (256 KiB) | UTF-8 query text before copying or parsing. |
+| `max_tokens` | `16,384` | Lexer tokens across the entire document. |
+| `max_depth` | `64` | Field depth after fragment expansion (Apollo validation independently rejects deeper than 128). |
+| `max_selections` | `10,000` | Expanded selection visits across all operations and unused fragments before validation. |
+| `max_aliases` | `100` | Expanded aliased fields across all operations and unused fragments before validation. |
+| `max_root_fields` | `64` | Expanded root fields per operation (including root fragments) before validation. |
+| `max_directives` | `1,000` | Directives across operations, variables, fragment definitions, and expanded selections before validation. |
+| `max_plan_selections` | `10,000` | Concrete field entries in a `dynamic::Plan`, including abstract branches. |
+
+Exact registered documents and registered-name lookups bypass preparation
+limits. Exceeding any limit returns HTTP 422 with `extensions.code = "query_limit"`
+and no `data`.
+
+## Execution budgets and timeouts
+
+`gqlift::execution::ExecutionLimits` bounds execution-time work for both
+registered and dynamic operations:
+
+| Field | Default | Scope |
+| --- | --- | --- |
+| `max_resolver_calls` | `10,000` | Admitted resolver calls across all parent rows (including built-ins and denied guards). |
+| `max_list_items` | `100,000` | Returned GraphQL list items (including nested lists and null items), checked before descendants run. |
+| `max_response_bytes` | `16,777,216` (16 MiB) | Encoded JSON response bytes, checked incrementally during serialization; on overflow, partial output is discarded and replaced by a small `execution_limit` error response. |
+
+- **Query exhaustion:** Drops pending work and returns `data: null` with one
+  operation-level `execution_limit` error.
+- **Mutation exhaustion:** Drops the interrupted root, reports its root alias
+  as the error path, starts no further roots, and preserves earlier completed
+  roots where GraphQL nullability permits.
+- **Timeout (`RouteOptions::timeout`):** Encloses resolution, binding,
+  execution, and encoding on JSON and fixed endpoints, and encloses
+  queries/mutations, subscription setup, and per-event execution on SSE/WebSocket streams
+  (idle waits between source events and overall stream lifetime are not timed;
+  unlike per-event budget exhaustion, a subscription setup or per-event timeout
+  terminates the stream); requires a Tokio runtime with time enabled; cannot
+  preempt synchronous work or roll back completed writes.
+
+## Cache-Control finalization
+
+For successful queries, the adapter joins the completed `ResponsePolicy` with
+`RouteOptions::cache_policy`. If the request contains an `Authorization`
+header, the adapter also joins `CachePolicy::PrivateOnly` so authenticated
+responses are never emitted as `public`.
+
+- `public(ttl)` → `Cache-Control: public, max-age=N` (rounded down to seconds).
+- `private(ttl)` → `Cache-Control: private, max-age=N`.
+- `Unspecified`, `PrivateOnly` (without TTL), `NoStore`, mutations, streams,
+  and any response with errors → `Cache-Control: no-store`.
+- GraphQL responses always contribute `Accept` to `Vary`, covering both response
+  media type and status selection. Schema contributions from
+  `cx.response.vary("Accept-Language")?` merge case-insensitively with transport
+  dependencies; `*` dominates. Contributions name request headers, not response
+  headers, and apply even when the named request header is absent.
+
+Middleware adding `Vary` afterward must merge rather than overwrite existing
+dependencies. `gqlift_server::http::merge_vary` accepts a validated `gqlift::Vary`
+and merges it with all existing `Vary` header values.
+
+## Subscription streams (SSE)
+
+`gqlift-axum/sse` implements GraphQL-over-SSE distinct-connections mode on
+`POST` with `Accept: text/event-stream`:
+
+- Accepted streams return HTTP `200` and send `event: next` for each execution
+  result and `event: complete` (`data: null`) on completion or terminal error.
+- Comment heartbeats are sent every 15 seconds by default.
+- Disconnecting cancels active setup, polling, or event execution and drops the
+  source. Attach `.with_shutdown(future)` on `GraphqlSseResponse` for graceful
+  server shutdown.
+- Unregistered subscriptions require `.runtime_subscriptions(true)` on
+  `Resolver::builder()`; otherwise they return `runtime_subscriptions_disabled`.
+
+`GraphqlSseRequest` checks media negotiation, content encoding, and body size
+before starting a stream. These failures return an HTTP error response, such
+as 406, 415, or 413. After extraction succeeds, the response has HTTP 200.
+Malformed JSON or envelopes, GraphQL syntax and validation errors, variable
+coercion failures, and subscription setup failures produce a `next` event
+containing a GraphQL `errors` array, followed by `complete`. They don't produce
+a separate SSE event named `error` or change the HTTP status. Clients must
+inspect streamed results as well as the HTTP status.
+
+The SSE resource factory returns `Ok((request_state, loaders))`, as does the
+WebSocket resource callback. In contrast, the JSON handler takes a reference to
+a `ResolverContext` containing those resources. Streaming factories provide
+fresh resources for subscription setup and each event execution.
+
+## WebSocket connections
+
+`gqlift-axum/ws` implements the
+[`graphql-transport-ws` protocol](https://github.com/enisdenjo/graphql-ws/blob/master/PROTOCOL.md).
+The JavaScript package named `graphql-ws` implements this protocol; the legacy
+subprotocol named `graphql-ws` is not supported.
+
+`GraphqlWebSocket` rejects handshakes that do not offer the supported subprotocol
+with HTTP 400. After an upgrade, the client sends `connection_init`. The adapter
+calls the application's authentication callback and sends `connection_ack` if
+it succeeds. Operation requests before acknowledgement close the connection
+with `4401`.
+
+Each `subscribe` message requires an ID and a GraphQL request payload containing
+a query document. Queries and mutations produce one `next` message followed by
+`complete`. Subscriptions produce zero or more `next` messages followed by
+`complete`. Terminal failures produce `error` with a GraphQL error array and no
+subsequent `complete`. Field errors remain in `next` results. HTTP status codes,
+media negotiation, and cache headers do not apply to WebSocket messages.
+
+The adapter reads `RouteOptions::limits` and `RouteOptions::timeout`. Queries
+and mutations receive one execution budget. Subscriptions receive fresh budgets
+for each event; timeouts apply to source setup and each event's execution, as
+with SSE. The shared resolver controls document matching and runtime execution.
+The HTTP `allow_registered_names` extension does not apply to WebSockets.
+
+`GraphqlWebSocket::with_options` sets connection policy:
+
+| `WebSocketOptions` field | Default | Scope |
+| --- | --- | --- |
+| `max_operations` | 32 (nonzero) | Active queries, mutations, and subscriptions together |
+| `max_message_bytes` | 65,536 (nonzero) | Incoming messages and individual frames |
+| `init_timeout` | 10 seconds | Upgrade through initialization and application authentication |
+| `write_timeout` | 10 seconds | Sending each operation, control, or close frame |
+| `heartbeat` | 15 seconds | Protocol `ping` interval; `None` disables probes |
+| `pong_timeout` | 30 seconds | Response deadline after a protocol ping |
+
+The operation output queue holds at most 16 frames, alongside one frame being
+sent and one pending result per operation. A separate eight-frame control queue
+holds connection acknowledgements, protocol pings, and protocol pongs. The writer
+drains controls before the next operation frame; a write already in progress
+still finishes under its write deadline. Operation backpressure cannot fill the
+control queue. Tungstenite handles WebSocket-level pongs automatically.
+Execution response-byte budgets bound result size. Slow writes backpressure
+operation futures while reads, cancellations, and deadlines remain active. Only
+an excess of control traffic can fill the control queue and close the connection.
+Source buffering remains application-owned.
+
+| Close code | Trigger |
+| --- | --- |
+| `1001` | Application shutdown signal |
+| `1013` | Maximum operations exceeded or control output queue full |
+| `4400` | Invalid JSON, message type, message structure, or binary application message |
+| `4401` | Subscribe before acknowledgement |
+| `4403` | Application authentication rejection (`Close::FORBIDDEN`) |
+| `4408` | Initialization, authentication, or pong timeout |
+| `4409` | Reuse of an active operation ID |
+| `4429` | Repeated initialization, including while authentication is pending |
+
+Authentication may return another application-selected `Close`. I/O errors or
+write timeouts drop the connection; delivery of a close frame is not guaranteed.
+Client `complete` drops that operation and suppresses queued results. Unknown
+completion IDs are ignored. Socket closure and `.with_shutdown(signal)` cancel
+all operations. On connection exit (including shutdown, overload, and errors),
+queued frames are discarded before the best-effort close frame; shutdown does
+not drain pending operation results. The adapter spawns no per-operation tasks.
+Reconnection starts new subscriptions without replay. The adapter does not
+refresh credentials; the application controls authorization in its resource
+factory and validates handshake origins and credentials.
+
+See [Serve GraphQL over WebSockets](../how-to/serve-websockets.md) for the runnable
+People client and application integration.
+
+## Current transport limits
+
+The HTTP adapter does not implement request batching, GraphQL multipart file
+uploads, Automatic Persisted Queries (APQ), SSE
+single-connection reservations/replay, or weighted execution-cost analysis.

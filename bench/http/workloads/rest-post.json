@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/people/1",
+  "request": {"prefix": "Hi there"},
+  "expected": {
+    "id": "1",
+    "name": "Ada",
+    "active": true,
+    "greeting": "Hi there, Ada!",
+    "note": "Quotes: \"hello\"; newline:\n; Unicode: λ"
+  }
+}

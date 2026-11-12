@@ -1,0 +1,2 @@
+directive @auth on FIELD_DEFINITION
+type Query { secret: Int @auth unused: Int }

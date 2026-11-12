@@ -1,0 +1,30 @@
+query Read { person { name } }
+query Page { page { count } }
+query Node { node { name } }
+query PersonNode { node { __typename ... on Person { name } } }
+query PersonType { person { __typename } }
+query RootType { __typename }
+query Introspection { __schema { queryType { name } } }
+query Conditional($show: Boolean! = true) { person @include(if: $show) { name } }
+query WideRoots {
+  a0: person { name } a1: person { name } a2: person { name } a3: person { name }
+  a4: person { name } a5: person { name } a6: person { name } a7: person { name }
+  a8: person { name } a9: person { name } a10: person { name } a11: person { name }
+  a12: person { name } a13: person { name } a14: person { name } a15: person { name }
+  a16: person { name } a17: person { name } a18: person { name } a19: person { name }
+  a20: person { name } a21: person { name } a22: person { name } a23: person { name }
+  a24: person { name } a25: person { name } a26: person { name } a27: person { name }
+  a28: person { name } a29: person { name } a30: person { name } a31: person { name }
+  a32: person { name }
+}
+query WidePerson {
+  person {
+    a0: name a1: name a2: name a3: name a4: name a5: name a6: name a7: name
+    a8: name a9: name a10: name a11: name a12: name a13: name a14: name a15: name
+    a16: name a17: name a18: name a19: name a20: name a21: name a22: name a23: name
+    a24: name a25: name a26: name a27: name a28: name a29: name a30: name a31: name
+    a32: name
+  }
+}
+mutation Rename($name: String!) { rename(name: $name) { name } }
+subscription Changed { changed { name } }

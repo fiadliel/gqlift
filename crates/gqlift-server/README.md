@@ -1,0 +1,104 @@
+# gqlift-server
+
+Resolve an incoming GraphQL operation and execute it against a generated Gqlift
+schema. This crate looks up compiled operations, optionally prepares runtime
+query text, and supplies HTTP, SSE, and WebSocket protocol helpers.
+
+Use it to build a transport adapter or embed request handling in your server.
+For an Axum application, start with [gqlift-axum](../gqlift-axum/README.md), which
+connects these helpers to HTTP handlers. `gqlift-server` starts no listener,
+async runtime, or background task.
+
+## Add the dependency
+
+Use Rust 1.100 or later. If `gqlift-server` is not already in your application's
+`Cargo.toml`, add it under `[dependencies]`. Keep any features you already use:
+
+```toml
+[dependencies]
+gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
+```
+
+You also need an API with generated bindings and resolver implementations. The
+following example continues from [Compile an operation](../../docs/tutorials/compiled-operations.md),
+using that lesson's `hello_api::{Api, schema}`, `Greet` operation, `futures`, and
+`serde_json` dependencies.
+
+## Resolve and execute an operation
+
+Create `examples/resolve.rs` in `hello-api`:
+
+```rust
+use gqlift::ResolverContext;
+use gqlift_server::{OperationRequest, Resolver};
+use hello_api::{Api, schema};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let resolver = Resolver::<schema::Definition>::builder().build()?;
+    let operation = resolver.resolve(OperationRequest::Registered { name: "Greet" })?;
+    let context: ResolverContext = ResolverContext::default();
+    let variables = serde_json::json!({"name": "Ada"});
+    let mut body = Vec::new();
+    futures::executor::block_on(operation.execute(&Api, &context, &variables, &mut body))?;
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body)?,
+        serde_json::json!({"data":{"greeting":"Hello, Ada!"}}),
+    );
+    println!("{}", std::str::from_utf8(&body)?);
+    Ok(())
+}
+```
+
+From `hello-api`, run `cargo run --example resolve`. It prints:
+
+```json
+{"data":{"greeting":"Hello, Ada!"}}
+```
+
+`Resolver<schema::Definition>` selects an operation. The returned `Resolved`
+value binds variables, calls your resolvers, and writes JSON into your buffer.
+Share the resolver across requests; construct request data and loaders for each
+execution. If you already know which operation to call in Rust, you can call
+its generated `run` function directly instead.
+
+## Choose which operations to accept
+
+| Input | Requirements |
+| --- | --- |
+| A registered operation name, such as `Greet` | `OperationRequest::Registered`; no interpreter required. |
+| An exact registered document | `OperationRequest::Document`; text and any supplied operation name must match the registered operation. |
+| Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature, generate `.runtime_dispatch(true)`, and set `.runtime_documents(true)` on the resolver builder. |
+| An unregistered subscription | Also set `.runtime_subscriptions(true)`; query interpretation alone does not enable it. |
+
+Direct Rust name lookup is separate from HTTP policy. Over HTTP, `operationName`
+without `query` is a Gqlift extension disabled by default; adapters must opt in.
+
+With runtime documents enabled, the resolver caches successful preparation
+results (1,024 entries by default). It binds variables again on every execution;
+the cache contains no identities, loader caches, or response data. See
+[Registered and runtime operations](../../docs/explanation/operations-and-caching.md)
+for matching, caching, and configuration choices.
+
+## Build a transport adapter
+
+| API | Responsibility |
+| --- | --- |
+| `http::Request` | Decode a GraphQL JSON envelope and provide borrowed variables. |
+| `http::get_envelope` | Decode GET query parameters. |
+| `http::MediaType` | Negotiate response formats and encode request errors. |
+| `Resolved::execute` | Execute a query or mutation and return execution metadata. |
+| `Resolved::subscribe` | Execute a subscription with resources supplied for setup and each event. |
+| `sse`, `ws`, `streaming` | Validate streaming requests, manage protocol messages, and encode public errors. |
+
+Your adapter supplies body and method limits, authentication, execution budgets,
+timeouts, and response transport. Execution metadata determines HTTP status
+without parsing the response body. The
+[Axum adapter source](../gqlift-axum/src/lib.rs) demonstrates this integration.
+
+## Learn more
+
+- [Operation resolution and HTTP policy](../../docs/reference/server.md): exact
+  matching, normalization, cache lifetime, input borrowing, and streaming execution.
+- [HTTP transport reference](../../docs/reference/http.md): configuration,
+  status codes, limits, cache headers, and streaming protocols.
+- [People server example](../../examples/people/README.md#http-server).

@@ -1,0 +1,29 @@
+[workspace]
+members = ["crates/gqlift", "crates/gqlift-http-contract", "tests/openapi/fixture", "crates/gqlift-openapi", "crates/gqlift-mcp", "crates/gqlift-loader", "crates/gqlift-build", "crates/gqlift-frontend", "crates/gqlift-server", "crates/gqlift-axum", "examples/getting-started", "examples/errors-and-borrowing", "examples/cursor-connections", "examples/diesel-async", "tests/codegen", "tests/documentation", "bench/http/servers/rust", "examples/people"]
+default-members = ["crates/gqlift"]
+resolver = "3"
+
+[workspace.dependencies]
+apollo-compiler = "=2.0.0-beta.2"
+apollo-parser = "=0.9.0-beta.2"
+apollo-smith = "=0.17.0-beta.2"
+arbitrary = "1.4"
+proptest = { version = "1.11", default-features = false, features = ["std"] }
+bon = "3.10"
+criterion = { version = "0.8.2", features = ["html_reports"] }
+snafu = "0.9.2"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.full-debug]
+inherits = "dev"
+debug = "full"

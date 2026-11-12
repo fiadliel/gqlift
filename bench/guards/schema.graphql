@@ -1,0 +1,3 @@
+directive @scope(name: String!) on FIELD_DEFINITION
+type Query { node: Node! }
+type Node { value(text: String!): String! @scope(name: "read") next: Node! }

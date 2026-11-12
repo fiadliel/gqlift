@@ -1,0 +1,87 @@
+# PostgreSQL with diesel-async
+
+A small database-backed GraphQL CLI with an optional Axum endpoint: cursor pagination, one batched relationship,
+prepared request scopes, a conditional aggregate, and a transactional mutation.
+It uses Diesel 2.3,
+[diesel-async 0.9](https://docs.rs/diesel-async/0.9.2/diesel_async/), Tokio, and bb8.
+The integration was tested with PostgreSQL 19.0.
+
+Follow [Use Diesel with async resolvers](../../docs/how-to/diesel-async.md) to start
+an isolated PostgreSQL server, create the example database, and run the checks.
+Once `DATABASE_URL` points at that database:
+
+```sh
+cargo run -p gqlift-example-diesel-async -- setup
+cargo run -p gqlift-example-diesel-async
+cargo run -p gqlift-example-diesel-async -- '{"after":"person:v1:1:2","withCount":true}'
+cargo run -p gqlift-example-diesel-async -- --dynamic '{"first":4}'
+cargo run -p gqlift-example-diesel-async -- --allow-email '{"withEmail":true}'
+cargo run -p gqlift-example-diesel-async -- --allow-write --rename '{"id":"1","name":"Ada Lovelace","teamName":"Computing"}'
+```
+
+Flags precede the single JSON variables argument. Omit `--allow-email` from the
+email command to see a normal `forbidden` field error and a null email; the rest
+of the response remains available. `TENANT_ID` defaults to `1`; set it to `2` to
+read the other seeded tenant. These CLI inputs stand in for authenticated request
+setup, rather than implementing a login system.
+
+The optional HTTP server uses [huskarl-axum](https://docs.rs/huskarl-axum/latest/huskarl_axum/)
+to validate RFC 9068 access tokens against a configured issuer, audience, and
+JWKS URL. Verified `tenant_id` and `scope` claims populate the application's
+typed request context. Field guards continue to enforce SDL annotations.
+
+For a local demonstration, generate a public keyset and one-hour signed tokens:
+
+```sh
+cargo run -p gqlift-example-diesel-async --features server -- auth-fixtures
+python3 -m http.server 8011 --bind 127.0.0.1 --directory target/diesel-auth/public
+```
+
+In another terminal, keep `DATABASE_URL` set and start the API:
+
+```sh
+export GQLIFT_AUTH_ISSUER='https://issuer.example'
+export GQLIFT_AUTH_AUDIENCE='gqlift-diesel'
+export GQLIFT_AUTH_JWKS_URL='http://127.0.0.1:8011/jwks.json'
+cargo run -p gqlift-example-diesel-async --features server -- serve
+```
+
+POST to `http://127.0.0.1:3000/graphql` with a token from
+`target/diesel-auth/tokens/`. The reader token has tenant 1 read access; the editor
+also has email and write scopes; the other token reads tenant 2 with email
+access. Only `public/` is served; token files are outside the JWKS server's web
+root. With a real provider, supply its issuer, API audience, JWKS URL, and access
+tokens instead. The example expects a positive integer `tenant_id` claim.
+See [Use Diesel with async resolvers](../../docs/how-to/diesel-async.md) for the
+connection-pool, batching, and transaction patterns used here.
+
+| File | Purpose |
+| --- | --- |
+| [schema.graphql](schema.graphql) | Connection types, team relationship, and scope annotation |
+| [operations.graphql](operations.graphql) | Registered query, rename mutation, and a serial-roots cache example |
+| [build.rs](build.rs) | Runtime dispatch, authorization, and lookahead on `Query.people` |
+| [setup.sql](setup.sql) | Explicit idempotent bootstrap and two-tenant demo data |
+| [src/db.rs](src/db.rs) | Diesel tables, row models, pool, queries, and team loader source |
+| [src/app.rs](src/app.rs) | Application models, resolvers, request context, and execution |
+| [src/main.rs](src/main.rs) | Tokio CLI, setup, and optional server command |
+| [src/server.rs](src/server.rs) | Huskarl-validated Axum route, claim-to-context mapping, loaders, and deadline |
+| [src/auth.rs](src/auth.rs) | RFC 9068 validator configuration, tenant claims, and local signing fixtures |
+| [src/tests.rs](src/tests.rs) | PostgreSQL tests isolated in fresh schemas with one-connection pools |
+
+The schema uses ordinary model bindings. Edge and person models use `Arc`, so
+member resolvers copy handles rather than row strings. The edge vector itself is
+cloned when resolved. Each operation creates a fresh team loader; it batches
+unique team IDs into one tenant-filtered query and caches the returned rows for
+that operation. Repository methods check out connections only for their queries.
+
+`--rename` selects `RenamePersonAndTeam`; `--allow-write` supplies its
+`people:write` scope. The mutation renames the person and their existing team in
+one transaction, affecting other people who share that team. It returns the
+changed person and relationship. After commit it invalidates the team's cache
+entry, so selected children load fresh data. Serial roots can rename the same
+team again while earlier returned handles retain their original values. A failed
+transaction rolls back that root's writes; earlier roots remain committed.
+
+The sample bootstrap uses `CREATE TABLE IF NOT EXISTS` and inserts missing seed
+rows; it leaves existing rows unchanged. It is an explicit development setup
+command, not a versioned migration system.

@@ -1,0 +1,24 @@
+query NestedIntrospection {
+  payload {
+    query {
+      schema: __schema { queryType { name } }
+      ...RootType
+    }
+  }
+}
+
+fragment RootType on Root {
+  type: __type(name: "Root") { name }
+}
+
+mutation MutationIntrospection {
+  query(value: 4) { __schema { queryType { name } } }
+}
+
+mutation SkippedMutationIntrospection {
+  query(value: 4) { __schema @skip(if: true) { queryType { name } } }
+}
+
+subscription SubscriptionIntrospection {
+  root { value __schema { queryType { name } } }
+}

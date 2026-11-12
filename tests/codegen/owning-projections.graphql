@@ -1,0 +1,36 @@
+type Query {
+  person: Person!
+  company: Company!
+}
+
+type Person {
+  name: String!
+  uppercaseName: String!
+  label(prefix: String!): String!
+  address: Address
+  children: [Person]
+  groups: [[Person]]
+  team: Team!
+}
+
+type Company {
+  name: String!
+  address: Address!
+  location: Location!
+  teams: [Team!]!
+  headcount: Int
+}
+
+type Address {
+  city: City!
+}
+
+type City {
+  name: String!
+}
+
+type Team {
+  name: String!
+}
+
+union Location = Address | Team

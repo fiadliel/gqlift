@@ -1,0 +1,31 @@
+[package]
+name = "gqlift-example-diesel-async"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[features]
+server = ["dep:axum", "dep:gqlift-server", "dep:gqlift-axum", "gqlift-axum/interpreter", "tokio/net", "tokio/signal", "dep:huskarl-axum", "dep:huskarl-crypto-native", "dep:huskarl-reqwest", "dep:serde"]
+
+[dependencies]
+gqlift = { path = "../../crates/gqlift", features = ["interpreter"] }
+gqlift-loader = { path = "../../crates/gqlift-loader" }
+diesel = { version = "2.3", default-features = false, features = ["postgres_backend"] }
+diesel-async = { version = "0.9", features = ["postgres", "bb8"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "time"] }
+serde_json = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"], optional = true }
+gqlift-server = { path = "../../crates/gqlift-server", optional = true }
+gqlift-axum = { path = "../../crates/gqlift-axum", optional = true }
+
+huskarl-axum = { version = "0.1", default-features = false, features = ["resource"], optional = true }
+huskarl-crypto-native = { version = "0.11", optional = true }
+huskarl-reqwest = { version = "0.9", features = ["rustls-tls"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+
+[build-dependencies]
+gqlift-build = { path = "../../crates/gqlift-build" }
+
+[lints]
+workspace = true

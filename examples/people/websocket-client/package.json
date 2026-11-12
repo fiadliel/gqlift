@@ -1,0 +1,8 @@
+{
+  "name": "gqlift-people-websocket-client",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node client.mjs" },
+  "dependencies": { "graphql-ws": "^6.0.6" },
+  "engines": { "node": ">=22" }
+}

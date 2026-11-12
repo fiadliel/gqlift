@@ -1,0 +1,26 @@
+enum Role { USER ADMIN }
+directive @auth(role: Role! = ADMIN) on OBJECT | FIELD_DEFINITION | INTERFACE
+directive @scope(name: String!) repeatable on FIELD_DEFINITION
+interface Named @auth { name: String! @auth }
+type Query {
+  public: String!
+  secret: String @auth @scope(name: "read")
+  lookup(value: Int!): Int
+  person: Person
+  missing: Person
+  people: [Person!]!
+  named: Named!
+}
+type Person implements Named @auth {
+  labels: [String!]!
+  name: String!
+  secret: String @auth
+  required: String! @auth
+}
+type Mutation {
+  first: String
+  secret: String @auth
+  required: String! @auth
+  after: String
+}
+type Subscription { events: Person @auth otherEvents(value: Int!): Person @auth }

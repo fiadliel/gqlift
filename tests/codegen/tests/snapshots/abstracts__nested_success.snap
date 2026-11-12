@@ -1,0 +1,193 @@
+---
+source: tests/codegen/tests/abstracts.rs
+expression: body
+---
+{
+  "data": {
+    "matches": [
+      {
+        "__typename": "Person",
+        "id": "p1",
+        "links": [
+          {
+            "__typename": "Person",
+            "id": "p11",
+            "label": "label:p11",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p111",
+                "label": "label:p111"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o112",
+                "label": "label:org112"
+              },
+              {
+                "__typename": "Person",
+                "id": "p113",
+                "label": "label:p113"
+              }
+            ]
+          },
+          null,
+          {
+            "__typename": "Organization",
+            "id": "o12",
+            "label": "label:org12"
+          },
+          {
+            "__typename": "Person",
+            "id": "p13",
+            "label": "label:p13",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p131",
+                "label": "label:p131"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o132",
+                "label": "label:org132"
+              },
+              {
+                "__typename": "Person",
+                "id": "p133",
+                "label": "label:p133"
+              }
+            ]
+          }
+        ]
+      },
+      null,
+      {
+        "__typename": "Organization",
+        "id": "o2"
+      },
+      {
+        "__typename": "Person",
+        "id": "p3",
+        "links": [
+          {
+            "__typename": "Person",
+            "id": "p31",
+            "label": "label:p31",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p311",
+                "label": "label:p311"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o312",
+                "label": "label:org312"
+              },
+              {
+                "__typename": "Person",
+                "id": "p313",
+                "label": "label:p313"
+              }
+            ]
+          },
+          null,
+          {
+            "__typename": "Organization",
+            "id": "o32",
+            "label": "label:org32"
+          },
+          {
+            "__typename": "Person",
+            "id": "p33",
+            "label": "label:p33",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p331",
+                "label": "label:p331"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o332",
+                "label": "label:org332"
+              },
+              {
+                "__typename": "Person",
+                "id": "p333",
+                "label": "label:p333"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "__typename": "Organization",
+        "id": "o4"
+      },
+      {
+        "__typename": "Person",
+        "id": "p5",
+        "links": [
+          {
+            "__typename": "Person",
+            "id": "p51",
+            "label": "label:p51",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p511",
+                "label": "label:p511"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o512",
+                "label": "label:org512"
+              },
+              {
+                "__typename": "Person",
+                "id": "p513",
+                "label": "label:p513"
+              }
+            ]
+          },
+          null,
+          {
+            "__typename": "Organization",
+            "id": "o52",
+            "label": "label:org52"
+          },
+          {
+            "__typename": "Person",
+            "id": "p53",
+            "label": "label:p53",
+            "next": [
+              {
+                "__typename": "Person",
+                "id": "p531",
+                "label": "label:p531"
+              },
+              null,
+              {
+                "__typename": "Organization",
+                "id": "o532",
+                "label": "label:org532"
+              },
+              {
+                "__typename": "Person",
+                "id": "p533",
+                "label": "label:p533"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

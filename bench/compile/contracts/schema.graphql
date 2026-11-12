@@ -1,0 +1,2 @@
+type Query { people(limit: Int! = 2): [Person!]! count: Int! missing: String }
+type Person { id: ID! name: String! note: String }

@@ -1,0 +1,199 @@
+#![allow(dead_code, unused_imports)]
+
+use std::{
+    borrow::Cow,
+    future::{Future, poll_fn, ready},
+    hint::black_box,
+    sync::{Arc, atomic::{AtomicUsize, Ordering}},
+    task::Poll,
+    time::{Duration, Instant},
+};
+use serde_json::{Value, json};
+
+mod schema { include!(concat!(env!("OUT_DIR"), "/schema.rs")); }
+
+const FIELD_COUNT: usize = @@COUNT@@;
+const ONE: &str = "query One { row { first: field0 } }";
+const FEW: &str = "query Few { row { first: field0 middle: field@@MIDDLE@@ last: field@@LAST@@ } }";
+const ROWS: &str = "query Rows { rows { first: field0 middle: field@@MIDDLE@@ last: field@@LAST@@ } }";
+
+struct Request { rows: usize, suspend: bool, audit: bool }
+struct Record { values: Vec<String> }
+struct Api { record: Arc<Record>, calls: Vec<AtomicUsize> }
+
+impl Api {
+    fn new() -> Self {
+        Self {
+            record: Arc::new(Record { values: (0..FIELD_COUNT).map(|_| "parent".to_owned()).collect() }),
+            calls: (0..FIELD_COUNT).map(|_| AtomicUsize::new(0)).collect(),
+        }
+    }
+    async fn field<'a>(&'a self, index: usize, record: &'a Arc<Record>, request: &'a Request)
+        -> Result<Cow<'a, str>, gqlift::ResolverError>
+    {
+        if request.audit { self.calls[index].fetch_add(1, Ordering::Relaxed); }
+        if request.suspend {
+            let mut pending = true;
+            poll_fn(|cx| {
+                if std::mem::take(&mut pending) {
+                    cx.waker().wake_by_ref();
+                    Poll::Pending
+                } else { Poll::Ready(()) }
+            }).await;
+        }
+        Ok(Cow::Borrowed(record.values[index].as_str()))
+    }
+    fn check(&self, selected: &[usize], rows: usize) {
+        for (index, calls) in self.calls.iter().enumerate() {
+            assert_eq!(calls.load(Ordering::Relaxed), if selected.contains(&index) { rows } else { 0 }, "resolver {index}");
+        }
+    }
+}
+
+impl schema::Schema for Api {
+    type Request = Request;
+    type Loaders = ();
+    type ModelWide = Arc<Record>;
+}
+impl schema::objects::Query for Api {
+    fn resolve_row<'a>(&'a self, _: schema::objects::query::Row<'a, Self>)
+        -> impl Future<Output=Result<Arc<Record>, gqlift::ResolverError>> + Send + 'a
+    { ready(Ok(Arc::clone(&self.record))) }
+
+    fn resolve_rows<'a>(&'a self, cx: schema::objects::query::Rows<'a, Self>)
+        -> impl Future<Output=Result<Vec<Arc<Record>>, gqlift::ResolverError>> + Send + 'a
+    { ready(Ok((0..cx.request.rows).map(|_| Arc::clone(&self.record)).collect())) }
+}
+impl schema::objects::Wide for Api {
+@@METHODS@@
+}
+
+// Check the clock once per batch, so timing overhead does not dominate tiny queries.
+fn run_for(duration: Duration, bytes: &mut Vec<u8>, run: &mut impl FnMut(&mut Vec<u8>)) -> Value {
+    let start = Instant::now();
+    let mut iterations = 0_u64;
+    let mut checksum = 0_usize;
+    loop {
+        for _ in 0..64 {
+            run(bytes);
+            checksum = checksum.wrapping_add(black_box(bytes.as_slice()).len());
+        }
+        iterations += 64;
+        if start.elapsed() >= duration { break; }
+    }
+    let elapsed = start.elapsed();
+    black_box(checksum);
+    json!({"iterations":iterations,"seconds":elapsed.as_secs_f64(),
+        "ns_per_query":elapsed.as_nanos() as f64 / iterations as f64,
+        "queries_per_second":iterations as f64 / elapsed.as_secs_f64(),"checksum":checksum})
+}
+
+fn measure(warmup: Duration, sample: Duration, expected: &[u8], mut run: impl FnMut(&mut Vec<u8>)) -> Value {
+    let mut bytes = Vec::new();
+    run(&mut bytes);
+    assert_eq!(bytes, expected);
+    run_for(warmup, &mut bytes, &mut run);
+    assert_eq!(bytes, expected);
+    let result = run_for(sample, &mut bytes, &mut run);
+    assert_eq!(bytes, expected);
+    result
+}
+
+fn main() {
+    let arguments = std::env::args().skip(1).collect::<Vec<_>>();
+    assert_eq!(arguments.len(), 6, "path query parents suspend warmup_ms sample_ms");
+    let path = &arguments[0];
+    let query = &arguments[1];
+    let rows: usize = arguments[2].parse().unwrap();
+    let suspend = arguments[3] == "yield";
+    assert!(suspend || arguments[3] == "ready");
+    let warmup = Duration::from_millis(arguments[4].parse().unwrap());
+    let sample = Duration::from_millis(arguments[5].parse().unwrap());
+    let (document, selected) = match query.as_str() {
+        "one" => { assert_eq!(rows, 1); (ONE, vec![0]) },
+        "few" => { assert_eq!(rows, 1); (FEW, vec![0, @@MIDDLE@@, @@LAST@@]) },
+        "rows" => (ROWS, vec![0, @@MIDDLE@@, @@LAST@@]),
+        _ => panic!("unknown query"),
+    };
+    let fields = if query == "one" { r#"{"first":"parent"}"# }
+        else { r#"{"first":"parent","middle":"parent","last":"parent"}"# };
+    let expected = if query == "rows" {
+        format!("{{\"data\":{{\"rows\":[{}]}}}}", vec![fields; rows].join(","))
+    } else { format!("{{\"data\":{{\"row\":{fields}}}}}") }.into_bytes();
+    let api = Api::new();
+    let audit = Request { rows, suspend, audit: true };
+    let request = Request { rows, suspend, audit: false };
+    futures::executor::block_on(ready(()));
+    let result = if path == "registered" {
+        benchmark_registered(&api, &audit, &request, rows, warmup, sample, &expected, &selected, query.as_str())
+    } else {
+        assert_eq!(path, "interpreted");
+        benchmark_interpreted(&api, &audit, &request, rows, warmup, sample, &expected, &selected, document)
+    };
+    // Audit counters remain unchanged throughout warmup and timing.
+    api.check(&selected, rows);
+    println!("{}", json!({"declared_fields":FIELD_COUNT,"path":path,"query":query,
+        "parents":rows,"selected":selected.len(),"resolver_mode":arguments[3],
+        "warmup_ms":warmup.as_millis(),"sample_ms":sample.as_millis(),
+        "response_bytes":expected.len(),"verified":true,"measurement":result}));
+}
+
+// Keep each execution path in its own caller, independent of the other path's future types.
+#[inline(never)]
+#[allow(clippy::too_many_arguments, reason = "Explicit common inputs isolate each execution path's typed futures.")]
+fn benchmark_registered(api: &Api, audit: &Request, request: &Request, rows: usize, warmup: Duration, sample: Duration, expected: &[u8], selected: &[usize], query: &str) -> Value {
+    macro_rules! registered {
+        ($operation:ident) => {{
+            let mut storage = schema::operations::$operation::Storage::default();
+            {
+                let response = futures::executor::block_on(schema::operations::$operation::execute(
+                    api, gqlift::ResolverContext::new(audit, &()), &mut storage));
+                assert!(response.errors().is_empty());
+                let mut output = Vec::new();
+                response.encode_into(&mut output).unwrap();
+                assert_eq!(output, expected);
+            }
+            api.check(selected, rows);
+            measure(warmup, sample, expected, |output| {
+                let response = futures::executor::block_on(schema::operations::$operation::execute(
+                    black_box(api), gqlift::ResolverContext::new(black_box(request), &()), &mut storage));
+                assert!(response.errors().is_empty());
+                output.clear();
+                response.encode_into(output).unwrap();
+            })
+        }};
+    }
+
+        match query {
+            "one" => registered!(one), "few" => registered!(few), "rows" => registered!(rows),
+            _ => unreachable!(),
+        }
+
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments, reason = "Explicit common inputs isolate each execution path's typed futures.")]
+fn benchmark_interpreted(api: &Api, audit: &Request, request: &Request, rows: usize, warmup: Duration, sample: Duration, expected: &[u8], selected: &[usize], document: &str) -> Value {
+
+        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let plan = interpreter.prepare(document, None).unwrap();
+        let variables = json!({});
+        let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+        let mut storage = schema::dynamic::Storage::default();
+        {
+            let response = futures::executor::block_on(schema::dynamic::execute(
+                api, gqlift::ResolverContext::new(audit, &()), &inputs, &mut storage));
+            assert!(response.errors().is_empty());
+            let mut output = Vec::new();
+            response.encode_into(&mut output).unwrap();
+            assert_eq!(output, expected);
+        }
+        api.check(selected, rows);
+        measure(warmup, sample, expected, |output| {
+            let response = futures::executor::block_on(schema::dynamic::execute(
+                black_box(api), gqlift::ResolverContext::new(black_box(request), &()), &inputs, &mut storage));
+            assert!(response.errors().is_empty());
+            output.clear();
+            response.encode_into(output).unwrap();
+        })
+}

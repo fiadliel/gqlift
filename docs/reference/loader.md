@@ -1,0 +1,321 @@
+# Loader API and lifecycle
+
+Reference for `gqlift-loader` batch results, model ownership, driver lifetime,
+loader composition, and cache invalidation. Start with the
+[crate README](../../crates/gqlift-loader/README.md) for a runnable example.
+
+## Concurrent and borrowed reads
+
+The helper functions in this reference run inside an async operation. Use
+`try_rows` when every load must succeed. It returns `Result<Vec<T>, E>`,
+so callers can use `?` to convert the error once:
+
+```rust
+use gqlift_loader::{Loaded, Loader, Source, try_rows};
+async fn load_users<S: Source>(
+    users: &Loader<S>,
+    ids: Vec<S::Key>,
+) -> Result<Vec<Loaded<S::Value>>, gqlift_loader::LoadError<S::Error>> {
+    // Await this helper inside an operation wrapped in drive.
+    Ok(try_rows(ids.into_iter().map(|id| users.load(id))).await?)
+}
+```
+
+Like `rows`, `try_rows` polls loads concurrently and waits for every outcome.
+It preserves input order on success and returns the first error in input order
+on failure. Keep using `rows` when individual outcomes need separate handling.
+
+For futures that implement `Unpin`, including `Pin<Box<F>>`, `rows_unpin`
+uses a smaller scanning collector with the same ordering and shared-waker
+behavior. It adds no per-row boxes and accepts outputs that are not `Unpin`.
+
+For a loader with `String` keys, `load_ref("user-1")` skips the temporary `String`
+allocation on cache hits and when joining pending loads. Keep the borrowed key
+alive until its load future ends; use `load(key)` when the future should own its key.
+
+## Sources, ownership, and errors
+
+`Source::fetch` receives the application context and a slice of queued unique
+keys. Return keyed results in any order. The outer `Result` represents a whole
+batch failure; an inner `Result` represents a failure for one key. Unrequested
+keys are discarded; for duplicate keys, the last outcome wins. Only successful
+values for requested keys enter the retained batch. Omitted keys produce
+`LoadError::MissingRecord`. Do not await loads served by the same driver
+inside a source's `fetch`; express those dependencies in the calling operation instead.
+
+Sources choose their own `Error: Send + Sync`. Backend errors need not implement
+`Clone`, `Display`, or `std::error::Error`, and may borrow source-owned data.
+Use `type Error = !` for an infallible source; the crate requires Rust 1.100+.
+The loader shares cached errors through `LoadError::Backend(Arc<E>)`. It reports
+its own failures separately as `MissingRecord`, `Cancelled`, or `Misuse`.
+`LoadError<E>` implements `Display` when `E` does and implements
+`std::error::Error` when `E` is an error with a static lifetime. Framework adapters
+choose how to translate these variants into public responses. The enum is
+non-exhaustive; adapters must handle future variants with a fallback. Built-in
+error messages use lowercase text without trailing punctuation; backend and
+custom misuse messages are displayed unchanged.
+
+Values need not implement `Clone`. `Loaded<V>` is a cheap cloneable handle to a
+row in an immutable batch, and dereferences to `V`. Keeping a handle keeps that
+batch alive after invalidation, reset, or dropping the loader. Source values and
+errors can borrow data when the caller's ownership arrangement permits it.
+`Loaded<V>` implements `Debug` when `V` does, displaying only its selected row.
+
+### Projecting child models
+
+Use `Loaded::project` for embedded child models and `Loaded::project_opt` for
+optional children. Both create owning `Projected<Parent, Child>` handles.
+`Projected::parent()` gives access to the original row from a child resolver.
+The method documentation contains examples; the `Projected` documentation
+defines selector constraints, ownership rules, and panic behavior.
+
+## Driving an operation
+
+`drive(operation, &loaders, &context)` returns the operation's **driver future**.
+Use `drive_with(|| operation, &loaders, &context)` when you want to construct a
+large operation future lazily inside the driver's state machine instead of
+copying it on the stack.
+The driver polls the operation to collect demands, fetches pending batches, and
+resumes waiting loads. A **load future** is the future returned by `Loader::load`;
+its caller is sometimes called a consumer. The driver ends when the operation
+returns or the driver future is dropped.
+
+The driver adds no fixed timer window and spawns no tasks. Backend futures use
+the surrounding async runtime normally. A pair `(left, right)` composes loader
+sets, so nested pairs can serve several independent sources concurrently.
+Only two-element tuples have a tuple implementation of `Serve<C>`. For larger
+sets, prefer a named struct so callers can access loaders by name.
+
+Use one active driver per loader set. Before any driver has bound, an uncached
+load returns `Misuse`. After a driver ends, an uncached load returns `Cancelled`
+unless another driver is active. Load futures with their own wakers, including
+those in spawned tasks awaited by the operation, register notifications with
+the owning driver. Repolling with a different waker updates that registration;
+dropping a consumer releases it. Tasks must not outlive the operation while
+expecting its driver to fetch more data.
+
+Each load future binds to the driver active when it first waits. If that driver
+ends before publishing its outcome, the load returns `Cancelled`, even if a
+later driver serves the same key. An outcome published by its driver remains
+readable after that driver ends, even if the load future has not yet been polled
+to completion. A new load can read a cached outcome without an active driver.
+
+Dropping the driver drops its in-flight source futures. Cancellation does not
+roll back external effects already performed by a backend. Concurrent drivers
+fail the loader epoch with `Misuse`. Serving the same loader more than once
+within one driver also fails the epoch if a serving future attempts to fetch
+while another batch is in flight. Duplicate references can go undetected when
+fetches complete immediately.
+
+### Named loader sets
+
+Use `loaders!` to declare an application-owned struct and implement `Serve<C>`
+automatically. For example, with `Users`, `Posts`, and `Titles` implementing
+`Source<Context = Request>`:
+
+```rust
+use gqlift_loader::{Loader, Source, drive, loaders};
+
+struct Request;
+struct Users;
+struct Posts;
+struct Titles;
+macro_rules! source {
+    ($($source:ty),*) => {$(
+        impl Source for $source {
+            type Context = Request;
+            type Key = u64;
+            type Value = u64;
+            type Error = std::io::Error;
+            async fn fetch(&self, _: &Request, keys: &[u64])
+                -> gqlift_loader::SourceRows<u64, u64, Self::Error>
+            {
+                Ok(keys.iter().map(|&key| (key, Ok(key))).collect())
+            }
+        }
+    )*};
+}
+source!(Users, Posts, Titles);
+loaders! {
+    struct Loaders {
+        users: Loader<Users>,
+        posts: Loader<Posts>,
+        titles: Loader<Titles>,
+    }
+}
+
+async fn example() -> Result<(), gqlift_loader::LoadError<std::io::Error>> {
+    let request = Request;
+    let loaders = Loaders {
+        users: Loader::new(Users),
+        posts: Loader::new(Posts),
+        titles: Loader::new(Titles),
+    };
+    let user = drive(loaders.users.load(1), &loaders, &request).await?;
+    assert_eq!(*user, 1);
+    Ok(())
+}
+```
+
+Pass the same `Loaders` struct to the operation's context and to `drive`. Gqlift
+resolvers can then call `cx.loaders.posts.load(key).await`. The macro delegates
+to the built-in serving implementations, which handle concurrent polling, driver
+binding, wakeups, and progress publication. Construct fields normally so sources
+can receive pools, configuration, or borrowed application data.
+
+The declaration supports visibility, documentation, derives, and lifetime
+parameters, such as `struct Loaders<'env> { users: Loader<Users<'env>> }`.
+Type parameters, const generics, `where` clauses, and tuple structs are not
+supported. Conditional attributes (`#[cfg(...)]` and `#[cfg_attr(...)]`) on the
+struct or individual fields are unsupported because serving still refers to
+every declared field. Put `#[cfg(...)]` on the entire `loaders!` invocation
+when the whole set is conditional.
+
+Fields may also hold `MapContext` adapters, references, or other named loader
+sets; every field must implement `Serve<C>` for the driver's context. Custom
+serving strategies can still implement `Serve<C>` directly.
+
+### Different source contexts
+
+Use `MapContext` to select each source's context from the driver's request
+context. Sources keep their own context types, and explicit projections can also
+select different fields of the same type. The adapter accepts a function pointer
+or noncapturing closure and dereferences to the wrapped loader, preserving calls
+such as `.load(key)`, `.invalidate(&key)`, and `.reset()`.
+
+```rust
+use gqlift_loader::{Loader, MapContext, Source, drive};
+
+struct UserContext {
+    tenant: u64,
+}
+struct BillingContext {
+    account: u64,
+}
+struct Request {
+    users: UserContext,
+    billing: BillingContext,
+}
+struct Users;
+struct Billing;
+macro_rules! source {
+    ($source:ty, $context:ty, $field:ident) => {
+        impl Source for $source {
+            type Context = $context;
+            type Key = u64;
+            type Value = u64;
+            type Error = std::io::Error;
+            async fn fetch(
+                &self,
+                context: &$context,
+                keys: &[u64],
+            ) -> gqlift_loader::SourceRows<u64, u64, Self::Error> {
+                Ok(keys.iter().map(|&key| (key, Ok(context.$field))).collect())
+            }
+        }
+    };
+}
+source!(Users, UserContext, tenant);
+source!(Billing, BillingContext, account);
+// Users implements Source<Context = UserContext>;
+// Billing implements Source<Context = BillingContext>.
+type Loaders = (
+    MapContext<Loader<Users>, Request, UserContext>,
+    MapContext<Loader<Billing>, Request, BillingContext>,
+);
+
+async fn example() -> Result<(), gqlift_loader::LoadError<std::io::Error>> {
+    let request = Request {
+        users: UserContext { tenant: 42 },
+        billing: BillingContext { account: 99 },
+    };
+    let loaders: Loaders = (
+        MapContext::new(Loader::new(Users), |cx| &cx.users),
+        MapContext::new(Loader::new(Billing), |cx| &cx.billing),
+    );
+    let (user, bill) = drive(
+        futures::future::join(loaders.0.load(1), loaders.1.load(2)),
+        &loaders,
+        &request,
+    )
+    .await;
+    assert_eq!((*user?, *bill?), (42, 99));
+    Ok(())
+}
+```
+
+A Gqlift schema can use `type Request = Request` and `type Loaders = Loaders`.
+The engine receives one request value; each source's `Source::Context` is the
+fetch data selected from that value. Named loader sets can instead construct mapped
+references inside `serve`, such as `MapContext::new(&self.users, |cx: &Request|
+&cx.users)`, and compose them with tuples. A projection may wrap a whole loader
+set, and projections can nest.
+
+Mapping context does not reset a loader or change its cache identity. Keep all
+result-affecting projected data fixed for the cache epoch, just as with an
+unwrapped loader.
+
+### Custom loaders and serving combinators
+
+`drive` and `drive_with` depend only on `Serve<C>` and `Progress`, not on
+`Loader<S>`. You can implement `Serve<C>` directly to build custom batching
+loaders—for example, range-merging or column-masked loaders—or custom serving
+combinators, and compose them alongside `Loader<S>` inside `loaders!`.
+
+`Progress` exposes two read-only helpers for custom `Serve<C>` implementations:
+
+- `Progress::driver_id()` returns the active driver's opaque `DriverId` so your
+  loader can bind pending requests to one driver and detect concurrent drivers.
+- `Progress::with_waker(|waker| ...)` borrows the active driver's task waker
+  during a driver poll (returning `None` outside a driver poll). Compare
+  `cx.waker()` against it with `Waker::will_wake` to share the driver's poll
+  loop without storing per-key wakers on the common path.
+
+When implementing a custom serving combinator instead of delegating to existing
+`Serve` implementations, initially poll each child's serving future to bind it
+to the driver. After that, queued keys wake their serving future, so combinators
+such as `FuturesUnordered` can poll only notified children.
+`Progress::published` records progress during a driver poll and does not wake
+the driver. Custom serving implementations must arrange wakeups for new work
+and must remain pending until dropped by the driver.
+
+## Cache lifetime and writes
+
+A **cache epoch** starts when a loader is created or reset and ends at its next
+reset or when the loader is dropped. An epoch can outlive a driver; replacing a
+driver does not reset the cache. Create fresh loaders per request and keep
+tenant, authorization, and snapshot context fixed for that cache epoch. Shared
+application resources, such as pools, can live in a source's `Arc` handles.
+Successful values and failures are cached; there is no automatic retry or
+cross-request cache.
+
+After a write, `invalidate(&key)` removes the outcome used by subsequent loads.
+It also accepts borrowed keys, such as `invalidate("user-1")` for a `String` key.
+Use `reload_ref("user-1").await` to invalidate and load a fresh outcome in one call;
+invalidation happens when the reload future is first polled.
+Each **entry generation** identifies a particular cache entry for a key.
+Existing handles and already-pending load futures retain their previous
+generation; subsequent loads use a fresh generation, and an older batch cannot
+overwrite it. Invalidate application-derived caches separately. `reset(&mut self)`
+clears the epoch while retaining table capacity and requires all driver borrows
+to have ended.
+
+## async-graphql integration
+
+Put an `Arc` of the request's loaders in async-graphql request data and wrap its
+ordinary execution future with
+`drive(schema.execute(request), loaders.as_ref(), &request_context).await`.
+
+Resolvers retrieve those loaders through `Context` and await `load(key)`. No
+schema changes or async-graphql internals are required. The
+[runnable example](../../crates/gqlift-loader/examples/async-graphql.rs)
+uses async-graphql, this crate, and an ordinary executor, without depending on
+the Gqlift GraphQL engine. Run it from the repository root:
+
+```sh
+cargo run -p gqlift-loader --example async-graphql
+```
+
+This example covers ordinary request execution. Streaming subscriptions need a
+deliberate loader lifetime and driving policy for each event; they are not
+covered by that request wrapper.

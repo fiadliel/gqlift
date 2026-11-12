@@ -1,0 +1,901 @@
+//! Build-time GraphQL validation and Rust wiring generation for `gqlift`.
+//!
+//! Run [`Compiler`] from a Cargo `build.rs` script to validate SDL and optional
+//! registered operations (queries, mutations, and subscriptions) with Apollo
+//! Compiler, then emit typed resolver traits, argument views, reusable model
+//! storage, and operation entry points formatted with `prettyplease`.
+//!
+//! ```no_run
+//! fn main() {
+//!     gqlift_build::Compiler::builder()
+//!         .schema("schema.graphql")
+//!         .operations("operations.graphql")
+//!         .runtime_dispatch(true)
+//!         .build()
+//!         .compile_or_exit();
+//! }
+//! ```
+//!
+//! # Capabilities
+//!
+//! - **Schema & operation contracts**: Generates `Schema`, per-object traits
+//!   under `objects`, an automatic `Resolvers` bound, and one module per
+//!   registered operation under `operations`.
+//! - **Runtime dispatch**: Opt in with `runtime_dispatch(true)` to emit the
+//!   schema metadata and dispatch table used by `gqlift/interpreter`.
+//! - **Fixed HTTP endpoints**: Declare build-time REST/OpenAPI routes via
+//!   [`endpoints::Endpoint`], generating validated `gqlift-openapi` constructors.
+//! - **Custom scalars, guards, lookahead, and telemetry**: Register custom
+//!   scalar codecs, field authorization hooks, lookahead coordinates, and
+//!   resolver instrumentation coordinates on [`Compiler`].
+//! - **Incremental publication**: Writes single or split output files
+//!   atomically and preserves timestamps when generated source is unchanged.
+
+#![expect(
+    clippy::needless_doctest_main,
+    reason = "The crate-level example is a complete build.rs file that readers can copy."
+)]
+
+mod codegen;
+pub mod endpoints;
+mod files;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use apollo_compiler::{ExecutableDocument, Schema, validation::DiagnosticList};
+use bon::Builder;
+use snafu::{ResultExt, Snafu};
+
+/// Compiler diagnostics retained as an error-chain cause.
+#[derive(Debug)]
+pub struct Diagnostics(DiagnosticList);
+
+/// The structured cause of an invalid custom scalar registration.
+#[derive(Debug, Snafu)]
+pub enum ScalarBindingReason {
+    /// A used scalar has no Rust codec.
+    #[snafu(display("Missing Rust codec; register it with the compiler builder's scalar method."))]
+    Missing,
+    /// A scalar was registered more than once.
+    #[snafu(display("duplicate binding"))]
+    Duplicate,
+    /// The registration names an unknown type, built-in scalar, or non-scalar.
+    #[snafu(display("binding must name a declared custom scalar"))]
+    InvalidTarget,
+    /// The codec is not a syntactically valid Rust type path.
+    #[snafu(display("Invalid Rust scalar codec path {codec:?}."))]
+    InvalidCodec {
+        /// Rejected Rust type path.
+        codec: String,
+        /// Rust parser diagnostic.
+        source: syn::Error,
+    },
+}
+
+impl std::fmt::Display for Diagnostics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::error::Error for Diagnostics {}
+
+/// The structured reason a configured schema coordinate was rejected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Snafu)]
+#[non_exhaustive]
+pub enum CoordinateReason {
+    /// Coordinate is not in `Type.field` form.
+    #[snafu(display("expected Type.field coordinate"))]
+    Malformed,
+    /// Built-in introspection types and meta-fields cannot be selected.
+    #[snafu(display("introspection types and meta-fields are unsupported"))]
+    Introspection,
+    /// Subscription root source fields cannot be selected.
+    #[snafu(display("subscription sources are unsupported"))]
+    SubscriptionSource,
+    /// The owner type does not exist or is not reachable from schema roots.
+    #[snafu(display("type is unknown or unreachable"))]
+    UnknownType,
+    /// The owner type is not a concrete GraphQL object type.
+    #[snafu(display("owner is not a concrete object type"))]
+    NotObjectType,
+    /// The field does not exist on the owner object type.
+    #[snafu(display("field does not exist on owner type"))]
+    UnknownField,
+    /// Lookahead requires an object, interface, or union output type (including lists).
+    #[snafu(display("field output is not an object, interface, or union"))]
+    LeafOutput,
+}
+
+/// The structured reason a `@semanticNonNull` declaration or application was rejected.
+#[derive(Clone, Debug, PartialEq, Eq, Snafu)]
+#[non_exhaustive]
+pub enum SemanticNonNullReason {
+    /// `@semanticNonNull` was declared `repeatable`.
+    #[snafu(display("directive must not be repeatable"))]
+    Repeatable,
+    /// `@semanticNonNull` targeted locations other than `FIELD_DEFINITION`.
+    #[snafu(display("directive must target only FIELD_DEFINITION"))]
+    InvalidLocations,
+    /// `@semanticNonNull` did not declare `levels: [Int] = [0]` (or `[Int!] = [0]`).
+    #[snafu(display("directive must accept `levels: [Int] = [0]`"))]
+    InvalidSignature,
+    /// The `levels` argument was null or contained a non-integer value.
+    #[snafu(display("`levels` must be a non-null list of non-null integers"))]
+    InvalidLevels,
+    /// The `levels` list was empty.
+    #[snafu(display("`levels` must not be empty"))]
+    EmptyLevels,
+    /// A `levels` entry was negative or out of `i32` range.
+    #[snafu(display("level `{level}` must be a non-negative integer"))]
+    InvalidLevel {
+        /// Rejected level literal.
+        level: String,
+    },
+    /// A level exceeded the field type's list nesting depth.
+    #[snafu(display("level {level} exceeds list depth {max_depth} of `{ty}`"))]
+    LevelOutOfBounds {
+        /// Requested level.
+        level: usize,
+        /// Maximum valid list depth for the field type.
+        max_depth: usize,
+        /// GraphQL field type spelling.
+        ty: String,
+    },
+    /// A level targeted a position that is already strictly non-null (`!`).
+    #[snafu(display("level {level} targets an already non-null position in `{ty}`"))]
+    AlreadyNonNull {
+        /// Requested level.
+        level: usize,
+        /// GraphQL field type spelling.
+        ty: String,
+    },
+    /// The same level appeared more than once in `levels`.
+    #[snafu(display("duplicate level {level}"))]
+    DuplicateLevel {
+        /// Repeated level.
+        level: usize,
+    },
+    /// An implementing type's field was nullable at a level where its interface was `@semanticNonNull`.
+    #[snafu(display(
+        "must be non-null or @semanticNonNull at level {level} to implement {interface}.{field}"
+    ))]
+    InterfaceCovariance {
+        /// Implemented interface name.
+        interface: String,
+        /// Interface field name.
+        field: String,
+        /// Semantically non-null level required by the interface.
+        level: usize,
+    },
+}
+
+/// Invalid compiler configuration (coordinates, scalar bindings, output directory, or missing operations).
+#[derive(Debug, Snafu)]
+#[non_exhaustive]
+pub enum ConfigError {
+    /// A lookahead coordinate must identify a concrete object type and an existing
+    /// application field returning an object, interface, or union (including lists).
+    /// Scalar and enum fields, subscription sources, and introspection are unsupported.
+    #[snafu(display("invalid_lookahead_coordinate: {coordinate}: {reason}"))]
+    Lookahead {
+        /// Rejected concrete schema coordinate.
+        coordinate: String,
+        /// Structured rejection reason.
+        reason: CoordinateReason,
+    },
+    /// A telemetry coordinate must identify a concrete object type and an existing
+    /// application field. Subscription sources and introspection are unsupported.
+    #[snafu(display("invalid_instrumentation_coordinate: {coordinate}: {reason}"))]
+    Instrumentation {
+        /// Expected an existing concrete `Object.field`, excluding subscription sources and introspection.
+        coordinate: String,
+        /// Structured rejection reason.
+        reason: CoordinateReason,
+    },
+    /// A relative output path requires Cargo's build-script output directory.
+    #[snafu(display(
+        "OUT_DIR is not set; run from a Cargo build script or supply an absolute output path"
+    ))]
+    MissingOutDir,
+    /// A requested contract or registration refers to an absent named operation.
+    #[snafu(display("registered_operation_missing: {name}"))]
+    MissingOperation {
+        /// Exact operation name requested by the configuration.
+        name: String,
+    },
+    /// An invalid or missing custom scalar registration.
+    #[snafu(display("scalar_binding: {scalar}"))]
+    ScalarBinding {
+        /// GraphQL scalar name.
+        scalar: String,
+        /// Registration diagnostic.
+        #[snafu(source)]
+        reason: ScalarBindingReason,
+    },
+    /// `schema_module` is not a syntactically valid Rust module path.
+    #[snafu(display("invalid_schema_module: {path:?}"))]
+    InvalidSchemaModule {
+        /// Rejected Rust module path.
+        path: String,
+        /// Rust parser diagnostic.
+        source: syn::Error,
+    },
+    /// `schema_module` requires at least one registered operation or `runtime_dispatch(true)`.
+    #[snafu(display(
+        "schema_module requires a non-empty operations document or runtime_dispatch(true)"
+    ))]
+    SchemaModuleRequiresOperations,
+}
+
+/// Specific validation failure for an [`EndpointError`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum EndpointErrorKind {
+    /// An endpoint declaration violated a shared HTTP contract rule.
+    Contract {
+        /// Shared HTTP contract diagnostic.
+        source: endpoints::ContractError,
+    },
+    /// A projection does not select an unconditional root response key.
+    Projection {
+        /// Requested root response key, including any alias.
+        key: String,
+    },
+    /// An endpoint constructor name is not a valid Rust identifier.
+    InvalidConstructorName,
+    /// Two endpoint declarations on the same operation share a constructor name.
+    DuplicateConstructorName,
+    /// An endpoint binding refers to a variable not declared by the operation.
+    UnknownVariable {
+        /// Undeclared GraphQL variable name.
+        variable: String,
+    },
+    /// An endpoint declares more than one binding for the same GraphQL variable.
+    DuplicateVariableBinding {
+        /// Repeated GraphQL variable name.
+        variable: String,
+    },
+    /// An endpoint binding declared an empty external parameter or property name.
+    EmptyBindingName {
+        /// GraphQL variable with an empty external name.
+        variable: String,
+    },
+    /// A GraphQL variable's type is incompatible with the selected HTTP binding source.
+    InvalidBindingType {
+        /// Bound GraphQL variable name.
+        variable: String,
+        /// GraphQL type syntax of the variable.
+        ty: String,
+        /// Incompatible HTTP input source.
+        binding_source: endpoints::Source,
+    },
+    /// Two bindings (including implicit body properties) collide in the same external location.
+    DuplicateExternalBinding {
+        /// Parameter location (`path`, `query`, or `body`).
+        location: &'static str,
+        /// Colliding external parameter or property name.
+        name: String,
+    },
+}
+
+impl EndpointErrorKind {
+    /// Stable diagnostic code prefix for this endpoint error.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Contract { source } => source.code(),
+            Self::Projection { .. } => "endpoint_projection",
+            Self::InvalidConstructorName | Self::DuplicateConstructorName => "endpoint_invalid",
+            Self::UnknownVariable { .. }
+            | Self::DuplicateVariableBinding { .. }
+            | Self::EmptyBindingName { .. }
+            | Self::InvalidBindingType { .. }
+            | Self::DuplicateExternalBinding { .. } => "endpoint_binding",
+        }
+    }
+
+    fn fmt_detail(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Contract { .. } => f.write_str("invalid HTTP endpoint"),
+            Self::Projection { key } => write!(f, "invalid root key {key:?}"),
+            Self::InvalidConstructorName => {
+                f.write_str("constructor name must be a Rust identifier")
+            }
+            Self::DuplicateConstructorName => f.write_str("duplicate constructor name"),
+            Self::UnknownVariable { variable } => write!(f, "unknown variable ${variable}"),
+            Self::DuplicateVariableBinding { variable } => {
+                write!(f, "duplicate binding for ${variable}")
+            }
+            Self::EmptyBindingName { variable } => {
+                write!(f, "empty external name for ${variable}")
+            }
+            Self::InvalidBindingType {
+                variable,
+                ty,
+                binding_source,
+            } => {
+                write!(
+                    f,
+                    "variable ${variable} of type {ty} cannot use {binding_source}"
+                )?;
+                if matches!(binding_source, endpoints::Source::Path) {
+                    f.write_str("; path parameters must be non-null scalars or enums")?;
+                }
+                Ok(())
+            }
+            Self::DuplicateExternalBinding { location, name } => {
+                write!(f, "duplicate {location} binding {name:?}")
+            }
+        }
+    }
+}
+
+/// Invalid build-time HTTP endpoint declaration.
+#[derive(Debug)]
+pub struct EndpointError {
+    /// GraphQL operation name.
+    pub operation: String,
+    /// Generated endpoint constructor name.
+    pub endpoint: String,
+    /// Specific validation failure.
+    pub kind: EndpointErrorKind,
+}
+
+impl std::fmt::Display for EndpointError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}: {}.{}: ",
+            self.kind.code(),
+            self.operation,
+            self.endpoint
+        )?;
+        self.kind.fmt_detail(f)
+    }
+}
+
+impl std::error::Error for EndpointError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.kind {
+            EndpointErrorKind::Contract { source } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+/// Rust code-generation failure.
+#[derive(Debug, Snafu)]
+#[non_exhaustive]
+pub enum CodegenError {
+    /// A response fragment would reuse a shared schema type's component name.
+    #[snafu(display(
+        "contract_name_collision: operation {operation} uses fragment {fragment}, which conflicts with schema {kind} {fragment}"
+    ))]
+    ContractNameCollision {
+        /// Operation exporting the fragment.
+        operation: String,
+        /// Fragment and schema type name.
+        fragment: String,
+        /// Shared schema type category.
+        kind: &'static str,
+    },
+    /// Generated introspection metadata omits a required field.
+    #[snafu(display("introspection_field_missing: {object}.{field}"))]
+    MissingIntrospectionField {
+        /// Introspection object type containing the missing field.
+        object: String,
+        /// Required GraphQL field name.
+        field: String,
+    },
+    /// Invalid `@semanticNonNull` directive declaration, levels, or interface covariance.
+    #[snafu(display("invalid_semantic_non_null: {target}: {reason}"))]
+    SemanticNonNull {
+        /// Schema coordinate (`@semanticNonNull` or `Type.field`).
+        target: String,
+        /// Structured rejection reason.
+        #[snafu(source)]
+        reason: SemanticNonNullReason,
+    },
+    /// Generated tokens could not be parsed as a Rust source file.
+    #[snafu(display("generated_syntax"))]
+    GeneratedSyntax {
+        /// The syntax error in the generated tokens.
+        source: syn::Error,
+    },
+    /// Two GraphQL declarations produce the same Rust identifier.
+    #[snafu(display(
+        "generated_name_collision: {namespace}::{rust_name} from {first} and {second}"
+    ))]
+    NameCollision {
+        /// Generated namespace containing the collision.
+        namespace: String,
+        /// Conflicting Rust identifier.
+        rust_name: String,
+        /// First GraphQL declaration.
+        first: String,
+        /// Second GraphQL declaration.
+        second: String,
+    },
+    /// A GraphQL declaration cannot be represented by the generated Rust name.
+    #[snafu(display("invalid_rust_name: {graphql_name} becomes {rust_name}"))]
+    InvalidRustName {
+        /// Original GraphQL declaration.
+        graphql_name: String,
+        /// Proposed Rust identifier.
+        rust_name: String,
+        /// Rust identifier diagnostic.
+        source: syn::Error,
+    },
+    /// A valid GraphQL feature is not implemented by this compiler yet.
+    #[snafu(display("unsupported_feature: {feature}"))]
+    Unsupported {
+        /// The feature that requires further implementation.
+        feature: String,
+    },
+}
+
+/// File I/O or atomic output-publication failure.
+#[derive(Debug, Snafu)]
+#[non_exhaustive]
+pub enum FileError {
+    /// A source or generated file could not be accessed.
+    #[snafu(display("file_access: {}", path.display()))]
+    Io {
+        /// The affected file.
+        path: PathBuf,
+        /// The underlying I/O error.
+        source: std::io::Error,
+    },
+    /// Publishing output failed and previous files or publication state could not all be restored.
+    #[snafu(display("output_rollback: {source}; {rollback}; recovery files: {}", recovery.display()))]
+    OutputRollback {
+        /// The original publication error.
+        source: Box<FileError>,
+        /// The first error restoring previous files.
+        rollback: Box<FileError>,
+        /// Retained backups and a recovery map, or pending-publication state.
+        recovery: PathBuf,
+    },
+}
+
+/// An error reading, validating, generating, or writing schema bindings.
+#[derive(Debug, Snafu)]
+#[non_exhaustive]
+pub enum Error {
+    /// Invalid compiler configuration.
+    #[snafu(transparent)]
+    Config {
+        /// Configuration diagnostic.
+        source: ConfigError,
+    },
+    /// Invalid build-time HTTP endpoint declaration.
+    #[snafu(transparent)]
+    Endpoint {
+        /// Endpoint declaration diagnostic.
+        source: EndpointError,
+    },
+    /// The schema or operation document is invalid.
+    #[snafu(display("document_validation"))]
+    Validation {
+        /// Compiler diagnostics with source locations.
+        source: Diagnostics,
+    },
+    /// Rust code generation failed.
+    #[snafu(transparent)]
+    Codegen {
+        /// Code-generation diagnostic.
+        source: CodegenError,
+    },
+    /// Reading input files or publishing generated output failed.
+    #[snafu(transparent)]
+    File {
+        /// File I/O or publication diagnostic.
+        source: FileError,
+    },
+}
+
+impl From<gqlift_frontend::Error> for Error {
+    fn from(error: gqlift_frontend::Error) -> Self {
+        match error {
+            gqlift_frontend::Error::Unsupported { feature } => unsupported(feature),
+        }
+    }
+}
+
+fn unsupported(feature: impl Into<String>) -> Error {
+    CodegenError::Unsupported {
+        feature: feature.into(),
+    }
+    .into()
+}
+
+/// Configures schema and registered-query compilation.
+#[derive(Debug, Builder)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Generation switches are independent opt-ins, not states of one mode."
+)]
+pub struct Compiler {
+    #[builder(field)]
+    instrumented_resolvers: Vec<String>,
+    #[builder(field)]
+    lookahead_fields: Vec<String>,
+    #[builder(field)]
+    scalars: Vec<(String, String)>,
+    /// The SDL input file.
+    #[builder(into)]
+    schema: PathBuf,
+    /// The optional registered-operation input file.
+    ///
+    /// Omit this for runtime-only services. Empty and comment-only files also
+    /// register no operations.
+    #[builder(into)]
+    operations: Option<PathBuf>,
+    /// The generated Rust output file (default: `schema.rs`).
+    ///
+    /// Relative paths are resolved inside Cargo's `OUT_DIR`. Use a distinct
+    /// filename for each schema, paired with `gqlift::include_schema!("file.rs")`.
+    /// Absolute paths are used as supplied. The parent directory must exist.
+    /// A sibling `<output>.parts` directory retains ownership and lock metadata
+    /// in both output modes. Changing the filename does not retire an old output.
+    #[builder(into, default = PathBuf::from("schema.rs"))]
+    output: PathBuf,
+    /// Write stable files per object and registered operation (default: false).
+    ///
+    /// The output remains the entry file used by `include_schema!`. Its sibling
+    /// `<output>.parts` directory holds generated parts and ownership metadata.
+    /// Updates preserve unchanged files and replace changed files atomically.
+    /// Disabling this prunes owned parts while retaining the metadata directory.
+    /// A valid retry reclaims tracked partial output after an interrupted update.
+    /// Concurrent readers may briefly observe files from different generations.
+    #[builder(default)]
+    split_files: bool,
+    /// Emit schema-level metadata and dispatch for the optional interpreter.
+    ///
+    /// Defaults to false. This setting is independent of application Cargo
+    /// features; enabling it does not require a runtime interpreter dependency.
+    #[builder(default)]
+    runtime_dispatch: bool,
+    /// Emit typed operation directives and context factories (default: false).
+    /// Enable `operation-directives` on the runtime or outermost transport crate;
+    /// transport features forward to their dependencies.
+    /// Disabled schemas reject custom operation directives and retain smaller contexts.
+    #[builder(default)]
+    operation_directives: bool,
+    /// Emit transport-neutral operation contracts and direct root-field encoding.
+    /// Disabled by default; ordinary GraphQL execution and encoding are unchanged.
+    #[builder(default)]
+    operation_contracts: bool,
+    /// Also generate contracts for these named operations.
+    /// When `operation_contracts` is true, all operations receive contracts;
+    /// names in this list are still validated.
+    #[builder(default)]
+    contract_operations: Vec<String>,
+    /// Declare HTTP endpoints with build-checked method, projection, and bindings.
+    /// Enables contracts for their operations and requires `gqlift-openapi` in the application.
+    #[builder(default)]
+    endpoints: Vec<endpoints::Endpoint>,
+    /// Generate a synchronous field guard (default: false).
+    ///
+    /// Requires implementing the generated `Schema::authorize_field` method.
+    /// Authorizes reached fields using typed request data and static field metadata.
+    /// Checks may be repeated or reused within an execution. Errors use ordinary
+    /// field completion and null bubbling.
+    /// Disabled schemas emit no guard calls or future wrappers.
+    #[builder(default)]
+    authorize_field: bool,
+    /// Enable `__schema` and `__type` (default: true).
+    ///
+    /// Disabling this omits introspection metadata and resolvers, rejects
+    /// registered introspection operations, and makes runtime preparation reject
+    /// schema introspection. `__typename` remains available.
+    /// For request-dependent access, keep this enabled and override the generated
+    /// `Schema::allow_introspection` method.
+    #[builder(default = true)]
+    introspection: bool,
+    /// Import generated schema contracts (`Schema`, `objects`, `inputs`, `enums`,
+    /// `scalars`, `unions`, `interfaces`, `directives`) from another Rust module
+    /// instead of re-emitting them.
+    ///
+    /// Use this to shard registered operations or `runtime_dispatch(true)` across
+    /// multiple workspace crates while sharing a single schema crate (for example
+    /// `"::api_core::schema"`). Requires a non-empty `operations` document or
+    /// `runtime_dispatch(true)`. Emits a compile-time fingerprint check ensuring
+    /// the SDL and schema-level compiler options match the referenced module.
+    #[builder(into)]
+    schema_module: Option<String>,
+}
+
+impl<S: compiler_builder::State> CompilerBuilder<S> {
+    /// Expose borrowed lookahead on one concrete application resolver context.
+    ///
+    /// The field must return an object, interface, or union, including lists of
+    /// these types. Scalar and enum fields have no children and are rejected.
+    /// Subscription source setup and introspection are unsupported.
+    /// Call repeatedly for more fields. Disabled by default; contexts and helpers
+    /// for fields without lookahead configured receive no changes.
+    pub fn lookahead(mut self, coordinate: impl Into<String>) -> Self {
+        self.lookahead_fields.push(coordinate.into());
+        self
+    }
+
+    /// Select an application resolver for optional span instrumentation.
+    ///
+    /// Accepts a concrete schema coordinate such as `Query.people` or
+    /// `Person.orders`. Call repeatedly to select more resolvers. No resolvers
+    /// are selected by default, including direct field mappings. This applies
+    /// to registered and dynamic execution, independently of aliases.
+    /// Instrumentation compiles out unless gqlift's `telemetry-resolvers` feature
+    /// and an `opentelemetry` or `fastrace` backend are enabled. Subscription
+    /// source setup and introspection are not supported.
+    pub fn instrument_resolver(mut self, coordinate: impl Into<String>) -> Self {
+        self.instrumented_resolvers.push(coordinate.into());
+        self
+    }
+
+    /// Bind an SDL scalar to a Rust type implementing `gqlift::scalar::Scalar`.
+    ///
+    /// Paths are resolved inside the generated `scalars`
+    /// module; prefer `crate::...`, `::dependency::...`, or standard-library paths.
+    /// Generic type arguments, including const bounds, are supported. Duplicate,
+    /// unknown, built-in, and syntactically invalid bindings fail compilation.
+    pub fn scalar(mut self, name: impl Into<String>, codec: impl Into<String>) -> Self {
+        self.scalars.push((name.into(), codec.into()));
+        self
+    }
+}
+
+impl Compiler {
+    /// Compile bindings, printing a readable report and exiting on failure.
+    ///
+    /// Use this in Cargo `build.rs` scripts. Validation failures print the
+    /// compiler's report with source paths and locations to standard error.
+    /// Other failures print their messages and error-chain causes. Any failure
+    /// terminates the process with exit status 1; success returns normally.
+    ///
+    /// Use [`Self::compile`] to handle errors without terminating the process.
+    pub fn compile_or_exit(&self) {
+        if let Err(error) = self.compile() {
+            match error {
+                Error::Validation { source } => eprintln!("{source}"),
+                error => eprintln!("{}", snafu::Report::from_error(error)),
+            }
+            std::process::exit(1);
+        }
+    }
+
+    /// Validates the schema and any registered operations, then writes Rust bindings.
+    ///
+    /// Prints Cargo change-tracking directives for the configured input files. The
+    /// output file is written only after validation and generation succeed, and
+    /// only when its contents change. Diagnostics use the supplied input paths.
+    ///
+    /// # Errors
+    /// Returns an error for invalid documents, unsupported features, I/O failure,
+    /// or a relative output path when `OUT_DIR` is not set.
+    pub fn compile(&self) -> Result<(), Error> {
+        let output = output_path(&self.output, std::env::var_os("OUT_DIR"))?;
+        println!("cargo:rerun-if-changed={}", self.schema.display());
+        let schema = fs::read_to_string(&self.schema).context(IoSnafu { path: &self.schema })?;
+        let operations = if let Some(path) = &self.operations {
+            println!("cargo:rerun-if-changed={}", path.display());
+            fs::read_to_string(path).context(IoSnafu { path })?
+        } else {
+            String::new()
+        };
+        let file = generate_file_options()
+            .schema(&schema)
+            .schema_path(&self.schema)
+            .operations(&operations)
+            .operations_path(
+                self.operations
+                    .as_deref()
+                    .unwrap_or(Path::new("<operations>")),
+            )
+            .runtime_dispatch(self.runtime_dispatch)
+            .operation_directives(self.operation_directives)
+            .operation_contracts(self.operation_contracts)
+            .contract_operations(&self.contract_operations)
+            .endpoints(&self.endpoints)
+            .authorize_field(self.authorize_field)
+            .introspection(self.introspection)
+            .scalars(&self.scalars)
+            .instrumented_resolvers(&self.instrumented_resolvers)
+            .lookahead_fields(&self.lookahead_fields)
+            .maybe_schema_module(self.schema_module.as_deref())
+            .call()?;
+        files::write(&output, file, self.split_files)
+    }
+}
+
+fn output_path(output: &Path, out_dir: Option<std::ffi::OsString>) -> Result<PathBuf, Error> {
+    if output.is_absolute() {
+        return Ok(output.to_owned());
+    }
+    let out_dir = out_dir.ok_or(ConfigError::MissingOutDir)?;
+    Ok(PathBuf::from(out_dir).join(output))
+}
+
+/// Writes generated content only when the destination's bytes differ.
+///
+/// Creates a missing file and preserves the modification time of an unchanged
+/// file. The parent directory must already exist.
+///
+/// # Errors
+/// Returns an error if the destination cannot be read or written.
+pub fn write_if_changed(path: impl AsRef<Path>, content: impl AsRef<[u8]>) -> Result<(), Error> {
+    let path = path.as_ref();
+    let content = content.as_ref();
+    match fs::read(path) {
+        Ok(existing) if existing == content => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => Err(error).context(IoSnafu { path })?,
+    }
+    fs::write(path, content).context(IoSnafu { path })?;
+    Ok(())
+}
+
+/// Validates source text and generates bindings in memory.
+///
+/// Generated object traits live in `objects` and extend the shared `Schema`
+/// contract. Methods use `resolve_` followed by the snake-case GraphQL field name.
+/// Object names use `UpperCamelCase`; ambiguous Rust names are rejected.
+/// Generated query functions use `execute_` followed by the
+/// exact operation name internally. The documented API groups each registered
+/// query under `operations::<snake_case_name>`, with `Storage`, `Data`, `execute`,
+/// and input binding APIs when needed. Rust keywords use raw module identifiers
+/// where supported; unrepresentable module names are rejected.
+/// Empty or comment-only operation text registers no operations.
+/// Diagnostics use virtual paths `<schema>` and `<operations>`. Use
+/// [`generate_with_paths`] when the source text has known file paths.
+///
+/// # Errors
+/// Returns compiler diagnostics or an unsupported-feature error.
+pub fn generate(schema: &str, operations: &str) -> Result<String, Error> {
+    generate_with_paths(schema, "<schema>", operations, "<operations>")
+}
+
+/// Validates named sources and generates formatted Rust bindings in memory.
+///
+/// Paths label the source text in diagnostics; this function does not read files.
+/// Relative paths remain relative to the caller's working directory.
+///
+/// # Errors
+/// Returns compiler diagnostics, an unsupported-feature error, or a generated
+/// Rust syntax error.
+pub fn generate_with_paths(
+    schema: &str,
+    schema_path: impl AsRef<Path>,
+    operations: &str,
+    operations_path: impl AsRef<Path>,
+) -> Result<String, Error> {
+    generate_options()
+        .schema(schema)
+        .schema_path(schema_path)
+        .operations(operations)
+        .operations_path(operations_path)
+        .call()
+}
+
+#[bon::builder]
+fn generate_options(
+    schema: &str,
+    schema_path: impl AsRef<Path>,
+    operations: &str,
+    operations_path: impl AsRef<Path>,
+    #[builder(default)] runtime_dispatch: bool,
+    #[builder(default)] operation_directives: bool,
+    #[builder(default)] operation_contracts: bool,
+    #[builder(default)] contract_operations: &[String],
+    #[builder(default)] endpoints: &[endpoints::Endpoint],
+    #[builder(default)] authorize_field: bool,
+    #[builder(default = true)] introspection: bool,
+    #[builder(default)] scalars: &[(String, String)],
+    #[builder(default)] instrumented_resolvers: &[String],
+    #[builder(default)] lookahead_fields: &[String],
+    schema_module: Option<&str>,
+) -> Result<String, Error> {
+    let file = generate_file_options()
+        .schema(schema)
+        .schema_path(schema_path)
+        .operations(operations)
+        .operations_path(operations_path)
+        .runtime_dispatch(runtime_dispatch)
+        .operation_directives(operation_directives)
+        .operation_contracts(operation_contracts)
+        .contract_operations(contract_operations)
+        .endpoints(endpoints)
+        .authorize_field(authorize_field)
+        .introspection(introspection)
+        .scalars(scalars)
+        .instrumented_resolvers(instrumented_resolvers)
+        .lookahead_fields(lookahead_fields)
+        .maybe_schema_module(schema_module)
+        .call()?;
+    Ok(prettyplease::unparse(&file))
+}
+
+#[bon::builder]
+fn generate_file_options(
+    schema: &str,
+    schema_path: impl AsRef<Path>,
+    operations: &str,
+    operations_path: impl AsRef<Path>,
+    #[builder(default)] runtime_dispatch: bool,
+    #[builder(default)] operation_directives: bool,
+    #[builder(default)] operation_contracts: bool,
+    #[builder(default)] contract_operations: &[String],
+    #[builder(default)] endpoints: &[endpoints::Endpoint],
+    #[builder(default)] authorize_field: bool,
+    #[builder(default = true)] introspection: bool,
+    #[builder(default)] scalars: &[(String, String)],
+    #[builder(default)] instrumented_resolvers: &[String],
+    #[builder(default)] lookahead_fields: &[String],
+    schema_module: Option<&str>,
+) -> Result<syn::File, Error> {
+    let schema_module = schema_module
+        .map(|path| {
+            syn::parse_str::<syn::Path>(path).map_err(|source| {
+                Error::from(ConfigError::InvalidSchemaModule {
+                    path: path.to_owned(),
+                    source,
+                })
+            })
+        })
+        .transpose()?;
+    let schema = Schema::parse_and_validate(schema, schema_path)
+        .map_err(|error| Diagnostics(error.errors))
+        .context(ValidationSnafu)?;
+    // A GraphQL document requires at least one definition. At build time, an
+    // empty registration list is useful independently of executable documents.
+    let document = if operations_are_empty(operations) {
+        ExecutableDocument::new().validate(&schema)
+    } else {
+        ExecutableDocument::parse_and_validate(&schema, operations, operations_path)
+    }
+    .map_err(|error| Diagnostics(error.errors))
+    .context(ValidationSnafu)?;
+    if schema_module.is_some() && !runtime_dispatch && document.operations.is_empty() {
+        return Err(ConfigError::SchemaModuleRequiresOperations.into());
+    }
+    let root = schema
+        .schema_definition
+        .query
+        .as_ref()
+        .ok_or_else(|| unsupported("missing_query_root"))?;
+    codegen::generate(
+        &schema,
+        &document,
+        root.as_str(),
+        codegen::Options {
+            runtime_dispatch,
+            operation_directives,
+            operation_contracts,
+            contract_operations,
+            endpoints,
+            authorize_field,
+            introspection_enabled: introspection,
+            scalar_bindings: scalars,
+            requested_resolvers: instrumented_resolvers,
+            lookahead_fields,
+            schema_module: schema_module.as_ref(),
+        },
+    )
+}
+
+fn operations_are_empty(source: &str) -> bool {
+    source.split(['\r', '\n']).all(|line| {
+        let before_comment = line.split_once('#').map_or(line, |(before, _)| before);
+        before_comment
+            .chars()
+            .all(|c| matches!(c, ' ' | '\t' | ',' | '\u{feff}'))
+    })
+}
+
+#[cfg(test)]
+mod tests;

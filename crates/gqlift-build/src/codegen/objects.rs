@@ -1,0 +1,397 @@
+//! Object resolver contracts and contexts, emitted before operation helpers.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use apollo_compiler::ast::FieldDefinition;
+
+use super::{
+    Error, Ident, SchemaAnalysis, TokenStream, directives, guards, helpers, inputs, invocation,
+    leaf, method, model, names, object_fields, object_trait, plan, quote,
+    resolution::Helper,
+    subscriptions,
+    types::{self, abstract_type, builtin, model_type, rust_type},
+};
+
+pub(super) struct Definitions {
+    pub model_contracts: Vec<TokenStream>,
+    pub object_traits: Vec<Ident>,
+    pub object_contracts: Vec<Module>,
+}
+
+/// Retain the object module's insertion point until operations intern leaf helpers.
+pub(super) struct Module {
+    owner: String,
+    name: Ident,
+    contract: Option<TokenStream>,
+    body: TokenStream,
+}
+
+impl Module {
+    pub(super) fn finish(self, shared: &mut leaf::Helpers) -> TokenStream {
+        let Self {
+            owner,
+            name: module,
+            contract,
+            body,
+        } = self;
+        let leaf_helpers = shared.take(&owner);
+        quote! {
+            #contract
+            /// Per-field contexts and borrowed argument views for this object.
+            pub mod #module {
+                #body
+                #leaf_helpers
+            }
+        }
+    }
+}
+
+struct Object<'a> {
+    owner: &'a str,
+    module: Ident,
+    root: bool,
+    subscription_root: bool,
+}
+
+pub(super) struct Emitter<'a> {
+    analysis: &'a SchemaAnalysis<'a>,
+    registered_arguments: BTreeSet<(&'a str, &'a str)>,
+    direct_resolvers: BTreeMap<(&'a str, &'a str), Helper<'a>>,
+    selection_resolvers: BTreeMap<(&'a str, &'a str), Helper<'a>>,
+    guards: &'a guards::Generator,
+}
+
+impl<'a> Emitter<'a> {
+    pub(super) fn new(
+        analysis: &'a SchemaAnalysis<'a>,
+        prepared_operations: &'a [plan::Operation<'_>],
+        guards: &'a guards::Generator,
+    ) -> Self {
+        let registered_arguments = prepared_operations
+            .iter()
+            .flat_map(|operation| &operation.fields)
+            .filter(|field| !field.argument_definitions.is_empty())
+            .map(|field| (field.owner.as_str(), field.name.as_str()))
+            .collect::<BTreeSet<_>>();
+        // Dynamic dispatch invokes application methods directly. Only registered
+        // selections need opaque compiled helpers; built-in typename and event
+        // roots are supplied directly by the invocation builder.
+        let registered_resolvers = prepared_operations
+            .iter()
+            .flat_map(|operation| &operation.fields)
+            .filter_map(|field| field.resolution.helper().map(|helper| (field, helper)));
+        let direct_resolvers = registered_resolvers
+            .clone()
+            .filter(|(field, _)| field.authorization.selection().is_none())
+            .map(|(field, helper)| ((field.owner.as_str(), field.name.as_str()), helper))
+            .collect::<BTreeMap<_, _>>();
+        let selection_resolvers = registered_resolvers
+            .filter(|(field, _)| field.authorization.selection().is_some())
+            .map(|(field, helper)| ((field.owner.as_str(), field.name.as_str()), helper))
+            .collect::<BTreeMap<_, _>>();
+        Self {
+            analysis,
+            registered_arguments,
+            direct_resolvers,
+            selection_resolvers,
+            guards,
+        }
+    }
+
+    pub(super) fn generate(
+        &self,
+        directives: &mut directives::Generator,
+    ) -> Result<Definitions, Error> {
+        let schema = self.analysis.schema;
+        let mut model_contracts = Vec::new();
+        let mut object_contracts = Vec::new();
+        let mut object_traits = Vec::new();
+        for owner in &self.analysis.reachable {
+            if abstract_type(schema, owner) {
+                continue;
+            }
+            let builtin_owner = builtin(owner);
+            if !self.analysis.operation_roots.contains(owner) && !builtin_owner {
+                let model = model(owner);
+                model_contracts.push(quote!(#[doc = "Application-owned model type."] type #model: ::std::marker::Send + ::std::marker::Sync;));
+            }
+            let object = object_trait(owner);
+            if !builtin_owner {
+                object_traits.push(object.clone());
+            }
+            object_contracts.push(self.object(owner, &object, directives)?);
+        }
+        Ok(Definitions {
+            model_contracts,
+            object_traits,
+            object_contracts,
+        })
+    }
+
+    fn object(
+        &self,
+        owner: &str,
+        object: &Ident,
+        directives: &mut directives::Generator,
+    ) -> Result<Module, Error> {
+        let schema = self.analysis.schema;
+        let builtin_owner = builtin(owner);
+        let object_info = Object {
+            owner,
+            module: names::object_module(owner),
+            root: self.analysis.operation_roots.contains(owner),
+            subscription_root: types::subscription_root(schema, owner),
+        };
+        if self.analysis.options.schema_module.is_some() && !builtin_owner {
+            return self.shard_object(&object_info, object);
+        }
+        let mut methods = Vec::new();
+        let mut contexts = Vec::new();
+        let mut arguments = Vec::new();
+        let mut buffers = Vec::new();
+        let mut argument_resolvers = Vec::new();
+        for (name, field) in object_fields(schema, owner, self.analysis.emit_introspection) {
+            let (args, values) = inputs::contracts(
+                schema,
+                name,
+                &field,
+                self.registered_arguments.contains(&(owner, name)),
+                self.analysis.options.runtime_dispatch,
+                self.analysis.has_custom_arguments,
+            )?;
+            arguments.push(args);
+            buffers.push(values);
+            argument_resolvers.push(self.resolver_helpers(&object_info, name, &field));
+            // Built-in owners and root meta-fields need argument contracts for
+            // shared coercion, but do not require application resolver contexts
+            // or trait methods: their values come from static schema metadata.
+            if builtin_owner || builtin(name) {
+                continue;
+            }
+            contexts.push(self.context(&object_info, name, &field, directives));
+            methods.push(self.method(&object_info, name, &field));
+        }
+        let helpers = if object_info.root || builtin_owner {
+            TokenStream::new()
+        } else {
+            helpers::fields(schema, owner)
+        };
+        let docs = format!("Resolvers for the GraphQL object `{owner}`.");
+        let diagnostic =
+            format!("`{{Self}}` does not implement resolvers for GraphQL object `{owner}`");
+        let diagnostic_note = format!(
+            "Implement the generated `objects::{object}` trait on your API type using its field contexts."
+        );
+        let contract = (!builtin_owner).then(|| {
+            quote! {
+                #[doc = #docs]
+                #[diagnostic::on_unimplemented(message = #diagnostic, note = #diagnostic_note)]
+                pub trait #object: super::Schema { #(#methods)* }
+            }
+        });
+        let body = quote! {
+            /// Typed argument views exposed through each field context's `args`.
+            pub mod args { #(#arguments)* }
+            #(#buffers)*
+            #(#contexts)*
+            #(#argument_resolvers)*
+            #helpers
+        };
+        Ok(Module {
+            owner: owner.to_owned(),
+            name: object_info.module,
+            contract,
+            body,
+        })
+    }
+
+    fn shard_object(&self, object_info: &Object<'_>, object: &Ident) -> Result<Module, Error> {
+        let schema = self.analysis.schema;
+        let owner = object_info.owner;
+        let module = &object_info.module;
+        let mut builtin_arguments = Vec::new();
+        let mut buffers = Vec::new();
+        let mut argument_resolvers = Vec::new();
+        let runtime_dispatch = self.analysis.options.runtime_dispatch;
+        for (name, field) in object_fields(schema, owner, self.analysis.emit_introspection) {
+            let registered = self.registered_arguments.contains(&(owner, name));
+            if registered || runtime_dispatch {
+                let (args, values) = inputs::contracts(
+                    schema,
+                    name,
+                    &field,
+                    registered,
+                    runtime_dispatch,
+                    self.analysis.has_custom_arguments,
+                )?;
+                if builtin(name) {
+                    builtin_arguments.push(args);
+                }
+                buffers.push(values);
+            }
+            argument_resolvers.push(self.resolver_helpers(object_info, name, &field));
+        }
+        let builtin_args_override = (!builtin_arguments.is_empty()).then(|| {
+            quote! {
+                pub mod args {
+                    pub use super::super::super::__gqlift_schema::objects::#module::args::*;
+                    #(#builtin_arguments)*
+                }
+            }
+        });
+        let contract = Some(quote!(pub use super::__gqlift_schema::objects::#object;));
+        let body = quote! {
+            pub use super::super::__gqlift_schema::objects::#module::*;
+            #builtin_args_override
+            #(#buffers)*
+            #(#argument_resolvers)*
+        };
+        Ok(Module {
+            owner: owner.to_owned(),
+            name: object_info.module.clone(),
+            contract,
+            body,
+        })
+    }
+
+    fn resolver_helpers(
+        &self,
+        object: &Object<'_>,
+        name: &str,
+        field: &FieldDefinition,
+    ) -> TokenStream {
+        if object.subscription_root {
+            return TokenStream::new();
+        }
+        let schema = self.analysis.schema;
+        let owner = object.owner;
+        let mut helpers = TokenStream::new();
+        if let Some(&resolver) = self.direct_resolvers.get(&(owner, name)) {
+            helpers.extend(invocation::resolver(
+                schema,
+                owner,
+                name,
+                field,
+                resolver,
+                self.guards.field(owner, name).map_or(
+                    invocation::ResolverGuard::None,
+                    invocation::ResolverGuard::Inline,
+                ),
+                self.analysis.options.operation_directives,
+            ));
+        }
+        if let Some(&resolver) = self.selection_resolvers.get(&(owner, name)) {
+            helpers.extend(invocation::resolver(
+                schema,
+                owner,
+                name,
+                field,
+                resolver,
+                invocation::ResolverGuard::Selection,
+                self.analysis.options.operation_directives,
+            ));
+        }
+        helpers
+    }
+
+    fn context(
+        &self,
+        object: &Object<'_>,
+        name: &str,
+        field: &FieldDefinition,
+        directives: &mut directives::Generator,
+    ) -> TokenStream {
+        let schema = self.analysis.schema;
+        let field_context = names::field_context(name);
+        let owner = object.owner;
+        let parent = if object.root {
+            quote!(())
+        } else {
+            let model = model_type(schema, owner, &quote!(A));
+            quote!(&'a #model)
+        };
+        let args_type = if field.arguments.is_empty() {
+            quote!(())
+        } else {
+            quote!(args::#field_context<'a>)
+        };
+        let operation_context = self.analysis.options.operation_directives.then(|| {
+            quote! {
+                /// Selected operation and its coerced executable directives.
+                pub operation: super::super::OperationContext<'a>,
+            }
+        });
+        let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
+        let directive_element = directives.field(owner, name, &field.directives);
+        let loaders = (!object.subscription_root).then(|| {
+            quote! {
+                /// Application-owned loader set served by the operation driver.
+                pub loaders: &'a A::Loaders,
+            }
+        });
+        let lookahead_context = self
+            .analysis
+            .requested_lookahead
+            .contains(&(owner, name))
+            .then(|| {
+                quote! {
+                    /// Active possible child selections for backend planning.
+                    pub lookahead: ::gqlift::lookahead::Lookahead<'a>,
+                }
+            });
+        quote! {
+            #[doc = #docs]
+            pub struct #field_context<'a, A: super::super::Schema + ?Sized> {
+                /// Application model for this row; root fields use `()`.
+                pub parent: #parent,
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: #args_type,
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
+                #operation_context
+                #loaders
+                #lookahead_context
+            }
+            impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for #field_context<'_, A> {}
+            impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for #field_context<'_, A> {
+                fn clone(&self) -> Self { *self }
+            }
+            impl<A: super::super::Schema + ?Sized> #field_context<'_, A> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(self) -> ::gqlift::Result<&'static super::super::directives::Applications<'static>> {
+                    super::super::directives::field(&super::super::directives::#directive_element)
+                }
+            }
+        }
+    }
+
+    fn method(&self, object: &Object<'_>, name: &str, field: &FieldDefinition) -> TokenStream {
+        let schema = self.analysis.schema;
+        let owner = object.owner;
+        let module = &object.module;
+        let field_context = names::field_context(name);
+        let method = method(name);
+        let ty = types::OutputType::from_field(schema, field);
+        let output = rust_type(schema, &ty, quote!(Self), &quote!(super::));
+        let docs = format!("Resolves `{owner}.{name}` using explicit request context.");
+        if object.subscription_root {
+            let method = subscriptions::method(name);
+            quote! {
+                #[doc = #docs]
+                fn #method<'a>(&'a self, cx: #module::#field_context<'a, Self>, setup_loaders: &Self::Loaders)
+                    -> impl ::std::future::Future<Output = ::gqlift::Result<::gqlift::subscription::Source<'a, #output>>> + ::std::marker::Send;
+            }
+        } else {
+            quote! {
+                #[doc = #docs]
+                fn #method<'a>(&'a self, cx: #module::#field_context<'a, Self>)
+                    -> impl ::std::future::Future<Output = ::std::result::Result<#output, ::gqlift::ResolverError>> + ::std::marker::Send + 'a;
+            }
+        }
+    }
+}

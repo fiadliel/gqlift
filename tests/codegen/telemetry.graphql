@@ -1,0 +1,12 @@
+type Query {
+  people: [Person!]!
+  person: Person!
+  lookup(id: Int!): Int!
+  optionalFailure: Int
+}
+
+type Person {
+  name: String!
+  value: Int!
+  score(multiplier: Int!): Int!
+}

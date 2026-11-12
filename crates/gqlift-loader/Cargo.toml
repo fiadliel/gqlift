@@ -1,0 +1,17 @@
+[package]
+name = "gqlift-loader"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Request-local batching and memoization with an operation-owned async driver"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+
+[dev-dependencies]
+async-graphql = { version = "=7.2.1", default-features = false }
+futures = "0.3"
+
+[lints]
+workspace = true

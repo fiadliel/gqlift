@@ -1,0 +1,20 @@
+query People($ids: [ID!]!, $prefix: String = "Hello, ", $withNote: Boolean! = false) {
+  people(ids: $ids) {
+    id
+    name(prefix: $prefix)
+    status
+    note @include(if: $withNote)
+  }
+}
+
+mutation RenamePerson($id: ID!, $name: String!) {
+  renamePerson(id: $id, name: $name) { id name status }
+}
+
+mutation SetPersonStatus($id: ID!, $status: PersonStatus!) {
+  setPersonStatus(id: $id, status: $status) { id name status }
+}
+
+mutation UpdatePerson($input: UpdatePersonInput!) {
+  updatePerson(input: $input) { id name status note }
+}

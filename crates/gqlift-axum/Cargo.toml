@@ -1,0 +1,45 @@
+[package]
+name = "gqlift-axum"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Axum extractors and responses for gqlift"
+license = "MIT OR Apache-2.0"
+
+[features]
+operation-directives = ["gqlift/operation-directives", "gqlift-server/operation-directives", "gqlift-openapi?/operation-directives", "gqlift-mcp?/operation-directives"]
+openapi = ["dep:gqlift-openapi", "dep:serde_json", "dep:tracing"]
+mcp = ["dep:gqlift-mcp", "dep:serde_json"]
+interpreter = ["gqlift-server/interpreter"]
+ws = ["axum/ws", "dep:futures-util", "dep:serde_json", "tokio/sync", "tokio/macros"]
+sse = ["axum/tokio", "dep:futures-channel", "dep:futures-util"]
+
+[dependencies]
+axum = { version = "0.8", default-features = false }
+bon.workspace = true
+snafu.workspace = true
+gqlift = { path = "../gqlift" }
+gqlift-server = { path = "../gqlift-server" }
+gqlift-openapi = { path = "../gqlift-openapi", optional = true }
+gqlift-mcp = { path = "../gqlift-mcp", optional = true }
+serde_json = { version = "1", optional = true }
+tracing = { version = "0.1", default-features = false, features = ["std"], optional = true }
+http-body-util = "0.1"
+tokio = { version = "1.54", default-features = false, features = ["time"] }
+futures-channel = { version = "0.3", features = ["sink"], optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"], optional = true }
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1"] }
+gqlift-build = { path = "../gqlift-build" }
+tokio-tungstenite = "0.29"
+serde_json = "1"
+tokio = { version = "1.54", features = ["macros", "rt", "test-util", "net"] }
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "ws"
+required-features = ["ws"]

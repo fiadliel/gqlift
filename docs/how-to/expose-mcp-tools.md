@@ -1,0 +1,186 @@
+# Expose compiled operations as MCP tools
+
+Expose precompiled GraphQL queries and mutations as typed Model Context
+Protocol (MCP `2026-07-28`) tools over stateless HTTP, sharing the same
+resolvers, loaders, guards, execution budgets, and authentication middleware as
+`/graphql`.
+
+## Prerequisites
+
+- An existing Gqlift project with named operations in `operations.graphql`.
+- `gqlift-mcp` and `gqlift-axum` with the `mcp` feature enabled in `Cargo.toml`:
+
+```toml
+[dependencies]
+gqlift-mcp = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
+gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["mcp"] }
+```
+
+## 1. Enable operation contracts in `build.rs`
+
+MCP tools reuse the same build-time `CONTRACT` metadata and `Execute` trait as
+fixed REST endpoints. Enable `.operation_contracts(true)` (or select specific
+operations with `.contract_operations(...)`) in `build.rs`:
+
+```rust,no_run
+use gqlift_build::Compiler;
+
+fn main() {
+    Compiler::builder()
+        .schema("schema.graphql")
+        .operations("operations.graphql")
+        .operation_contracts(true)
+        .build()
+        .compile_or_exit();
+}
+```
+
+## 2. Register compiled operations on `McpServer`
+
+Create one `McpServer` at startup and register each compiled operation as a
+`Tool`. Tool descriptions come from `operations.graphql`, input and output JSON
+Schemas come from `CONTRACT`, and `readOnlyHint` defaults to `true` for queries
+and `false` for mutations:
+
+```rust,ignore
+use std::{sync::Arc, time::Duration};
+use gqlift_mcp::{McpServer, Tool};
+
+let mut mcp = McpServer::new("people-directory", "1.0.0")
+    .with_instructions("Query and update the people directory.")
+    .with_cache_ttl(Duration::from_secs(300));
+
+mcp.register(
+    Tool::<schema::operations::people_directory::Op>::new()
+        .name("list_people")
+        .project("directory")?,
+)?;
+mcp.register(
+    Tool::<schema::operations::rename_person::Op>::new()
+        .name("rename_person")
+        .project("renamePerson")?
+        .destructive(false)
+        .idempotent(true),
+)?;
+
+let mcp = Arc::new(mcp);
+```
+
+- Use `.project("field")` to unwrap an unconditional root field into
+  `structuredContent` without a top-level wrapper object.
+- Subscriptions cannot be registered as finite MCP tools; the compiler rejects
+  them because subscriptions do not implement `Execute`.
+
+## 3. Mount `McpRequest` in Axum
+
+Put `McpRequest` last in an ordinary Axum handler. Any Axum authentication
+extractor or Tower middleware (such as `huskarl-axum`'s `ValidatorLayer` and
+`ValidatedToken<Claims>`) works on `/mcp` the same way it works on `/graphql`:
+
+```rust,ignore
+use axum::{Extension, Router, extract::State, routing::post};
+use gqlift::ResolverContext;
+use gqlift_axum::{McpHostPolicy, McpOriginPolicy, McpRequest, McpResponse, RouteOptions};
+
+async fn mcp_handler(
+    State(app): State<AppState>,
+    request: McpRequest,
+) -> McpResponse {
+    let context = app.context(request.parts());
+    request.execute(&app.mcp, &app.api, &context).await
+}
+
+let options = RouteOptions::builder()
+    .mcp_origins(McpOriginPolicy::DenyAll)
+    .mcp_hosts(McpHostPolicy::LoopbackOnly) // use AllowAny or AllowList in production
+    .timeout(Duration::from_secs(10))
+    .build();
+
+let router = Router::new()
+    .route("/mcp", post(mcp_handler))
+    .layer(Extension(options))
+    .with_state(app);
+```
+
+`RouteOptions::mcp_origins` defaults to `McpOriginPolicy::DenyAll`, rejecting
+unexpected `Origin` headers with `403 Forbidden` while allowing non-browser MCP
+clients that omit `Origin`.
+
+## 4. Verify discovery and tool calls
+
+Send a `server/discover` request with the required `2026-07-28` headers and
+`_meta` block:
+
+```sh
+curl --silent --show-error http://127.0.0.1:3000/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: server/discover' \
+  --data '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "server/discover",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  }'
+```
+
+Expected response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "resultType": "complete",
+    "supportedVersions": ["2026-07-28"],
+    "capabilities": { "tools": {} },
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "people-directory",
+        "version": "1.0.0"
+      }
+    },
+    "instructions": "Query and update the people directory.",
+    "ttlMs": 300000,
+    "cacheScope": "public"
+  }
+}
+```
+
+Then invoke a registered tool with `Mcp-Method: tools/call` and `Mcp-Name`:
+
+```sh
+curl --silent --show-error http://127.0.0.1:3000/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: tools/call' \
+  -H 'Mcp-Name: list_people' \
+  --data '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {
+      "name": "list_people",
+      "arguments": { "first": 5 },
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  }'
+```
+
+## Related guides
+
+- Look up required headers, error codes, `McpOriginPolicy`, `McpHostPolicy`,
+  and protocol limitations in the
+  [MCP `2026-07-28` transport and tool reference](../reference/mcp.md).
+- Configure execution budgets and request timeouts in
+  [Set query limits, execution budgets, and timeouts](protect-server.md).
+- See how fixed operation contracts work across transports in
+  [Fixed-operation contracts and OpenAPI](../reference/openapi.md).

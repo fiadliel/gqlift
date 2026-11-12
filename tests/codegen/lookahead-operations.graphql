@@ -1,0 +1,23 @@
+query Basic { person { name } }
+query Conditional($show: Boolean!, $hide: Boolean!) {
+  person { label: name @include(if: $show) secret @skip(if: $hide) }
+}
+query Aliases {
+  person { first: friends(limit: 1) { name } second: friends(limit: 2) { secret } }
+}
+query Merged($show: Boolean!) { person { ...Names ...Extra } }
+fragment Names on Person { label: name }
+fragment Extra on Person { label: name @include(if: $show) secret }
+query Abstract { node { name ... on Person { secret } ... on Robot { serial } } }
+query Rows { people { friends { name } } }
+query Flat {
+  people {
+    a0: name a1: name a2: name a3: name a4: name a5: name a6: name a7: name
+    a8: name a9: name a10: name a11: name a12: name a13: name a14: name a15: name
+    a16: name a17: name a18: name a19: name a20: name a21: name a22: name a23: name
+    a24: name a25: name a26: name a27: name a28: name a29: name a30: name a31: name a32: name
+  }
+}
+query SkipParent($skip: Boolean!) { person @skip(if: $skip) { name } }
+mutation Write { change { friends { name } } }
+subscription Watch { events { friends { name } } }

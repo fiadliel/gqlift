@@ -1,0 +1,16 @@
+query Inspect($input: Patch! = {id: "default"}, $flag: Flag, $items: [Address!]) {
+  inspect(input: $input, flag: $flag, items: $items)
+}
+query Literals($name: String, $country: String, $fallback: Address) {
+  inspect(input: {id: 1, name: $name, address: {postcode: "N1", country: $country}, related: {id: "2"}}, flag: {next: {}}, fallback: $fallback)
+}
+query Postcode($input: Address!) { postcode(input: $input) }
+query ArgumentError($value: Int) { bad: inspect(input: {id: "1", requiredDefault: $value}) }
+mutation Update($input: Patch!) {
+  first: updatePerson(input: $input) { id name status }
+  second: updatePerson(input: {id: "1", name: null, status: null}) { id name status }
+  third: updatePerson(input: {id: "1"}) { id name status }
+}
+query KeywordInputs($type: String, $self: String, $displayName: String, $build: Int) {
+  inspect(input: {id: "keywords", name: $displayName, requiredDefault: $build}, type: $type, self: $self)
+}

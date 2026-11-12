@@ -1,0 +1,94 @@
+query Overview {
+    title
+    sibling
+    item {
+        id
+        label
+        note
+        tags
+        optionalTags
+        tag
+    }
+    items {
+        id
+        label
+    }
+    nullableListNonNullItems {
+        id
+    }
+    nonNullListNullableItems {
+        id
+    }
+    scores
+    named {
+        __typename
+        id
+        label
+    }
+}
+
+query GetItem {
+    item {
+        id
+        label
+        note
+    }
+}
+
+query Lookup($id: ID!) {
+    lookup(id: $id) {
+        __typename
+        ... on Found {
+            id
+            label
+        }
+        ... on Missing {
+            reason
+        }
+    }
+}
+
+query OptionalItem {
+    optionalItem {
+        id
+        label
+    }
+}
+
+mutation UpdateItem($fail: Boolean!) {
+    updateItem(fail: $fail) {
+        id
+        label
+    }
+    second
+}
+
+subscription OnItem {
+    onItem {
+        id
+        label
+    }
+}
+
+subscription OnItems {
+    onItems {
+        id
+        label
+    }
+}
+
+subscription OnTag {
+    onTag
+}
+
+query WireIntrospection {
+    __type(name: "Query") {
+        fields {
+            name
+            type {
+                kind
+                name
+            }
+        }
+    }
+}

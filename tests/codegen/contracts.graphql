@@ -1,0 +1,30 @@
+scalar JSON
+scalar Score
+enum Status { ACTIVE ARCHIVED }
+"""Choose one lookup key."""
+input Choice @oneOf { "Identifier lookup." id: ID @deprecated(reason: "Use name") name: String ids: [ID!] }
+"""Recursive people filter."""
+input Filter {
+  next: Filter
+  "Selected identifiers." ids: [ID!] = 8 @deprecated(reason: "")
+  choice: Choice
+  weight: Float = 100000000000000000000
+  weights: [Float!] = 100000000000000000000
+  matrix: [[Int!]] = 1
+}
+interface Node { id: ID! }
+type Person implements Node { id: ID! "Display name." name: String! @deprecated(reason: "Use displayName") note: String }
+type PersonExists { existingId: ID! }
+type ValidationError { field: String! reason: String! }
+union CreatePersonResult = Person | PersonExists | ValidationError
+type Query {
+  "People in display order."
+  people(limit: Int! = 2, filter: Filter, score: Score): [Person!]!
+  node: Node!
+  count: Int!
+  missing: String
+  fail: String
+  score: Score!
+  echoIds(ids: [ID!]!, matrix: [[Int!]], filter: Filter, filters: [Filter!], json: JSON, jsons: [JSON!], choice: Choice): [ID!]!
+}
+type Mutation { update: Person! audit: Int! createPerson(name: String!): CreatePersonResult! }

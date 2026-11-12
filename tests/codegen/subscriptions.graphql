@@ -1,0 +1,22 @@
+type Query { ping: String! }
+type Subscription {
+  events(id: Int!): Event!
+  optional: Event
+  ticks: String!
+  matrix: [Event!]!
+  invariant: [InvariantText]
+  notices: [Notice!]!
+  nested: [[Event]]
+  node: HasChild!
+  query: Query!
+}
+union Notice = Event | OtherEvent
+type OtherEvent { text: String! }
+scalar InvariantText
+interface HasChild { child: Event }
+type Event implements HasChild {
+  child: Event
+  label(prefix: String = ""): String!
+  fresh: String!
+  fail: String!
+}

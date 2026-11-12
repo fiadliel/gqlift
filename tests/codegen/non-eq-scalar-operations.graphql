@@ -1,0 +1,8 @@
+query Direct($value: Opaque!) { direct(value: $value) }
+query Nested($input: Envelope!) { nested(input: $input) }
+query Literal {
+  nested(input: {
+    choice: {next: {object: {value: "selected"}}}
+    nodes: [{next: {value: "node"}}]
+  })
+}

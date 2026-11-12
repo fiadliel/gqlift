@@ -1,0 +1,105 @@
+# MCP `2026-07-28` transport and tool reference
+
+Reference for `gqlift-mcp` and `gqlift-axum`'s `mcp` feature, which expose
+precompiled GraphQL operations as stateless Model Context Protocol (MCP) tools.
+
+For a step-by-step setup guide, see
+[Expose compiled operations as MCP tools](../how-to/expose-mcp-tools.md).
+
+## Protocol scope
+
+`gqlift-mcp` implements the stateless MCP **`2026-07-28`** revision:
+
+| Capability | Status |
+| --- | --- |
+| Stateless JSON-RPC 2.0 `POST` (`server/discover`, `tools/list`, `tools/call`, `ping`) | Supported |
+| Non-object `outputSchema` and `structuredContent` (SEP-2106) | Supported |
+| SEP-2243 `Mcp-Method` and `Mcp-Name` (including `=?base64?...?=`) validation | Supported |
+| List and discovery caching hints (`ttlMs`, `cacheScope`) (SEP-2549) | Supported |
+| Legacy `initialize` handshake and `Mcp-Session-Id` sessions (`2025-xx`) | Not supported (returns `-32022`) |
+| `stdio` transport, SSE progress/logs, cancellation, tasks, pagination | Not supported |
+| `Mcp-Param-*` (`x-mcp-header` annotations) | Ignored until schema annotations are added |
+| GraphQL subscriptions (`contract::Subscribe`) | Rejected at compile time (`Tool` requires `Execute`) |
+
+## Tool mapping and annotations
+
+Register each compiled query or mutation with `Tool::<operation::Op>::new()`:
+
+| MCP field | Default source | Override |
+| --- | --- | --- |
+| `name` | `CONTRACT.name` | `.name(...)` |
+| `title` | None | `.title(...)` |
+| `description` | `CONTRACT.description` (from `operations.graphql`) | `.description(...)` |
+| `inputSchema` | `OperationSchema.variables` (JSON Schema 2020-12, `additionalProperties: false`) | — |
+| `outputSchema` | `OperationSchema.data` (or projected root field via `.project(...)`) | `.project(...)` |
+| `annotations.readOnlyHint` | `true` for queries, `false` for mutations | `.read_only(...)` |
+| `annotations.destructiveHint` | `false` for queries, omitted for mutations | `.destructive(...)` |
+| `annotations.idempotentHint` | `true` for queries, omitted for mutations | `.idempotent(...)` |
+| `annotations.openWorldHint` | Omitted | `.open_world(...)` |
+
+All successful `server/discover`, `ping`, `tools/list`, and `tools/call`
+results include `"resultType": "complete"`. `server/discover` and `tools/list`
+advertise `"cacheScope": "public"` and `"ttlMs"` (default `3600000`; configure
+with `McpServer::with_cache_ttl`).
+
+## Required headers and `_meta`
+
+For HTTP requests handled through `gqlift-axum`'s `McpRequest`:
+
+| Requirement | Applies to | On failure |
+| --- | --- | --- |
+| `POST` method | All requests | `405 Method Not Allowed` (`Allow: POST`) |
+| `Content-Type: application/json` | All requests | `415 Unsupported Media Type` |
+| `MCP-Protocol-Version: 2026-07-28` | All requests except pre-2026 `initialize` probes | Missing: `400` + `-32020`; unsupported: `400` + `-32022` |
+| `Mcp-Method` matching JSON-RPC `method` | All requests and notifications | `400` + `-32020` |
+| `Mcp-Name` matching `params.name` (supports `=?base64?...?=`) | `tools/call` only | `400` + `-32020` |
+| `params._meta["io.modelcontextprotocol/protocolVersion"]` (string) | All requests | Missing/non-string: `400` + `-32602`; mismatch: `400` + `-32020`; unsupported: `400` + `-32022` |
+| `params._meta["io.modelcontextprotocol/clientCapabilities"]` (object) | All requests | `400` + `-32602` |
+
+`request.execute(...)` honors `RouteOptions::timeout` (returning `504 Gateway
+Timeout` while preserving the validated JSON-RPC request `id`) and
+`RouteOptions::limits` (creating a fresh `ExecutionBudget` per request). All
+responses set `Cache-Control: no-store`.
+
+## HTTP status and JSON-RPC error mapping
+
+`gqlift-mcp` separates transport-framing errors (`JsonRpcOutcome::ProtocolError`)
+from in-protocol responses (`JsonRpcOutcome::Response`) so HTTP clients and
+proxies deliver model-recoverable errors cleanly:
+
+| Condition | HTTP status | JSON-RPC code / payload |
+| --- | --- | --- |
+| Successful tool call | `200 OK` | `result.content`, `result.structuredContent`, `resultType: "complete"` |
+| Tool input, authorization, or resolver failure (`ExecutionError`) | `200 OK` | `result.isError: true` with sanitized public error JSON (private `source()` chains are never serialized) |
+| Unknown tool name or invalid `tools/call` params | `200 OK` | `-32602` |
+| Internal serialization error | `200 OK` | `-32603` |
+| Notification or client JSON-RPC response | `202 Accepted` | Empty body |
+| Parse error, invalid envelope, or invalid request `id` (including explicit `null`) | `400 Bad Request` | `-32700` or `-32600` |
+| Missing or malformed `_meta` / `clientCapabilities` | `400 Bad Request` | `-32602` |
+| Missing or mismatched `MCP-Protocol-Version`, `Mcp-Method`, or `Mcp-Name` | `400 Bad Request` | `-32020` (`HEADER_MISMATCH_ERROR`) |
+| Unsupported protocol version or legacy `initialize` call | `400 Bad Request` | `-32022` (`UNSUPPORTED_PROTOCOL_VERSION_ERROR`) with `data: { requested, supported }` |
+| Disallowed `Origin` or `Host` header | `403 Forbidden` | `-32600` |
+| Unknown JSON-RPC method | `404 Not Found` | `-32601` (`METHOD_NOT_FOUND_ERROR`) |
+| Body exceeds `DefaultBodyLimit` | `413 Payload Too Large` | `-32600` |
+| `RouteOptions::timeout` expired | `504 Gateway Timeout` | `-32603` with preserved request `id` |
+
+## Origin and host protection
+
+Configure DNS-rebinding defenses on `RouteOptions`:
+
+- **`RouteOptions::mcp_origins` (`McpOriginPolicy`):**
+  - `McpOriginPolicy::DenyAll` (default): Rejects any request carrying an
+    `Origin` header with `403 Forbidden`. Requests without `Origin` (such as
+    CLI or server-to-server MCP clients) are permitted.
+  - `McpOriginPolicy::AllowList(Vec<String>)`: Matches origins per RFC 6454
+    (normalizing default `http` `:80` and `https` `:443`), supports `"null"`,
+    and supports `:*` port wildcards (for example, `"http://localhost:*"`).
+  - `McpOriginPolicy::AllowAny`: Permits any `Origin` header. Use only when an
+    upstream middleware enforces origin checks.
+- **`RouteOptions::mcp_hosts` (`McpHostPolicy`):**
+  - `McpHostPolicy::AllowAny` (default): Permits any `Host` header so servers
+    deployed behind reverse proxies or load balancers work without extra setup.
+  - `McpHostPolicy::LoopbackOnly`: Permits only `localhost`, `127.0.0.1`, and
+    `[::1]` (any port). Recommended for local development servers.
+  - `McpHostPolicy::AllowList(Vec<String>)`: Permits only listed hostnames or
+    `host:port` pairs.

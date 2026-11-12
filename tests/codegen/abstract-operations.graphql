@@ -1,0 +1,50 @@
+query Mixed($prefix: String = "") {
+  matches: search {
+    __typename
+    ... on Node { id }
+    ...PersonBits
+    ... on Person { label: name(prefix: $prefix) id }
+    ... on Organization { id label: title(prefix: $prefix) }
+  }
+}
+query Nested($prefix: String = "") {
+  matches: search {
+    __typename
+    ...NodeIdentity
+    ... on Person {
+      links: friends {
+        __typename
+        ...NodeIdentity
+        ... on Person {
+          label: name(prefix: $prefix)
+          next: friends {
+            __typename
+            ... on Node { id }
+            ... on Person { label: name(prefix: $prefix) }
+            ... on Organization { label: title(prefix: $prefix) }
+          }
+        }
+      }
+      links: friends {
+        ... on Organization { label: title(prefix: $prefix) }
+      }
+    }
+  }
+}
+fragment NodeIdentity on Node { id }
+fragment PersonBits on Person { id label: name(prefix: $prefix) }
+query Interface($prefix: String = "") {
+  matches: nodes {
+    __typename
+    id
+    ... on Person { label: name(prefix: $prefix) }
+    ... on Organization { label: title(prefix: $prefix) }
+  }
+}
+query Names($prefix: String = "prefix:", $scale: Int! = 3) {
+  matches: search {
+    __typename
+    ... on Person { text: name(prefix: $prefix) }
+    ... on Organization { count: name(scale: $scale) }
+  }
+}

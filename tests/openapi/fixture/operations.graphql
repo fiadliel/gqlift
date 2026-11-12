@@ -1,0 +1,34 @@
+"""Echo coerced inputs, including defaults and recursive filters."""
+query Echo($id: ID!, """Requested row count.
+
+Defaults to ten.""" $count: Int! = 10, $ids: [ID!]! = 7, $role: Role! = ADMIN, """Bounded score.""" $score: Score! = 50, $matrix: [[Int!]], $filter: Filter) {
+  result: echo(id: $id, count: $count, ids: $ids, role: $role, score: $score, matrix: $matrix, filter: $filter) {
+    id count ids role score matrix
+    filter { ...FilterView }
+  }
+}
+fragment FilterLeaf on FilterResult { limit ids choice }
+fragment FilterView on FilterResult { limit ids choice next { ...FilterLeaf } }
+query Search($show: Boolean! = true) {
+  nodes { ...PersonResult ...TeamResult }
+  featured { ...PersonResult }
+  missingPerson { ...PersonResult }
+}
+fragment PersonResult on Person { kind: __typename id name @include(if: $show) }
+fragment TeamResult on Team { kind: __typename id title }
+query Null { missing }
+query Failure { fail }
+mutation Rename($id: ID!, $name: String!) { person: rename(id: $id, name: $name) { id name } }
+
+query Scalars($uuid: UUID!, $nonNil: NonNilUUID!, $date: Date!, $time: LocalTime!, $datetime: LocalDateTime!, $timestamp: Timestamp!, $span: Span!, $label: Label!) {
+  scalars(uuid: $uuid, nonNil: $nonNil, date: $date, time: $time, datetime: $datetime, timestamp: $timestamp, span: $span, label: $label) {
+    uuid nonNil date time datetime timestamp span label
+  }
+}
+
+"""Standard date and instant formats, backed by native Jiff values."""
+query StandardScalars($date: Date!, $timestamp: Timestamp!) {
+  scalars(uuid: "550e8400-e29b-41d4-a716-446655440000", nonNil: "550e8400-e29b-41d4-a716-446655440000", date: $date, time: "00:00", datetime: "2024-01-01T00:00", timestamp: $timestamp, span: "PT0S", label: "Ada") {
+    date timestamp
+  }
+}

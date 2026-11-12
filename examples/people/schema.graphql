@@ -1,0 +1,24 @@
+type Query {
+  person(id: ID!): Person!
+  people(ids: [ID!]!): [Person!]!
+  directory(first: Int! = 20, after: ID = null, search: String = null, status: PersonStatus = null): PeoplePage!
+}
+type PeoplePage { nodes: [Person!]! endCursor: ID hasNextPage: Boolean! }
+type Person { id: ID! name(prefix: String = ""): String! status: PersonStatus! note: String }
+type Subscription { personChanged(id: ID!): PersonChange! }
+type PersonChange { person: Person! }
+
+type Mutation {
+  createPerson(id: ID!, name: String!): Person!
+  updatePerson(input: UpdatePersonInput!): Person!
+  renamePerson(id: ID!, name: String!): Person!
+  setPersonStatus(id: ID!, status: PersonStatus!): Person!
+}
+enum PersonStatus { ACTIVE ARCHIVED }
+
+input UpdatePersonInput {
+  id: ID!
+  name: String
+  status: PersonStatus
+  note: String
+}

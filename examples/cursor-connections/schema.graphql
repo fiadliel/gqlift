@@ -1,0 +1,25 @@
+type Query {
+  people(first: Int! = 2, after: String = null): PersonConnection!
+}
+
+type PersonConnection {
+  edges: [PersonEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PersonEdge {
+  node: Person!
+  cursor: String!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+type Person {
+  id: ID!
+  name: String!
+}

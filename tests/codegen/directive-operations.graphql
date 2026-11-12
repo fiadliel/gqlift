@@ -1,0 +1,101 @@
+query Conditional($show: Boolean!, $hide: Boolean! = false) {
+  first: marker(label: "first") @include(if: $show)
+  middle: marker(label: "middle")
+  first: marker(label: "first") @skip(if: $show)
+  blocked: requiredFailure @skip(if: true)
+  both: marker(label: "both") @include(if: $show) @skip(if: $hide)
+}
+query Children($left: Boolean!, $right: Boolean!) {
+  people(ids: ["1"]) {
+    name @include(if: $left)
+    id
+    name @include(if: $right)
+    friends @include(if: $left) { name @skip(if: true) id }
+    friends @include(if: $right) { name }
+    fail @skip(if: true)
+  }
+}
+query Fragments($early: Boolean!, $late: Boolean!, $details: Boolean!) {
+  search {
+    ...NodeId @include(if: $early)
+    __typename
+    ... on Node @include(if: $late) { id }
+    ...Details @include(if: $details)
+    ...NodeId
+  }
+}
+fragment NodeId on Node { id }
+fragment Details on Search {
+  ... on Person { name friends { ...NodeId } }
+  ... on Organization { title }
+}
+query RepeatedSpread($a: Boolean!, $b: Boolean!) {
+  ...Repeated @include(if: $a)
+  middle: marker(label: "middle")
+  ...Repeated @include(if: $b)
+  ...Repeated
+}
+fragment Repeated on Query { a: marker(label: "a") b: marker(label: "b") }
+mutation Ordered($early: Boolean!, $later: Boolean! = true) {
+  a: write(value: "A") @include(if: $early) { name @include(if: $later) id }
+  b: write(value: "B") @include(if: $later) { name id }
+  a: write(value: "A") @skip(if: $early) { id }
+  suppressed: write(value: "NEVER") @skip(if: true) { id }
+}
+mutation SkipAll($skip: Boolean!) {
+  a: write(value: "A") @skip(if: $skip) { id }
+  b: write(value: "B") @include(if: false) { id }
+}
+mutation EmptyMutation { write(value: "NEVER") @skip(if: true) { id } }
+query Errors($first: Boolean!, $second: Boolean!) {
+  x: requiredFailure @include(if: $first)
+  after: marker(label: "after")
+  x: requiredFailure @include(if: $second)
+}
+query Contradiction($show: Boolean!) {
+  never: requiredFailure @include(if: $show) @skip(if: $show)
+}
+query EmptyObject($show: Boolean!) { people(ids: ["1"]) { name @include(if: $show) } }
+query SkippedArgumentError($skip: Boolean!, $value: Int) {
+  number(value: $value) @skip(if: $skip)
+  after: marker(label: "after")
+}
+query AbsentChildren($show: Boolean!) { absent { fail @include(if: $show) } }
+query OnlyLiterals { requiredFailure @skip(if: true) }
+query LiteralEmpty {
+  search {
+    ... on Person { name @skip(if: true) }
+    ... on Organization { title @include(if: false) }
+  }
+}
+mutation StopAfterFailure($fail: Boolean!) {
+  a: write(value: "A") @include(if: $fail) { fail }
+  b: write(value: "B") { name }
+}
+query DefaultedConditions($show: Boolean = true, $hide: Boolean = false) {
+  included: marker(label: "included") @include(if: $show)
+  ... @skip(if: $hide) { inline: marker(label: "inline") }
+  ...DefaultedFields @include(if: $show)
+}
+fragment DefaultedFields on Query {
+  fragment: marker(label: "fragment") @skip(if: $hide)
+}
+query DefaultedContradiction($show: Boolean = true) {
+  never: requiredFailure @include(if: $show) @skip(if: $show)
+}
+query SharedFirst($show: Boolean!, $fail: Boolean!) {
+  people(ids: ["1"]) { id name @include(if: $show) friends { id fail @include(if: $fail) } }
+}
+query SharedRepeated($fail: Boolean!, $show: Boolean!) {
+  people(ids: ["1"]) { id name @include(if: $show) friends { id fail @include(if: $fail) } }
+}
+query SharedShifted($show: Boolean!, $fail: Boolean!) {
+  prefix: marker(label: "prefix")
+  people(ids: ["1"]) { id name @include(if: $show) friends { id fail @include(if: $fail) } }
+}
+query SharedAliased($show: Boolean!, $fail: Boolean!) {
+  people(ids: ["1"]) { other: id name @include(if: $show) friends { other: id fail @include(if: $fail) } }
+}
+query SharedOrdered($show: Boolean!, $fail: Boolean!) {
+  people(ids: ["1"]) { name @include(if: $show) id friends { fail @include(if: $fail) id } }
+}

@@ -1,0 +1,52 @@
+directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+
+scalar Tag
+
+interface Named {
+    id: ID!
+    label: String @semanticNonNull
+}
+
+type Query {
+    title: String @semanticNonNull
+    sibling: String!
+    item: Item @semanticNonNull
+    items: [Item] @semanticNonNull(levels: [0, 1])
+    nullableListNonNullItems: [Item] @semanticNonNull(levels: [1])
+    nonNullListNullableItems: [Item] @semanticNonNull(levels: [0])
+    scores: [Float] @semanticNonNull(levels: [0, 1])
+    named: Named @semanticNonNull
+    lookup(id: ID!): LookupResult @semanticNonNull
+    optionalItem: Item
+}
+
+type Mutation {
+    updateItem(fail: Boolean!): Item @semanticNonNull
+    second: String!
+}
+
+type Subscription {
+    onItem: Item @semanticNonNull
+    onItems: [Item] @semanticNonNull(levels: [0, 1])
+    onTag: Tag @semanticNonNull
+}
+
+type Item implements Named {
+    id: ID!
+    label: String @semanticNonNull
+    note: String
+    tags: [String] @semanticNonNull(levels: [0, 1])
+    optionalTags: [String] @semanticNonNull(levels: [1])
+    tag: Tag @semanticNonNull
+}
+
+type Found implements Named {
+    id: ID!
+    label: String!
+}
+
+type Missing {
+    reason: String!
+}
+
+union LookupResult = Found | Missing

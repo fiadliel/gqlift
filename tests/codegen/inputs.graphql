@@ -1,0 +1,14 @@
+type Query {
+  defaulted(ids: [ID!] = ["default"], flag: Boolean = null): Boolean!
+  people(ids: [ID!]!, limit: Int = 10, note: String, active: Boolean = true, weight: Float = 1.5): [Person!]!
+  echo(text: String): String
+  require(value: Int! = 7): Int
+  scalars(i: Int!, f: Float!, flag: Boolean!, id: ID!, grid: [[Int]]): String!
+}
+type Person {
+  friends(ids: [ID!]!): [Person!]!
+  name(prefix: String = "base"): String!
+  identifier: ID!
+  echo(text: String): String
+  required(value: Int! = 5): Int
+}

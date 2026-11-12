@@ -1,0 +1,15 @@
+type Query {
+  stats: Int!
+  viewer: Person
+  requiredViewer: Person!
+  people: [Person]!
+  matrix: [[Person]]
+  numbers: [Float]
+  requiredNumbers: [Float!]!
+}
+
+type Person {
+  name: String!
+  note: String
+  friends: [Person]!
+}

@@ -1,0 +1,46 @@
+query NullableField {
+  node { id ...OptionalFailure }
+  numbers
+}
+fragment OptionalFailure on Node {
+  ... on Person { scores(fail: true) }
+}
+
+query NullableParent {
+  group { node { ...FailName } }
+  numbers
+}
+query NullableItems {
+  nodes { ...FailName }
+  numbers
+}
+query RequiredItems {
+  group { nodes { ...FailName } }
+  numbers
+}
+query NullableList {
+  group { maybeNodes { ...FailName } }
+  numbers
+}
+query RequiredRoot {
+  requiredGroup { node { ...FailName } }
+  numbers
+}
+fragment FailName on Node { ...NameFailure }
+fragment NameFailure on Node { name(fail: true) }
+
+query DeepAbstract {
+  group {
+    node { ...Identity ...Identity }
+    search {
+      ... on Person { ...Identity scores }
+      ... on Team { ...Identity size }
+    }
+  }
+}
+fragment Identity on Node { id name(prefix: "fragment:") }
+
+query FragmentDepths($show: Boolean! = true) {
+  node { ...Identity @include(if: $show) }
+  group { node { ...Identity @skip(if: $show) } }
+}

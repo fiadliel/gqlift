@@ -1,0 +1,104 @@
+"""
+List people in display order.
+
+Includes each person's selected profile fields.
+"""
+query People("Page size." $limit: Int! = 2, $filter: Filter, $score: Score, $details: Boolean! = false) {
+  result: people(limit: $limit, filter: $filter, score: $score) { id name note @include(if: $details) }
+  count
+  maybe: missing @include(if: $details)
+}
+query Null { missing }
+fragment PersonCard on Person { id label: name }
+fragment Data on Person { id }
+query NamedData { people { ...Data } }
+fragment ConditionalCard on Person { id label: name @include(if: $show) }
+query CorrelatedCard($show: Boolean! = true) {
+  ordinary: people { ...ConditionalCard }
+  guarded: people @include(if: $show) { ...ConditionalCard }
+}
+query NamedCards {
+  first: people { ...PersonCard }
+  second: people { ...PersonCard }
+}
+query NamedCardAgain { people { ...PersonCard } }
+query NamedBranch { node { ...PersonCard } }
+query IneligibleBranches($show: Boolean! = true) {
+  extra: node { id ...PersonCard }
+  directed: node { ...PersonCard @include(if: $show) }
+  wrapped: node { ... on Person { ...PersonCard } }
+}
+query SharedCards {
+  first: people { id label: name }
+  second: people { id label: name }
+  different: people { id }
+}
+query SharedCardsWithExtra {
+  count
+  first: people { id label: name }
+  second: people { id label: name }
+  different: people { id }
+}
+query IneligibleCards($show: Boolean! = true) {
+  extra: people { ...PersonCard note }
+  directed: people { ...PersonCard @include(if: $show) }
+  merged: people { ...PersonCard }
+  merged: people { note }
+}
+query Failed { count fail }
+query Abstract { node { kind: __typename id ... on Person { name } } }
+query Scalar { score }
+mutation Update { result: update { id name } audit }
+mutation ConditionalUpdate($show: Boolean!) { result: update { id name @include(if: $show) } audit @include(if: $show) }
+query SkipParent($skip: Boolean!) { people @skip(if: $skip) { name } }
+query MergedParent($first: Boolean!, $second: Boolean!, $details: Boolean!) {
+  people @include(if: $first) { id name @include(if: $details) }
+  people @include(if: $second) { id note }
+}
+query ConditionalAbstract($show: Boolean!, $details: Boolean!) {
+  node @include(if: $show) {
+    id
+    ... on Person { name @include(if: $show) note @include(if: $details) }
+  }
+}
+query EmptyProjection { count @skip(if: true) }
+query LargeFloatDefaults(
+  $value: Float = 100000000000000000000,
+  $values: [Float!] = [100000000000000000000],
+  $singleton: [Float!] = 100000000000000000000,
+  $filter: Filter = { weight: 100000000000000000000 }
+) {
+  people(filter: { weight: $value, weights: $values }) { id }
+  second: people(filter: { weights: $singleton }) { id }
+  third: people(filter: $filter) { id }
+}
+query EndpointLists(
+  $ids: [ID!]!, $matrix: [[Int!]], $filter: Filter, $filters: [Filter!],
+  $json: JSON, $jsons: [JSON!], $choice: Choice
+) {
+  ids: echoIds(ids: $ids, matrix: $matrix, filter: $filter, filters: $filters, json: $json, jsons: $jsons, choice: $choice)
+}
+query EndpointDefaults(
+  $ids: [ID!]! = 7, $matrix: [[Int!]] = [1, 2],
+  $filter: Filter = { ids: 9, matrix: 3 },
+  $json: JSON = { ids: 1, matrix: [1, 2] }, $jsons: [JSON!] = { ids: 1 }
+) {
+  ids: echoIds(ids: $ids, matrix: $matrix, filter: $filter, json: $json, jsons: $jsons)
+}
+query EndpointFieldDefaults($filter: Filter! = {}) {
+  ids: echoIds(ids: 9, matrix: 3, filter: $filter)
+}
+
+query Transport($id: ID!, $limit: Int! = 2, $ids: [ID!]! = [], $flag: Boolean! = true, $filter: Filter, $score: Score!, $matrix: [[Int!]]) {
+  chosen: echoIds(ids: [$id], matrix: $matrix)
+  people(limit: $limit, filter: $filter, score: $score) { id name @include(if: $flag) }
+  ids: echoIds(ids: $ids)
+}
+
+mutation CreatePerson($name: String!) {
+  result: createPerson(name: $name) {
+    ... on Person { id name }
+    ... on PersonExists { existingId }
+    ... on ValidationError { field reason }
+  }
+}

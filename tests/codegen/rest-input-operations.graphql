@@ -1,0 +1,5 @@
+query ListBooks($limit: Int!, $genre: Genre) { books(first: $limit, genre: $genre) }
+query GetBook($id: Int!) { book(id: $id) }
+mutation AddBook($isbn: String!, $kind: Genre!, $input: BookInput) {
+  addBook(isbn: $isbn, genre: $kind, metadata: $input)
+}

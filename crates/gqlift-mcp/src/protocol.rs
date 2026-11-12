@@ -1,0 +1,490 @@
+//! MCP `2026-07-28` protocol dispatch, `_meta` and SEP-2243 header validation,
+//! and tool result/error formatting layered over JSON-RPC 2.0.
+
+use std::borrow::Cow;
+
+use gqlift::{
+    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, wiring::Serve,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::{
+    CallError, McpServer, ToolOutput,
+    jsonrpc::{
+        INTERNAL_ERROR, INVALID_PARAMS, JsonRpcOutcome, METHOD_NOT_FOUND_ERROR, ParsedEnvelope,
+        ok_response, parse_envelope, protocol_error, response_error,
+    },
+};
+
+/// The MCP protocol version implemented by this crate (`2026-07-28`).
+pub const PROTOCOL_VERSION: &str = "2026-07-28";
+
+/// MCP protocol versions advertised in `server/discover` and accepted by HTTP
+/// protocol version validation.
+pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[PROTOCOL_VERSION];
+
+const META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
+
+/// JSON-RPC error code for SEP-2243 HTTP routing header mismatches or missing
+/// required routing headers.
+pub const HEADER_MISMATCH_ERROR: i64 = -32020;
+
+/// JSON-RPC error code for unsupported MCP protocol versions.
+pub const UNSUPPORTED_PROTOCOL_VERSION_ERROR: i64 = -32022;
+
+/// Optional transport-level MCP headers validated against the JSON-RPC body
+/// per SEP-2243 and `2026-07-28` metadata rules.
+///
+/// Set `require_routing_headers` to `true` for HTTP transports so `Mcp-Method`
+/// (on every request and notification) and `Mcp-Name` (on `tools/call`) are
+/// required and checked against the JSON-RPC payload.
+#[derive(Clone, Debug, Default)]
+pub struct RequestMetadata<'a> {
+    /// Require SEP-2243 HTTP routing headers (`Mcp-Method`, and `Mcp-Name` for `tools/call`).
+    pub require_routing_headers: bool,
+    /// `MCP-Protocol-Version` header value, if supplied.
+    pub protocol_version: Option<&'a str>,
+    /// `Mcp-Method` header value, if supplied.
+    pub method: Option<&'a str>,
+    /// `Mcp-Name` header value, if supplied (may use `=?base64?...?=` encoding).
+    pub name: Option<&'a str>,
+}
+
+#[derive(Deserialize)]
+struct CallToolParams {
+    name: String,
+    #[serde(default)]
+    arguments: Option<Value>,
+}
+
+/// Construct a standard `-32022` unsupported-protocol-version JSON-RPC error
+/// payload with `data: { requested, supported }`.
+#[must_use]
+pub fn unsupported_version_error_body(id: &Value, requested: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {
+            "code": UNSUPPORTED_PROTOCOL_VERSION_ERROR,
+            "message": format!("Unsupported protocol version: {requested}"),
+            "data": {
+                "requested": requested,
+                "supported": SUPPORTED_PROTOCOL_VERSIONS,
+            }
+        }
+    })
+}
+
+// Inline RFC 4648 base64 decoder for SEP-2243 `=?base64?...?=` sentinels to
+// avoid pulling an extra dependency into `gqlift-mcp`. Unclosed sentinels are
+// rejected strictly as invalid header encodings.
+fn decode_header_value(raw: &str) -> Result<Cow<'_, str>, ()> {
+    let Some(rest) = raw.strip_prefix("=?base64?") else {
+        return Ok(Cow::Borrowed(raw));
+    };
+    let Some(encoded) = rest.strip_suffix("?=") else {
+        return Err(());
+    };
+    let bytes = decode_base64(encoded.as_bytes())?;
+    String::from_utf8(bytes).map(Cow::Owned).map_err(|_| ())
+}
+
+fn decode_base64(input: &[u8]) -> Result<Vec<u8>, ()> {
+    let (chunks, remainder) = input.as_chunks::<4>();
+    if !remainder.is_empty() {
+        return Err(());
+    }
+    let mut out = Vec::with_capacity(chunks.len() * 3);
+    for (chunk_idx, chunk) in chunks.iter().enumerate() {
+        let is_last = chunk_idx + 1 == chunks.len();
+        let a = b64_val(chunk[0])?;
+        let b = b64_val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] == b'=' {
+            if !is_last || chunk[3] != b'=' {
+                return Err(());
+            }
+        } else {
+            let c = b64_val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] == b'=' {
+                if !is_last {
+                    return Err(());
+                }
+            } else {
+                let d = b64_val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn b64_val(byte: u8) -> Result<u8, ()> {
+    match byte {
+        b'A'..=b'Z' => Ok(byte - b'A'),
+        b'a'..=b'z' => Ok(byte - b'a' + 26),
+        b'0'..=b'9' => Ok(byte - b'0' + 52),
+        b'+' => Ok(62),
+        b'/' => Ok(63),
+        _ => Err(()),
+    }
+}
+
+fn server_info<A, C, L>(server: &McpServer<A, C, L>) -> Value
+where
+    A: Sync + 'static,
+    C: Send + Sync + 'static,
+    L: Serve<C> + Send + Sync + 'static,
+{
+    json!({
+        "name": server.name(),
+        "version": server.version(),
+    })
+}
+
+fn capabilities() -> Value {
+    json!({
+        "tools": {}
+    })
+}
+
+fn format_tool_success(output: &ToolOutput) -> Result<Value, serde_json::Error> {
+    let text = String::from_utf8_lossy(&output.body).into_owned();
+    let parsed: Value = serde_json::from_slice(&output.body)?;
+    Ok(json!({
+        "resultType": "complete",
+        "content": [{
+            "type": "text",
+            "text": text,
+        }],
+        "structuredContent": parsed,
+    }))
+}
+
+fn format_execution_error(error: &ExecutionError) -> Value {
+    let payload = match error {
+        ExecutionError::Input { source } => json!({
+            "error": "invalid_input",
+            "message": source.to_string(),
+        }),
+        ExecutionError::Request { source } => {
+            let mut bytes = Vec::new();
+            source.encode_into(&mut bytes);
+            serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| {
+                json!({
+                    "error": "request_rejected",
+                    "message": source.message(),
+                })
+            })
+        }
+        ExecutionError::Fields { errors } => {
+            let items: Vec<Value> = errors
+                .iter()
+                .map(|field_error| {
+                    let mut bytes = Vec::new();
+                    field_error.error.encode_into(&mut bytes);
+                    let mut obj = serde_json::from_slice::<Value>(&bytes)
+                        .unwrap_or_else(|_| json!({ "message": field_error.message() }));
+                    if let Value::Object(map) = &mut obj
+                        && !field_error.path.is_empty()
+                    {
+                        let path: Vec<Value> = field_error
+                            .path
+                            .iter()
+                            .map(|seg| match seg {
+                                gqlift::PathSegment::Field(name) => Value::String((*name).into()),
+                                gqlift::PathSegment::OwnedField(name) => {
+                                    Value::String(name.clone())
+                                }
+                                gqlift::PathSegment::Index(idx) => json!(idx),
+                            })
+                            .collect();
+                        map.insert("path".into(), Value::Array(path));
+                    }
+                    obj
+                })
+                .collect();
+            json!({
+                "error": "execution_failed",
+                "errors": items,
+            })
+        }
+        _ => json!({
+            "error": "internal_error",
+            "message": "Tool execution failed.",
+        }),
+    };
+    json!({
+        "resultType": "complete",
+        "content": [{
+            "type": "text",
+            "text": payload.to_string(),
+        }],
+        "isError": true,
+    })
+}
+
+fn validate_routing_headers(
+    id: &Value,
+    method: &str,
+    metadata: &RequestMetadata<'_>,
+) -> Result<(), JsonRpcOutcome> {
+    if metadata.require_routing_headers && metadata.protocol_version.is_none() {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Missing required MCP-Protocol-Version header",
+        ));
+    }
+    match metadata.method {
+        Some(header_method) if header_method != method => Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Mcp-Method header does not match JSON-RPC method",
+        )),
+        None if metadata.require_routing_headers => Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Missing required Mcp-Method header",
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn validate_request_metadata(
+    id: &Value,
+    method: &str,
+    params: &Value,
+    metadata: &RequestMetadata<'_>,
+) -> Result<(), JsonRpcOutcome> {
+    validate_routing_headers(id, method, metadata)?;
+
+    if method != "tools/call" && metadata.name.is_some() {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Mcp-Name header is only valid for named calls",
+        ));
+    }
+
+    // Require `_meta` with `protocolVersion` and `clientCapabilities` on every
+    // MCP `2026-07-28` request (including `server/discover`).
+    let Value::Object(params_map) = params else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: expected a JSON object with _meta",
+        ));
+    };
+    let Some(Value::Object(meta)) = params_map.get("_meta") else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: missing required _meta object",
+        ));
+    };
+    let Some(meta_version) = meta.get(META_PROTOCOL_VERSION).and_then(Value::as_str) else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: _meta must include string io.modelcontextprotocol/protocolVersion",
+        ));
+    };
+    if !meta
+        .get(META_CLIENT_CAPABILITIES)
+        .is_some_and(Value::is_object)
+    {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: _meta must include object io.modelcontextprotocol/clientCapabilities",
+        ));
+    }
+    if let Some(header_version) = metadata.protocol_version
+        && header_version != meta_version
+    {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "MCP-Protocol-Version header does not match _meta protocolVersion",
+        ));
+    }
+    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version) {
+        return Err(JsonRpcOutcome::ProtocolError(
+            unsupported_version_error_body(id, meta_version),
+        ));
+    }
+    Ok(())
+}
+
+async fn handle_call_tool<A, C, L>(
+    server: &McpServer<A, C, L>,
+    id: &Value,
+    params: Value,
+    metadata: &RequestMetadata<'_>,
+    api: &A,
+    context: &ResolverContext<C, L>,
+    budget: Option<&ExecutionBudget>,
+) -> JsonRpcOutcome
+where
+    A: Sync + 'static,
+    C: Send + Sync + 'static,
+    L: Serve<C> + Send + Sync + 'static,
+{
+    let params: CallToolParams = match serde_json::from_value(params) {
+        Ok(params) => params,
+        Err(error) => {
+            return response_error(id, INVALID_PARAMS, format!("Invalid params: {error}"));
+        }
+    };
+    match metadata.name {
+        Some(raw_name) => match decode_header_value(raw_name) {
+            Ok(decoded) if decoded == params.name => {}
+            Ok(_) => {
+                return protocol_error(
+                    id,
+                    HEADER_MISMATCH_ERROR,
+                    "Mcp-Name header does not match params.name",
+                );
+            }
+            Err(()) => {
+                return protocol_error(
+                    id,
+                    HEADER_MISMATCH_ERROR,
+                    "Invalid base64 encoding in Mcp-Name header",
+                );
+            }
+        },
+        None if metadata.require_routing_headers => {
+            return protocol_error(
+                id,
+                HEADER_MISMATCH_ERROR,
+                "Missing required Mcp-Name header for tools/call",
+            );
+        }
+        None => {}
+    }
+    let arguments = match params.arguments {
+        None | Some(Value::Null) => Value::Object(Map::new()),
+        Some(value @ Value::Object(_)) => value,
+        Some(_) => {
+            return response_error(
+                id,
+                INVALID_PARAMS,
+                "Invalid params: arguments must be a JSON object",
+            );
+        }
+    };
+    match server
+        .call_tool(&params.name, &arguments, api, context, budget)
+        .await
+    {
+        Ok(output) => match format_tool_success(&output) {
+            Ok(result) => ok_response(id, &result),
+            Err(error) => response_error(
+                id,
+                INTERNAL_ERROR,
+                format!("Failed to encode structured output: {error}"),
+            ),
+        },
+        Err(CallError::UnknownTool { name }) => {
+            response_error(id, INVALID_PARAMS, format!("Unknown tool: {name}"))
+        }
+        Err(CallError::InvalidArguments) => response_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: arguments must be a JSON object",
+        ),
+        Err(CallError::Execution { source }) => ok_response(id, &format_execution_error(&source)),
+    }
+}
+
+pub(crate) async fn dispatch<A, C, L>(
+    server: &McpServer<A, C, L>,
+    body: &[u8],
+    metadata: &RequestMetadata<'_>,
+    api: &A,
+    context: &ResolverContext<C, L>,
+    budget: Option<&ExecutionBudget>,
+) -> JsonRpcOutcome
+where
+    A: Sync + 'static,
+    C: Send + Sync + 'static,
+    L: Serve<C> + Send + Sync + 'static,
+{
+    let (id, method, params) = match parse_envelope(body) {
+        Ok(ParsedEnvelope::ClientResponse) => return JsonRpcOutcome::Accepted,
+        Ok(ParsedEnvelope::Notification { method }) => {
+            if let Err(outcome) = validate_routing_headers(&Value::Null, &method, metadata) {
+                return outcome;
+            }
+            if metadata.name.is_some() {
+                return protocol_error(
+                    &Value::Null,
+                    HEADER_MISMATCH_ERROR,
+                    "Mcp-Name header is not valid on notifications",
+                );
+            }
+            return JsonRpcOutcome::Accepted;
+        }
+        Ok(ParsedEnvelope::Request { id, method, params }) => (id, method, params),
+        Err(outcome) => return outcome,
+    };
+
+    // Give pre-2026 clients opening with `initialize` (which never send
+    // `MCP-Protocol-Version`) an explicit `-32022` version error so they can
+    // detect `2026-07-28` support automatically.
+    if method == "initialize" {
+        let requested = params
+            .get("protocolVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("pre-2026");
+        return JsonRpcOutcome::ProtocolError(unsupported_version_error_body(&id, requested));
+    }
+
+    if let Err(outcome) = validate_request_metadata(&id, &method, &params, metadata) {
+        return outcome;
+    }
+
+    match method.as_str() {
+        "server/discover" => {
+            let mut result = json!({
+                "resultType": "complete",
+                "supportedVersions": SUPPORTED_PROTOCOL_VERSIONS,
+                "capabilities": capabilities(),
+                "_meta": {
+                    META_SERVER_INFO: server_info(server),
+                },
+                "ttlMs": server.cache_ttl_ms(),
+                "cacheScope": "public",
+            });
+            if let Some(instructions) = server.instructions() {
+                result["instructions"] = Value::String(instructions.to_owned());
+            }
+            ok_response(&id, &result)
+        }
+        "ping" => ok_response(&id, &json!({ "resultType": "complete" })),
+        "tools/list" => {
+            let tools: Vec<&crate::ToolDefinition> = server.tools().collect();
+            ok_response(
+                &id,
+                &json!({
+                    "resultType": "complete",
+                    "tools": tools,
+                    "ttlMs": server.cache_ttl_ms(),
+                    "cacheScope": "public",
+                }),
+            )
+        }
+        "tools/call" => handle_call_tool(server, &id, params, metadata, api, context, budget).await,
+        other => protocol_error(
+            &id,
+            METHOD_NOT_FOUND_ERROR,
+            format!("Method not found: {other}"),
+        ),
+    }
+}

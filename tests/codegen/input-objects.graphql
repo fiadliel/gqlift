@@ -1,0 +1,29 @@
+enum Status { ACTIVE ARCHIVED }
+directive @tag(name: String) on INPUT_OBJECT | INPUT_FIELD_DEFINITION
+input Address @tag(name: "address") { postcode: String! @tag(name: "postcode") country: String = "UK" }
+input Patch {
+  id: ID!
+  name: String
+  status: Status = ACTIVE
+  address: Address
+  home: Address = {postcode: "H1"}
+  tags: [String!] = []
+  related: [Patch!]
+  child: Patch
+  requiredDefault: Int! = 7
+}
+input Flag { next: Flag enabled: Boolean = true }
+type Query {
+  inspect(input: Patch!, flag: Flag, fallback: Address = {postcode: "N1"}, items: [Address!], type: String, self: String): String!
+  postcode(input: Address!): String!
+}
+type Mutation { updatePerson(input: Patch!): Person! }
+type Person { id: ID! name: String status: Status }
+input Keywords { type: String self: Int displayName: String build: Int maybeBuild: String }
+input CycleA { next: CycleB }
+input CycleB { next: CycleA }
+input Wrapper { patch: Patch }
+input ListParent { child: ListChild }
+input ListChild { parents: [ListParent!] }
+input AddressBuilder { note: String }
+input Values { id: ID }

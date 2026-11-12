@@ -1,0 +1,400 @@
+//! Generate schemas and application support from the published Markdown.
+
+use std::{fs, path::Path};
+
+fn replace_once(code: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        code.matches(from).count(),
+        1,
+        "expected one {from:?} in published snippet",
+    );
+    code.replacen(from, to, 1)
+}
+
+fn snippet(path: &str, name: &str) -> String {
+    println!("cargo:rerun-if-changed={path}");
+    let markdown = fs::read_to_string(path).unwrap();
+    let marker = format!("<!-- snippet: {name} -->");
+    let (_, rest) = markdown.split_once(&marker).expect("snippet marker");
+    let mut lines = rest
+        .lines()
+        .skip_while(|line| !line.trim().starts_with("```"));
+    let fence = lines.next().expect("snippet fence");
+    let indent = fence.len() - fence.trim_start().len();
+    let mut code = String::new();
+    for line in lines.take_while(|line| line.trim() != "```") {
+        let line = line.get(indent..).unwrap_or_default();
+        let line = if fence.trim_start().starts_with("```rust") {
+            line.strip_prefix("# ").unwrap_or(line)
+        } else {
+            line
+        };
+        code.push_str(line);
+        code.push('\n');
+    }
+    code
+}
+
+fn loading_server(models: &str) -> String {
+    // Apply the model lesson's edits to the published HTTP server so it can
+    // compile against each successive set of model and loader bindings.
+    let mut server = snippet("../../docs/tutorials/serve-graphql.md", "server-main");
+    for (from, to) in [
+        ("api: Arc::new(Api),", snippet(models, "model-server-api")),
+        (
+            "let context: ResolverContext = ResolverContext::default();",
+            snippet(models, "model-server-context"),
+        ),
+        ("use gqlift::ResolverContext;", String::new()),
+        ("use hello_api::", "use super::".into()),
+        ("hello_api::store::", "super::store::".into()),
+    ] {
+        server = replace_once(&server, from, to.trim_end());
+    }
+    server
+}
+
+fn loading_tutorial(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let models = "../../docs/tutorials/domain-models.md";
+    let tutorial = "../../docs/tutorials/batch-reads.md";
+    let nested = "../../docs/tutorials/nested-loaders.md";
+    let schema = out.join("loading.graphql");
+    let operations = out.join("loading-operations.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(models, "loading-schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(models, "loading-operation"))?;
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
+        .schema(&schema)
+        .operations(&operations)
+        .output("loading-schema.rs")
+        .build()
+        .compile()?;
+
+    let server = loading_server(models);
+    // Assemble each checkpoint from the same blocks readers add or replace.
+    for (stage, blocks) in [
+        (
+            "zero",
+            vec![
+                (models, "zero-bindings"),
+                (models, "direct-person"),
+                (models, "team-fields"),
+                (models, "zero-context"),
+            ],
+        ),
+        (
+            "one",
+            vec![
+                (tutorial, "one-imports"),
+                (tutorial, "one-models"),
+                (tutorial, "rows-import"),
+                (tutorial, "one-query"),
+                (models, "direct-person"),
+                (models, "team-fields"),
+                (tutorial, "one-context"),
+            ],
+        ),
+        (
+            "two",
+            vec![
+                (tutorial, "one-imports"),
+                (tutorial, "rows-import"),
+                (nested, "two-imports"),
+                (nested, "two-models"),
+                (nested, "two-query"),
+                (nested, "loaded-person"),
+                (models, "team-fields"),
+                (nested, "two-context"),
+            ],
+        ),
+    ] {
+        let directory = out.join(format!("loading-{stage}"));
+        fs::create_dir_all(&directory)?;
+        gqlift_build::write_if_changed(
+            directory.join("store.rs"),
+            snippet(models, "loading-store"),
+        )?;
+        if stage != "zero" {
+            gqlift_build::write_if_changed(
+                directory.join("people_source.rs"),
+                snippet(tutorial, "people-source"),
+            )?;
+        }
+        if stage == "two" {
+            gqlift_build::write_if_changed(
+                directory.join("teams_source.rs"),
+                snippet(nested, "teams-source"),
+            )?;
+        }
+        let mut application = replace_once(
+            &snippet(models, "loading-api"),
+            "include_schema!()",
+            "include_schema!(\"loading-schema.rs\")",
+        );
+        for (page, block) in blocks {
+            application.push_str(&snippet(page, block));
+        }
+        let cli = replace_once(
+            &snippet(models, "loading-cli"),
+            "use hello_api::",
+            "use super::",
+        );
+        let cli = replace_once(&cli, "fn main()", "pub fn run()");
+        application.push_str("pub mod cli {\n");
+        application.push_str(&cli);
+        application.push_str("}\n");
+        gqlift_build::write_if_changed(directory.join("lib.rs"), application)?;
+
+        gqlift_build::write_if_changed(directory.join("server.rs"), &server)?;
+    }
+    Ok(())
+}
+
+fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let subscriptions = "../../docs/how-to/serve-subscriptions.md";
+    let subscription_schema = out.join("subscription.graphql");
+    let subscription_operations = out.join("subscription-operations.graphql");
+    gqlift_build::write_if_changed(
+        &subscription_schema,
+        snippet(subscriptions, "subscription-schema"),
+    )?;
+    gqlift_build::write_if_changed(
+        &subscription_operations,
+        snippet(subscriptions, "subscription-operation"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
+        .schema(&subscription_schema)
+        .operations(&subscription_operations)
+        .output("subscription-schema.rs")
+        .build()
+        .compile()?;
+    // Keep fixture filenames and imports out of the published guide.
+    let mut markdown = fs::read_to_string(subscriptions)?;
+    for (name, from, to) in [
+        (
+            "subscription-library",
+            "include_schema!()",
+            "include_schema!(\"subscription-schema.rs\")",
+        ),
+        (
+            "subscription-handler",
+            "use hello_api::{Api, schema};",
+            "use hello_api::subscriptions::{Api, schema};",
+        ),
+    ] {
+        gqlift_build::write_if_changed(
+            out.join(format!("{name}.rs")),
+            replace_once(&snippet(subscriptions, name), from, to),
+        )?;
+        markdown = replace_once(&markdown, from, to);
+    }
+    gqlift_build::write_if_changed(out.join("serve-subscriptions.md"), markdown)?;
+    // Execute the published build configuration in a test. Change only paths
+    // so it can generate a second schema without overwriting the compiled one.
+    let mut build = snippet(subscriptions, "subscription-build");
+    for (from, to) in [
+        (
+            "\"schema.graphql\"",
+            "concat!(env!(\"OUT_DIR\"), \"/subscription.graphql\")",
+        ),
+        (
+            "\"operations.graphql\"",
+            "concat!(env!(\"OUT_DIR\"), \"/subscription-operations.graphql\")",
+        ),
+        (
+            ".build()",
+            ".output(concat!(env!(\"OUT_DIR\"), \"/subscription-checked-schema.rs\")).build()",
+        ),
+    ] {
+        build = replace_once(&build, from, to);
+    }
+    gqlift_build::write_if_changed(out.join("subscription-build.rs"), build)?;
+    Ok(())
+}
+
+fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use gqlift_build::endpoints::{Endpoint, Method, Response, StreamFormat};
+
+    let guide = "../../docs/how-to/expose-rest-endpoints.md";
+    let schema = out.join("rest.graphql");
+    let operations = out.join("rest-operations.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "rest-schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(guide, "rest-operations"))?;
+    // The integration test executes rest-build and compares its output with
+    // this schema, so the published configuration must match this fixture.
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .operations(&operations)
+        .endpoints(vec![
+            Endpoint::builder()
+                .operation("GetPerson")
+                .name("by_id")
+                .method(Method::Get)
+                .path("/people/{id}")
+                .projection("person")
+                .build(),
+            Endpoint::builder()
+                .operation("PatchPerson")
+                .name("patch")
+                .method(Method::Patch)
+                .path("/people/{id}")
+                .projection("patchPerson")
+                .build(),
+            Endpoint::builder()
+                .operation("PersonUpdated")
+                .name("stream")
+                .method(Method::Get)
+                .path("/people/{id}/events")
+                .projection("personUpdated")
+                .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+                .build(),
+        ])
+        .output("rest-schema.rs")
+        .build()
+        .compile()?;
+
+    let mut markdown = fs::read_to_string(guide)?;
+    for (name, from, to) in [
+        (
+            "rest-library",
+            "include_schema!()",
+            "include_schema!(\"rest-schema.rs\")",
+        ),
+        (
+            "rest-server",
+            "use hello_api::{Api, schema};",
+            "use hello_api::rest::{Api, schema};",
+        ),
+    ] {
+        gqlift_build::write_if_changed(
+            out.join(format!("{name}.rs")),
+            replace_once(&snippet(guide, name), from, to),
+        )?;
+        markdown = replace_once(&markdown, from, to);
+    }
+    gqlift_build::write_if_changed(out.join("expose-rest-endpoints.md"), markdown)?;
+
+    let mut build = snippet(guide, "rest-build");
+    for (from, to) in [
+        (
+            "\"schema.graphql\"",
+            "concat!(env!(\"OUT_DIR\"), \"/rest.graphql\")",
+        ),
+        (
+            "\"operations.graphql\"",
+            "concat!(env!(\"OUT_DIR\"), \"/rest-operations.graphql\")",
+        ),
+        (
+            "    Compiler::builder()",
+            "    Compiler::builder().output(concat!(env!(\"OUT_DIR\"), \"/rest-checked-schema.rs\"))",
+        ),
+    ] {
+        build = replace_once(&build, from, to);
+    }
+    gqlift_build::write_if_changed(out.join("rest-build.rs"), build)?;
+    gqlift_build::write_if_changed(
+        out.join("openapi-registration.rs"),
+        snippet("../../docs/reference/openapi.md", "openapi-registration"),
+    )?;
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let tutorial = "../../docs/tutorials/getting-started.md";
+    let http = "../../docs/tutorials/serve-graphql.md";
+    let compiled = "../../docs/tutorials/compiled-operations.md";
+    let guide = "../../docs/how-to/add-field.md";
+    let out = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is missing")?;
+    let out = Path::new(&out);
+    loading_tutorial(out)?;
+    subscription_guide(out)?;
+    rest_guide(out)?;
+    let schema = out.join("schema.graphql");
+    let operations = out.join("operations.graphql");
+    // Compiler::compile tracks these generated inputs. Preserve their mtimes
+    // when unchanged so they don't trigger another build-script run.
+    gqlift_build::write_if_changed(&schema, snippet(tutorial, "schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(compiled, "operations"))?;
+    gqlift_build::write_if_changed(out.join("application.rs"), snippet(tutorial, "library"))?;
+    // Compile complete files exactly as GitHub readers copy them, without
+    // rustdoc's hidden-line processing or automatic main-function wrapper.
+    for (page, name) in [
+        (tutorial, "cli-build"),
+        (compiled, "registered-build"),
+        (tutorial, "cli-main"),
+        (compiled, "static-main"),
+        (http, "server-main"),
+    ] {
+        gqlift_build::write_if_changed(out.join(format!("{name}.rs")), snippet(page, name))?;
+    }
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
+        .schema(&schema)
+        .operations(&operations)
+        .operation_contracts(true)
+        .build()
+        .compile()?;
+
+    let guard_schema = out.join("guard.graphql");
+    gqlift_build::write_if_changed(
+        &guard_schema,
+        snippet("../../docs/how-to/authorize-fields.md", "guard-schema"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(&guard_schema)
+        .authorize_field(true)
+        .output("guard-example.rs")
+        .build()
+        .compile()?;
+
+    let extended = out.join("extended.graphql");
+    let extended_operations = out.join("extended-operations.graphql");
+    gqlift_build::write_if_changed(&extended, snippet(guide, "extended-schema"))?;
+    gqlift_build::write_if_changed(
+        &extended_operations,
+        format!(
+            "{}\n{}",
+            snippet(compiled, "operations"),
+            snippet(guide, "farewell-operation")
+        ),
+    )?;
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
+        .schema(&extended)
+        .operations(&extended_operations)
+        .output("extended.rs")
+        .build()
+        .compile()?;
+
+    let fields_guide = "../../docs/how-to/expose-model-fields.md";
+    let fields_schema = out.join("fields-example.graphql");
+    let fields_operations = out.join("fields-example-operations.graphql");
+    gqlift_build::write_if_changed(&fields_schema, snippet(fields_guide, "fields-schema"))?;
+    gqlift_build::write_if_changed(
+        &fields_operations,
+        snippet(fields_guide, "fields-operation"),
+    )?;
+    gqlift_build::write_if_changed(
+        out.join("fields-models.rs"),
+        snippet(fields_guide, "fields-models"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(&fields_schema)
+        .operations(&fields_operations)
+        .output("fields-example.rs")
+        .build()
+        .compile()?;
+
+    let projection_schema = out.join("fields-projection-example.graphql");
+    gqlift_build::write_if_changed(
+        &projection_schema,
+        snippet(fields_guide, "fields-projection-schema"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(&projection_schema)
+        .output("fields-projection-example.rs")
+        .build()
+        .compile()?;
+    Ok(())
+}

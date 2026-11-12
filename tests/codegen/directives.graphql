@@ -1,0 +1,13 @@
+interface Node { id: ID! }
+type Person implements Node { id: ID! name: String! friends: [Person!]! fail: String! }
+type Organization implements Node { id: ID! title: String! }
+union Search = Person | Organization
+type Query {
+  marker(label: String!): String!
+  people(ids: [ID!]!): [Person!]!
+  absent: Person
+  search: [Search!]!
+  requiredFailure: String!
+  number(value: Int! = 3): Int!
+}
+type Mutation { write(value: String!): Person! }

@@ -1,0 +1,134 @@
+//! Operation-owned driving and publication progress.
+
+use std::{
+    future::{Future, poll_fn},
+    pin::pin,
+    sync::atomic::{AtomicUsize, Ordering},
+    task::{Poll, Waker},
+};
+
+use futures_util::lock::Mutex as WakerSlot;
+
+use crate::Serve;
+
+/// Opaque identity of one active [`drive`] or [`drive_with`] operation driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DriverId(usize);
+
+/// The driver's identity, task waker, and publication revision. Ordinary loads
+/// share this task's polling; load futures with other wakers register notifications.
+pub struct Progress {
+    pub(crate) id: DriverId,
+    revision: AtomicUsize,
+    // Access is confined to serialized driver polls. try_lock avoids the
+    // per-instance OS mutex allocation on platforms with boxed mutexes.
+    pub(crate) waker: WakerSlot<Option<Waker>>,
+}
+
+impl Default for Progress {
+    fn default() -> Self {
+        static NEXT_DRIVER: AtomicUsize = AtomicUsize::new(1);
+        Self {
+            id: DriverId(NEXT_DRIVER.fetch_add(1, Ordering::Relaxed)),
+            revision: AtomicUsize::new(0),
+            waker: WakerSlot::new(None),
+        }
+    }
+}
+
+impl Progress {
+    /// Identity of the active driver owning this progress handle.
+    #[must_use]
+    pub const fn driver_id(&self) -> DriverId {
+        self.id
+    }
+
+    /// Borrow the active driver's current task waker during a driver poll.
+    ///
+    /// Returns `None` if called outside an active driver poll. Custom [`Serve`]
+    /// implementations can compare a consumer's waker against this waker via
+    /// [`Waker::will_wake`] to avoid per-key waker storage on the driver task.
+    pub fn with_waker<R>(&self, f: impl FnOnce(&Waker) -> R) -> Option<R> {
+        let current = self.waker.try_lock()?;
+        current.as_ref().map(f)
+    }
+
+    fn revision(&self) -> usize {
+        self.revision.load(Ordering::Relaxed)
+    }
+    /// Notify the driver after serving work; application-owned Serve adapters
+    /// use the same signal when implementing their own loader lifecycle.
+    /// This updates the revision observed during a driver poll; it does not wake
+    /// the driver. Implementations must arrange to be woken for new work.
+    pub fn published(&self) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_waker(&self, waker: &Waker) {
+        let mut current = self.waker.try_lock().expect("driver polls are exclusive");
+        if !current.as_ref().is_some_and(|old| old.will_wake(waker)) {
+            let previous = current.replace(waker.clone());
+            drop(current);
+            drop(previous);
+        }
+    }
+}
+
+/// Re-poll the operation after source progress. Directly composed loads don't
+/// retain wakers; consumers with different task/queue wakers use a cold fallback.
+/// Backend I/O and unrelated asynchronous work still wake the task normally.
+/// The bounded loop yields during long chains of immediately ready batches.
+///
+/// The returned future is the operation's driver: it polls the operation and
+/// serves its queued loads. The driver ends when the operation returns or the
+/// driver future is dropped.
+pub fn drive<C: Sync, L: Serve<C>, F: Future>(
+    operation: F,
+    loaders: &L,
+    context: &C,
+) -> impl Future<Output = F::Output> {
+    drive_with(|| operation, loaders, context)
+}
+
+/// Lazily construct operation state inside the driver, avoiding an inline copy
+/// of a large unpolled future in the driver's initial state.
+///
+/// # Panics
+/// Panics if the loader set's serving future completes normally.
+pub async fn drive_with<C: Sync, L: Serve<C>, F: Future>(
+    operation: impl FnOnce() -> F,
+    loaders: &L,
+    context: &C,
+) -> F::Output {
+    let progress = Progress::default();
+    let mut operation = pin!(operation());
+    let mut sources = pin!(loaders.serve(context, &progress));
+    let mut started = false;
+    poll_fn(|cx| {
+        progress.set_waker(cx.waker());
+        if !started {
+            // Bind every participating loader before any consumer is polled.
+            assert!(
+                sources.as_mut().poll(cx).is_pending(),
+                "sources serve until the operation ends"
+            );
+            started = true;
+        }
+        for _ in 0..32 {
+            if let Poll::Ready(output) = operation.as_mut().poll(cx) {
+                return Poll::Ready(output);
+            }
+            let before = progress.revision();
+            assert!(
+                sources.as_mut().poll(cx).is_pending(),
+                "sources serve until the operation ends"
+            );
+            if before == progress.revision() {
+                return Poll::Pending;
+            }
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await
+}

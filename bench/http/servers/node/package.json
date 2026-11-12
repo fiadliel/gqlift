@@ -1,0 +1,14 @@
+{
+  "name": "gqlift-http-bench-servers",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test server.test.mjs" },
+  "dependencies": {
+    "dataloader": "2.2.3",
+    "fastify": "5.12.8",
+    "grafast": "1.2.0",
+    "graphql": "16.15.0",
+    "graphql-yoga": "6.1.1",
+    "mercurius": "16.12.1"
+  }
+}
