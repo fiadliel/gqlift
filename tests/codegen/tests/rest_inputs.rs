@@ -405,7 +405,7 @@ async fn non_object_bodies_use_a_rest_code_and_preserve_the_raw_code() {
     let body = json!([]);
     let raw = endpoint.bind(&[], &[], Some(&body)).err().unwrap();
     assert_eq!(endpoint.input_diagnostic(&raw).code, "body_object");
-    assert_eq!(raw.code, "variables_object");
+    assert_eq!(raw.code(), "variables_object");
 }
 
 #[tokio::test]
@@ -506,5 +506,5 @@ fn http_presentation_preserves_the_raw_shared_input_error() {
         json!(["body", "genre"])
     );
     assert_eq!(raw.message(), original);
-    assert_eq!(serde_json::to_value(raw.path).unwrap(), json!(["kind"]));
+    assert_eq!(serde_json::to_value(raw.path()).unwrap(), json!(["kind"]));
 }

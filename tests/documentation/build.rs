@@ -184,8 +184,15 @@ fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         markdown = replace_once(&markdown, from, to);
     }
     gqlift_build::write_if_changed(out.join("serve-subscriptions.md"), markdown)?;
-    // Execute the published build configuration in a test. Change only paths
-    // so it can generate a second schema without overwriting the compiled one.
+    // Execute the published build configuration in a test with separate paths.
+    // The test calls it outside Cargo's build-script environment, so replay
+    // this build's inferred capability explicitly instead of mutating the process
+    // environment in a concurrently running test.
+    let runtime_dispatch =
+        std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1");
+    let output = format!(
+        ".runtime_dispatch({runtime_dispatch}).output(concat!(env!(\"OUT_DIR\"), \"/subscription-checked-schema.rs\")).build()"
+    );
     let mut build = snippet(subscriptions, "subscription-build");
     for (from, to) in [
         (
@@ -196,10 +203,7 @@ fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             "\"operations.graphql\"",
             "concat!(env!(\"OUT_DIR\"), \"/subscription-operations.graphql\")",
         ),
-        (
-            ".build()",
-            ".output(concat!(env!(\"OUT_DIR\"), \"/subscription-checked-schema.rs\")).build()",
-        ),
+        (".build()", output.as_str()),
     ] {
         build = replace_once(&build, from, to);
     }
@@ -269,6 +273,13 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
     gqlift_build::write_if_changed(out.join("expose-rest-endpoints.md"), markdown)?;
 
+    // The test runs this outside Cargo's build-script environment, so replay
+    // the inferred runtime dispatch, as the subscription guide does.
+    let runtime_dispatch =
+        std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1");
+    let builder = format!(
+        "    Compiler::builder().runtime_dispatch({runtime_dispatch}).output(concat!(env!(\"OUT_DIR\"), \"/rest-checked-schema.rs\"))"
+    );
     let mut build = snippet(guide, "rest-build");
     for (from, to) in [
         (
@@ -279,10 +290,7 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             "\"operations.graphql\"",
             "concat!(env!(\"OUT_DIR\"), \"/rest-operations.graphql\")",
         ),
-        (
-            "    Compiler::builder()",
-            "    Compiler::builder().output(concat!(env!(\"OUT_DIR\"), \"/rest-checked-schema.rs\"))",
-        ),
+        ("    Compiler::builder()", builder.as_str()),
     ] {
         build = replace_once(&build, from, to);
     }

@@ -19,7 +19,7 @@ pub async fn run<D: Executable<A>, A>(
     let context = (&context).into_resolver_context();
     let mut output = Vec::new();
     let result = if interpreted {
-        let schema = gqlift::interpreter::Schema::new(D::RUNTIME_SCHEMA.unwrap()).unwrap();
+        let schema = gqlift::interpreter::Interpreter::new(D::RUNTIME_SCHEMA.unwrap()).unwrap();
         let plan = schema.prepare(document, Some(name)).unwrap();
         D::execute_dynamic(api, context, &plan, variables, &mut output).await
     } else {

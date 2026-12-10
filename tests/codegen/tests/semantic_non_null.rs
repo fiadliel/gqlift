@@ -327,7 +327,7 @@ fn run_overview(api: &Api) -> Value {
 
 fn run_interpreted(api: &Api, query: &str, variables: &Value) -> Value {
     block_on(async {
-        let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = validator.prepare(query, None).unwrap();
         let inputs = schema::dynamic::decode(&plan, variables).unwrap();
         let request = Request::default();
@@ -488,7 +488,7 @@ fn strip_locations(bytes: &[u8]) -> Value {
 fn subscriptions_support_semantic_non_null_objects_and_lists() {
     let api = Api::default();
     let request = Request::default();
-    let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let empty = json!({});
 
     // Object subscription (`onItem: Item @semanticNonNull`): registered and dynamic.
@@ -585,7 +585,7 @@ fn subscriptions_support_semantic_non_null_objects_and_lists() {
 fn subscriptions_support_semantic_non_null_custom_scalars() {
     let api = Api::default();
     let request = Request::default();
-    let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let empty = json!({});
 
     // Custom scalar subscription (`onTag: Tag @semanticNonNull`): exercises `borrow_scalar_at`.
@@ -846,7 +846,7 @@ fn guard_denial_on_semantic_non_null_turns_field_null_without_bubbling() {
 
     // Interpreted execution: identical non-bubbling denial behavior.
     let interpreted: Value = block_on(async {
-        let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = validator.prepare(OVERVIEW_QUERY, None).unwrap();
         let variables = json!({});
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();

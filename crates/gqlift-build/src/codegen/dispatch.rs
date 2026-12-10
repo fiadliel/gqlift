@@ -25,7 +25,6 @@ pub(super) fn disabled() -> TokenStream {
             pub struct __RuntimeDispatchDisabled;
 
             pub use self::__RuntimeDispatchDisabled as METADATA;
-            pub use self::__RuntimeDispatchDisabled as SCHEMA;
             pub use self::__RuntimeDispatchDisabled as Inputs;
             pub use self::__RuntimeDispatchDisabled as Storage;
             pub use self::__RuntimeDispatchDisabled as decode;

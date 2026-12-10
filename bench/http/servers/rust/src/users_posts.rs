@@ -175,7 +175,7 @@ impl Registered for DynamicOnly {
 struct DynamicSchema;
 impl gqlift::schema::Definition for DynamicSchema {
     type Operation = DynamicOnly;
-    const RUNTIME_SCHEMA: Option<&'static gqlift::dynamic::Schema> =
+    const RUNTIME_SCHEMA: Option<&'static gqlift::dynamic::Metadata> =
         <schema::Definition as gqlift::schema::Definition>::RUNTIME_SCHEMA;
 }
 

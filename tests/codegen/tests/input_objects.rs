@@ -260,8 +260,8 @@ fn invalid_input_objects_report_nested_paths_before_any_resolver_runs(
         &serde_json::json!({"input":input}),
     ))
     .unwrap_err();
-    assert_eq!(error.code, code);
-    assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+    assert_eq!(error.code(), code);
+    assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     assert_eq!(state.calls.load(Ordering::Relaxed), 0);
 }
 #[test]
@@ -333,7 +333,7 @@ fn coerce_native<'a, C: gqlift::wiring::input::Codec<'a>>(
     name: &str,
     value: C::Native,
 ) -> C::Coerced {
-    let definition = schema::dynamic::SCHEMA
+    let definition = schema::dynamic::METADATA
         .input_objects
         .iter()
         .copied()

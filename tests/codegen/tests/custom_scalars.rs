@@ -49,7 +49,7 @@ pub(crate) mod schema {
     {
         use gqlift::wiring::input::{self, CachedDecode as _, Input};
         let mut scalars = __gqlift_scalar_inputs::Store::default();
-        let percentage = dynamic::SCHEMA
+        let percentage = dynamic::METADATA
             .scalars
             .iter()
             .find(|scalar| scalar.name == "Percentage")
@@ -428,7 +428,7 @@ fn exact_boundaries_and_literals_round_trip_on_both_paths() {
 #[test]
 fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
     let calls = AtomicUsize::new(0);
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     for (name, variables, expected_path) in [
         ("Coordinates", json!({"value":[1,100]}), json!(["value", 1])),
         ("Coordinates", json!({"value":[1,2.0]}), json!(["value", 1])),
@@ -465,7 +465,7 @@ fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
     ] {
         let plan = interpreter.prepare(OPERATIONS, Some(name)).unwrap();
         let error = schema::dynamic::decode(&plan, &variables).err().unwrap();
-        assert_eq!(serde_json::to_value(error.path).unwrap(), expected_path);
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), expected_path);
         let mut output = Vec::new();
         let error = block_on(
             schema::registered::Operation::by_name(name)
@@ -481,7 +481,7 @@ fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
         let gqlift::operation::Error::Input { source: error } = error else {
             panic!("expected input failure");
         };
-        assert_eq!(serde_json::to_value(error.path).unwrap(), expected_path);
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), expected_path);
         assert_eq!(output, [] as [u8; 0]);
     }
     assert_eq!(calls.load(Ordering::Relaxed), 0);
@@ -610,9 +610,9 @@ fn native_scalar_failures_keep_variable_object_and_list_paths() {
             .build(),
     )
     .unwrap_err();
-    assert_eq!(error.code, "scalar_value");
+    assert_eq!(error.code(), "scalar_value");
     assert_eq!(
-        serde_json::to_value(error.path).unwrap(),
+        serde_json::to_value(error.path()).unwrap(),
         json!(["values", 0])
     );
     let input = schema::inputs::Filter::builder()
@@ -629,7 +629,7 @@ fn native_scalar_failures_keep_variable_object_and_list_paths() {
     )
     .unwrap_err();
     assert_eq!(
-        serde_json::to_value(error.path).unwrap(),
+        serde_json::to_value(error.path()).unwrap(),
         json!(["input", "next", "label"])
     );
 }
@@ -682,7 +682,7 @@ fn input_failures_retain_codec_bounds_custom_causes_and_public_messages() {
         Some(scalar::Error::Range { value: 0, .. })
     );
     assert_eq!(
-        serde_json::to_value(error.path).unwrap(),
+        serde_json::to_value(error.path()).unwrap(),
         json!(["input", "next", "values", 0])
     );
 }
@@ -701,7 +701,7 @@ fn argument_failures_retain_codec_causes_through_both_execution_paths() {
         &mut storage,
     ));
     let registered = response.errors()[0].error.clone();
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(OPERATIONS, Some("InvalidLiteral"))
         .unwrap();
@@ -733,13 +733,13 @@ fn argument_failures_retain_codec_causes_through_both_execution_paths() {
 #[test]
 fn custom_scalars_retain_introspection_metadata() {
     assert!(
-        schema::dynamic::SCHEMA
+        schema::dynamic::METADATA
             .scalars
             .iter()
             .any(|definition| definition.name == "Unused")
     );
     assert!(
-        schema::dynamic::SCHEMA
+        schema::dynamic::METADATA
             .enums
             .iter()
             .any(|definition| definition.name == "UnusedEnum")
@@ -844,10 +844,10 @@ fn structured_native_binding_preserves_borrows_and_relative_input_paths() {
             .build(),
     )
     .unwrap_err();
-    assert_eq!(error.code, "scalar_range");
+    assert_eq!(error.code(), "scalar_range");
     assert_eq!(error.message(), "Integer 100 is outside -90 through 90.");
     assert_eq!(
-        serde_json::to_value(&error.path).unwrap(),
+        serde_json::to_value(error.path()).unwrap(),
         json!(["value", 1])
     );
     assert_matches!(
@@ -940,7 +940,8 @@ fn binding_parses_each_scalar_once_across_variable_reuse() {
                 }
             }
         } else {
-            let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let interpreter =
+                gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = interpreter.prepare(OPERATIONS, Some(name)).unwrap();
             schema::dynamic::decode(&plan, &variables).unwrap();
         }
@@ -1005,7 +1006,7 @@ fn cached_variables_expand_inside_new_scalar_literals_and_remain_request_local()
 #[test]
 fn standalone_generated_decode_handles_custom_scalars_without_a_cache() {
     use gqlift::wiring::input;
-    let definition = schema::dynamic::SCHEMA
+    let definition = schema::dynamic::METADATA
         .input_objects
         .iter()
         .copied()
@@ -1064,7 +1065,7 @@ fn generated_binding_mixups_return_sanitized_internal_errors() {
         schema::decode_cached_filter_without_its_store().unwrap_err(),
         schema::decode_reference_with_the_wrong_scalar().unwrap_err(),
     ] {
-        assert_eq!(error.code, "internal_error");
+        assert_eq!(error.code(), "internal_error");
         assert_eq!(error.message(), "Internal input binding error.");
     }
 }

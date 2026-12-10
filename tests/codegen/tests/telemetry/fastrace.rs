@@ -322,7 +322,7 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
         assert_eq!(count(&spans, "resolve"), 3);
     }
 
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let ((), _, spans) = capture.collect(with_options(options(), async {
         let plan = interpreter
             .prepare(

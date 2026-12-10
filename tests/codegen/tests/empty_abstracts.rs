@@ -86,7 +86,7 @@ fn registered_required_empty_abstract(variables: &serde_json::Value) -> serde_js
 }
 
 fn interpreted(operation: &str, variables: &serde_json::Value) -> serde_json::Value {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
             include_str!("../empty-abstract-operations.graphql"),

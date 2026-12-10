@@ -10,6 +10,6 @@ mod presence;
 mod value;
 mod wire;
 
-pub use error::{EnumParseError, InputError};
+pub use error::{EnumParseError, InputContext, InputError, InputTypeMismatch};
 pub use presence::Input;
 pub use value::{Value, VariableValues, from_json};

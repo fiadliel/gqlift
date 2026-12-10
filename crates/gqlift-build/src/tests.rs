@@ -1471,6 +1471,23 @@ fn registered_generation_preserves_apollos_depth_boundary() {
 }
 
 #[test]
+fn validation_reports_field_errors_before_follow_on_unused_variables() {
+    let error = generate(
+        "type Query { greeting(name: String!): String! }",
+        "query Greet($name: String!) { greting(name: $name) }",
+    )
+    .unwrap_err();
+    let cause = std::error::Error::source(&error).unwrap().to_string();
+    assert!(cause.lines().next().unwrap().contains("greting"), "{cause}");
+    assert!(cause.contains("Did you mean `greeting`?"), "{cause}");
+    // Keep independently useful validation failures after the primary error.
+    assert!(
+        cause.contains("unused") || cause.contains("never used"),
+        "{cause}"
+    );
+}
+
+#[test]
 fn correction_hints_use_the_parent_type_and_omit_unrelated_names() {
     let schema = "type Query { person: Person greeting: String } type Person { greeter: String }";
     let error = generate(schema, "query Q { person { greter } }").unwrap_err();

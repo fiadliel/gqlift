@@ -67,22 +67,7 @@ fn document_only(diagnostic: &apollo_compiler::validation::DiagnosticData) -> bo
     )
 }
 
-/// Schema detail included in runtime document validation messages.
-///
-/// This policy is independent of introspection access. Syntax errors retain
-/// their request-specific explanations. Local [`Diagnostics`] display reports
-/// retain all compiler details in either mode.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ErrorDisclosure {
-    /// Hide schema-dependent validation details; retain document-only messages
-    /// and query locations. The default.
-    #[default]
-    Redacted,
-    /// Return the compiler's short explanation, including schema names and types.
-    /// Intended for development and trusted clients.
-    Detailed,
-}
+pub use crate::ErrorDisclosure;
 
 /// A client-facing preparation diagnostic, without terminal formatting.
 #[derive(Debug)]
@@ -115,7 +100,7 @@ impl Diagnostics {
     pub fn errors(&self) -> impl ExactSizeIterator<Item = Diagnostic> + '_ {
         use apollo_compiler::diagnostic::ToCliReport as _;
 
-        self.errors.iter().map(|diagnostic| {
+        gqlift_frontend::ordered_diagnostics(&self.errors).map(|diagnostic| {
             let error = diagnostic.to_json();
             let detailed = match self.context {
                 DiagnosticContext::Syntax
@@ -153,7 +138,10 @@ impl Diagnostics {
 }
 impl std::fmt::Display for Diagnostics {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.errors.fmt(f)
+        for diagnostic in gqlift_frontend::ordered_diagnostics(&self.errors) {
+            std::fmt::Display::fmt(&diagnostic, f)?;
+        }
+        Ok(())
     }
 }
 impl std::error::Error for Diagnostics {}
@@ -310,9 +298,6 @@ pub struct Interpreter {
     limits: Limits,
     error_disclosure: ErrorDisclosure,
 }
-/// Compatibility spelling for [`Interpreter`].
-#[doc(hidden)]
-pub use Interpreter as Schema;
 
 impl Interpreter {
     /// Validate generated SDL once and use the default [`Limits`] for query text.

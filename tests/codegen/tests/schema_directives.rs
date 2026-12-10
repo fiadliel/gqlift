@@ -380,8 +380,8 @@ fn directive_fields_cannot_shadow_view_methods_or_traits() {
 fn invalid_custom_scalar_annotations_return_cached_errors_with_paths() {
     let first = invalid::directives::metadata().unwrap_err();
     let second = invalid::directives::metadata().unwrap_err();
-    assert_eq!(first.path, ["Query.value", "@range", "value"]);
-    assert_eq!(first.code, second.code);
+    assert_eq!(first.path(), ["Query.value", "@range", "value"]);
+    assert_eq!(first.code(), second.code());
     assert!(std::error::Error::source(&first).is_some());
 }
 
@@ -390,7 +390,7 @@ fn run(interpreted: bool, name: &str, role: Role) -> Value {
     let context = ResolverContext::new(&role, &());
     let variables = json!({});
     if interpreted {
-        let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = validator
             .prepare(
                 include_str!("../schema-directive-operations.graphql"),

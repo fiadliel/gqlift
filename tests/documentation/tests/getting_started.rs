@@ -17,6 +17,50 @@ mod server {
     include!(concat!(env!("OUT_DIR"), "/server-main.rs"));
 
     #[tokio::test]
+    async fn router_keeps_default_resolver_registered_only() {
+        use axum::{
+            body::Body,
+            http::{Request, StatusCode},
+        };
+        use gqlift::operation::Registered as _;
+        use tower::ServiceExt;
+
+        let resolver = Resolver::<schema::Definition>::builder().build().unwrap();
+        let router = gqlift_axum::router(Api, resolver);
+        let operation = schema::registered::Operation::by_name("Greet").unwrap();
+        for (text, expected) in [
+            (
+                "{ greeting(name: \"Ada\") }",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (operation.document(), StatusCode::OK),
+        ] {
+            let request = Request::post("/graphql")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/graphql-response+json")
+                .body(Body::from(serde_json::json!({"query":text}).to_string()))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            if expected == StatusCode::OK {
+                assert_eq!(
+                    body,
+                    serde_json::json!({"data":{"greeting":"Hello, World!"}})
+                );
+            } else {
+                assert_eq!(
+                    body["errors"][0]["extensions"]["code"],
+                    "documents_disabled"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn router_serves_get_head_and_post_and_honors_layers() {
         use axum::{
             body::Body,
@@ -25,7 +69,10 @@ mod server {
         };
         use tower::ServiceExt;
 
-        let resolver = Resolver::<schema::Definition>::builder().build().unwrap();
+        let resolver = Resolver::<schema::Definition>::builder()
+            .runtime_documents(true)
+            .build()
+            .unwrap();
         let router = gqlift_axum::router(Api, resolver).layer(DefaultBodyLimit::max(256));
         let expected: &[u8] = br#"{"data":{"greeting":"Hello, Ada!"}}"#;
         for (method, uri, body) in [

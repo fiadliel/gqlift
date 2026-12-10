@@ -259,6 +259,28 @@ fn structured_output_normalization_encodes_objects_and_rejects_invalid_leaves() 
 }
 
 #[test]
+fn null_input_errors_end_at_the_contextual_message() {
+    use std::error::Error as _;
+
+    let error = input::InputError::new("input_non_null")
+        .under(PathSegment::Field("name"))
+        .for_variable(&input::Type::Scalar(input::Scalar::String));
+    assert_matches!(error, input::InputError::NonNull { .. });
+    assert_eq!(error.code(), "input_non_null");
+    assert_eq!(
+        error.to_string(),
+        "Variable $name of type String! must not be null."
+    );
+    assert!(error.source().is_none());
+    assert_eq!(error.message(), error.to_string());
+    assert_eq!(error.resolver_error().code(), Some("input_non_null"));
+    assert_eq!(
+        error.resolver_error().message(),
+        "A non-null input cannot accept null."
+    );
+}
+
+#[test]
 fn input_failures_add_readable_reasons_and_preserve_codes() {
     use std::error::Error as _;
 
@@ -272,11 +294,9 @@ fn input_failures_add_readable_reasons_and_preserve_codes() {
         let error = input::InputError::new(code)
             .under(PathSegment::Field("name"))
             .for_variable(&input::Type::Scalar(input::Scalar::String));
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert!(error.to_string().contains("Variable $name"));
-        let reason = error.source().unwrap();
-        assert_eq!(reason.to_string(), message);
-        assert!(reason.source().is_none());
+        assert!(error.source().is_none());
         let resolver = error.resolver_error();
         assert_eq!(resolver.code(), Some(code));
         assert_eq!(resolver.message(), message);
@@ -333,8 +353,8 @@ fn input_type_mismatches_retain_expected_and_received_types() {
         let error =
             input::decode_endpoint_variables_cached(&variables, &supplied, &mut input::NoCache)
                 .unwrap_err();
-        assert_eq!(error.code, "input_type");
-        assert_eq!(error.path, vec![PathSegment::OwnedField("n".to_owned())]);
+        assert_eq!(error.code(), "input_type");
+        assert_eq!(error.path(), vec![PathSegment::OwnedField("n".to_owned())]);
         assert_eq!(error.source().unwrap().to_string(), reason);
         assert!(error.message().ends_with(reason));
         assert_eq!(error.resolver_error().message(), reason);
@@ -349,16 +369,16 @@ fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
         (Cow::Borrowed("x"), scalar::Value::Integer(1)),
     ]);
     let error = <input::Custom<Identity> as input::Codec>::encode(duplicate).unwrap_err();
-    assert_eq!(error.code, "scalar_duplicate_field");
-    assert_eq!(error.path, vec![PathSegment::Field("x")]);
+    assert_eq!(error.code(), "scalar_duplicate_field");
+    assert_eq!(error.path(), vec![PathSegment::Field("x")]);
     let value = input::Value::Object(vec![(
         Cow::Borrowed("items"),
         input::Input::Value(input::Value::List(vec![input::Value::Float(f64::NAN)])),
     )]);
     let error = input::validate::<Identity>(value).unwrap_err();
-    assert_eq!(error.code, "nonfinite_float");
+    assert_eq!(error.code(), "nonfinite_float");
     assert_eq!(
-        error.path,
+        error.path(),
         vec![PathSegment::Field("items"), PathSegment::Index(0)]
     );
     let duplicate = input::Value::Object(vec![
@@ -369,20 +389,20 @@ fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
         ),
     ]);
     assert_eq!(
-        input::validate::<Identity>(duplicate).unwrap_err().code,
+        input::validate::<Identity>(duplicate).unwrap_err().code(),
         "scalar_duplicate_field"
     );
     let root_null =
         <input::Custom<Identity> as input::Codec>::encode(scalar::Value::Null).unwrap_err();
-    assert_eq!(root_null.code, "scalar_null");
+    assert_eq!(root_null.code(), "scalar_null");
     let serialized = scalar::Value::Object(vec![(
         Cow::Borrowed("nested"),
         scalar::Value::List(vec![scalar::Value::Float(f64::NAN)]),
     )]);
     let error = input::serialize_custom_cached::<Identity>(serialized).unwrap_err();
-    assert_eq!(error.code, "nonfinite_float");
+    assert_eq!(error.code(), "nonfinite_float");
     assert_eq!(
-        error.path,
+        error.path(),
         vec![PathSegment::Field("nested"), PathSegment::Index(0)]
     );
 
@@ -400,13 +420,13 @@ fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
     assert_eq!(cause.to_string(), input.message());
     assert!(cause.source().unwrap().is::<scalar::Error>());
     assert_eq!(
-        input.path,
+        input.path(),
         vec![PathSegment::Field("coordinates"), PathSegment::Index(1)]
     );
 
     let enum_value = input::Value::List(vec![input::Value::Enum(Cow::Borrowed("SYMBOL"))]);
     assert_eq!(
-        input::validate::<Identity>(enum_value).unwrap_err().path,
+        input::validate::<Identity>(enum_value).unwrap_err().path(),
         vec![PathSegment::Index(0)]
     );
 }
@@ -949,11 +969,11 @@ fn enum_coercion_distinguishes_wire_strings_from_quoted_literals() {
     assert_eq!(
         coerce(Value::StringLiteral("ACTIVE".into()))
             .unwrap_err()
-            .code,
+            .code(),
         "input_type"
     );
     assert_eq!(
-        coerce(Value::Text("ARCHIVED".into())).unwrap_err().code,
+        coerce(Value::Text("ARCHIVED".into())).unwrap_err().code(),
         "input_enum_value"
     );
     let text = input::coerce_input(
@@ -962,7 +982,7 @@ fn enum_coercion_distinguishes_wire_strings_from_quoted_literals() {
         Input::Value(Value::Enum("ACTIVE".into())),
         || Input::Missing,
     );
-    assert_eq!(text.unwrap_err().code, "input_type");
+    assert_eq!(text.unwrap_err().code(), "input_type");
 }
 
 #[test]

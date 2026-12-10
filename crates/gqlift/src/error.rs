@@ -129,15 +129,16 @@ impl snafu::ErrorCompat for ResolverError {}
 // From is a standard-library trait, so it cannot carry our diagnostic. Route
 // the approved conversions through a private bound whose label Rust can attach
 // to a failing `?`. Applications can still define their own From conversions.
+// Its name is readable because Rust also includes this bound in the headline.
 #[diagnostic::on_unimplemented(
     message = "Choose a public resolver error for `{Self}` before using `?`",
     label = "import `gqlift::ResolverResultExt`, then use `.resolver_err(message, code)?` or `.internal()?`"
 )]
-pub(crate) trait __ResolverErrorConversion {
+pub(crate) trait ResolverErrorConversion {
     fn into_resolver_error(self) -> ResolverError;
 }
 
-impl<E: __ResolverErrorConversion> From<E> for ResolverError {
+impl<E: ResolverErrorConversion> From<E> for ResolverError {
     fn from(error: E) -> Self {
         error.into_resolver_error()
     }
@@ -276,7 +277,7 @@ impl IntoResolverError for ! {
 }
 
 #[diagnostic::do_not_recommend]
-impl<E: IntoResolverError> __ResolverErrorConversion for gqlift_loader::LoadError<E> {
+impl<E: IntoResolverError> ResolverErrorConversion for gqlift_loader::LoadError<E> {
     fn into_resolver_error(self) -> ResolverError {
         ResolverError::from_load_error(self, E::into_resolver_error)
     }

@@ -18,8 +18,7 @@ pub struct Diagnostics {
 
 impl Diagnostics {
     pub(crate) fn new(errors: DiagnosticList, schema: &Schema) -> Self {
-        let hints = errors
-            .iter()
+        let hints = gqlift_frontend::ordered_diagnostics(&errors)
             .map(|diagnostic| {
                 let span = diagnostic.error.location()?;
                 let source = diagnostic.sources.get(&span.file_id())?;
@@ -54,7 +53,9 @@ impl Diagnostics {
 
 impl fmt::Display for Diagnostics {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (diagnostic, hint) in self.errors.iter().zip(&self.hints) {
+        for (diagnostic, hint) in
+            gqlift_frontend::ordered_diagnostics(&self.errors).zip(&self.hints)
+        {
             let mut report = diagnostic.error.to_report(diagnostic.sources, Color::Never);
             if let Some(hint) = hint {
                 report.with_help(hint);

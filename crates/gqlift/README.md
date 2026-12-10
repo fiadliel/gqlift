@@ -23,10 +23,10 @@ use gqlift::ResolverContext;
 use hello_api::{Api, schema::operations::greet};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({"name": "Ada"});
     let response = futures::executor::block_on(greet::run(&Api, &context, &variables))?;
-    println!("{}", std::str::from_utf8(&response.body)?);
+    println!("{}", response.body_str()?);
     Ok(())
 }
 ```
@@ -42,7 +42,7 @@ Run `cargo run --example query` from `hello-api`. It prints:
 | Path | Use it when… | Setup |
 | --- | --- | --- |
 | Compiled operation | You know the queries in advance. | Register named operations in `build.rs`. |
-| Runtime query text | Clients choose their selections. | Enable `interpreter`; generation and servers infer support. |
+| Runtime query text | Clients choose their selections. | Enable `interpreter`; servers also opt in with `.runtime_documents(true)`. |
 
 Both paths use the same resolvers, loaders, and encoder. See
 [Registered and runtime operations](../../docs/explanation/operations-and-caching.md)

@@ -35,7 +35,7 @@ use hello_api::{Api, schema};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resolver = Resolver::<schema::Definition>::builder().build()?;
     let operation = resolver.resolve(OperationRequest::Registered { name: "Greet" })?;
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({"name": "Ada"});
     let mut body = Vec::new();
     futures::executor::block_on(operation.execute(&Api, &context, &variables, &mut body))?;
@@ -66,11 +66,12 @@ its generated `run` function directly instead.
 | --- | --- |
 | A registered operation name, such as `Greet` | `OperationRequest::Registered`; no interpreter required. |
 | An exact registered document | `OperationRequest::Document`; text and any supplied operation name must match the registered operation. |
-| Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature; code generation and the resolver infer support. |
-| An unregistered subscription | Enabled with runtime documents; use `.runtime_subscriptions(false)` to restrict it. |
+| Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature and set `.runtime_documents(true)`; code generation infers dispatch. |
+| An unregistered subscription | Also set `.runtime_subscriptions(true)` on the resolver. |
 
-Set `.runtime_documents(false)` on endpoints that must accept only registered
-operations, including when Cargo unifies the feature through another dependency.
+Runtime documents and subscriptions both default to off, regardless of Cargo
+feature unification. Enabling the interpreter in another dependency does not
+change which operations a default resolver accepts.
 
 Direct Rust name lookup is separate from HTTP policy. Over HTTP, `operationName`
 without `query` is a Gqlift extension disabled by default; adapters must opt in.

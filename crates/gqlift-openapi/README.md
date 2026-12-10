@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = Endpoint::<greet::Op>::new("/greetings/{name}", &[])?
         .with_method(Method::Get)?
         .project("greeting")?;
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let output =
         futures::executor::block_on(endpoint.run(&Api, &context).path(&[("name", "Ada")]).call())?;
     assert_eq!(

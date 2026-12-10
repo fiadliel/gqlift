@@ -621,7 +621,7 @@ fn clean_and_dirty_serial_mutation_roots_match_static_and_dynamic() {
     // Clean first root followed by dirty second root. The registered Rename
     // fixture puts "Ada" first and this API only injects failures on "Ada", so
     // the reversed order is exercised dynamically.
-    let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = validator
         .prepare(
             r#"mutation CleanThenDirty {

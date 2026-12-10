@@ -159,7 +159,7 @@ fn request_policy_covers_registered_execution_and_registered_only_generation() {
 
 #[test]
 fn request_policy_is_rechecked_when_reusing_dynamic_plans_inputs_and_storage() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let variables = json!({"skip":true});
     for document in [
         "{ greeting __schema { queryType { name } } }",
@@ -266,9 +266,9 @@ fn cached_registered_and_dynamic_operations_do_not_cache_request_permissions() {
 
 #[test]
 fn introspection_can_be_disabled_without_disabling_typename_or_application_fields() {
-    assert!(!disabled_schema::dynamic::SCHEMA.introspection);
+    assert!(!disabled_schema::dynamic::METADATA.introspection);
     assert!(
-        !disabled_schema::dynamic::SCHEMA
+        !disabled_schema::dynamic::METADATA
             .objects
             .iter()
             .any(|name| name.starts_with("__"))
@@ -277,7 +277,8 @@ fn introspection_can_be_disabled_without_disabling_typename_or_application_field
         !include_str!(concat!(env!("OUT_DIR"), "/introspection-disabled.rs"))
             .contains("__GQLIFT_INTROSPECTION")
     );
-    let interpreter = gqlift::interpreter::Schema::new(&disabled_schema::dynamic::SCHEMA).unwrap();
+    let interpreter =
+        gqlift::interpreter::Interpreter::new(&disabled_schema::dynamic::METADATA).unwrap();
     for document in [
         "{ __schema { queryType { name } } }",
         "{ __type(name: \"Root\") { name } }",
@@ -327,13 +328,13 @@ fn introspection_can_be_disabled_without_disabling_typename_or_application_field
 
 #[test]
 fn introspection_policy_uses_the_explicit_flag_even_when_meta_fields_exist() {
-    static DISABLED: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
+    static DISABLED: gqlift::dynamic::Metadata = gqlift::dynamic::Metadata {
         introspection: false,
-        ..schema::dynamic::SCHEMA
+        ..schema::dynamic::METADATA
     };
-    assert!(schema::dynamic::SCHEMA.introspection);
+    assert!(schema::dynamic::METADATA.introspection);
     assert!(DISABLED.fields.iter().any(|field| field.name == "__schema"));
-    let interpreter = gqlift::interpreter::Schema::new(&DISABLED).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&DISABLED).unwrap();
     std::assert_matches!(
         interpreter.prepare("{ __schema { queryType { name } } }", None),
         Err(gqlift::interpreter::Error::IntrospectionDisabled)
@@ -358,7 +359,7 @@ fn registered(name: &str, variables: &Value, calls: &Request) -> Vec<u8> {
 }
 
 fn dynamic(document: &str, name: Option<&str>, variables: &Value, calls: &Request) -> Vec<u8> {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, name).unwrap();
     let inputs = schema::dynamic::decode(&plan, variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
@@ -569,7 +570,7 @@ fn introspection_runtime_only_shapes_merge_fields_and_validate_before_execution(
     assert_eq!(value["data"]["t"]["fields"][0]["__typename"], "__Field");
     assert_eq!(value["data"]["t"]["fields"].as_array().unwrap().len(), 3);
 
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     for query in [
         "{ __type { name } }",
         "{ __schema { missing } }",

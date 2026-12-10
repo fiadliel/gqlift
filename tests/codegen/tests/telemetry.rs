@@ -124,7 +124,7 @@ fn telemetry_selection_preserves_registered_results() {
 #[cfg(feature = "telemetry-operations")]
 #[test]
 fn operation_name_api_is_independent_of_tracing_backends() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let named = interpreter
         .prepare("query Named { lookup(id: 7) }", None)
         .unwrap();
@@ -548,7 +548,8 @@ mod enabled {
         assert_eq!(capture.take(), []);
 
         // A validated dynamic plan exercises schema dispatch rather than registered helpers.
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         block_on(with_options(options(), async {
             let plan = interpreter.prepare("query AdHoc { alias: people { name value score(multiplier: 4) } lookup(id: 8) }", None).unwrap();
             <schema::Definition as Executable<Api>>::execute_dynamic(

@@ -23,7 +23,8 @@ tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "sig
 ```
 
 The `interpreter` feature already enabled on `gqlift` also supplies the server's
-runtime-query support. No additional runtime settings are needed.
+runtime-query capability and tells the build script to generate dispatch.
+The resolver below explicitly accepts query text with `.runtime_documents(true)`.
 
 ## 2. Create the HTTP server
 
@@ -47,13 +48,14 @@ Create `src/main.rs`:
 <!-- snippet: server-main -->
 ```rust,no_run
 use gqlift_server::{ErrorDisclosure, Resolver};
-use snafu::{ResultExt, WhateverLocal};
+use snafu::{ResultExt, Whatever};
 use hello_api::{Api, schema};
 
 #[snafu::report]
 #[tokio::main]
-async fn main() -> Result<(), WhateverLocal> {
+async fn main() -> Result<(), Whatever> {
     let resolver = Resolver::<schema::Definition>::builder()
+        .runtime_documents(true)
         .error_disclosure(ErrorDisclosure::Detailed)
         .build()
         .whatever_context("Could not initialize the GraphQL resolver")?;

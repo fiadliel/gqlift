@@ -15,15 +15,16 @@ Settings apply at three stages: build-time code generation, `Resolver`
 construction, and Axum route options (`Extension<RouteOptions>`).
 
 Enable the Cargo `interpreter` feature for runtime queries and subscriptions.
-The build and resolver infer support from it; the settings below allow explicit
-overrides. See [Enable runtime queries](server.md#enable-runtime-queries).
+The build infers dispatch from it. Each resolver must explicitly opt in to
+runtime documents and, separately, runtime subscriptions. See
+[Enable runtime queries](server.md#enable-runtime-queries).
 
 | Setting | Configured on | Default | Scope |
 | --- | --- | --- | --- |
 | Runtime dispatch | `Compiler::builder().runtime_dispatch(bool)` | Follows the runtime's `interpreter` feature in Cargo; `false` without dependency metadata | Generated schema |
 | Runtime parser | Cargo `interpreter` feature (`gqlift`, `gqlift-server`, or `gqlift-axum`) | Off | Binary |
-| Runtime documents | `Resolver::builder().runtime_documents(bool)` | Enabled with generated runtime metadata and parser support | Resolver instance |
-| Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | Enabled with runtime documents | Resolver instance |
+| Runtime documents | `Resolver::builder().runtime_documents(bool)` | `false` | Resolver instance |
+| Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | `false` | Resolver instance |
 | Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
 | Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
 | Name-only requests | `RouteOptions::builder().allow_registered_names(true)` | `false` | GraphQL JSON and SSE routes |
@@ -194,8 +195,9 @@ and merges it with all existing `Vary` header values.
 - Disconnecting cancels active setup, polling, or event execution and drops the
   source. Attach `.with_shutdown(future)` on `GraphqlSseResponse` for graceful
   server shutdown.
-- Unregistered subscriptions follow runtime document support. A resolver with
-  `.runtime_subscriptions(false)` returns `runtime_subscriptions_disabled`.
+- Unregistered subscriptions require `.runtime_documents(true)` and
+  `.runtime_subscriptions(true)`. With only runtime documents enabled, the resolver
+  returns `runtime_subscriptions_disabled`.
 
 `GraphqlSseRequest` checks media negotiation, content encoding, and body size
 before starting a stream. These failures return an HTTP error response, such

@@ -730,9 +730,9 @@ impl MediaType {
     pub fn input_error(self, error: &gqlift::input::InputError) -> Response {
         self.error_with_input_path(
             StatusCode::UNPROCESSABLE_ENTITY,
-            error.code,
+            error.code(),
             &error.message(),
-            (!error.path.is_empty()).then_some(error.path.as_slice()),
+            (!error.path().is_empty()).then_some(error.path()),
         )
     }
 

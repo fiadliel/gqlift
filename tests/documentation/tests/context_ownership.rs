@@ -119,7 +119,7 @@ fn defaults_own_non_clone_resources_through_static_and_dynamic_encoding() {
     assert_eq!(encode(&response), expected);
     drop(response);
 
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare("{ greeting(name: \"ignored\") }", None)
         .unwrap();

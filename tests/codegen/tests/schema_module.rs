@@ -257,7 +257,7 @@ fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
 
         // Dynamic-only shard (runtime_dispatch(true), no operations) executes ad-hoc queries
         let interpreter =
-            gqlift::interpreter::Schema::new(&dynamic_shard::dynamic::SCHEMA).unwrap();
+            gqlift::interpreter::Interpreter::new(&dynamic_shard::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(
                 "query DynamicItems($filter: Filter) { items(filter: $filter) { id title score } }",

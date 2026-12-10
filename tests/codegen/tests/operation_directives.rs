@@ -219,8 +219,8 @@ fn directive_errors_reject_the_request_before_resolvers() {
                 &vars,
             ));
             let error = result.unwrap_err();
-            assert_eq!(error.path, expected_path);
-            errors.push((error.code, error.path));
+            assert_eq!(error.path(), expected_path);
+            errors.push((error.code(), error.path().to_vec()));
             assert_eq!(request.load(Ordering::SeqCst), 0);
         }
         assert_eq!(errors[0], errors[1]);
@@ -263,7 +263,7 @@ fn optional_directive_arguments_preserve_omission_null_and_defaults() {
         };
         let inputs = schema::operations::optional::decode(&variables).unwrap();
         check(inputs.operation());
-        let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let compiler = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = compiler
             .prepare(
                 include_str!("../operation-directive-operations.graphql"),
@@ -320,7 +320,8 @@ fn context_factory_runs_after_coercion_and_observes_resolver_values() {
             Ok(ResolverContext::new(AtomicUsize::new(0), ()))
         };
         let output = if interpreted {
-            let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let compiler =
+                gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = compiler
                 .prepare(
                     include_str!("../operation-directive-operations.graphql"),
@@ -477,7 +478,8 @@ fn nested_resolvers_and_subscription_events_retain_operation_directives() {
             async { std::ops::ControlFlow::Continue(()) }
         };
         if interpreted {
-            let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let compiler =
+                gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = compiler
                 .prepare(
                     include_str!("../operation-directive-operations.graphql"),

@@ -26,15 +26,18 @@ The cost is deployment: adding a query means rebuilding the server. See
 ### When to enable runtime documents
 
 Runtime documents fit query explorers and clients that need to choose their
-own selections. Enable the `interpreter` Cargo feature; code generation and
-resolver defaults infer runtime document and subscription support.
+own selections. Enable the `interpreter` Cargo feature and set
+`.runtime_documents(true)` on your resolver. The feature makes parsing available
+and tells the build to generate dispatch. The resolver setting explicitly
+allows the server to accept runtime queries and mutations. Unregistered
+subscriptions require a further `.runtime_subscriptions(true)`.
 
-One binary can still expose an explorer route and a restricted route. Set
-`.runtime_documents(false)` on the restricted resolver, or
-`.runtime_subscriptions(false)` to restrict only subscriptions. These explicit
-restrictions hold even when Cargo unifies the feature through another dependency.
+Both resolver settings default to `false`, regardless of Cargo feature
+unification. One binary can expose an explorer route with runtime documents
+enabled and a restricted route using the default resolver. A CLI or another
+dependency enabling the interpreter doesn't change the restricted route's policy.
 
-For inferred defaults and overrides, see
+For the settings and defaults, see
 [Enable runtime queries](../reference/server.md#enable-runtime-queries).
 
 ## Document matching and plan caching

@@ -236,8 +236,8 @@ fn invalid_one_of_variables_fail_before_execution_with_nested_paths(
 ) {
     let calls = AtomicUsize::new(0);
     let error = run(interpreted, "Choose", &json!({"choice": input}), &calls).unwrap_err();
-    assert_eq!(error.code, code);
-    assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+    assert_eq!(error.code(), code);
+    assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 
@@ -260,7 +260,7 @@ fn invalid_one_of_custom_scalar_fails_before_execution(#[values(false, true)] in
 fn one_of_counts_supplied_keys_before_omitting_missing_variable_values() {
     use gqlift::wiring::input::{Type, Value, coerce_input};
     let descriptor = Type::Object(|| {
-        schema::dynamic::SCHEMA
+        schema::dynamic::METADATA
             .input_objects
             .iter()
             .copied()
@@ -306,15 +306,15 @@ fn one_of_counts_supplied_keys_before_omitting_missing_variable_values() {
             || Input::Missing,
         )
         .unwrap_err();
-        assert_eq!(error.code, code);
-        assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+        assert_eq!(error.code(), code);
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     }
 }
 
 #[test]
 fn standalone_one_of_decode_shares_conversion_with_cached_binding() {
     use gqlift::wiring::input;
-    let definition = schema::dynamic::SCHEMA
+    let definition = schema::dynamic::METADATA
         .input_objects
         .iter()
         .copied()

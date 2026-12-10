@@ -56,9 +56,9 @@ fn complete_generated_endpoint_preserves_method_bindings_and_projection() {
     );
 }
 
-fn diagnostic(error: InputError, code: &str, path: &Value) {
-    assert_eq!(error.code, code);
-    assert_eq!(&serde_json::to_value(error.path).unwrap(), path);
+fn diagnostic(error: &InputError, code: &str, path: &Value) {
+    assert_eq!(error.code(), code);
+    assert_eq!(&serde_json::to_value(error.path()).unwrap(), path);
 }
 
 #[test]
@@ -116,18 +116,18 @@ fn http_bindings_reject_duplicates_unknown_names_and_invalid_values() {
         ),
     ] {
         diagnostic(
-            endpoint.bind(&path, &query, Some(&body)).err().unwrap(),
+            &endpoint.bind(&path, &query, Some(&body)).err().unwrap(),
             code,
             &error_path,
         );
     }
     diagnostic(
-        endpoint.bind(&[], &[], Some(&body)).err().unwrap(),
+        &endpoint.bind(&[], &[], Some(&body)).err().unwrap(),
         "input_required",
         &json!(["id"]),
     );
     diagnostic(
-        endpoint
+        &endpoint
             .bind(&[("person", "")], &[], Some(&body))
             .err()
             .unwrap(),
@@ -135,7 +135,7 @@ fn http_bindings_reject_duplicates_unknown_names_and_invalid_values() {
         &json!(["id"]),
     );
     diagnostic(
-        endpoint
+        &endpoint
             .bind(&[("person", "1"), ("person", "2")], &[], Some(&body))
             .err()
             .unwrap(),
@@ -143,7 +143,7 @@ fn http_bindings_reject_duplicates_unknown_names_and_invalid_values() {
         &json!(["id"]),
     );
     diagnostic(
-        endpoint
+        &endpoint
             .bind(&path, &[], Some(&json!({"score":7})))
             .err()
             .unwrap(),
@@ -151,7 +151,7 @@ fn http_bindings_reject_duplicates_unknown_names_and_invalid_values() {
         &json!(["body", "score"]),
     );
     diagnostic(
-        endpoint.bind(&path, &[], Some(&json!(null))).err().unwrap(),
+        &endpoint.bind(&path, &[], Some(&json!(null))).err().unwrap(),
         "variables_object",
         &json!(["body"]),
     );
@@ -171,11 +171,11 @@ fn http_bindings_reject_duplicates_unknown_names_and_invalid_values() {
         ),
     ] {
         let variables = endpoint.bind(&path, &query, Some(&body)).unwrap();
-        diagnostic(variables.decode().unwrap_err(), code, &error_path);
+        diagnostic(&variables.decode().unwrap_err(), code, &error_path);
     }
     let variables = endpoint.bind(&path, &[], None).unwrap();
     diagnostic(
-        variables.decode().unwrap_err(),
+        &variables.decode().unwrap_err(),
         "input_required",
         &json!(["score"]),
     );
@@ -526,7 +526,7 @@ fn http_json_query_supports_nested_lists_and_codec_validation() {
     let query = [("score", "7"), ("matrix", "[1]")];
     let variables = endpoint.bind(&path, &query, None).unwrap();
     diagnostic(
-        variables.decode().unwrap_err(),
+        &variables.decode().unwrap_err(),
         "input_type",
         &json!(["matrix", 0]),
     );

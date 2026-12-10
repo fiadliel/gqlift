@@ -37,7 +37,8 @@ fn shared_runner_accepts_an_interpreted_plan_executor() {
     }
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare("query { runtimeAlias: ping }", None)
             .unwrap();
@@ -69,7 +70,8 @@ fn shared_runner_accepts_an_interpreted_plan_executor() {
 fn dynamic_object_event_retries_without_cloning_models() {
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter.prepare(
             "subscription($id: Int!, $fail: Boolean!) { changed: events(id: $id) { title: label(prefix: \"Hi \") fresh fail @include(if: $fail) } }", None,
         ).unwrap();
@@ -172,7 +174,8 @@ fn dynamic_object_event_retries_without_cloning_models() {
 fn dynamic_nullable_object_events_and_setup_validation() {
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare("subscription { changed: optional { label } }", None)
             .unwrap();
@@ -228,7 +231,8 @@ fn direct_dynamic_execution_rejects_subscription_plans_without_panicking() {
 
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare("subscription { events(id: 1) { label } }", None)
             .unwrap();
@@ -281,10 +285,10 @@ fn direct_dynamic_execution_rejects_subscription_plans_without_panicking() {
 #[test]
 fn dynamic_subscription_inputs_reject_different_schema_identity() {
     // Identical field indices and SDL must not permit crossing schema identities.
-    static OTHER: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
-        ..schema::dynamic::SCHEMA
+    static OTHER: gqlift::dynamic::Metadata = gqlift::dynamic::Metadata {
+        ..schema::dynamic::METADATA
     };
-    let interpreter = gqlift::interpreter::Schema::new(&OTHER).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&OTHER).unwrap();
     let plan = interpreter
         .prepare("subscription { optional { label } }", None)
         .unwrap();
@@ -292,14 +296,15 @@ fn dynamic_subscription_inputs_reject_different_schema_identity() {
     let error = schema::dynamic::decode(&plan, &variables)
         .err()
         .expect("foreign schema rejected");
-    assert_eq!(error.code, "schema_mismatch");
+    assert_eq!(error.code(), "schema_mismatch");
 }
 
 #[test]
 fn dynamic_event_schedule_reuses_nested_conditional_spans_after_cancellation() {
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter.prepare(
             "subscription($skip: Boolean!) { changed: events(id: 1) { omitted: child @skip(if: $skip) { label } first: child { label fail } label last: child { fresh } } }", None,
         ).unwrap();
@@ -537,7 +542,8 @@ fn runtime_abstract_events_retry_without_cloning_application_models() {
         let api = Api::default();
         let request = Request::default();
         let variables = serde_json::json!({});
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter.prepare("subscription { notices { __typename ... on Event { label fresh } ... on OtherEvent { text } } }", None).unwrap();
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
         let (sender, receiver) = oneshot::channel();
@@ -586,19 +592,21 @@ fn runtime_abstract_events_retry_without_cloning_application_models() {
 }
 
 #[test]
-fn runtime_subscriptions_follow_metadata_and_allow_explicit_restriction() {
+fn runtime_subscriptions_require_explicit_opt_in() {
     use gqlift_server::{Error, OperationRequest, Resolved, Resolver};
     for capacity in [0, 1] {
         let restricted = Resolver::<schema::Definition>::builder()
-            .runtime_subscriptions(false)
+            .runtime_documents(true)
             .capacity(capacity)
             .build()
             .unwrap();
         let enabled = Resolver::<schema::Definition>::builder()
+            .runtime_documents(true)
+            .runtime_subscriptions(true)
             .capacity(capacity)
             .build()
             .unwrap();
-        // Exact and normalized compiled subscriptions remain available by default.
+        // Compiled subscriptions still work with runtime subscriptions disabled.
         for text in ["subscription Ticks { ticks }", "subscription Ticks{ticks}"] {
             std::assert_matches!(
                 restricted.resolve(OperationRequest::Document { text, name: None }),

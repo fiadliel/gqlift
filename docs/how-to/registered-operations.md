@@ -9,32 +9,16 @@ commands from that lesson's `hello-api` directory.
 ## Configure the resolver
 
 1. Stop the server.
-2. In `src/main.rs`, set `.runtime_documents(false)` on the
-   resolver builder. The field initializer becomes:
-
-   <!-- snippet: registered-resolver -->
-   ```rust
-   # use std::sync::Arc;
-   # use gqlift_server::Resolver;
-   # use hello_api::schema;
-   # struct Application { resolver: Arc<Resolver<schema::Definition>> }
-   # fn main() -> Result<(), Box<dyn std::error::Error>> {
-   # let app = Application {
-   resolver: Arc::new(Resolver::builder().runtime_documents(false).build()?),
-   # };
-   # std::assert_matches!(app.resolver.resolve(gqlift_server::OperationRequest::Document {
-   #     text: "{ greeting(name: \"Ada\") }", name: None,
-   # }), Err(gqlift_server::Error::DocumentsDisabled));
-   # Ok(())
-   # }
-   ```
+2. In `src/main.rs`, change `.runtime_documents(true)` to
+   `.runtime_documents(false)` on the resolver builder. The tutorial enabled
+   runtime documents explicitly; new resolvers default to `false`.
 
    This disables runtime document preparation on this resolver instance. It
    keeps interpretation available to `examples/cli.rs` and remains restrictive
    even when another dependency enables the `interpreter` feature.
 
 3. To allow clients to select registered operations by name, add this layer to
-   the router before `.with_state(app)`:
+   the router returned by `gqlift_axum::router(Api, resolver)`:
 
    <!-- snippet: registered-layer -->
    ```rust
@@ -101,9 +85,9 @@ use gqlift::operation::Registered;
 let operation = schema::registered::Operation::by_name("Greet").unwrap();
 let document = operation.document();
 # let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
-#     .runtime_documents(true).build().unwrap();
+#     .build().unwrap();
 # let resolved = resolver.resolve(gqlift_server::OperationRequest::Document {
-#     text: include_str!(concat!(env!("OUT_DIR"), "/operations.graphql")), name: None,
+#     text: document, name: None,
 # }).unwrap();
 # std::assert_matches!(resolved, gqlift_server::Resolved::Registered(_));
 ```

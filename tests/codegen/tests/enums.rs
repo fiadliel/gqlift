@@ -304,8 +304,8 @@ fn invalid_enum_variables_report_values_and_list_indices_before_resolvers_run(
 ) {
     let state = State::default();
     let error = block_on(run(interpreted, name, &state, &variables)).unwrap_err();
-    assert_eq!(error.code, code);
-    assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+    assert_eq!(error.code(), code);
+    assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     assert_eq!(state.calls.load(Ordering::Relaxed), 0);
 }
 

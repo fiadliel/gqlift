@@ -170,7 +170,7 @@ impl schema::objects::Subscription for Api {
 
 fn operations(name: &str) -> [Resolved<schema::Definition>; 2] {
     let registered = schema::registered::Operation::by_name(name).unwrap();
-    let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = validator
         .prepare(registered.document(), Some(name))
         .unwrap();

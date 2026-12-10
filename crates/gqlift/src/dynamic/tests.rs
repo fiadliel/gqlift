@@ -5,7 +5,7 @@ use crate::{
     operation::Kind,
     wiring::input::{self, Input},
 };
-static SCHEMA: Schema = Schema {
+static SCHEMA: Metadata = Metadata {
     sdl: "",
     introspection: false,
     operation_directives: false,
@@ -64,7 +64,7 @@ fn selection(field: usize, children: Vec<usize>) -> Selection {
 }
 #[test]
 fn checked_plans_validate_mutation_root_presence_and_ownership() {
-    static MUTATION_SCHEMA: Schema = Schema {
+    static MUTATION_SCHEMA: Metadata = Metadata {
         sdl: "",
         introspection: false,
         operation_directives: false,
@@ -221,8 +221,8 @@ fn checked_plan_requires_non_null_directive_variables_from_any_adapter() {
     .unwrap();
     let json = crate::wiring::serde_json::json!({"flag": null});
     let error = plan.decode_variables(&json).unwrap_err();
-    assert_eq!(error.code, "input_non_null");
-    assert_eq!(error.path, ["flag"]);
+    assert_eq!(error.code(), "input_non_null");
+    assert_eq!(error.path(), ["flag"]);
     let json = crate::wiring::serde_json::json!({});
     let variables = plan.decode_variables(&json).unwrap();
     assert_eq!(plan.select(&variables).order.fields(0), &[0]);
@@ -337,7 +337,7 @@ fn malformed_operation_directive_variables_are_rejected_before_evaluation() {
 
 #[test]
 fn bound_schedule_orders_noncontiguous_selection_slots() {
-    static ROOTS: Schema = Schema {
+    static ROOTS: Metadata = Metadata {
         mutation: Some(0),
         subscription: Some(0),
         ..SCHEMA

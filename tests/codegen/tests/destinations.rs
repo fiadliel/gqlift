@@ -44,11 +44,11 @@ fn sparse_destinations_preserve_aliases_and_retained_models() {
     // Mutation occupies type ID 0 but has no model column. Select sparse IDs
     // spread across the 70 concrete object types, including the last one.
     let fields = [31, 32, 33, 63, 64, 65, 71].map(|output| {
-        schema::dynamic::SCHEMA
+        schema::dynamic::METADATA
             .fields
             .iter()
             .find(|field| {
-                field.owner == schema::dynamic::SCHEMA.query && field.output == Some(output)
+                field.owner == schema::dynamic::METADATA.query && field.output == Some(output)
             })
             .unwrap()
             .name
@@ -68,7 +68,7 @@ fn sparse_destinations_preserve_aliases_and_retained_models() {
         fields[0]
     )
     .unwrap();
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(&query, None).unwrap();
     let api = Api::default();
     let context = ResolverContext::new((), ());
@@ -108,7 +108,7 @@ fn sparse_destinations_preserve_aliases_and_retained_models() {
 
 #[test]
 fn model_columns_change_type_when_storage_is_reused_for_another_plan() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let api = Api::default();
     let context = ResolverContext::new((), ());
     let mut storage = schema::dynamic::Storage::default();

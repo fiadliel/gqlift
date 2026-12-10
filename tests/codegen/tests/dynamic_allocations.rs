@@ -23,7 +23,7 @@ macro_rules! fixture {
 
             pub(super) fn allocations() -> (usize, usize) {
                 let interpreter =
-                    gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+                    gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
                 let plan = interpreter
                     .prepare(r#"{ item(label: "answer") { value } }"#, None)
                     .unwrap();

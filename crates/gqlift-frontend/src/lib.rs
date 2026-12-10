@@ -19,6 +19,27 @@ mod operation;
 pub use operation::{operation_document, uses_introspection};
 use snafu::Snafu;
 
+/// Keep validation failures ahead of unused-variable and unused-fragment reports.
+///
+/// An unknown field can prevent the validator from visiting its arguments,
+/// making a used variable appear unused. Preserve all diagnostics, with source
+/// order retained within each group. Apollo's diagnostic names are unstable;
+/// keep this adapter aligned with the workspace's pinned compiler version.
+pub fn ordered_diagnostics(
+    errors: &apollo_compiler::validation::DiagnosticList,
+) -> impl ExactSizeIterator<
+    Item = apollo_compiler::diagnostic::Diagnostic<'_, apollo_compiler::validation::DiagnosticData>,
+> {
+    let mut diagnostics: Vec<_> = errors.iter().collect();
+    diagnostics.sort_by_key(|diagnostic| {
+        matches!(
+            diagnostic.error.unstable_error_name(),
+            Some("UnusedVariable" | "UnusedFragment")
+        )
+    });
+    diagnostics.into_iter()
+}
+
 /// A position in query text, starting at line 1 and column 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Location {

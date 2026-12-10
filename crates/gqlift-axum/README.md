@@ -43,9 +43,10 @@ When your API needs request data or loaders, use an ordinary Axum handler with
 | `mcp` | Stateless MCP tools. | [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md) |
 | `operation-directives` | Typed operation metadata and context factories. | [Read operation directives](../../docs/how-to/operation-directives.md) |
 
-The `interpreter` feature enables runtime preparation, inferred dispatch, and
-default runtime query/subscription support. Use `.runtime_documents(false)`
-on resolvers that must accept only registered operations.
+The `interpreter` feature enables runtime preparation and inferred dispatch.
+Opt in to runtime queries and mutations with `.runtime_documents(true)` on your
+resolver. Unregistered subscriptions also require `.runtime_subscriptions(true)`.
+Both settings default to `false`, regardless of Cargo feature unification.
 
 ## Configure request policy
 

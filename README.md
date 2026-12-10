@@ -23,8 +23,9 @@ The example prints:
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-This example runs a compiled operation with request data; the first tutorial
-starts with runtime query text and an empty request context.
+This example follows the first tutorial: runtime query text and an empty
+request context. Continue with [Compile an operation](docs/tutorials/compiled-operations.md)
+to check a query during the build and call its generated Rust function.
 
 ## Write the schema, implement the fields
 

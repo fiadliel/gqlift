@@ -211,7 +211,7 @@ use std::sync::Arc;
 use axum::{Router, extract::State, routing::post};
 use gqlift_axum::{GraphqlRequest, GraphqlResponse};
 use gqlift_server::{ErrorDisclosure, Resolver};
-use snafu::{ResultExt, WhateverLocal};
+use snafu::{ResultExt, Whatever};
 use hello_api::{Api, schema};
 
 #[derive(Clone)]
@@ -232,13 +232,14 @@ async fn graphql(
 
 #[snafu::report]
 #[tokio::main]
-async fn main() -> Result<(), WhateverLocal> {
+async fn main() -> Result<(), Whatever> {
     let app = Application {
         api: Arc::new(Api {
             store: Arc::new(hello_api::store::Store::demo()),
         }),
         resolver: Arc::new(
             Resolver::builder()
+                .runtime_documents(true)
                 .error_disclosure(ErrorDisclosure::Detailed)
                 .build()
                 .whatever_context("Could not initialize the GraphQL resolver")?,

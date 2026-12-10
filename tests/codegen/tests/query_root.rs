@@ -234,7 +234,8 @@ macro_rules! interpreted {
     ($schema:ident, $document:expr, $name:expr, $variables:expr, $state:expr) => {{
         let variables = $variables;
         let state = $state;
-        let interpreter = gqlift::interpreter::Schema::new(&$schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&$schema::dynamic::METADATA).unwrap();
         let plan = interpreter.prepare($document, $name).unwrap();
         let inputs = $schema::dynamic::decode(&plan, variables).unwrap();
         let mut storage = $schema::dynamic::Storage::default();
@@ -434,7 +435,7 @@ fn nested_introspection_works_without_a_top_level_meta_field_or_runtime_dispatch
 
 #[test]
 fn disabled_introspection_cannot_be_reached_through_a_nested_query_root() {
-    let interpreter = gqlift::interpreter::Schema::new(&disabled::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&disabled::dynamic::METADATA).unwrap();
     for document in [
         "{ payload { query { __schema { queryType { name } } } } }",
         "{ again { t: __type(name: \"Root\") { name } } }",

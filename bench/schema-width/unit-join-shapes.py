@@ -51,7 +51,7 @@ impl schema::objects::Query for Api {{
 impl schema::objects::Parent for Api {{ {fields} }}
 {objects}
 fn main() {{
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(include_str!("../operations.graphql"), None).unwrap();
     let variables = json!({{}});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();

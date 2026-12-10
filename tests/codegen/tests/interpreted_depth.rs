@@ -98,8 +98,8 @@ fn interpreted_probe_child() {
         case.split(':').collect::<Vec<_>>().try_into().unwrap();
     let depth: usize = depth.parse().unwrap();
     eprintln!("Preparing {case}");
-    let interpreter = gqlift::interpreter::Schema::with_limits(
-        &schema::dynamic::SCHEMA,
+    let interpreter = gqlift::interpreter::Interpreter::with_limits(
+        &schema::dynamic::METADATA,
         gqlift::interpreter::Limits::builder()
             .max_depth(256)
             .build(),

@@ -80,7 +80,7 @@ fn throughput() {
             "one" => registered!(one), "few" => registered!(few), _ => unreachable!(),
         },
         "interpreted" | "interpreted-budgeted" => {
-            let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = interpreter.prepare(text, None).unwrap();
             let variables = json!({});
             let inputs = schema::dynamic::decode(&plan, &variables).unwrap();

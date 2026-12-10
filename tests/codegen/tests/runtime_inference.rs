@@ -10,7 +10,7 @@ use std::{fs, path::Path};
 mod cargo;
 
 #[test]
-fn interpreter_feature_controls_generation_queries_and_subscriptions() {
+fn interpreter_feature_controls_capabilities_without_enabling_server_policy() {
     let directory = cargo::directory("runtime_inference", "runtime_inference_fixture");
     fs::create_dir_all(&directory).unwrap();
     let source = directory.join("source.rs");
@@ -26,16 +26,19 @@ fn interpreter_feature_controls_generation_queries_and_subscriptions() {
             assert!(matches!(resolver.resolve(OperationRequest::Registered { name: "Saved" }), Ok(Resolved::Registered(_))));
             for text in ["{ alias: greeting }", "subscription { alias: tick }"] {
                 let result = resolver.resolve(OperationRequest::Document { text, name: None });
-                if enabled { assert!(result.is_ok(), "{result:?}"); }
-                else { assert!(matches!(result, Err(Error::DocumentsDisabled)), "{result:?}"); }
+                assert!(matches!(result, Err(Error::DocumentsDisabled)), "{result:?}");
             }
             #[cfg(feature = "runtime")]
             if enabled {
-                let registered = Resolver::<schema::Definition>::builder().runtime_documents(false).build().unwrap();
-                assert!(matches!(registered.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Err(Error::DocumentsDisabled)));
-                let queries = Resolver::<schema::Definition>::builder().runtime_subscriptions(false).build().unwrap();
+                let queries = Resolver::<schema::Definition>::builder().runtime_documents(true).build().unwrap();
                 assert!(matches!(queries.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Ok(Resolved::Dynamic(_))));
                 assert!(matches!(queries.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Err(Error::RuntimeSubscriptionsDisabled)));
+                let subscriptions = Resolver::<schema::Definition>::builder().runtime_documents(true).runtime_subscriptions(true).build().unwrap();
+                assert!(matches!(subscriptions.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Ok(Resolved::Dynamic(_))));
+                let subscriptions_only = Resolver::<schema::Definition>::builder().runtime_subscriptions(true).build().unwrap();
+                assert!(matches!(subscriptions_only.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Err(Error::DocumentsDisabled)));
+                let registered = Resolver::<schema::Definition>::builder().runtime_documents(false).runtime_subscriptions(false).build().unwrap();
+                assert!(matches!(registered.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Err(Error::DocumentsDisabled)));
             } else {
                 assert!(matches!(Resolver::<schema::Definition>::builder().runtime_documents(true).build().err(), Some(Error::DynamicDisabled)));
             }

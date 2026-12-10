@@ -32,7 +32,7 @@ fn measure(name: &str, mut run: impl FnMut()) {
 
 fn main() {
     let variables = serde_json::json!({"value":{"nested":[null,{"text":"borrowed", "integer":42}],"more":[1,2,3]}});
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let operations = include_str!("../../tests/codegen/custom-scalar-operations.graphql");
     let object = interpreter.prepare(operations, Some("Object")).unwrap();
     let shared = interpreter

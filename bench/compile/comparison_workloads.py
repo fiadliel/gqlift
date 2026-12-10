@@ -8,7 +8,7 @@ from workloads import objects
 ENGINES = ("registered", "interpreted", "object", "simple")
 
 DYNAMIC_MAIN = '''fn main() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let query = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
     let plan = interpreter.prepare(&query, None).unwrap();
     let variables = serde_json::json!({});

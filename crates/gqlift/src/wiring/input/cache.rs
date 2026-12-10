@@ -20,17 +20,14 @@ struct BindingInvariant {
 }
 
 fn internal_binding_error(detail: &'static str) -> InputError {
-    InputError {
-        code: "internal_error",
-        path: Vec::new(),
-        source: crate::ResolverError::builder()
+    InputError::from_resolver(
+        "internal_error",
+        crate::ResolverError::builder()
             .code("internal_error")
             .message("Internal input binding error.")
             .source(BindingInvariantSnafu { detail }.build())
-            .build()
-            .into(),
-        variable_type: None,
-    }
+            .build(),
+    )
 }
 
 /// Report an invalid generated binding state without exposing implementation details.
@@ -212,7 +209,7 @@ mod tests {
     #[test]
     fn internal_binding_failures_keep_details_out_of_public_messages() {
         let error = internal_binding_error("cached scalar index outside its column");
-        assert_eq!(error.code, "internal_error");
+        assert_eq!(error.code(), "internal_error");
         assert_eq!(error.message(), "Internal input binding error.");
         assert_eq!(error.resolver_error().code(), Some("internal_error"));
         let mut cause: &dyn std::error::Error = &error;
@@ -239,7 +236,7 @@ mod tests {
     #[test]
     fn out_of_bounds_references_return_internal_errors_in_release_builds() {
         let error = ScalarValues::<u32>::default().get(0).unwrap_err();
-        assert_eq!(error.code, "internal_error");
+        assert_eq!(error.code(), "internal_error");
         assert_eq!(error.message(), "Internal input binding error.");
     }
 }

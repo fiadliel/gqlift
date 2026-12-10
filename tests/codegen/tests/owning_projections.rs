@@ -403,7 +403,7 @@ fn registered_and_interpreted_execution_share_concrete_views_across_origins() {
         expected(),
     );
 
-    let runtime_schema = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let runtime_schema = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = runtime_schema
         .prepare(
             include_str!("../owning-projection-operations.graphql"),

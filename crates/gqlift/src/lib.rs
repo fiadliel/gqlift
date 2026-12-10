@@ -88,6 +88,7 @@ pub mod wiring;
 
 mod context;
 pub mod contract;
+mod disclosure;
 pub mod dynamic;
 mod error;
 pub mod execution;
@@ -115,6 +116,7 @@ mod telemetry_macros;
 mod vary;
 
 pub use context::ResolverContext;
+pub use disclosure::ErrorDisclosure;
 pub use error::{
     ExtensionValue, FieldError, IntoResolverError, Location, ResolverError, ResolverErrorBuilder,
     ResolverResultExt,

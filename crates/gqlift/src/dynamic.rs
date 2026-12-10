@@ -17,7 +17,3 @@ pub use plan::{Expr, Field, InputType, Metadata, Plan, PlanError, Selected, Sele
 
 #[cfg(test)]
 mod tests;
-
-/// Compatibility spelling for [`Metadata`].
-#[doc(hidden)]
-pub use Metadata as Schema;

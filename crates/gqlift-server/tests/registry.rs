@@ -34,7 +34,7 @@ struct TestSchema<const RUNTIME: bool = false>;
 impl<const RUNTIME: bool> gqlift::schema::Definition for TestSchema<RUNTIME> {
     type Operation = Saved;
     #[cfg(gqlift_interpreter)]
-    const RUNTIME_SCHEMA: Option<&'static dynamic::Schema> = if RUNTIME {
+    const RUNTIME_SCHEMA: Option<&'static dynamic::Metadata> = if RUNTIME {
         Some(&interpreter::SCHEMA)
     } else {
         None
@@ -116,13 +116,40 @@ fn registered_documents_require_exact_text_and_matching_operation_selection() {
     }
 }
 
+#[cfg(not(gqlift_interpreter))]
+#[test]
+fn runtime_options_compile_without_the_interpreter_and_name_the_feature() {
+    use gqlift_server::ErrorDisclosure;
+
+    let resolver = Resolver::<TestSchema>::builder()
+        .runtime_documents(false)
+        .runtime_subscriptions(true)
+        .error_disclosure(ErrorDisclosure::Detailed)
+        .build()
+        .unwrap();
+    std::assert_matches!(
+        resolver.resolve(OperationRequest::Document {
+            text: "{ a }",
+            name: None
+        }),
+        Err(Error::DocumentsDisabled)
+    );
+    let error = Resolver::<TestSchema>::builder()
+        .runtime_documents(true)
+        .build()
+        .err()
+        .unwrap();
+    std::assert_matches!(error, Error::DynamicDisabled);
+    assert!(error.to_string().contains("`interpreter` Cargo feature"));
+}
+
 #[cfg(gqlift_interpreter)]
 mod interpreter {
     use std::sync::Arc;
 
     use super::*;
 
-    pub(super) static SCHEMA: dynamic::Schema = dynamic::Schema {
+    pub(super) static SCHEMA: dynamic::Metadata = dynamic::Metadata {
         sdl: "type Query { a: String }",
         introspection: false,
         operation_directives: false,
@@ -302,7 +329,7 @@ mod interpreter {
         std::assert_matches!(error, Error::DynamicDisabled);
         assert_eq!(
             error.to_string(),
-            "Runtime documents require generated runtime dispatch. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
+            "Runtime documents require the `interpreter` Cargo feature, which also generates runtime dispatch. Enable it on `gqlift`, `gqlift-server`, or `gqlift-axum`, remove any `.runtime_dispatch(false)` from build.rs, and rebuild."
         );
     }
 
@@ -329,15 +356,30 @@ mod interpreter {
     }
 
     #[test]
-    fn generated_metadata_enables_runtime_documents_by_default() {
-        let resolver = Resolver::<TestSchema<true>>::builder().build().unwrap();
-        std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "{ alias: a }",
-                name: None,
-            }),
-            Ok(Resolved::Dynamic(_))
-        );
+    fn generated_metadata_does_not_enable_runtime_documents() {
+        for resolver in [
+            Resolver::<TestSchema<true>>::builder().build().unwrap(),
+            Resolver::<TestSchema<true>>::builder()
+                .runtime_subscriptions(true)
+                .build()
+                .unwrap(),
+        ] {
+            for text in ["{ alias: a }", "subscription { alias: a }"] {
+                std::assert_matches!(
+                    resolver.resolve(OperationRequest::Document { text, name: None }),
+                    Err(Error::DocumentsDisabled)
+                );
+            }
+            std::assert_matches!(
+                resolver.resolve(OperationRequest::Document {
+                    text: "query Saved { a }",
+                    name: None,
+                }),
+                Ok(Resolved::Registered(Saved::Query))
+            );
+            assert_eq!(resolver.cache_stats().misses, 0);
+            assert_eq!(resolver.cache_stats().entries, 0);
+        }
     }
 
     #[test]

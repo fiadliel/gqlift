@@ -56,24 +56,15 @@ mod tests {
     fn assert_send<T: Send>(_: &T) {}
 
     #[test]
-    fn runtime_metadata_names_preserve_plan_identity() {
-        use gqlift::interpreter::{Interpreter, Schema};
+    fn runtime_metadata_prepares_plans_for_generated_dispatch() {
+        use gqlift::interpreter::Interpreter;
 
         let metadata: &gqlift::dynamic::Metadata = &schema::dynamic::METADATA;
-        let previous_name: &gqlift::dynamic::Schema = &schema::dynamic::SCHEMA;
-        assert!(std::ptr::eq(metadata, previous_name));
-
-        for interpreter in [
-            Interpreter::new(metadata).unwrap(),
-            Schema::new(previous_name).unwrap(),
-        ] {
-            let plan = interpreter.prepare("{ greeting }", None).unwrap();
-            assert!(std::ptr::eq(plan.schema(), metadata));
-            let variables = serde_json::json!({});
-            // Both names must produce plans accepted by generated dispatch,
-            // which checks the address of the original metadata static.
-            assert!(schema::dynamic::decode(&plan, &variables).is_ok());
-        }
+        let interpreter = Interpreter::new(metadata).unwrap();
+        let plan = interpreter.prepare("{ greeting }", None).unwrap();
+        assert!(std::ptr::eq(plan.schema(), metadata));
+        let variables = serde_json::json!({});
+        assert!(schema::dynamic::decode(&plan, &variables).is_ok());
     }
 
     #[test]
@@ -225,7 +216,8 @@ mod tests {
         }
         let text = String::from("borrowed");
         let api = BorrowedApi(&text);
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare("{ last: score first: greeting kind: __typename }", None)
             .unwrap();

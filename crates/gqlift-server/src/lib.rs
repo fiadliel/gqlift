@@ -32,10 +32,9 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+pub use gqlift::ErrorDisclosure;
 #[cfg(gqlift_interpreter)]
 use gqlift::dynamic;
-#[cfg(gqlift_interpreter)]
-pub use gqlift::interpreter::ErrorDisclosure;
 use gqlift::{
     operation::{self, Registered},
     schema::Definition,
@@ -289,9 +288,10 @@ impl<S: Definition> Resolved<S> {
 /// Operation selection or preparation failed before execution.
 #[derive(Debug, Snafu)]
 pub enum Error {
-    /// Runtime documents were enabled without generated runtime metadata.
+    /// Runtime documents were enabled without the interpreter or generated
+    /// runtime metadata.
     #[snafu(display(
-        "Runtime documents require generated runtime dispatch. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
+        "Runtime documents require the `interpreter` Cargo feature, which also generates runtime dispatch. Enable it on `gqlift`, `gqlift-server`, or `gqlift-axum`, remove any `.runtime_dispatch(false)` from build.rs, and rebuild."
     ))]
     DynamicDisabled,
     /// No operation has this registered name.
@@ -367,9 +367,9 @@ impl<S: Definition> Resolver<S> {
     /// Configure a generated schema connection with [`Self::builder`].
     ///
     /// Exact registered documents are always accepted. Runtime documents and
-    /// subscriptions default to enabled when generated runtime metadata is
-    /// available. Use `.runtime_documents(false)` for registered-only endpoints,
-    /// or `.runtime_subscriptions(false)` to restrict subscriptions separately.
+    /// subscriptions default to disabled, regardless of Cargo feature unification
+    /// or generated metadata. Opt in with `.runtime_documents(true)` for runtime
+    /// queries and mutations, and `.runtime_subscriptions(true)` for subscriptions.
     /// Capacity defaults to 1,024 successful plans; zero disables the document cache.
     /// With an interpreter, `.limits(...)` configures preparation budgets; omitted
     /// limits use `gqlift::interpreter::Limits::default()`.
@@ -378,29 +378,21 @@ impl<S: Definition> Resolver<S> {
     /// clients. This policy is independent of introspection access.
     ///
     /// # Errors
-    /// Returns an error for missing runtime dispatch or invalid generated metadata
-    /// when runtime documents are enabled. Generate runtime dispatch with
-    /// `.runtime_dispatch(true)` on `gqlift_build::Compiler::builder()` in `build.rs`.
+    /// Returns [`Error::DynamicDisabled`] when runtime documents are enabled
+    /// without the `interpreter` Cargo feature or generated runtime dispatch, and
+    /// an error for invalid generated metadata.
     #[builder]
-    #[cfg_attr(
-        not(gqlift_interpreter),
-        allow(
-            clippy::unnecessary_wraps,
-            reason = "Keep the fallible builder API stable across feature sets."
-        )
-    )]
     pub fn new(
         #[builder(default = 1024)] capacity: usize,
         /// Accept runtime documents using this definition's generated metadata.
-        /// Defaults to whether generated runtime metadata is available.
-        #[cfg(gqlift_interpreter)]
-        #[builder(default = S::RUNTIME_SCHEMA.is_some())]
+        /// Defaults to false, regardless of Cargo features or generated metadata.
+        /// Available in every feature set; `true` fails at build without the
+        /// `interpreter` feature.
+        #[builder(default)]
         runtime_documents: bool,
         /// Allow subscription documents that do not match the registry.
-        /// Defaults to whether generated runtime metadata is available;
-        /// runtime document preparation must also be enabled.
-        #[cfg(gqlift_interpreter)]
-        #[builder(default = S::RUNTIME_SCHEMA.is_some())]
+        /// Defaults to false. Runtime document preparation must also be enabled.
+        #[builder(default)]
         runtime_subscriptions: bool,
         /// Preparation budgets for submitted query text. Exact registered
         /// documents and names bypass preparation, even with an interpreter.
@@ -409,7 +401,6 @@ impl<S: Definition> Resolver<S> {
         limits: gqlift::interpreter::Limits,
         /// Schema details included in runtime document validation messages.
         /// Redacted by default, independently of introspection access.
-        #[cfg(gqlift_interpreter)]
         #[builder(default)]
         error_disclosure: ErrorDisclosure,
     ) -> Result<Self, Error> {
@@ -424,6 +415,14 @@ impl<S: Definition> Resolver<S> {
         } else {
             None
         };
+        #[cfg(not(gqlift_interpreter))]
+        {
+            // Without a parser, these settings can only be rejected or ignored.
+            let _ = (runtime_subscriptions, error_disclosure);
+            if runtime_documents {
+                return Err(Error::DynamicDisabled);
+            }
+        }
         Ok(Self {
             names: S::Operation::ALL
                 .iter()

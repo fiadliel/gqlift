@@ -63,6 +63,12 @@ fn ordinary_resolver_errors_point_to_result_adapters() {
     assert!(!output.status.success());
     assert_eq!(output.errors.len(), 1, "{}", output.diagnostics);
     assert_eq!(output.errors[0]["code"]["code"], "E0277");
+    let headline = output.errors[0]["message"].as_str().unwrap();
+    assert!(headline.contains("ResolverErrorConversion"), "{headline}");
+    assert!(
+        !headline.contains("__ResolverErrorConversion"),
+        "{headline}"
+    );
     let labels: Vec<_> = output.errors[0]["spans"]
         .as_array()
         .unwrap()
@@ -216,7 +222,7 @@ fn missing_runtime_dispatch_points_to_the_build_setting() {
         ),
         (
             "missing_dispatch_nested_import",
-            "use schema::dynamic::SCHEMA; let _: &gqlift::dynamic::Schema = &SCHEMA;",
+            "use schema::dynamic::METADATA; let _: &gqlift::dynamic::Metadata = &METADATA;",
         ),
         (
             "missing_dispatch_qualified_call",

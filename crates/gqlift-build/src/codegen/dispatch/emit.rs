@@ -72,9 +72,6 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
             pub static METADATA: ::gqlift::dynamic::Metadata = ::gqlift::dynamic::Metadata {
                 sdl: #sdl, operation_directives: #operation_directives, introspection: #emit_introspection, objects: &[#(#names,)*], query: #root_id, mutation: #mutation, subscription: #subscription, enums: &[#(#enum_definitions,)*], scalars: __gqlift_scalar_inputs::DESCRIPTORS, input_objects: &[#(#input_objects,)*], fields: &[#(#metadata,)*],
             };
-            /// Compatibility spelling for [`METADATA`].
-            #[doc(hidden)]
-            pub use METADATA as SCHEMA;
             #routes
             #storage
             #inputs

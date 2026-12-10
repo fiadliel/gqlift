@@ -311,7 +311,7 @@ fn benchmark_dynamic(
     let document = schema::registered::Operation::by_name(name)
         .unwrap()
         .document();
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some(name)).unwrap();
     let variables = json!({"text":"borrowed", "even":true, "odd":false});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
@@ -421,7 +421,7 @@ fn benchmark_dynamic_budgeted(
     let document = schema::registered::Operation::by_name(name)
         .unwrap()
         .document();
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some(name)).unwrap();
     let variables = json!({"text":"borrowed", "even":true, "odd":false});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();

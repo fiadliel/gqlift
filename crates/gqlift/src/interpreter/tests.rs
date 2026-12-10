@@ -1,7 +1,7 @@
-use super::{Error, Limits, Schema};
+use super::{Error, Interpreter, Limits};
 use crate::dynamic;
 
-static METADATA: dynamic::Schema = dynamic::Schema {
+static METADATA: dynamic::Metadata = dynamic::Metadata {
     sdl: "type Query { a: String node: Node result: Result } type Node { a: String child: Node } union Result = Left | Right type Left { value: String } type Right { value: String }",
     introspection: false,
     operation_directives: false,
@@ -65,8 +65,49 @@ static METADATA: dynamic::Schema = dynamic::Schema {
     ],
 };
 
-fn interpreter(limits: Limits) -> Schema {
-    Schema::with_limits(&METADATA, limits).unwrap()
+fn interpreter(limits: Limits) -> Interpreter {
+    Interpreter::with_limits(&METADATA, limits).unwrap()
+}
+
+#[test]
+fn validation_reports_field_errors_before_follow_on_unused_variables() {
+    use super::ErrorDisclosure;
+
+    for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
+        let interpreter = interpreter(Limits::default()).with_error_disclosure(disclosure);
+        let Error::Validation { source } = interpreter
+            .prepare("query Greet($name: String!) { greting(name: $name) }", None)
+            .unwrap_err()
+        else {
+            panic!("expected document validation failure");
+        };
+        let report = source.to_string();
+        assert!(
+            report.lines().next().unwrap().contains("greting"),
+            "{report}"
+        );
+        let diagnostics: Vec<_> = source.errors().collect();
+        assert_eq!(diagnostics.len(), 2);
+        if disclosure == ErrorDisclosure::Detailed {
+            assert!(diagnostics[0].message.contains("greting"));
+        } else {
+            assert_eq!(
+                diagnostics[0].message,
+                "The document is not valid for this schema."
+            );
+        }
+        assert!(diagnostics[1].message.contains("name"));
+
+        let Error::Validation { source } = interpreter
+            .prepare("query Greet($name: String!) { a }", None)
+            .unwrap_err()
+        else {
+            panic!("expected unused variable failure");
+        };
+        let diagnostics: Vec<_> = source.errors().collect();
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("name"));
+    }
 }
 
 #[test]
@@ -129,6 +170,8 @@ fn operation_selection_errors_list_available_document_names() {
 
 #[test]
 fn operation_name_suggestions_require_a_unique_close_match_and_lists_are_bounded() {
+    use std::fmt::Write as _;
+
     let schema = interpreter(Limits::default());
     for name in ["Gree", "CompletelyUnrelated"] {
         let Error::Operation { source } = schema
@@ -139,9 +182,10 @@ fn operation_name_suggestions_require_a_unique_close_match_and_lists_are_bounded
         };
         assert!(!source.to_string().contains("Did you mean"), "{source}");
     }
-    let document = (0..50)
-        .map(|index| format!("query Operation{index:02} {{ a }} "))
-        .collect::<String>();
+    let mut document = String::new();
+    for index in 0..50 {
+        write!(document, "query Operation{index:02} {{ a }} ").unwrap();
+    }
     let Error::Operation { source } = schema.parse(&document, Some("Operation49x")).unwrap_err()
     else {
         panic!("expected operation-selection error");
@@ -158,17 +202,17 @@ fn operation_name_suggestions_require_a_unique_close_match_and_lists_are_bounded
 
 #[test]
 fn operation_directives_require_both_runtime_and_schema_opt_in() {
-    static ENABLED: dynamic::Schema = dynamic::Schema {
+    static ENABLED: dynamic::Metadata = dynamic::Metadata {
         sdl: "directive @tag on QUERY type Query { a: String }",
         operation_directives: true,
         ..METADATA
     };
-    static DISABLED: dynamic::Schema = dynamic::Schema {
+    static DISABLED: dynamic::Metadata = dynamic::Metadata {
         operation_directives: false,
         ..ENABLED
     };
     for metadata in [&ENABLED, &DISABLED] {
-        let compiler = Schema::new(metadata).unwrap();
+        let compiler = Interpreter::new(metadata).unwrap();
         assert!(compiler.prepare("query Read { a }", None).is_ok());
         let result = compiler.prepare("query Read @tag { a }", None);
         if cfg!(feature = "operation-directives") && metadata.operation_directives {

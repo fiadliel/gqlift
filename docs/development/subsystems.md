@@ -73,7 +73,9 @@ runtime dispatch from `DEP_GQLIFT_0_1_INTERPRETER`; `gqlift-server` uses the
 same capability to enable its parser integration. Cargo tracks changes to
 dependency metadata, so consumers don't add `rerun-if-env-changed` for this
 Cargo-provided variable. Keep the metadata key and its consumers aligned when
-changing the runtime compatibility version.
+changing the runtime compatibility version. Server acceptance remains an
+explicit policy: `runtime_documents` and `runtime_subscriptions` default to
+`false`, independently of this capability metadata.
 
 Inferred dispatch generates schema-wide `dynamic` metadata and typed dispatch
 independently of registered operations. `gqlift::interpreter` validates the

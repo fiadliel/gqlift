@@ -409,7 +409,10 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     <A as Schema>::Request,
     <A as Schema>::Loaders,
 >;
-/// Shared application types used by every object's resolver contract.
+/// Application binding trait shared by every object's resolver contract.
+///
+/// Implement this trait on your API type to associate request data,
+/// loaders, and model types with the generated resolver contracts.
 ///
 /// Keep shared services on the implementing API value (`&self`), request
 /// data in `Request`, and batched read caches in `Loaders`. The caller
@@ -417,7 +420,7 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
 #[diagnostic::on_unimplemented(
     message = "`{Self}` must implement the generated `Schema` trait",
     label = "missing `Schema` implementation for `{Self}`",
-    note = "Implement `Schema` from your generated schema module for `{Self}` and set `Request` and `Loaders`; use `()` for either when unused."
+    note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`, `ModelItem`. Use `()` for `Request` or `Loaders` when unused."
 )]
 #[allow(
     dead_code,
@@ -621,7 +624,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::result::Result < ::std::borrow::Cow < 'a, str >,
                 ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
                 ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("Unknown fields! field on Item: d. Did you mean `id`?");
+                ::core::compile_error!("`fields!(d)`: `Item` has no field `d`. Did you mean `id`?");
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (@ field[$($schema:ident)::+] di[$source:ident] [$($rest:tt)*]) => {
@@ -630,7 +633,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::result::Result < ::std::borrow::Cow < 'a, str >,
                 ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
                 ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("Unknown fields! field on Item: di. Did you mean `id`?");
+                ::core::compile_error!("`fields!(di)`: `Item` has no field `di`. Did you mean `id`?");
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (@ field[$($schema:ident)::+] i[$source:ident] [$($rest:tt)*]) => {
@@ -639,12 +642,13 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::result::Result < ::std::borrow::Cow < 'a, str >,
                 ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
                 ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("Unknown fields! field on Item: i. Did you mean `id`?");
+                ::core::compile_error!("`fields!(i)`: `Item` has no field `i`. Did you mean `id`?");
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (@ field[$($schema:ident)::+] $field:ident $($rest:tt)*) => {
-                ::core::compile_error!(concat!("Unknown fields! field on ", "Item", ": ",
-                stringify!($field), ". Use the snake-case GraphQL field name."));
+                ::core::compile_error!(concat!("`fields!(", stringify!($field), ")`: `",
+                "Item", "` has no field `", stringify!($field),
+                "`. Use the snake-case GraphQL field name."));
             };
             (@ entry[$($schema:ident)::+] $field:ident = $member:ident) => {
                 $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
@@ -4297,7 +4301,10 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
         }
     }
 }
-/// Generated schema connection for server selection and execution.
+/// Generated server adapter for operation selection and execution.
+///
+/// Pass this type to `gqlift_server::Resolver`. Applications implement
+/// [`Schema`] on their API type; the compiler implements this adapter.
 #[derive(Clone, Copy, Debug)]
 #[allow(
     dead_code,
@@ -4330,7 +4337,7 @@ pub struct Definition;
 )]
 impl ::gqlift::schema::Definition for Definition {
     type Operation = registered::Operation;
-    const RUNTIME_SCHEMA: ::std::option::Option<&'static ::gqlift::dynamic::Schema> = ::std::option::Option::None;
+    const RUNTIME_SCHEMA: ::std::option::Option<&'static ::gqlift::dynamic::Metadata> = ::std::option::Option::None;
 }
 /// Name-addressable registered operations with concrete generated dispatch.
 #[allow(
@@ -4537,10 +4544,10 @@ pub mod registered {
 )]
 pub mod dynamic {
     #[deprecated(
-        note = "Runtime dispatch was not generated. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
+        note = "Runtime dispatch was not generated. Enable the `interpreter` Cargo feature, or set `.runtime_dispatch(true)` on `gqlift_build::Compiler::builder()` in build.rs and rebuild."
     )]
     pub struct __RuntimeDispatchDisabled;
-    pub use self::__RuntimeDispatchDisabled as SCHEMA;
+    pub use self::__RuntimeDispatchDisabled as METADATA;
     pub use self::__RuntimeDispatchDisabled as Inputs;
     pub use self::__RuntimeDispatchDisabled as Storage;
     pub use self::__RuntimeDispatchDisabled as decode;

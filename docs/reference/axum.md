@@ -110,17 +110,18 @@ let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
     .runtime_documents(false)
     .build()?;
 
-// Runtime support is inferred from the interpreter feature and generated metadata.
+// Accept runtime queries and mutations using generated dispatch and the interpreter.
 let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+    .runtime_documents(true)
     .capacity(1024)
     .build()?;
 ```
 
-The `interpreter` feature enables runtime interpretation by default when the
-generated metadata is available. Set `.runtime_documents(false)` to accept
-only exact registered query documents with an optional matching operation name.
-That restricted path bypasses parsing and the document cache, including when
-Cargo unifies the feature through another dependency.
+Both runtime policy settings default to `false`, regardless of Cargo feature
+unification. Set `.runtime_documents(true)` to accept runtime queries and
+mutations. Accepting unregistered subscriptions also requires
+`.runtime_subscriptions(true)`. With runtime documents disabled, exact registered
+documents bypass parsing and the document cache.
 Runtime plans and registered operations share the generated
 `gqlift::schema::Executable` bridge; applications do not implement it manually.
 Interpreter preparation limits are configured on the resolver.
@@ -236,8 +237,8 @@ stays with the source. Loaders mustn't borrow the temporary factory context.
 Refresh permissions in the factory when they can change during a stream.
 
 Queries and mutations produce one result. Unregistered subscriptions also need
-the `interpreter` feature; `.runtime_subscriptions(false)` restricts a resolver
-to registered subscriptions.
+the `interpreter` feature, `.runtime_documents(true)`, and
+`.runtime_subscriptions(true)` on the resolver. Both settings default to `false`.
 
 | Control | SSE behavior |
 | --- | --- |

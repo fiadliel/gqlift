@@ -424,15 +424,15 @@ fn one_call_run_matches_explicit_execution_and_registry_dispatch() {
 #[test]
 fn a_missing_defaulted_value_returns_an_argument_error_instead_of_panicking() {
     let error = gqlift::wiring::input::defaulted::<bool>("flag", Input::Missing).unwrap_err();
-    assert_eq!(error.code, "input_missing_default");
-    assert_eq!(error.path, ["flag"]);
+    assert_eq!(error.code(), "input_missing_default");
+    assert_eq!(error.path(), ["flag"]);
 }
 
 #[test]
 fn defaulted_nullable_lists_and_null_defaults_use_options_in_both_execution_paths() {
     let query =
         "query DefaultedLists($ids: [ID!], $flag: Boolean) { defaulted(ids: $ids, flag: $flag) }";
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(query, Some("DefaultedLists")).unwrap();
     for (wire, ids, flag) in [
         (
@@ -575,7 +575,7 @@ fn invalid_variables_match_direct_registered_and_interpreted_entry_points(
     #[case] path: serde_json::Value,
 ) {
     use schema::operations::people;
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(include_str!("../input-operations.graphql"), Some("People"))
         .unwrap();
@@ -595,8 +595,8 @@ fn invalid_variables_match_direct_registered_and_interpreted_entry_points(
         bridged,
         interpreted,
     ] {
-        assert_eq!(error.code, code);
-        assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+        assert_eq!(error.code(), code);
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     }
     assert_eq!(output, b"existing");
     assert_eq!(state.calls.load(Ordering::Relaxed), 0);
@@ -606,11 +606,11 @@ fn invalid_variables_match_direct_registered_and_interpreted_entry_points(
 fn variable_type_mismatches_describe_received_kinds_with_either_disclosure_policy() {
     use std::error::Error as _;
 
-    use gqlift::interpreter::{ErrorDisclosure, Schema};
+    use gqlift::interpreter::{ErrorDisclosure, Interpreter};
     use gqlift_server::http::MediaType;
 
     for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-        let interpreter = Schema::new(&schema::dynamic::SCHEMA)
+        let interpreter = Interpreter::new(&schema::dynamic::METADATA)
             .unwrap()
             .with_error_disclosure(disclosure);
         let plan = interpreter
@@ -707,8 +707,8 @@ fn nested_list_singletons_and_builtin_scalar_rules_are_shared() {
             .build(),
     )
     .unwrap_err();
-    assert_eq!(error.code, "input_type");
-    assert_eq!(error.path, ["f"]);
+    assert_eq!(error.code(), "input_type");
+    assert_eq!(error.path(), ["f"]);
 }
 
 #[test]
@@ -837,8 +837,8 @@ fn argument_errors_repeat_at_each_parent_path_and_preserve_sibling_data() {
     assert_eq!(
         body["errors"],
         serde_json::json!([
-            {"message":"input_non_null","path":["people",0,"required"],"extensions":{"code":"input_non_null"}},
-            {"message":"input_non_null","path":["people",1,"required"],"extensions":{"code":"input_non_null"}}
+            {"message":"A non-null input cannot accept null.","path":["people",0,"required"],"extensions":{"code":"input_non_null"}},
+            {"message":"A non-null input cannot accept null.","path":["people",1,"required"],"extensions":{"code":"input_non_null"}}
         ])
     );
     assert_eq!(state.calls.load(Ordering::Relaxed), 2);
@@ -895,7 +895,7 @@ fn wire_numeric_boundaries_and_unknown_keys_follow_scalar_rules() {
 
 #[test]
 fn interpreted_and_registered_paths_match_bytes_errors_order_and_batches() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(include_str!("../input-operations.graphql"), Some("Parity"))
         .unwrap();
@@ -969,7 +969,7 @@ fn interpreted_and_registered_paths_match_bytes_errors_order_and_batches() {
 
 #[test]
 fn runtime_only_names_variables_and_column_counts_need_no_registered_operation() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let mut storage = schema::dynamic::Storage::<Api>::default();
     for depth in [1, 4, 2] {
         let alias = format!("runtime_field_{depth}");
@@ -1006,7 +1006,7 @@ fn runtime_only_names_variables_and_column_counts_need_no_registered_operation()
 
 #[test]
 fn generated_runtime_metadata_validates_queries_and_merges_selections() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     assert!(interpreter.prepare("{ missing }", None).is_err());
     assert!(
         interpreter
@@ -1087,7 +1087,7 @@ fn shared_loader_failure_keeps_one_payload_and_distinct_field_paths_and_location
   }
   after: echo(text: "after")
 }"#;
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(document, Some("SharedFailure"))
         .unwrap();
@@ -1182,7 +1182,7 @@ fn interpreted_locations_count_unicode_scalars_before_the_failed_field() {
     // The prefix contains an accent, a supplementary-plane emoji, and a
     // combining mark: the alias starts at scalar column 57, byte 62, UTF-16 unit 58.
     let document = "query Unicode($value: Int) { before: echo(text: \"é🦀e\u{301}\") broken: require(value: $value) }";
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some("Unicode")).unwrap();
     let variables = serde_json::json!({"value": null});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();

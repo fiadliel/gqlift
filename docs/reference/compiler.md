@@ -65,8 +65,10 @@ pub mod schema {
 ## Cargo feature flags
 
 The `interpreter` feature supplies parsing and planning for
-[runtime queries](server.md#enable-runtime-queries), tells Cargo build scripts
-to generate dispatch, and enables runtime documents and subscriptions by default.
+[runtime queries](server.md#enable-runtime-queries) and tells Cargo build scripts
+to generate dispatch. Server resolvers separately opt in with
+`.runtime_documents(true)` and, for subscriptions, `.runtime_subscriptions(true)`;
+both default to `false`.
 Enable it on `gqlift` or the outermost transport crate you use: `gqlift-axum`
 and `gqlift-server` forward it to `gqlift`. Their parser support also follows
 the feature when another dependency enables it on `gqlift`.
@@ -132,10 +134,7 @@ For runtime queries, pass `&schema::dynamic::METADATA` (a
 `Interpreter` parses and validates query text and prepares execution plans.
 The metadata is generated data; the interpreter does the preparation work.
 
-The previous names `gqlift::interpreter::Schema`, `gqlift::dynamic::Schema`, and
-`schema::dynamic::SCHEMA` remain available as hidden compatibility reexports.
-`SCHEMA` refers to the same static as `METADATA`, preserving plan identity.
-Other items marked `#[doc(hidden)]` in generated output are internal compiler
+Items marked `#[doc(hidden)]` in generated output are internal compiler
 wiring (used across crate boundaries by `.schema_module(...)`) and are not part
 of the stable public API.
 

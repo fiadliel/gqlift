@@ -16,6 +16,11 @@ fn greeting_cli_reports_context_and_causes() {
             "Could not run query",
             "Variable $name of type String! has an invalid value.",
         ),
+        (
+            r#"{"name":null}"#,
+            "Could not run query",
+            "Variable $name of type String! must not be null.",
+        ),
     ] {
         let output = Command::new(executable).arg(variables).output().unwrap();
         assert!(!output.status.success());
@@ -24,6 +29,10 @@ fn greeting_cli_reports_context_and_causes() {
         assert!(stderr.contains("Caused by"), "{stderr}");
         assert!(stderr.contains(cause), "{stderr}");
         assert!(!stderr.contains("input_type"), "{stderr}");
+        assert!(
+            !stderr.contains("A non-null input cannot accept null."),
+            "{stderr}"
+        );
     }
     let output = Command::new(executable)
         .arg(r#"{"name":"Ada"}"#)
@@ -34,5 +43,12 @@ fn greeting_cli_reports_context_and_causes() {
     assert_eq!(
         output.stdout,
         b"{\"data\":{\"greeting\":\"Hello, Ada!\"}}\n"
+    );
+    let output = Command::new(executable).output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stderr, b"");
+    assert_eq!(
+        output.stdout,
+        b"{\"data\":{\"greeting\":\"Hello, World!\"}}\n"
     );
 }

@@ -167,7 +167,8 @@ fn execute(
     let budget = ExecutionBudget::new(ExecutionLimits::default());
     let mut bytes = Vec::new();
     if dynamic {
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(operation.document(), Some(name))
             .unwrap();

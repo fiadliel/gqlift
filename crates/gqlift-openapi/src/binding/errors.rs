@@ -119,7 +119,7 @@ fn subject(location: &str, name: &str, tail: &[PathSegment]) -> String {
 }
 
 fn detail(error: &InputError, subject: &str, ty: Option<Type>) -> String {
-    match error.code {
+    match error.code() {
         "input_required" => format!("{subject} is required."),
         "input_non_null" => format!("{subject} must not be null."),
         "scalar_type" if matches!(ty, None | Some(Type::Custom(_))) => {
@@ -148,16 +148,16 @@ impl<O: OperationType> Endpoint<O> {
     #[must_use]
     pub fn input_diagnostic(&self, error: &InputError) -> InputDiagnostic {
         let mut diagnostic = InputDiagnostic {
-            code: error.code,
+            code: error.code(),
             detail: error.message().into_owned(),
-            path: error.path.clone(),
+            path: error.path().to_vec(),
         };
-        if error.code == "variables_object" {
+        if error.code() == "variables_object" {
             diagnostic.code = "body_object";
             diagnostic.detail = "Request body must be a JSON object.".into();
-        } else if error.code == "input_unknown_parameter" {
-            let location = error.path.first().and_then(field_name).unwrap_or("body");
-            let name = error.path.get(1).and_then(field_name).unwrap_or("");
+        } else if error.code() == "input_unknown_parameter" {
+            let location = error.path().first().and_then(field_name).unwrap_or("body");
+            let name = error.path().get(1).and_then(field_name).unwrap_or("");
             diagnostic.detail = format!(
                 "Unknown {location} {} {name:?}.",
                 if location == "body" {
@@ -166,12 +166,12 @@ impl<O: OperationType> Endpoint<O> {
                     "parameter"
                 }
             );
-        } else if let Some(parameter) = error.path.first().and_then(field_name).and_then(|name| {
+        } else if let Some(parameter) = error.path().first().and_then(field_name).and_then(|name| {
             self.parameters
                 .iter()
                 .find(|parameter| parameter.variable.name == name)
         }) {
-            let tail = &error.path[1..];
+            let tail = &error.path()[1..];
             diagnostic.detail = detail(
                 error,
                 &subject(parameter.source.location(), &parameter.name, tail),

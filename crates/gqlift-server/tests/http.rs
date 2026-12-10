@@ -24,7 +24,7 @@ fn response_body_str_borrows_json_and_checks_modified_bytes() {
 }
 
 #[cfg(gqlift_interpreter)]
-static ERROR_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
+static ERROR_SCHEMA: gqlift::dynamic::Metadata = gqlift::dynamic::Metadata {
     sdl: "type Query { greeting(name: String!, count: Int): Secret } type Secret { title: String }",
     introspection: false,
     operation_directives: false,
@@ -43,7 +43,7 @@ static ERROR_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
 fn disabled_introspection_matches_the_runtime_hook_response() {
     use gqlift::operation::ExecutionStatus;
 
-    let schema = gqlift::interpreter::Schema::new(&ERROR_SCHEMA).unwrap();
+    let schema = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA).unwrap();
     for document in [
         "{ __schema { queryType { name } } }",
         "{ __type(name: \"Query\") { name } }",
@@ -270,12 +270,12 @@ fn variable_errors_format_nested_paths_and_graphql_types() {
 #[cfg(gqlift_interpreter)]
 #[test]
 fn preparation_diagnostics_have_short_messages_and_query_locations() {
-    static PUBLIC_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
+    static PUBLIC_SCHEMA: gqlift::dynamic::Metadata = gqlift::dynamic::Metadata {
         introspection: true,
         ..ERROR_SCHEMA
     };
     for metadata in [&ERROR_SCHEMA, &PUBLIC_SCHEMA] {
-        let schema = gqlift::interpreter::Schema::new(metadata).unwrap();
+        let schema = gqlift::interpreter::Interpreter::new(metadata).unwrap();
         for document in ["query { greeting( }", "{\n  missing\n  otherMissing\n}"] {
             let source = schema.parse(document, None).err().unwrap();
             let error = gqlift_server::Error::Preparation { source };
@@ -319,8 +319,8 @@ fn preparation_diagnostics_have_short_messages_and_query_locations() {
 fn redacted_document_only_diagnostics_retain_their_explanations() {
     use gqlift::interpreter::ErrorDisclosure;
 
-    let redacted = gqlift::interpreter::Schema::new(&ERROR_SCHEMA).unwrap();
-    let detailed = gqlift::interpreter::Schema::new(&ERROR_SCHEMA)
+    let redacted = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA).unwrap();
+    let detailed = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA)
         .unwrap()
         .with_error_disclosure(ErrorDisclosure::Detailed);
     for (document, expected) in [
@@ -360,7 +360,7 @@ fn redacted_document_only_diagnostics_retain_their_explanations() {
         ),
     ] {
         for media in [MediaType::Graphql, MediaType::Json] {
-            let encode = |schema: &gqlift::interpreter::Schema| {
+            let encode = |schema: &gqlift::interpreter::Interpreter| {
                 let source = schema.parse(document, None).err().unwrap();
                 media.resolution_error(&gqlift_server::Error::Preparation { source })
             };
@@ -388,7 +388,7 @@ fn redacted_document_only_diagnostics_retain_their_explanations() {
 #[cfg(gqlift_interpreter)]
 #[test]
 fn redacted_mixed_diagnostics_hide_only_schema_dependent_details() {
-    let schema = gqlift::interpreter::Schema::new(&ERROR_SCHEMA).unwrap();
+    let schema = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA).unwrap();
     let document = "query Q($unused: String) { greeting(name: $missing) { title } misspelled }";
     let source = schema.parse(document, None).err().unwrap();
     let response =
@@ -415,13 +415,13 @@ fn redacted_mixed_diagnostics_hide_only_schema_dependent_details() {
 fn preparation_diagnostics_disclosure_is_independent_of_introspection() {
     use gqlift::interpreter::ErrorDisclosure;
 
-    static HOOK_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
+    static HOOK_SCHEMA: gqlift::dynamic::Metadata = gqlift::dynamic::Metadata {
         introspection: true,
         ..ERROR_SCHEMA
     };
     for metadata in [&ERROR_SCHEMA, &HOOK_SCHEMA] {
         for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-            let schema = gqlift::interpreter::Schema::new(metadata)
+            let schema = gqlift::interpreter::Interpreter::new(metadata)
                 .unwrap()
                 .with_error_disclosure(disclosure);
             for document in [
@@ -877,10 +877,10 @@ fn errors_use_negotiated_status_rules_and_escape_messages() {
 #[cfg(gqlift_interpreter)]
 #[test]
 fn unknown_operation_names_list_the_operations_in_the_document() {
-    use gqlift::interpreter::{ErrorDisclosure, Schema};
+    use gqlift::interpreter::{ErrorDisclosure, Interpreter};
 
     for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-        let schema = Schema::new(&ERROR_SCHEMA)
+        let schema = Interpreter::new(&ERROR_SCHEMA)
             .unwrap()
             .with_error_disclosure(disclosure);
         let source = schema
@@ -910,7 +910,7 @@ fn unknown_operation_names_list_the_operations_in_the_document() {
 fn document_syntax_validation_and_operation_selection_have_distinct_statuses_and_codes() {
     use gqlift::dynamic;
 
-    static SCHEMA: dynamic::Schema = dynamic::Schema {
+    static SCHEMA: dynamic::Metadata = dynamic::Metadata {
         sdl: "type Query { a: String }",
         introspection: false,
         operation_directives: false,
@@ -930,7 +930,7 @@ fn document_syntax_validation_and_operation_selection_have_distinct_statuses_and
         }],
     };
 
-    let schema = gqlift::interpreter::Schema::new(&SCHEMA).unwrap();
+    let schema = gqlift::interpreter::Interpreter::new(&SCHEMA).unwrap();
     for (document, name, expected) in [
         ("{", None, StatusCode::BAD_REQUEST),
         ("query { a( }", None, StatusCode::BAD_REQUEST),

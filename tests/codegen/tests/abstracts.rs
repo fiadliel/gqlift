@@ -244,7 +244,7 @@ fn abstract_enums_select_associated_models_and_allow_request_borrows() {
 
 #[test]
 fn mixed_union_and_interface_share_concrete_columns_tags_and_merged_fields() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let doc = include_str!("../abstract-operations.graphql");
     for operation in ["Mixed", "Interface"] {
         for fail in [None, Some(3)] {
@@ -314,7 +314,7 @@ fn mixed_union_and_interface_share_concrete_columns_tags_and_merged_fields() {
 
 #[test]
 fn nested_abstract_destinations_merge_object_children_and_interface_fragments() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
             include_str!("../abstract-operations.graphql"),
@@ -417,7 +417,7 @@ fn nested_abstract_destinations_merge_object_children_and_interface_fragments() 
 
 #[test]
 fn object_traits_dispatch_the_same_field_name_with_different_arguments_and_outputs() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
             include_str!("../abstract-operations.graphql"),

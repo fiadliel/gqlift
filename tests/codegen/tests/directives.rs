@@ -522,8 +522,8 @@ fn directive_variable_errors_stop_execution_and_defaults_apply_on_both_paths() {
         for interpreted in [false, true] {
             let state = State::default();
             let error = block_on(run(interpreted, "Conditional", &state, &variables)).unwrap_err();
-            assert_eq!(error.code, code);
-            assert_eq!(error.path, ["show"]);
+            assert_eq!(error.code(), code);
+            assert_eq!(error.path(), ["show"]);
             assert!(state.log.lock().unwrap().is_empty());
         }
     }
@@ -547,8 +547,8 @@ fn nullable_directive_variables_apply_defaults_but_reject_explicit_null() {
             let state = State::default();
             let variables = serde_json::json!({variable: null});
             let error = block_on(run(interpreted, name, &state, &variables)).unwrap_err();
-            assert_eq!(error.code, "input_non_null");
-            assert_eq!(error.path, [variable]);
+            assert_eq!(error.code(), "input_non_null");
+            assert_eq!(error.path(), [variable]);
             assert!(state.log.lock().unwrap().is_empty());
         }
     }
@@ -579,8 +579,8 @@ fn nullable_directive_variables_apply_defaults_but_reject_explicit_null() {
                 .build(),
         )
         .unwrap_err();
-        assert_eq!(error.code, "input_non_null");
-        assert_eq!(error.path, [variable]);
+        assert_eq!(error.code(), "input_non_null");
+        assert_eq!(error.path(), [variable]);
     }
     let error = defaulted_contradiction::bind(
         defaulted_contradiction::Variables::builder()
@@ -588,8 +588,8 @@ fn nullable_directive_variables_apply_defaults_but_reject_explicit_null() {
             .build(),
     )
     .unwrap_err();
-    assert_eq!(error.code, "input_non_null");
-    assert_eq!(error.path, ["show"]);
+    assert_eq!(error.code(), "input_non_null");
+    assert_eq!(error.path(), ["show"]);
     defaulted_conditions::bind(defaulted_conditions::Variables::builder().build()).unwrap();
 }
 #[test]
@@ -687,7 +687,7 @@ fn conditional_mutation_failures_stop_later_writes_only_when_included() {
 
 #[test]
 fn interpreted_merged_error_locations_preserve_unicode_columns() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
             "{ marker(label: \"é\") x: requiredFailure\n x: requiredFailure }",

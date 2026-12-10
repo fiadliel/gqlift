@@ -122,7 +122,7 @@ impl EndpointErrorKind {
             Self::NotAcceptable => StatusCode::NOT_ACCEPTABLE,
             Self::Execution(ExecutionError::Request { .. }) => StatusCode::FORBIDDEN,
             Self::Execution(ExecutionError::Input { source }) => {
-                gqlift_openapi::input_error_status(source.code)
+                gqlift_openapi::input_error_status(source.code())
             }
             Self::Path(_)
             | Self::PathEncoding
@@ -300,8 +300,8 @@ impl EndpointError {
                     EndpointErrorKind::Execution(ExecutionError::Input { source }) => {
                         vec![public_error(
                             &source.message(),
-                            Some(source.code),
-                            Some(&source.path),
+                            Some(source.code()),
+                            Some(source.path()),
                         )]
                     }
                     _ => Vec::new(),

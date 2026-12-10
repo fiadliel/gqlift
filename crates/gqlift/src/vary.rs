@@ -105,7 +105,7 @@ impl std::fmt::Display for InvalidVaryField {
 impl std::error::Error for InvalidVaryField {}
 
 #[diagnostic::do_not_recommend]
-impl crate::error::__ResolverErrorConversion for InvalidVaryField {
+impl crate::error::ResolverErrorConversion for InvalidVaryField {
     fn into_resolver_error(self) -> crate::ResolverError {
         crate::ResolverError::builder()
             .message("Invalid response header dependency.")

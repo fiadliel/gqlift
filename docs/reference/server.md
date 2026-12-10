@@ -11,23 +11,26 @@ Runtime queries let clients supply query text with new selections. Enable the
 The transport features forward to `gqlift`; enabling it on `gqlift` directly
 also makes the parser available to the server.
 
-Cargo dependency metadata tells `Compiler` to generate runtime dispatch.
-`Resolver` enables runtime documents and subscriptions when that generated
-metadata is present. The same feature enables a CLI calling
-`gqlift::interpreter::Interpreter::prepare` directly.
+Cargo dependency metadata tells `Compiler` to generate runtime dispatch. The
+same feature makes `gqlift::interpreter::Interpreter` available for direct CLI
+use. Server acceptance is a separate, explicit policy: runtime documents and
+runtime subscriptions both default to off, regardless of Cargo feature
+unification or generated metadata.
 
-The existing settings are overrides:
+To accept runtime queries and mutations, set `.runtime_documents(true)` on the
+resolver. To also accept unregistered subscriptions, set
+`.runtime_subscriptions(true)` on the same builder.
 
 | Setting | Use |
 | --- | --- |
 | `Compiler::builder().runtime_dispatch(false)` | Generate compiled operations and schema contracts without runtime dispatch. |
 | `Compiler::builder().runtime_dispatch(true)` | Generate dispatch explicitly, including outside a Cargo build script. |
-| `Resolver::builder().runtime_documents(false)` | Accept only exact registered documents and registered names. |
-| `Resolver::builder().runtime_subscriptions(false)` | Accept runtime queries and mutations while restricting subscriptions to the registry. |
+| `Resolver::builder().runtime_documents(true)` | Accept runtime queries and mutations; requires the interpreter and generated dispatch. |
+| `Resolver::builder().runtime_subscriptions(true)` | Also accept unregistered subscriptions; runtime documents must be enabled. |
 
-Cargo can unify features across dependencies. Set `.runtime_documents(false)`
-explicitly when an endpoint must remain registered-only. Exact registered
-documents also work without the `interpreter` feature.
+With the default resolver, exact registered documents and registered names
+remain available without a runtime parser. Another dependency enabling the
+`interpreter` feature doesn't change which documents that resolver accepts.
 
 ## Operation lookup
 
@@ -55,9 +58,9 @@ of this HTTP policy.
 
 | Runtime setting | Contract |
 | --- | --- |
-| Cargo `interpreter` feature | Enables parsing, inferred runtime dispatch, and default runtime document/subscription support. |
-| `.runtime_documents(bool)` | Overrides inferred document support. `true` requires generated runtime dispatch. |
-| `.runtime_subscriptions(bool)` | Overrides runtime subscription support; runtime documents must also be enabled. |
+| Cargo `interpreter` feature | Enables parsing and inferred runtime dispatch; does not change server request policy. |
+| `.runtime_documents(bool)` | Defaults to `false`. `true` requires the interpreter and generated runtime dispatch. |
+| `.runtime_subscriptions(bool)` | Defaults to `false`; runtime documents must also be enabled. |
 | `.capacity(n)` | Bounds successful cached entries; default `1024`, `0` disables caching. |
 | `.error_disclosure(ErrorDisclosure::Detailed)` | Includes schema names and expected types in validation messages. Default is `Redacted`. |
 
@@ -154,7 +157,8 @@ server runtime or background tasks and preserves borrowed variables and context.
 | `.runtime_subscriptions(false)` | Restricts subscriptions to the registry while retaining runtime queries and mutations. |
 | `Resolved::subscribe_with_options` | Applies fresh budgets per event and timeouts to setup and event execution. |
 
-With runtime subscriptions explicitly disabled, unregistered documents fail before setup with
+With runtime documents enabled and runtime subscriptions disabled (the default),
+unregistered subscription documents fail before setup with
 `runtime_subscriptions_disabled` and aren't cached. Registered matches still
 work. Runtime plans dispatch scalar, list, interface, and union roots.
 

@@ -471,7 +471,7 @@ fn dropping_an_event_cancels_its_children_and_preserves_the_source() {
 
 #[test]
 fn runtime_queries_and_all_subscription_shapes_prepare() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare("query { pong: ping }", None).unwrap();
     let request = Request::default();
     let loaders = Loader::new(Records);

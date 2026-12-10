@@ -301,7 +301,8 @@ fn execute(
     let context = ResolverContext::new(&request, &loaders);
     let mut output = Vec::new();
     let status = if dynamic {
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(operation.document(), Some(name))
             .unwrap();

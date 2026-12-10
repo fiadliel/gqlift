@@ -83,8 +83,10 @@ supply field values and execute the generated code.
 ## Add capabilities as needed
 
 - For runtime query text, enable the runtime crate's `interpreter` feature.
-  Code generation and servers infer support from that capability. Use
-  `.runtime_dispatch(false)` for an explicit compiled-only schema.
+  Code generation infers dispatch from that capability. Servers explicitly opt
+  in with `.runtime_documents(true)` and, for unregistered subscriptions,
+  `.runtime_subscriptions(true)`. Use `.runtime_dispatch(false)` for an explicit
+  compiled-only schema.
 - For fixed REST endpoints, declare `.endpoints(...)`; see
   [Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md).
 - For MCP tools or manually constructed endpoint contracts, set

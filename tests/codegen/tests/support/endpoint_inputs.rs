@@ -30,9 +30,9 @@ fn endpoint_lists_reject_singletons_at_every_boundary() {
         // GraphQL accepts the same singleton inputs, including nested shorthand.
         op::decode(&variables).unwrap();
         let error = op::decode_endpoint(&variables).unwrap_err();
-        assert_eq!(error.code, "input_type", "{variables}");
+        assert_eq!(error.code(), "input_type", "{variables}");
         assert_eq!(
-            serde_json::to_value(&error.path).unwrap(),
+            serde_json::to_value(error.path()).unwrap(),
             path,
             "{variables}"
         );
@@ -41,8 +41,8 @@ fn endpoint_lists_reject_singletons_at_every_boundary() {
         let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(&body).unwrap();
         op::decode(&raw).unwrap();
         let error = op::decode_endpoint(&raw).unwrap_err();
-        assert_eq!(error.code, "input_type");
-        assert_eq!(serde_json::to_value(&error.path).unwrap(), path);
+        assert_eq!(error.code(), "input_type");
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     }
 }
 
@@ -91,8 +91,8 @@ fn endpoint_lists_preserve_nullability_scalar_rules_and_opaque_values() {
         ),
     ] {
         let error = op::decode_endpoint(&variables).unwrap_err();
-        assert_eq!(error.code, code);
-        assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+        assert_eq!(error.code(), code);
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
         assert!(op::decode(&variables).is_err());
     }
     // GraphQL accepts integer IDs. Endpoint ID inputs require JSON strings.
@@ -106,8 +106,8 @@ fn endpoint_lists_preserve_nullability_scalar_rules_and_opaque_values() {
     ] {
         op::decode(&variables).unwrap();
         let error = op::decode_endpoint(&variables).unwrap_err();
-        assert_eq!(error.code, "input_type", "{variables}");
-        assert_eq!(serde_json::to_value(error.path).unwrap(), path);
+        assert_eq!(error.code(), "input_type", "{variables}");
+        assert_eq!(serde_json::to_value(error.path()).unwrap(), path);
     }
 }
 
@@ -217,19 +217,25 @@ fn endpoint_rejects_unknown_variables_even_with_defaults() {
         };
         op::decode(&variables).unwrap();
         let error = op::decode_endpoint(&variables).unwrap_err();
-        assert_eq!(error.code, "input_unknown_variable");
-        assert_eq!(serde_json::to_value(error.path).unwrap(), json!([unknown]));
+        assert_eq!(error.code(), "input_unknown_variable");
+        assert_eq!(
+            serde_json::to_value(error.path()).unwrap(),
+            json!([unknown])
+        );
         let body = variables.to_string();
         let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(&body).unwrap();
         op::decode(&raw).unwrap();
         let error = op::decode_endpoint(&raw).unwrap_err();
-        assert_eq!(error.code, "input_unknown_variable");
-        assert_eq!(serde_json::to_value(error.path).unwrap(), json!([unknown]));
+        assert_eq!(error.code(), "input_unknown_variable");
+        assert_eq!(
+            serde_json::to_value(error.path()).unwrap(),
+            json!([unknown])
+        );
     }
     let body = r#"{"extra":null}"#;
     let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(body).unwrap();
     assert_eq!(
-        null::decode_endpoint(&raw).unwrap_err().code,
+        null::decode_endpoint(&raw).unwrap_err().code(),
         "input_unknown_variable"
     );
     let schema = OperationSchema::new(&null::CONTRACT).unwrap();
@@ -261,8 +267,8 @@ fn endpoint_unknown_variable_path_is_independent_of_provider_order() {
             op::decode_endpoint(variables).unwrap_err(),
             null::decode_endpoint(variables).unwrap_err(),
         ] {
-            assert_eq!(error.code, "input_unknown_variable");
-            assert_eq!(serde_json::to_value(error.path).unwrap(), json!(["aaa"]));
+            assert_eq!(error.code(), "input_unknown_variable");
+            assert_eq!(serde_json::to_value(error.path()).unwrap(), json!(["aaa"]));
         }
     };
     // Explicit visitor order makes this regression deterministic, independent of

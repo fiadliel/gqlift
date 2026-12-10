@@ -46,7 +46,7 @@ use hello_api::{Api, schema::operations::greet};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut mcp = McpServer::new("greetings", "1.0.0");
     mcp.register(Tool::<greet::Op>::new().name("greet").project("greeting")?)?;
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let arguments = serde_json::json!({"name": "Ada"});
     let output =
         futures::executor::block_on(mcp.call_tool("greet", &arguments, &Api, &context, None))?;

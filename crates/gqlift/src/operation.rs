@@ -92,7 +92,9 @@ pub enum Error {
     #[snafu(display("Use the subscription's run entry point with a streaming transport."))]
     SubscriptionRequiresStream,
     /// A runtime plan was passed to a schema without generated runtime dispatch.
-    #[snafu(display("The schema was generated without runtime dispatch."))]
+    #[snafu(display(
+        "The schema was generated without runtime dispatch. Enable the `interpreter` Cargo feature on `gqlift` and rebuild."
+    ))]
     DynamicDisabled,
     /// Invalid variables; no resolver has run.
     #[snafu(display("Invalid operation variables."))]

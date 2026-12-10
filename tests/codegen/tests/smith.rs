@@ -33,8 +33,8 @@ mod schema {
     gqlift::include_schema!("smith.rs");
 }
 
-static INTERPRETER: LazyLock<gqlift::interpreter::Schema> =
-    LazyLock::new(|| gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap());
+static INTERPRETER: LazyLock<gqlift::interpreter::Interpreter> =
+    LazyLock::new(|| gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap());
 
 #[derive(Clone, Copy)]
 enum Assignment {

@@ -104,7 +104,7 @@ fn numeric_and_underscore_names_match_on_registered_and_runtime_paths() {
     ))
     .unwrap();
 
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(include_str!("../name-operations.graphql"), Some("_1Query"))
         .unwrap();
@@ -211,10 +211,7 @@ mod runtime_only {
     #[test]
     fn generated_definition_connects_a_runtime_only_server() {
         use gqlift_server::{OperationRequest, Resolved, Resolver};
-        let disabled = Resolver::<schema::Definition>::builder()
-            .runtime_documents(false)
-            .build()
-            .unwrap();
+        let disabled = Resolver::<schema::Definition>::builder().build().unwrap();
         std::assert_matches!(
             disabled.resolve(OperationRequest::Document {
                 text: "{ _ }",
@@ -223,7 +220,10 @@ mod runtime_only {
             Err(gqlift_server::Error::DocumentsDisabled)
         );
 
-        let resolver = Resolver::<schema::Definition>::builder().build().unwrap();
+        let resolver = Resolver::<schema::Definition>::builder()
+            .runtime_documents(true)
+            .build()
+            .unwrap();
         let operation = resolver
             .resolve(OperationRequest::Document {
                 text: "{ _ }",
@@ -257,7 +257,8 @@ mod runtime_only {
         );
         assert_eq!(schema::registered::Operation::ALL, []);
         assert!(schema::registered::Operation::by_name("Ping").is_none());
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter =
+            gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare("{ _ __schema { queryType { name } } }", None)
             .unwrap();

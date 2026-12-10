@@ -198,9 +198,9 @@ for each call so events don't reuse cached data from earlier events. This
 example uses `()` for both resources because it doesn't need either.
 
 To accept unregistered subscription documents, enable the `interpreter`
-feature. Generation and the resolver infer support. Set
-`.runtime_subscriptions(false)` to restrict subscriptions to registered
-operations while allowing runtime queries and mutations.
+feature and set both `.runtime_documents(true)` and
+`.runtime_subscriptions(true)` on your resolver. Both policy settings default to
+`false`; code generation infers dispatch from the feature.
 
 For graceful shutdown, attach `.with_shutdown(future)` to the
 `GraphqlSseResponse`. The future must complete when your application begins

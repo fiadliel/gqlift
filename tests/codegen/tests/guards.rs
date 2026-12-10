@@ -14,6 +14,7 @@ use futures::{StreamExt, executor::block_on, stream};
 use gqlift::{
     ResolverContext, ResolverError,
     execution::{ExecutionBudget, ExecutionLimits},
+    interpreter::Interpreter,
     operation::Registered,
 };
 use serde_json::{Value, json};
@@ -240,6 +241,7 @@ fn execute(
     variables: &Value,
 ) -> Value {
     use gqlift::{
+        interpreter::Interpreter,
         operation::Registered,
         schema::{BudgetedExecutable, Executable},
         wiring::IntoResolverContext,
@@ -249,7 +251,7 @@ fn execute(
     let mut output = Vec::new();
     let budget = ExecutionBudget::new(ExecutionLimits::default());
     if dynamic {
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(operation.document(), Some(name))
             .unwrap();
@@ -411,7 +413,7 @@ fn argument_failure_does_not_call_guard_or_resolver() {
         let api = Api::default();
         let variables = json!({"value":"invalid"});
         if dynamic {
-            let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let validator = Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = validator
                 .prepare(
                     include_str!("../guard-operations.graphql"),
@@ -544,7 +546,7 @@ fn budget_admission_precedes_guard_and_parent_denial_prevents_children() {
         let mut output = Vec::new();
         if dynamic {
             use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
-            let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let validator = Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = validator
                 .prepare(include_str!("../guard-operations.graphql"), Some("Read"))
                 .unwrap();
@@ -644,7 +646,7 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
     for dynamic in [false, true] {
         for budgeted in [false, true] {
             let api = Api::default();
-            let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+            let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = interpreter
                 .prepare("query { people { first: secret second: secret } }", None)
                 .unwrap();
@@ -765,8 +767,7 @@ fn selection_guards_keep_row_budgets_and_check_completed_lists_once() {
             let registered = schema::registered::Operation::by_name(operation).unwrap();
             if dynamic {
                 use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
-                let interpreter =
-                    gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+                let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
                 let plan = interpreter
                     .prepare(registered.document(), Some(operation))
                     .unwrap();
@@ -819,7 +820,7 @@ fn denied_flat_lists_charge_the_same_budget_in_both_executors() {
     use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
 
     let operation = schema::registered::Operation::by_name("FlatRows").unwrap();
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(operation.document(), Some("FlatRows"))
         .unwrap();
@@ -937,7 +938,7 @@ fn flat_selection_guards_reserve_the_first_row_once() {
 fn shared_dynamic_event_executor_uses_the_selected_sources_guard() {
     block_on(async {
         let api = Api::default();
-        let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(
                 "subscription { changed: otherEvents(value: 7) { name } }",
@@ -986,7 +987,7 @@ fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
         wiring::IntoResolverContext,
     };
     let document = "query Cache { public }";
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some("Cache")).unwrap();
     // Use an existing registered operation that selects the same public field.
     let registered = schema::registered::Operation::ALL
@@ -1068,7 +1069,7 @@ fn reused_context_and_storage_do_not_retain_previous_or_cancelled_policies() {
         },
         (),
     );
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
             "query RuntimeCache($private:Boolean!){public @include(if:$private) people{labels}}",
@@ -1203,7 +1204,7 @@ fn concurrent_executions_share_resources_but_have_independent_policies() {
 fn vary_dependencies_survive_guard_denial_and_encoding_budget_errors() {
     use gqlift::operation::ExecutionStatus;
 
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let operation = schema::registered::Operation::by_name("Cache").unwrap();
     let plan = interpreter
         .prepare(operation.document(), Some("Cache"))
@@ -1262,8 +1263,7 @@ fn convenient_execution_returns_owned_policy_and_budget_failures() {
                     let api = Api::default();
                     let context = ResolverContext::new(Request::default(), ());
                     let variables = json!({"private": private});
-                    let interpreter =
-                        gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+                    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
                     let operation = schema::registered::Operation::by_name("Cache").unwrap();
                     let plan = interpreter
                         .prepare(operation.document(), Some("Cache"))
@@ -1322,7 +1322,7 @@ fn convenient_execution_returns_owned_policy_and_budget_failures() {
 fn runtime_convenience_validates_before_execution_and_appends_output() {
     let api = Api::default();
     let context = ResolverContext::new(Request::default(), ());
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let operation = schema::registered::Operation::by_name("Arguments").unwrap();
     let plan = interpreter
         .prepare(operation.document(), Some("Arguments"))

@@ -47,7 +47,7 @@ fn startup_reports_display_messages_instead_of_debug_variants() {
     for (error, message, variant) in [
         (
             Box::new(gqlift_server::Error::DynamicDisabled) as Box<dyn std::error::Error>,
-            "The schema must be generated with runtime dispatch",
+            "Runtime documents require the `interpreter` Cargo feature",
             "DynamicDisabled",
         ),
         (

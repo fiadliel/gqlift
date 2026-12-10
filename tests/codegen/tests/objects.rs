@@ -532,7 +532,7 @@ fn generated_execution_is_lazy_and_reuses_model_columns() {
 
 #[test]
 fn interpreted_storage_routes_aliases_and_releases_models_when_plan_shape_changes() {
-    let interpreter = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let branched = interpreter
         .prepare(
             "query Branches($children: Boolean!) {
@@ -768,7 +768,7 @@ fn staggered_subtrees_batch_ready_keys_and_reuse_shared_keys() {
 
 #[test]
 fn deep_child_error_under_clean_roots_matches_static_and_dynamic() {
-    let validator = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+    let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = validator
         .prepare(
             include_str!("../object-operations.graphql"),
