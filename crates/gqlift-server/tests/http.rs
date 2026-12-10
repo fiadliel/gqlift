@@ -865,6 +865,37 @@ fn errors_use_negotiated_status_rules_and_escape_messages() {
 
 #[cfg(feature = "interpreter")]
 #[test]
+fn unknown_operation_names_list_the_operations_in_the_document() {
+    use gqlift::interpreter::{ErrorDisclosure, Schema};
+
+    for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
+        let schema = Schema::new(&ERROR_SCHEMA)
+            .unwrap()
+            .with_error_disclosure(disclosure);
+        let source = schema
+            .parse(
+                "query Greet { greeting(name: \"Ada\") { title } }",
+                Some("Greeting"),
+            )
+            .unwrap_err();
+        let error = gqlift_server::Error::Preparation { source };
+        for media in [MediaType::Graphql, MediaType::Json] {
+            let response = media.resolution_error(&error);
+            assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
+            let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+            assert_eq!(
+                body,
+                serde_json::json!({"errors": [{
+                    "message": "No operation named 'Greeting'. Did you mean `Greet`? Available operations: Greet.",
+                    "extensions": {"code": "invalid_operation"}
+                }]})
+            );
+        }
+    }
+}
+
+#[cfg(feature = "interpreter")]
+#[test]
 fn document_syntax_validation_and_operation_selection_have_distinct_statuses_and_codes() {
     use gqlift::dynamic;
 

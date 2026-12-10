@@ -129,6 +129,9 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 
 Items marked `#[doc(hidden)]` in generated output are internal compiler wiring (used across crate boundaries by `.schema_module(...)`) and are not part of the stable public API.
 
+For native variable builders and response inspection, follow
+[Supply typed variables](../tutorials/compiled-operations.md#5-supply-typed-variables).
+
 ## Resolver contracts
 
 - **Method names:** GraphQL `camelCase` field names become `resolve_snake_case`
@@ -214,6 +217,13 @@ format numeric IDs explicitly in an expression, such as
 
 An incompatible member reports its GraphQL coordinate and field type, such as
 `Person.id` (`ID!`), with a conversion hint.
+
+Using a GraphQL spelling such as `firstName` suggests its Rust spelling,
+`first_name`. An unambiguous missing-character or adjacent-transposition typo
+also receives a hint, such as ``Did you mean `name`?`` for `nmae`. The macro
+avoids reporting the intended resolver method as missing in these cases.
+Added or substituted characters, such as `namee` or `nane`, receive the generic
+unknown-field message; suggestions don't cover every typo.
 
 Object, union, and interface fields, including nullable values and lists,
 require an expression. Bare or renamed entries for these fields produce a

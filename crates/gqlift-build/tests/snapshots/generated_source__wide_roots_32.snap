@@ -412,6 +412,11 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
 /// Keep shared services on the implementing API value (`&self`), request
 /// data in `Request`, and batched read caches in `Loaders`. The caller
 /// chooses their lifetimes; these roles are ownership conventions.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` must implement the generated `Schema` trait",
+    label = "missing `Schema` implementation for `{Self}`",
+    note = "Implement `Schema` from your generated schema module for `{Self}` and set `Request` and `Loaders`; use `()` for either when unused."
+)]
 #[allow(
     dead_code,
     non_camel_case_types,
@@ -1987,4 +1992,39 @@ pub mod registered {
             }
         }
     }
+}
+#[doc(hidden)]
+#[allow(deprecated)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod dynamic {
+    #[deprecated(
+        note = "Runtime dispatch was not generated. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
+    )]
+    pub struct __RuntimeDispatchDisabled;
+    pub use self::__RuntimeDispatchDisabled as SCHEMA;
+    pub use self::__RuntimeDispatchDisabled as Inputs;
+    pub use self::__RuntimeDispatchDisabled as Storage;
+    pub use self::__RuntimeDispatchDisabled as decode;
+    pub use self::__RuntimeDispatchDisabled as execute;
+    pub use self::__RuntimeDispatchDisabled as execute_budgeted;
+    pub use self::__RuntimeDispatchDisabled as run;
+    pub use self::__RuntimeDispatchDisabled as run_budgeted;
+    pub use self::__RuntimeDispatchDisabled as run_into;
+    pub use self::__RuntimeDispatchDisabled as run_into_budgeted;
+    pub use self::__RuntimeDispatchDisabled as run_into_with_context;
+    pub use self::__RuntimeDispatchDisabled as subscribe_with_context;
+    pub use self::__RuntimeDispatchDisabled as subscribe_with_options;
 }

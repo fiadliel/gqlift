@@ -95,6 +95,68 @@ fn preparation_errors_describe_the_stage_and_retain_diagnostics() {
 }
 
 #[test]
+fn operation_selection_errors_list_available_document_names() {
+    for disclosure in [
+        super::ErrorDisclosure::Redacted,
+        super::ErrorDisclosure::Detailed,
+    ] {
+        let schema = interpreter(Limits::default()).with_error_disclosure(disclosure);
+        for (document, name, expected) in [
+            (
+                "query Greet { a }",
+                Some("Greeting"),
+                "No operation named 'Greeting'. Did you mean `Greet`? Available operations: Greet.",
+            ),
+            (
+                "query Z { a } query A { a }",
+                Some("Missing"),
+                "No operation named 'Missing'. Available operations: A, Z.",
+            ),
+            (
+                "query Z { a } query A { a }",
+                None,
+                "Available operations: A, Z.",
+            ),
+        ] {
+            let Error::Operation { source } = schema.parse(document, name).unwrap_err() else {
+                panic!("expected operation-selection error");
+            };
+            assert!(source.to_string().ends_with(expected), "{source}");
+        }
+        assert!(schema.parse("query Greet { a }", Some("Greet")).is_ok());
+    }
+}
+
+#[test]
+fn operation_name_suggestions_require_a_unique_close_match_and_lists_are_bounded() {
+    let schema = interpreter(Limits::default());
+    for name in ["Gree", "CompletelyUnrelated"] {
+        let Error::Operation { source } = schema
+            .parse("query Greet { a } query Greed { a }", Some(name))
+            .unwrap_err()
+        else {
+            panic!("expected operation-selection error");
+        };
+        assert!(!source.to_string().contains("Did you mean"), "{source}");
+    }
+    let document = (0..50)
+        .map(|index| format!("query Operation{index:02} {{ a }} "))
+        .collect::<String>();
+    let Error::Operation { source } = schema.parse(&document, Some("Operation49x")).unwrap_err()
+    else {
+        panic!("expected operation-selection error");
+    };
+    let message = source.to_string();
+    assert!(message.contains("Did you mean `Operation49`?"), "{message}");
+    assert!(
+        message.contains("Available operations: Operation00, Operation01"),
+        "{message}"
+    );
+    assert!(message.ends_with("Operation09, …and 40 more."), "{message}");
+    assert!(!message.contains("Operation10"), "{message}");
+}
+
+#[test]
 fn operation_directives_require_both_runtime_and_schema_opt_in() {
     static ENABLED: dynamic::Schema = dynamic::Schema {
         sdl: "directive @tag on QUERY type Query { a: String }",

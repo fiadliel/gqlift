@@ -401,6 +401,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (compiled, "registered-build"),
         (tutorial, "cli-main"),
         (compiled, "static-main"),
+        (compiled, "typed-static-main"),
         (http, "server-main"),
     ] {
         gqlift_build::write_if_changed(out.join(format!("{name}.rs")), snippet(page, name))?;

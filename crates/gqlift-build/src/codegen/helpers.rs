@@ -1,5 +1,7 @@
 //! Opt-in direct-member resolver implementations emitted in the application's crate.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use apollo_compiler::ast::FieldDefinition;
 
 use super::types::{OutputType, is_leaf, rust_type};
@@ -166,6 +168,84 @@ fn field_arms(
     ))
 }
 
+// Cover GraphQL spellings, missing characters, and adjacent transpositions
+// without emitting every possible character substitution. Exact Rust field
+// arms always take precedence.
+fn typo_arms(schema: &Schema, owner: &str) -> Vec<TokenStream> {
+    let object = schema.types[owner].as_object().unwrap();
+    let fields: BTreeMap<_, _> = object
+        .fields
+        .iter()
+        .filter_map(|(name, field)| {
+            let member = names::input_field(name).ok()?.to_string();
+            Some((
+                member.trim_start_matches("r#").to_owned(),
+                (name.as_str(), field),
+            ))
+        })
+        .collect();
+    let mut candidates: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+    for member in fields.keys() {
+        let bytes = member.as_bytes();
+        for index in 0..bytes.len() {
+            let mut missing = bytes.to_vec();
+            missing.remove(index);
+            let mut variants = vec![missing];
+            if index + 1 < bytes.len() {
+                let mut swapped = bytes.to_vec();
+                swapped.swap(index, index + 1);
+                variants.push(swapped);
+            }
+            for variant in variants {
+                let typo = String::from_utf8(variant).expect("GraphQL names are ASCII");
+                if !fields.contains_key(&typo) {
+                    candidates.entry(typo).or_default().insert(member);
+                }
+            }
+        }
+    }
+    for (member, (graphql, _)) in &fields {
+        if *graphql != member.as_str() && !fields.contains_key(*graphql) {
+            // The exact GraphQL spelling is stronger evidence than a typo.
+            candidates.insert((*graphql).to_owned(), BTreeSet::from([member.as_str()]));
+        }
+    }
+    candidates
+        .into_iter()
+        .filter_map(|(typo, matches)| {
+            // Don't choose a required method when two corrections are plausible.
+            if matches.len() != 1 {
+                return None;
+            }
+            let correct = matches.into_iter().next()?;
+            let member = syn::parse_str::<Ident>(&typo)
+                .or_else(|_| syn::parse_str(&format!("r#{typo}")))
+                .ok()?;
+            let (name, field) = fields[correct];
+            let ty = OutputType::from_field(schema, field);
+            let resolver = Resolver {
+                module: names::object_module(owner),
+                member,
+                method: method(name),
+                context: names::field_context(name),
+                output: rust_type(schema, &ty, quote!(Self), &quote!($($schema)::+::)),
+            };
+            let suggestion = names::input_field(name).ok()?;
+            let message = if typo == name {
+                format!("`fields!({typo})`: use Rust field names for `{owner}`. Did you mean `{suggestion}`?")
+            } else {
+                format!("`fields!({typo})`: `{owner}` has no field `{typo}`. Did you mean `{suggestion}`?")
+            };
+            // Emit the intended method with an error expression, so Rust does
+            // not also report that the same resolver method is missing.
+            Some(resolver.arm(
+                &quote!($($rest:tt)*),
+                &quote!(::core::compile_error!(#message)),
+            ))
+        })
+        .collect()
+}
+
 pub(super) fn fields(schema: &Schema, owner: &str) -> TokenStream {
     let module = names::object_module(owner);
     let object = schema.types[owner].as_object().unwrap();
@@ -174,13 +254,15 @@ pub(super) fn fields(schema: &Schema, owner: &str) -> TokenStream {
         .iter()
         .filter_map(|(name, field)| field_arms(schema, owner, name, field))
         .unzip();
+    let typos = typo_arms(schema, owner);
     quote! {
         #(#helpers)*
         #[doc(hidden)]
         macro_rules! __gqlift_fields {
             #(#arms)*
+            #(#typos)*
             (@field [$($schema:ident)::+] $field:ident $($rest:tt)*) => {
-                ::core::compile_error!(concat!("Unknown fields! field on ", #owner, ": ", stringify!($field), ". Use the snake-case GraphQL field name."));
+                ::core::compile_error!(concat!("`fields!(", stringify!($field), ")`: `", #owner, "` has no field `", stringify!($field), "`. Use the snake-case GraphQL field name."));
             };
             (@entry [$($schema:ident)::+] $field:ident = $member:ident) => {
                 $($schema)::+::objects::#module::fields!(@field [$($schema)::+] $field [$member] []);

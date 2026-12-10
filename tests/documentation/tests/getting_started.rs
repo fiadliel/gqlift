@@ -40,3 +40,15 @@ mod static_cli {
         );
     }
 }
+
+mod typed_static_cli {
+    include!(concat!(env!("OUT_DIR"), "/typed-static-main.rs"));
+
+    #[test]
+    fn runs_published_example() {
+        assert_eq!(
+            std::process::Termination::report(main()),
+            std::process::ExitCode::SUCCESS,
+        );
+    }
+}

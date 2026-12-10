@@ -13,7 +13,7 @@ use super::{
 };
 
 pub(super) struct Definitions {
-    pub model_contracts: Vec<TokenStream>,
+    pub model_contracts: Vec<(Ident, TokenStream)>,
     pub object_traits: Vec<Ident>,
     pub object_contracts: Vec<Module>,
 }
@@ -113,7 +113,7 @@ impl<'a> Emitter<'a> {
             let builtin_owner = builtin(owner);
             if !self.analysis.operation_roots.contains(owner) && !builtin_owner {
                 let model = model(owner);
-                model_contracts.push(quote!(#[doc = "Application-owned model type."] type #model: ::std::marker::Send + ::std::marker::Sync;));
+                model_contracts.push((model.clone(), quote!(#[doc = "Application-owned model type."] type #model: ::std::marker::Send + ::std::marker::Sync;)));
             }
             let object = object_trait(owner);
             if !builtin_owner {

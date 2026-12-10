@@ -40,6 +40,76 @@ fn assert_compiles(source: &Path) {
 }
 
 #[test]
+fn missing_schema_implementation_explains_request_and_loaders() {
+    let directory = tempfile::tempdir().unwrap();
+    let resolver = r#"
+        struct Api;
+        impl schema::objects::Query for Api {
+            async fn resolve_echo<'a>(
+                &'a self,
+                _: schema::objects::query::Echo<'a, Self>,
+            ) -> gqlift::Result<std::borrow::Cow<'a, str>> {
+                Ok("hello".into())
+            }
+        }
+    "#;
+    let source = write_case(directory.path(), "missing_api_schema", resolver);
+    let output = compile(&source);
+    assert!(!output.status.success());
+    assert!(!output.errors.is_empty(), "{}", output.diagnostics);
+    for error in &output.errors {
+        assert_eq!(error["code"]["code"], "E0277", "{}", output.diagnostics);
+        assert!(
+            error["message"]
+                .as_str()
+                .unwrap()
+                .contains("must implement the generated `Schema` trait"),
+            "{}",
+            output.diagnostics,
+        );
+    }
+    for hint in [
+        "missing `Schema` implementation",
+        "for `Api`",
+        "set associated types: `Request`, `Loaders`",
+        "Use `()` for `Request` or `Loaders` when unused",
+    ] {
+        assert!(output.diagnostics.contains(hint), "{}", output.diagnostics);
+    }
+    let valid = write_case(
+        directory.path(),
+        "with_api_schema",
+        &format!(
+            "{resolver} impl schema::Schema for Api {{ type Request = (); type Loaders = (); }}"
+        ),
+    );
+    assert_compiles(&valid);
+}
+
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "Include paths are Rust string literals."
+)]
+fn missing_schema_implementation_lists_model_types() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("missing_model_schema.rs");
+    fs::write(&source, format!(
+        "#![allow(dead_code)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nfn require_schema<T: schema::Schema>() {{}}\nfn main() {{ require_schema::<Api>(); }}\n",
+        Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
+    )).unwrap();
+    let output = compile(&source);
+    assert!(!output.status.success());
+    assert!(
+        output.diagnostics.contains(
+            "set associated types: `Request`, `Loaders`, `ModelBadge`, `ModelChild`, `ModelPerson`"
+        ),
+        "{}",
+        output.diagnostics,
+    );
+}
+
+#[test]
 fn missing_runtime_dispatch_points_to_the_build_setting() {
     let directory = tempfile::tempdir().unwrap();
     let unused = write_case(directory.path(), "unused_runtime_dispatch", "");
@@ -145,6 +215,12 @@ fn native_builders_require_fields_without_defaults_at_compile_time() {
             !codes.is_empty() && codes.iter().all(|code| *code == expected_error),
             "{name}: {diagnostics}"
         );
+        if name == "missing_variable" {
+            assert!(
+                diagnostics.contains("was not set, but this method requires it to be set"),
+                "{diagnostics}"
+            );
+        }
     }
 }
 
@@ -153,26 +229,70 @@ fn native_builders_require_fields_without_defaults_at_compile_time() {
     clippy::unnecessary_debug_formatting,
     reason = "The include path must be a Rust string literal with quotes and escapes."
 )]
-fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
+fn field_typos_suggest_the_resolver_without_a_missing_method_error() {
     let directory = tempfile::tempdir().unwrap();
-    let write = |name: &str, entries: &str| {
+    for typo in ["vlaue", "vlue"] {
+        let name = format!("field_typo_{typo}");
         let source = directory.path().join(format!("{name}.rs"));
         fs::write(&source, format!(
-            "#![allow(dead_code, unused_imports)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ id: String }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entries}); }}\nfn main() {{}}\n",
-            Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
+            "#![allow(dead_code, unused_imports)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ value: String }}\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; }}\nimpl schema::objects::Person for Api {{ schema::objects::person::fields!({typo}); }}\nfn main() {{}}\n",
+            Path::new(env!("OUT_DIR")).join("parent-construction.rs"),
         )).unwrap();
-        source
-    };
-    let valid = write(
-        "valid_fields",
-        "id = |person| std::borrow::Cow::Borrowed(&person.id)",
-    );
+        let output = compile(&source);
+        assert!(!output.status.success());
+        assert_eq!(output.errors.len(), 1, "{}", output.diagnostics);
+        assert!(
+            output.errors[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!(
+                    "`fields!({typo})`: `Person` has no field `{typo}`. Did you mean `value`?"
+                )),
+            "{}",
+            output.diagnostics,
+        );
+        assert!(
+            !output.diagnostics.contains("E0046"),
+            "{}",
+            output.diagnostics
+        );
+    }
+}
+
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "The include path must be a Rust string literal with quotes and escapes."
+)]
+fn write_field_case(out: &Path, name: &str, entries: &str) -> PathBuf {
+    let source = out.join(format!("{name}.rs"));
+    fs::write(&source, format!(
+        "#![allow(dead_code, unused_imports)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ id: String }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entries}); }}\nfn main() {{}}\n",
+        Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
+    )).unwrap();
+    source
+}
+
+#[test]
+fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
+    let directory = tempfile::tempdir().unwrap();
+    let entries = "id = |person| std::borrow::Cow::Borrowed(&person.id)";
+    let valid = write_field_case(directory.path(), "valid_fields", entries);
     assert_compiles(&valid);
     for (name, entries, expected) in [
         (
             "unknown_field",
             "disply_name = name",
-            "Unknown fields! field on Person: disply_name",
+            "`fields!(disply_name)`: `Person` has no field `disply_name`. Did you mean `display_name`?",
+        ),
+        (
+            "graphql_field_spelling",
+            "displayName = name",
+            "`fields!(displayName)`: use Rust field names for `Person`. Did you mean `display_name`?",
+        ),
+        (
+            "unrelated_field_name",
+            "unrelated",
+            "`fields!(unrelated)`: `Person` has no field `unrelated`. Use the snake-case GraphQL field name.",
         ),
         (
             "field_arguments",
@@ -241,7 +361,7 @@ fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
             "Invalid fields! entry",
         ),
     ] {
-        let source = write(name, entries);
+        let source = write_field_case(directory.path(), name, entries);
         let output = compile(&source);
         assert!(!output.status.success(), "{name} compiled unexpectedly");
         let diagnostics = &output.diagnostics;

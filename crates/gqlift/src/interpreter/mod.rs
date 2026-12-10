@@ -159,10 +159,65 @@ impl std::fmt::Display for Diagnostics {
 impl std::error::Error for Diagnostics {}
 /// Retained operation-selection diagnostics from the compiler adapter.
 #[derive(Debug)]
-pub struct OperationError(apollo_compiler::request::RequestError);
+pub struct OperationError {
+    source: apollo_compiler::request::RequestError,
+    available: Vec<String>,
+    omitted: usize,
+    suggestion: Option<String>,
+}
+impl OperationError {
+    fn new(
+        source: apollo_compiler::request::RequestError,
+        document: &ExecutableDocument,
+        requested: Option<&str>,
+    ) -> Self {
+        let mut available: Vec<_> = document
+            .operations
+            .named
+            .keys()
+            .map(ToString::to_string)
+            .collect();
+        available.sort_unstable();
+        let suggestion = requested.and_then(|name| {
+            let mut closest: Vec<_> = available
+                .iter()
+                .map(|candidate| (strsim::damerau_levenshtein(name, candidate), candidate))
+                .collect();
+            closest.sort_unstable();
+            let (distance, candidate) = closest.first()?;
+            let threshold = name.len().div_ceil(3).clamp(1, 3);
+            (*distance <= threshold && closest.get(1).is_none_or(|(next, _)| next != distance))
+                .then(|| (*candidate).clone())
+        });
+        let omitted = available.len().saturating_sub(10);
+        available.truncate(10);
+        Self {
+            source,
+            available,
+            omitted,
+            suggestion,
+        }
+    }
+}
 impl std::fmt::Display for OperationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.message().fmt(f)
+        self.source.message().fmt(f)?;
+        if let Some(suggestion) = &self.suggestion {
+            write!(f, ". Did you mean `{suggestion}`?")?;
+        }
+        if !self.available.is_empty() {
+            let separator = if self.suggestion.is_some() { " " } else { ". " };
+            write!(
+                f,
+                "{separator}Available operations: {}",
+                self.available.join(", ")
+            )?;
+            if self.omitted > 0 {
+                write!(f, ", …and {} more", self.omitted)?;
+            }
+            f.write_str(".")?;
+        }
+        Ok(())
     }
 }
 impl std::error::Error for OperationError {}
@@ -341,7 +396,7 @@ impl Schema {
             .operations
             .get(operation_name)
             .map_err(|source| Error::Operation {
-                source: OperationError(source),
+                source: OperationError::new(source, &document, operation_name),
             })?
             .clone();
         let introspection = gqlift_frontend::uses_introspection(&document, &operation);

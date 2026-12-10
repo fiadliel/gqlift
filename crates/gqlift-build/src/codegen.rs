@@ -602,7 +602,7 @@ fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
 
 struct GeneratedParts {
     introspection_metadata: Option<TokenStream>,
-    model_contracts: Vec<TokenStream>,
+    model_contracts: Vec<(Ident, TokenStream)>,
     object_traits: Vec<Ident>,
     object_contracts: Vec<TokenStream>,
     shared_response_helpers: TokenStream,
@@ -736,6 +736,16 @@ fn schema_tokens(
         .options
         .operation_directives
         .then(|| quote!(, OperationContext<'a>));
+    let associated_types = ["Request".to_owned(), "Loaders".to_owned()]
+        .into_iter()
+        .chain(model_contracts.iter().map(|(name, _)| name.to_string()))
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let schema_hint = format!(
+        "Implement `Schema` from your generated schema module for `{{Self}}` and set associated types: {associated_types}. Use `()` for `Request` or `Loaders` when unused."
+    );
+    let model_contracts = model_contracts.iter().map(|(_, contract)| contract);
     Ok(quote! {
         #introspection_metadata
         #[doc(hidden)]
@@ -754,6 +764,11 @@ fn schema_tokens(
         /// Keep shared services on the implementing API value (`&self`), request
         /// data in `Request`, and batched read caches in `Loaders`. The caller
         /// chooses their lifetimes; these roles are ownership conventions.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` must implement the generated `Schema` trait",
+            label = "missing `Schema` implementation for `{Self}`",
+            note = #schema_hint
+        )]
         pub trait Schema: ::std::marker::Sync {
             /// Request data such as identity, tenant, deadlines, or a transaction.
             type Request: ::std::marker::Sync;

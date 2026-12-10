@@ -91,6 +91,13 @@ Local compiler reports retain full details
 for server-side reporting in either mode. See
 [Configure validation error disclosure](http.md#validation-error-disclosure).
 
+Operation-selection errors list the available named operations from the submitted
+document. For example, selecting `Greeting` in a document defining `Greet` reports
+``No operation named 'Greeting'. Did you mean `Greet`? Available operations: Greet.``
+in either mode. A suggestion requires one closest name within the spelling
+threshold. Lists show at most ten names in alphabetical order, followed by the
+number omitted; suggestions consider all names in the document.
+
 Redaction reduces diagnostic detail. Validation outcomes still reveal whether
 a query is valid; use authorization to protect application data.
 
