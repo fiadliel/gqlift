@@ -1,9 +1,7 @@
 # Response customization
 
-Gqlift exposes response controls during schema execution, fixed-endpoint response
-selection, and HTTP handling. This page maps those controls to their effects and
-explains how they compose. Both compiled and interpreted execution use the same
-schema-level controls.
+Look up where to change data, errors, cache policy, statuses, and headers.
+Compiled and interpreted operations share the schema-level controls below.
 
 ## Choose a control
 
@@ -93,11 +91,11 @@ uses the execution outcome and negotiated media type. For fixed endpoints,
 `EndpointErrorPolicy` can map those codes to HTTP problems. Fixed endpoints and
 MCP tools reject field errors instead of returning partial successful data.
 
-Error `extensions`, top-level GraphQL `extensions`, and HTTP extensions are
-different locations. `ResolverError::extension` writes fields inside an error's
-JSON `extensions` object. `ResponsePolicy` has no accumulator for arbitrary
-top-level GraphQL `extensions`. Axum `Extension<T>` attaches server-side HTTP
-metadata for middleware and does not add JSON fields.
+| Location | What it holds |
+| --- | --- |
+| Error JSON `extensions` | Public fields set by `ResolverError::extension`. |
+| Top-level GraphQL `extensions` | No arbitrary accumulator is provided by `ResponsePolicy`. |
+| Axum `Extension<T>` | Server-side middleware metadata; never adds JSON fields. |
 
 See [structured error examples](../how-to/handle-errors.md),
 [error types and codes](errors.md), and

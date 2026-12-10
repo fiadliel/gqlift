@@ -18,26 +18,38 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    }
    ```
 
-3. Add this method inside the existing `impl schema::objects::Query for Api`
-   block in `src/lib.rs`:
+3. Replace `src/lib.rs` with the complete implementation:
 
-   <!-- snippet: farewell-resolver -->
+   <!-- snippet: farewell-library -->
    ```rust
-   # use std::borrow::Cow;
-   # mod schema { gqlift::include_schema!("extended.rs"); }
-   # struct Api;
-   # impl schema::Schema for Api { type Request = (); type Loaders = (); }
-   # impl schema::objects::Query for Api {
-   # async fn resolve_greeting<'a>(&'a self, cx: schema::objects::query::Greeting<'a, Self>) -> gqlift::Result<Cow<'a, str>> {
-   #     Ok(Cow::Owned(format!("Hello, {}!", cx.args.name)))
-   # }
-   async fn resolve_farewell<'a>(
-       &'a self,
-       cx: schema::objects::query::Farewell<'a, Self>,
-   ) -> gqlift::Result<Cow<'a, str>> {
-       Ok(Cow::Owned(format!("Goodbye, {}!", cx.args.name)))
+   use std::borrow::Cow;
+
+   pub mod schema {
+       gqlift::include_schema!();
    }
-   # }
+
+   pub struct Api;
+
+   impl schema::Schema for Api {
+       type Request = ();
+       type Loaders = ();
+   }
+
+   impl schema::objects::Query for Api {
+       async fn resolve_greeting<'a>(
+           &'a self,
+           cx: schema::objects::query::Greeting<'a, Self>,
+       ) -> gqlift::Result<Cow<'a, str>> {
+           Ok(Cow::Owned(format!("Hello, {}!", cx.args.name)))
+       }
+
+       async fn resolve_farewell<'a>(
+           &'a self,
+           cx: schema::objects::query::Farewell<'a, Self>,
+       ) -> gqlift::Result<Cow<'a, str>> {
+           Ok(Cow::Owned(format!("Goodbye, {}!", cx.args.name)))
+       }
+   }
    ```
 
 4. Rebuild and start the server:

@@ -1,9 +1,10 @@
 # Accept only registered operations
 
-Complete [Compile an operation](../tutorials/compiled-operations.md), then
-configure that tutorial's HTTP server to execute only operations compiled from
-`operations.graphql`. Use this when you control client documents and don't need
-arbitrary runtime selections. Paths and commands are relative to `hello-api`.
+Restrict your HTTP server to operations compiled from `operations.graphql`.
+This fits clients whose queries you control.
+
+Start from [Compile an operation](../tutorials/compiled-operations.md). Run
+commands from that lesson's `hello-api` directory.
 
 ## Configure the resolver
 

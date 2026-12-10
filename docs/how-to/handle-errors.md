@@ -1,8 +1,7 @@
-# Return structured errors and borrow strings
+# Return structured errors
 
-Return safe, structured GraphQL errors from resolvers without leaking internal
-causes, and borrow strings from `&self`, `cx.parent`, or `cx.request` to avoid
-unnecessary allocations.
+Give clients a useful message and error code while keeping backend causes
+private. Use this in any resolver or field guard that returns `gqlift::Result`.
 
 ## Return a structured `ResolverError`
 
@@ -37,28 +36,6 @@ assert_eq!(err.code(), Some("forbidden"));
 Gqlift encodes `message` and `extensions` in the GraphQL `errors` array and
 never serializes `source()` to JSON. Inspect `field_error.source()` on the
 server side for logging.
-
-## Borrow strings with `Cow<'a, str>`
-
-String and `ID` resolvers return `Cow<'a, str>` (or `Option<Cow<'a, str>>` for
-nullable fields; `@semanticNonNull` levels drop the `Option<...>`). Borrow
-directly whenever the string already lives in `&self`, `cx.parent`, `cx.args`,
-or `cx.request`:
-
-```rust,ignore
-use std::borrow::Cow;
-
-async fn resolve_name<'a>(
-    &'a self,
-    cx: schema::objects::person::Name<'a, Self>,
-) -> gqlift::Result<Cow<'a, str>> {
-    Ok(Cow::Borrowed(&cx.parent.name))
-}
-```
-
-For argument-free fields backed by model members, follow
-[Expose model fields](expose-model-fields.md) to generate these resolvers with
-`fields!`.
 
 ## Verify with the example
 

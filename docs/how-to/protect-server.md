@@ -1,7 +1,7 @@
 # Set query limits, execution budgets, and timeouts
 
-Protect a Gqlift HTTP server against oversized documents, deep or wide queries,
-expensive list fan-out, and slow requests.
+Bound query preparation, execution work, and request time on your HTTP server.
+These controls cover different stages, so configure each one you need.
 
 ## Prerequisites
 
@@ -63,16 +63,16 @@ let router: axum::Router = axum::Router::new().route(
 );
 ```
 
-Your handler continues calling `request.execute(...)`:
+Keep using `request.execute(...)` in the handler:
 
-- **JSON and fixed endpoints** receive a fresh `ExecutionBudget` per request.
-- **SSE subscriptions** receive a fresh budget per event and retry (budget
-  exhaustion emits an event error and keeps the stream open), and apply
-  `RouteOptions::timeout` to queries/mutations, subscription setup, and each
-  event's execution (a setup or per-event timeout terminates the stream; idle
-  waits and overall stream lifetime use shutdown handling).
-- **Timeouts** drop pending async work after extraction and return HTTP 504
-  with `execution_timeout` and `Cache-Control: no-store`.
+| Transport | Budget and timeout scope |
+| --- | --- |
+| JSON and fixed endpoints | One budget per request; the timeout starts after extraction. |
+| SSE and WebSockets | One budget per query or mutation; fresh budgets per subscription event. Timeouts bound setup and event execution. |
+
+A subscription budget error leaves the source open; a setup or event timeout
+terminates it. Idle waits and total stream lifetime need shutdown handling.
+JSON timeouts return HTTP `504`, code `execution_timeout`, and `no-store`.
 
 To inspect admitted counts after execution (`budget.stats()`), construct an
 `ExecutionBudget` yourself and call `request.execute_budgeted(...)`.
@@ -97,6 +97,15 @@ let router: Router = Router::new()
     .layer(DefaultBodyLimit::max(64 * 1024))
     .layer(Extension(options));
 ```
+
+## Check the limits
+
+Send a runtime query deeper than the configured maximum. Expect HTTP `422`
+with `query_limit` before any resolver runs. Then use an execution limit small
+enough for a known query to exceed and check for `execution_limit`.
+
+Timeouts cancel pending async work. They can't preempt synchronous work or
+roll back writes that already completed.
 
 ## Related guides
 

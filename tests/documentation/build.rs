@@ -367,6 +367,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .compile()?;
 
+    gqlift_build::write_if_changed(
+        out.join("add-field.md"),
+        replace_once(
+            &fs::read_to_string(guide)?,
+            "gqlift::include_schema!()",
+            "gqlift::include_schema!(\"extended.rs\")",
+        ),
+    )?;
+
     let fields_guide = "../../docs/how-to/expose-model-fields.md";
     let fields_schema = out.join("fields-example.graphql");
     let fields_operations = out.join("fields-example-operations.graphql");

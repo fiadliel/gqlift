@@ -1,17 +1,17 @@
 # Generated-code integration tests
 
-This unpublished workspace package owns the generator's regression schemas,
-resolver fixtures, snapshots, and compile checks. Its build script generates
-Rust into Cargo's `OUT_DIR`; Cargo then compiles those files as part of the
-integration tests. Tests execute both registered and interpreted operations and
-compare their responses. They run in the normal workspace suite:
+Use this package to check generated resolver contracts and execution behavior.
+Its build script generates fixtures into `OUT_DIR`; Cargo compiles and runs
+them through registered and interpreted paths. Run from the repository root:
 
 ```sh
 cargo test -p gqlift-codegen-tests
 ```
 
-See [test ownership](../../docs/development/README.md#test-ownership) for where to
+See [test ownership](../../docs/development/testing.md#test-ownership) for where to
 add regressions and when to share cases with other suites.
+
+## Compile fixtures
 
 To compile the integration test binaries without running them, add `--no-run`.
 The `native_compile` and `schema_module` targets create Cargo fixture packages
@@ -40,6 +40,8 @@ check missing models, methods, selected concrete object traits, and complete
 registry/interpreter requirements. They assert diagnostic codes and actionable
 object names rather than whole compiler output.
 
+## Run optional checks
+
 Depth stress fixtures are opt-in:
 
 ```sh
@@ -61,49 +63,45 @@ cargo test -p gqlift-codegen-tests --features telemetry-operations,telemetry-pha
 The test package enables fastrace recording; application dependencies must likewise
 enable fastrace's `enable` feature.
 
-`tests/smith.rs` uses the Apollo Smith beta matching Apollo Compiler to generate
-operations against `smith.graphql`. The fixture includes interfaces, a union,
-nested abstract results, nullable lists and items, argument defaults, and
-argument-controlled resolver failures. The shared strategy alternates typed
-fragments in postorder: half stay inline and half become named definitions,
-retaining nested dependencies and leaving inclusion directives on the spreads.
-The compiled corpus must contain both forms.
-Operations within the interpreter's default preparation limits are compared with
-Apollo's separate executor using missing variables, all-false Booleans with null
-strings, all-true Booleans with escaped strings, and two complementary mixed
-Boolean assignments with escaped and empty strings. Mixed values alternate
-among Boolean declarations independently of string variables. The uniform sets
-remain as baseline and boundary cases alongside the mixed sets.
-Over-budget documents are rejected as property-test inputs; other preparation
-failures fail the test. Error-free responses must match byte for byte, including
-field order and escaping; variable rejection must agree. On resolver errors,
-ordered response data and null propagation must match, and every Apollo error
-message/path must occur in Gqlift's response, after removing Apollo's
-`resolver error: ` callback prefix. Apollo cancels siblings when a
-non-null error discards their parent; additional Gqlift errors are allowed only
-within an Apollo-nullified subtree. Duplicate path/message pairs always fail.
-Locations and extensions are not compared
-against Apollo. Registered and interpreted Gqlift responses still require exact
-byte parity apart from interpreted error locations. Storage is reused across
-variable sets.
+## Property checks against Apollo
 
-The build script also uses the shared strategy to compile 32 registered queries,
-named `Smith0` through `Smith31`, plus the eight fixed operations in
-`smith/cases.graphql`. Those cases guarantee reused and transitive fragments,
-deeper abstract results, and errors at nullable fields, nullable list items,
-non-null list items, nullable parents, and the response root. Explicit expected
-data and required error-path assertions guard those null boundaries independently
-of Apollo. One fragment is also reused at two depths under opposing directives.
-A fixed ChaCha seed (`[1; 32]`) makes the generated corpus
-independent of runtime `PROPTEST_*` settings. Candidates are limited to 4 KiB,
-32 root fields, and 64 total fields to bound compilation work; generation must
-fill the corpus within 1,024 attempts. The generated document is retained as
-`smith-operations.graphql` in `OUT_DIR`, including all fragment definitions with
-names scoped to their operation. `registered_operations_match_apollo`
-executes every registered entry directly and compares both Gqlift execution paths
-with Apollo using the same variable sets and response checks. A compiled query
-exceeding interpreter preparation limits fails with its operation name and
-specific limit; it is not treated as a discarded random input.
+`tests/smith.rs` generates operations with the Apollo Smith beta matching
+Apollo Compiler. The schema covers abstract types, nested results, nullable
+lists, defaults, and argument-controlled failures. The shared strategy mixes
+inline and named fragments while preserving dependencies and directives.
+
+Each operation runs with missing variables, uniform Boolean sets, and two
+mixed assignments with varied strings. Storage is reused across those sets.
+
+The comparison enforces these contracts:
+
+- Error-free responses match Apollo byte for byte, including order and escaping.
+- Variable rejection agrees.
+- Resolver errors preserve ordered data and null propagation. Every Apollo
+  message/path pair occurs in Gqlift after removing its callback prefix.
+- Extra Gqlift errors are allowed only inside an Apollo-nullified subtree.
+  Duplicate message/path pairs fail.
+- Apollo locations and extensions aren't compared. Gqlift's registered and
+  interpreted results still require byte parity apart from interpreted locations.
+
+Over-budget random documents are discarded. Other preparation failures fail
+the test.
+
+The build script compiles 32 generated queries (`Smith0` through `Smith31`)
+and eight fixed cases from `smith/cases.graphql`. The fixed cases cover fragment
+reuse, abstract results, and errors at each null boundary, with independent
+expected data and error paths.
+
+| Corpus setting | Value |
+| --- | --- |
+| ChaCha seed | `[1; 32]`, independent of runtime `PROPTEST_*`. |
+| Candidate limits | 4 KiB, 32 root fields, 64 total fields. |
+| Attempt limit | 1,024 to fill the corpus. |
+| Retained document | `OUT_DIR/smith-operations.graphql`, with operation-scoped fragment names. |
+
+`registered_operations_match_apollo` checks every entry on both Gqlift paths
+against Apollo. A compiled query exceeding interpreter limits fails with its
+name and limit; it isn't discarded.
 
 Enums, input objects, custom scalars, and mutations remain outside this Smith
 fixture; their dedicated integration suites cover those matrices.

@@ -1,13 +1,11 @@
 # gqlift-build
 
-Generate Rust resolver contracts and operation entry points from GraphQL files.
-Run this crate in a Cargo build script: it validates your schema and named
-operations, then writes Rust code for [gqlift](../gqlift/README.md) to execute.
+Generate Rust contracts from your GraphQL schema and named operations. Add
+this crate to your Cargo build script, then implement the generated traits
+with [gqlift](../gqlift/README.md).
 
-Use it whenever you create a Gqlift API. It runs during the Cargo build; your
-application implements the generated traits rather than editing generated code.
-For a complete application, follow the
-[first-query tutorial](../../docs/tutorials/getting-started.md).
+You edit the schema and your resolvers; Cargo regenerates the bindings. For a
+guided application, use the [first-query tutorial](../../docs/tutorials/getting-started.md).
 
 ## Add the dependencies
 

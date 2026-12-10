@@ -1,8 +1,8 @@
 # Loader API and lifecycle
 
-Reference for `gqlift-loader` batch results, model ownership, driver lifetime,
-loader composition, and cache invalidation. Start with the
-[crate README](../../crates/gqlift-loader/README.md) for a runnable example.
+Look up batch results, model ownership, driver lifetime, and cache behavior.
+For a runnable starting point, use the
+[loader quickstart](../../crates/gqlift-loader/README.md).
 
 ## Concurrent and borrowed reads
 
@@ -35,25 +35,34 @@ alive until its load future ends; use `load(key)` when the future should own its
 
 ## Sources, ownership, and errors
 
-`Source::fetch` receives the application context and a slice of queued unique
-keys. Return keyed results in any order. The outer `Result` represents a whole
-batch failure; an inner `Result` represents a failure for one key. Unrequested
-keys are discarded; for duplicate keys, the last outcome wins. Only successful
-values for requested keys enter the retained batch. Omitted keys produce
-`LoadError::MissingRecord`. Do not await loads served by the same driver
-inside a source's `fetch`; express those dependencies in the calling operation instead.
+`Source::fetch` receives the context and unique queued keys. Results can arrive
+in any order:
 
-Sources choose their own `Error: Send + Sync`. Backend errors need not implement
-`Clone`, `Display`, or `std::error::Error`, and may borrow source-owned data.
-Use `type Error = !` for an infallible source; the crate requires Rust 1.100+.
-The loader shares cached errors through `LoadError::Backend(Arc<E>)`. It reports
-its own failures separately as `MissingRecord`, `Cancelled`, or `Misuse`.
-`LoadError<E>` implements `Display` when `E` does and implements
-`std::error::Error` when `E` is an error with a static lifetime. Framework adapters
-choose how to translate these variants into public responses. The enum is
-non-exhaustive; adapters must handle future variants with a fallback. Built-in
-error messages use lowercase text without trailing punctuation; backend and
-custom misuse messages are displayed unchanged.
+| Result | Meaning |
+| --- | --- |
+| Outer `Err` | The whole batch failed. |
+| `(key, Err(error))` | One key failed. |
+| Omitted key | `LoadError::MissingRecord`. |
+| Unrequested key | Discarded. |
+| Duplicate result key | The last outcome wins. |
+
+Only successful values for requested keys enter the retained batch. Don't
+await another load served by the same driver inside `fetch`; express that
+dependency in the calling operation.
+
+The source chooses `Error: Send + Sync`; it needn't implement `Clone`,
+`Display`, or `std::error::Error`. Use `!` for an infallible source.
+
+| Error API | Contract |
+| --- | --- |
+| `LoadError::Backend(Arc<E>)` | Shares a cached backend failure. |
+| `MissingRecord`, `Cancelled`, `Misuse` | Loader-owned failures. |
+| `Display` | Available when `E: Display`. |
+| `std::error::Error` | Available when `E` is an error with a static lifetime. |
+
+`LoadError` is non-exhaustive; adapters need a fallback. Built-in messages use
+lowercase text without trailing punctuation. Custom messages are unchanged.
+Backend errors can borrow source data when its ownership permits.
 
 Values need not implement `Clone`. `Loaded<V>` is a cheap cloneable handle to a
 row in an immutable batch, and dereferences to `V`. Keeping a handle keeps that

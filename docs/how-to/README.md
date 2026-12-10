@@ -1,0 +1,44 @@
+# How-to guides
+
+Pick the task you need to do. These guides assume you already have a Gqlift
+application; each guide lists any extra setup it needs.
+
+If you're starting from scratch, follow the
+[first-query tutorial](../tutorials/getting-started.md).
+
+## Define your API
+
+- [Add a field](add-field.md).
+- [Expose model fields](expose-model-fields.md).
+- [Return structured errors](handle-errors.md).
+- [Borrow strings in resolvers](borrow-strings.md).
+- [Register custom scalars](custom-scalars.md).
+- [Add cursor pagination](cursor-pagination.md).
+
+## Read and write data
+
+- [Batch backend reads](batch-reads.md).
+- [Use Diesel with async resolvers](diesel-async.md).
+- [Transact compound mutations](transact-mutations.md).
+
+## Control access and execution
+
+- [Authorize fields](authorize-fields.md).
+- [Read operation directives](operation-directives.md).
+- [Accept only registered operations](registered-operations.md).
+- [Set query limits, execution budgets, and timeouts](protect-server.md).
+- [Add OpenTelemetry or Fastrace tracing](add-telemetry.md).
+
+## Build and generate clients
+
+- [Speed up development builds](speed-up-builds.md).
+- [Generate a TypeScript client with exactly-one inputs](generate-typescript-client.md).
+
+## Add a transport
+
+- [Serve subscriptions over SSE](serve-subscriptions.md).
+- [Serve GraphQL over WebSockets](serve-websockets.md).
+- [Expose compiled operations as REST endpoints](expose-rest-endpoints.md).
+- [Expose compiled operations as MCP tools](expose-mcp-tools.md).
+
+For defaults and exact behavior, use the [reference](../reference/README.md).

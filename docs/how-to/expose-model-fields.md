@@ -2,11 +2,12 @@
 
 Expose model members and computed values with the generated `fields!` macro.
 
-Start with a Gqlift application that generates bindings from `schema.graphql`.
-Your root resolver should already return the model handle: `Arc<Person>` for
-the first example or `Loaded<Person>` for the second. The loaded-row example
-also requires `gqlift-loader`. Paths are relative to your application directory.
-For project setup, follow
+You need generated bindings and a root resolver that returns a model handle:
+
+- The first example uses `Arc<Person>`.
+- The second uses `Loaded<Person>` and needs `gqlift-loader`.
+
+Run commands from your application directory. For model setup, follow
 [Return domain models](../tutorials/domain-models.md).
 
 ## Expose members and expressions
@@ -195,4 +196,4 @@ constraints and panic behavior.
 - [Macro syntax and limits](../reference/compiler.md#fields-macro).
 - [Projection and cloning tradeoffs](../explanation/state-and-borrowing.md#projections-and-independent-child-ownership).
 - [Batch backend reads](batch-reads.md) for fields that load data asynchronously.
-- [Return structured errors and borrow strings](handle-errors.md) for fallible fields.
+- [Return structured errors](handle-errors.md) for fallible fields.

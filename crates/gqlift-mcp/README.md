@@ -1,14 +1,12 @@
 # gqlift-mcp
 
-Expose compiled Gqlift queries and mutations as Model Context Protocol (MCP)
-tools. Tool arguments and result schemas come from the operation's generated
-contract, so tools reuse the same resolvers, request data, loaders, field guards,
-and execution budgets as your GraphQL API.
+Expose compiled queries and mutations as MCP tools. Arguments and result
+schemas come from generated operation contracts; tools call your existing
+resolvers with your request data and loaders.
 
-Use this crate to add an MCP interface to an existing Gqlift application. It
-provides a tool registry, direct tool calls, and stateless JSON-RPC dispatch for
-MCP `2026-07-28`. For HTTP extraction and routing, use
-[gqlift-axum](../gqlift-axum/README.md) with its `mcp` feature.
+This crate provides a registry, direct calls, and stateless JSON-RPC dispatch
+for MCP `2026-07-28`. Add [gqlift-axum](../gqlift-axum/README.md)'s `mcp` feature
+for HTTP routing.
 
 ## Before you begin
 

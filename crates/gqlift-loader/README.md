@@ -1,13 +1,11 @@
 # gqlift-loader
 
-Batch and cache backend reads within a request. Concurrent reads for several
-keys share one backend call, and repeated reads of the same key reuse its
-result. Use this crate with Gqlift, another GraphQL library, or ordinary async
-Rust code.
+Batch concurrent backend reads and cache their outcomes within a request.
+Use this crate with Gqlift, another GraphQL library, or ordinary async Rust.
+Values and errors don't need to implement `Clone`.
 
-You provide the batch lookup and an async executor. The loader collects reads
-while your operation runs; it starts no background task and uses no timer window.
-Values and errors do not need to implement `Clone`.
+You supply the batch lookup and an async executor. The operation drives the
+loader without background tasks or a timer window.
 
 ## Add the dependency
 

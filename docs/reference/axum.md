@@ -1,8 +1,7 @@
 # Axum adapter API
 
-Reference for `gqlift-axum` request extractors, response types, route policy,
-streaming, and fixed-endpoint registration. For a complete first application,
-follow [Serve your API over HTTP](../tutorials/serve-graphql.md).
+Look up Axum extractors, handlers, route policy, and endpoint registration.
+For a complete server, follow [Serve your API over HTTP](../tutorials/serve-graphql.md).
 
 The snippets here show integration points in an existing application. `AppState`,
 authentication, and service methods are application-defined.
@@ -11,6 +10,8 @@ See the [configuration map](http.md#configuration-map) for
 build settings, resolver flags, route options, and their defaults in one table.
 See [Response customization](responses.md) for the response controls available
 to resolvers, endpoint declarations, handlers, and middleware in one place.
+
+## GraphQL JSON
 
 `GraphqlRequest` is a body-consuming Axum extractor for query-only GET/HEAD and JSON POST endpoints.
 `GraphqlResponse` implements `IntoResponse` without reencoding the generated JSON.
@@ -48,33 +49,32 @@ before binding or execution. HEAD executes the same query path as GET; Axum
 retains status and headers and removes the body. Configure URI size limits in the HTTP server or
 proxy; `DefaultBodyLimit` applies to POST bodies.
 
-Guards receive `&gqlift::ResponsePolicy`, and resolvers access the same value
-through `cx.response`. Contributions such as
-`cx.response.constrain_cache(gqlift::CachePolicy::private(ttl))` join monotonically:
-shorter lifetimes and private scope win, and `NoStore` cannot be relaxed.
-Configure an API-wide floor with the `RouteOptions` builder's
-`.cache_policy(gqlift::CachePolicy::PrivateOnly)` and attach the built options
-through `Extension(options)`.
-The adapter joins `PrivateOnly` into the completed result for requests with
-Authorization,
-preventing field-level public policies from enabling shared caching. That scope
-restriction does not grant a lifetime. Cookie-based identity requires application
-policy, for example the same route-wide private-only floor.
-Execution owns the accumulator; application context contains only request data
-and loaders. The completed result carries the policy snapshot. Route floors and
-Authorization constraints join this snapshot when the adapter finalizes it.
-Successful queries emit the joined Cache-Control policy. No lifetime contributions,
-errors, mutations, and streams retain `no-store`. Directives are optional and
-application-defined; applications must account for the whole response's
-cacheability, including fields without annotations.
+### Cache policy
 
-`AppState`, the context, and the loader set are application types. Handlers can
-use custom `FromRequestParts` extractors, `State`/`FromRef`, and `Extension<T>`
-before `GraphqlRequest`. HTTP metadata retained by `request.parts()` reflects
-changes made by preceding extractors. The adapter supplies no authentication
-model or authorization trait. Resolvers receive the application's context and
-decide field and record access. Context can borrow state and HTTP extension data;
-it need not be `'static`. Loaders belong to each request and its access scope.
+Guards and resolvers contribute to an execution-local `ResponsePolicy`.
+Contributions only tighten the result: the shortest lifetime and private scope
+win; `NoStore` dominates. Add a route-wide constraint through
+`RouteOptions::cache_policy`.
+
+Requests with `Authorization` also receive a `PrivateOnly` constraint. Cookie
+identity needs an application-defined constraint. Errors, mutations, streams,
+and policies without a lifetime use `no-store`.
+
+For accumulation, finalization, and `Vary`, see [Response customization](responses.md).
+
+### Request resources
+
+Your application defines `AppState`, request data, and loaders. Build them in
+ordinary Axum handlers:
+
+- Put `State`, `FromRequestParts`, and `Extension<T>` extractors before the
+  body-consuming `GraphqlRequest`.
+- Read updated headers and extensions through `request.parts()`.
+- Create fresh loaders for the request's identity and access scope.
+- Keep borrowed state alive through encoding; context needn't be `'static`.
+
+Authentication belongs to your middleware and extractors. Resolvers decide
+field and record access.
 
 Requests require `query` by default, with `operationName` selecting an operation
 within that document. Controlled clients can opt into gqlift's non-standard
@@ -142,35 +142,35 @@ let router = Router::new()
     .with_state(app);
 ```
 
-Handlers keep calling `request.execute(...)`. Limits create a fresh budget on
-each request. The default enables `ExecutionLimits::default()` and a 30-second
-timeout. Clear either setting explicitly with `.limits(None)` or
-`.timeout(None)`, or use `RouteOptions::unrestricted()` to clear both. More local
-extensions replace the entire configuration rather than merging fields.
-`execute` requires `BudgetedExecutable`, implemented by generated schema adapters.
-For callers inspecting counters, `execute_budgeted` retains its explicit budget;
-that budget overrides configured limits and still honors the configured timeout.
+Route options apply through `request.execute(...)`:
 
-The timeout covers resolution, variable binding, execution, and encoding after
-body buffering and application resource construction. It drops pending work and
-returns HTTP 504 with `extensions.code = "execution_timeout"` and `no-store`.
-It requires a Tokio runtime with time enabled, cannot preempt synchronous work,
-and cannot undo completed writes. Execution limits count resolver calls,
-returned GraphQL list items, and encoded response bytes; they do not estimate
-backend cost. These options
-apply to GET/HEAD and JSON POST. SSE also uses the configured limits, but its
-stream lifetime needs the streaming controls below.
+| Setting | Behavior |
+| --- | --- |
+| Default | A fresh `ExecutionLimits::default()` budget and a 30-second timeout. |
+| `.limits(None)` or `.timeout(None)` | Disables that control. |
+| `RouteOptions::unrestricted()` | Disables both. |
+| A more local extension | Replaces the whole configuration. |
+| `execute_budgeted` | Uses the caller's budget, overriding route limits while retaining the timeout. |
 
-Body buffering honors Axum's `DefaultBodyLimit` (2 MiB unless configured), including
-raised or disabled limits. Content negotiation happens before buffering. Body
-limit and read failures return negotiated JSON errors; method handling belongs
-to the application's router. Envelope and variable binding preserve borrowed raw
-JSON values. Execution encodes before request resources are dropped, so responses
-own only their bytes. Resolver failures preserve partial data, including
-`data: null`, and use the non-standard HTTP 294 only with
-`application/graphql-response+json`. With `application/json`, those same results
-use HTTP 200. Both use no-store and retain the errors array. Request failures
-still use non-2xx statuses and `application/graphql-response+json; charset=utf-8`.
+`execute` requires `BudgetedExecutable`, supplied by generated schema adapters.
+
+The timeout begins after extraction and resource construction. It covers
+resolution, binding, execution, and encoding, then drops pending work on expiry.
+The JSON response is HTTP `504`, code `execution_timeout`, with `no-store`.
+
+It requires Tokio's time driver and can't preempt synchronous work or undo
+writes. See [execution budgets and timeouts](http.md#execution-budgets-and-timeouts)
+for streaming scope and counters.
+
+### Extraction and responses
+
+Body buffering honors `DefaultBodyLimit` (2 MiB by default). Negotiation runs
+before buffering. The adapter binds borrowed JSON values and finishes encoding
+before request resources are dropped; responses own their bytes.
+
+Field errors preserve partial data. Request errors use non-2xx statuses. See
+[request formats](http.md#graphql-json-requests) and [status codes](http.md#http-status-codes)
+for exact media-type behavior.
 
 Add headers or typed HTTP response extensions through ordinary Axum response
 composition, such as `(Extension(stats), response)`. HTTP extensions are metadata
@@ -185,8 +185,10 @@ The [People server](../../examples/people/src/server.rs) is a working integratio
 with a shared backend, per-request loaders, and both execution paths. Its
 [fixed endpoints](../../examples/people/src/server/endpoints.rs) expose the same
 directory and rename operations, sharing context construction and route policy.
-See [the walkthrough](../../examples/people/README.md#graphql-and-fixed-endpoints)
+See [the walkthrough](../../examples/people/http.md#graphql-and-fixed-endpoints)
 for requests and responses across both transports.
+
+Jump to: [JSON handlers](#request-resources) · [SSE](#server-sent-events) · [WebSockets](#websockets) · [Fixed endpoints](#fixed-operation-endpoints) · [MCP](#model-context-protocol-mcp).
 
 ## Server-sent events
 
@@ -220,52 +222,49 @@ async fn graphql_stream(
 }
 ```
 
-The application-defined factory returns owned request state and loaders. It runs
-for source setup and each event; setup loaders are dropped after subscription
-establishment, while setup request state lives with the source. Do not return
-loaders borrowing the temporary context. Refresh permissions and create fresh
-loader caches in the factory. Registered and runtime subscriptions execute through
-the shared runner; queries and mutations produce one result and complete.
-Arbitrary subscription documents require both an interpreter and an explicit
-`.runtime_subscriptions(true)` on the resolver builder. By default, subscriptions
-must match registered operations (normalization is available with an interpreter).
-Query and mutation interpretation does not enable runtime subscriptions.
+The factory returns owned request data and fresh loaders for setup and each
+event. Setup loaders are dropped after the source opens; setup request data
+stays with the source. Loaders mustn't borrow the temporary factory context.
+Refresh permissions in the factory when they can change during a stream.
 
-SSE uses `RouteOptions::limits` by default. Call
-`request.with_limits(limits).execute(...)` to override those limits for one request.
-Queries and mutations get one budget; subscriptions get a fresh budget for each
-event and retry attempt.
-Subscription budget exhaustion emits an `execution_limit` event response and
-keeps the source open. `RouteOptions::timeout` bounds setup and event execution;
-idle source polling and total stream lifetime remain application controlled.
-`execute` requires the generated operation's
-`BudgetedExecutable` implementation alongside subscription dispatch.
+Queries and mutations produce one result. Unregistered subscriptions also need
+an interpreter and `.runtime_subscriptions(true)` on the resolver.
 
-Send `Content-Type: application/json` and `Accept: text/event-stream`. The same
-`RouteOptions` opt-in controls name-only requests. Negotiation and body limits
-can reject with HTTP errors before streaming. Accepted streams use HTTP 200;
-envelope, operation selection, variable, and source errors are GraphQL `next`
-events followed by `complete`. Field errors remain event results and allow later
-events. Per-event `ExecutionStatus` does not change the stream's HTTP status.
-Completion includes JSON `null` data so native SSE parsers dispatch it and
-`graphql-sse` accepts its payload.
+| Control | SSE behavior |
+| --- | --- |
+| `RouteOptions::limits` | One budget per query or mutation; a fresh budget per subscription event and retry. |
+| `request.with_limits(limits)` | Overrides route limits for that request. |
+| Budget exhaustion | Emits an `execution_limit` event result and leaves the source open. |
+| `RouteOptions::timeout` | Bounds setup and event execution; expiry terminates the stream. |
+| Idle waits and total lifetime | Controlled by your application. |
 
-The response body owns the execution future and polls it directly, without a
-spawned task. One encoded result may wait for the body consumer; the next event
-is not executed until that result is consumed. Network layers can buffer further
-bytes, and application sources must choose their own bounded queue/overflow policy.
-Dropping the body cancels setup or event execution and unregisters the source.
-Comment heartbeats run every 15 seconds and preserve in-progress work; configure
-them with `.keep_alive(axum::response::sse::KeepAlive::new().interval(...))`.
-Use `.with_shutdown(signal)` to cancel execution and complete the stream during
-server shutdown or after an application-defined maximum lifetime.
+`execute` requires generated budget and subscription dispatch implementations.
 
-`RouteOptions::timeout` bounds queries, mutations, subscription setup, and each
-event's execution. A subscription setup or per-event timeout terminates the
-stream. Idle waits between events and total stream lifetime remain application
-controlled; use `.with_shutdown(signal)` to bound the latter. Responses set
-`Cache-Control: no-store`, `Vary: Accept`, and `X-Accel-Buffering: no`. Configure proxy
-streaming/idle timeouts as well. The library imposes no total subscription lifetime.
+Send `Content-Type: application/json` and `Accept: text/event-stream`.
+Negotiation and body-limit failures return HTTP errors before streaming.
+Accepted streams use HTTP `200` with these frames:
+
+| Frame | Meaning |
+| --- | --- |
+| `next` | A GraphQL result, including field errors. |
+| `next`, then `complete` | Envelope, operation, variable, or source-setup failure. |
+| `complete` with `data: null` | End of the stream. |
+
+Per-event execution status doesn't change the HTTP status. See the
+[SSE reference](http.md#subscription-streams-sse) for request policy.
+
+The body polls execution directly, without a spawned task. It waits for the
+consumer to take one encoded result before executing the next event. Network
+buffers can hold more bytes; source queue limits remain application-owned.
+Dropping the body cancels execution and unregisters the source.
+
+Comment heartbeats default to 15 seconds. Change them with
+`.keep_alive(axum::response::sse::KeepAlive::new().interval(...))`.
+Use `.with_shutdown(signal)` to bound total lifetime or complete on shutdown.
+Configure proxy buffering and idle timeouts too.
+
+Streams send `Cache-Control: no-store`, `Vary: Accept`, and
+`X-Accel-Buffering: no`.
 
 Use a fetch-based client such as [`graphql-sse`](https://the-guild.dev/graphql/sse)
 with `singleConnection: false`; native `EventSource` cannot send a POST body.
@@ -304,7 +303,7 @@ later failures emit a terminal Problem Details event. See the
 Enable the optional `openapi` feature. The primary path is a complete generated
 endpoint declaration, one shared `EndpointHandler`, and an `EndpointRouter` that
 registers routing and documentation together. The
-[People example](../../examples/people/README.md#graphql-and-fixed-endpoints)
+[People example](../../examples/people/http.md#graphql-and-fixed-endpoints)
 uses this path for reads, creation, PATCH, and domain errors.
 
 Generated endpoints already own the HTTP method, response alternatives, path, bindings, and projection.
@@ -337,22 +336,22 @@ and adds matching error metadata. `into_router()` serves the encoded document at
 export. Methods on one path share a correct 405 fallback and `Allow` listing only
 registered methods, with HEAD included for GET.
 
-Use `routes.route(endpoint, handler).call()?` when a header depends on the returned
-resource, a transaction needs finalization
-after execution, a transaction or snapshot must be acquired asynchronously and
-shared across all resolvers, an existing async
-Axum extractor supplies request resources, or you need a caller-owned execution
-budget and its usage stats. The shared factory deliberately supports synchronous,
-owned setup; ordinary reads and writes still belong in resolvers. The
-[Diesel example's handler](../../examples/diesel-async/src/server.rs) demonstrates
-using an existing identity extractor rather than implementing authentication here.
-The [compound mutation guide](../how-to/transact-mutations.md) demonstrates
-transaction finalization in the People application. Setup and commit failures can
-use `EndpointErrorKind::Application { source }` with the route's error policy;
-its resolver code selects the documented problem and its private cause is retained.
-A startup-defined endpoint
-without a method also needs `.method(...)`; a supplied method must agree with any
-endpoint declaration. These handlers can extract the registered endpoint:
+### Custom endpoint handlers
+
+Use `routes.route(endpoint, handler).call()?` when you need:
+
+- Async resource setup or an existing async extractor.
+- A transaction or snapshot shared across resolvers.
+- Work after execution, such as a transaction commit.
+- An explicit budget and its usage statistics.
+- Dynamic response headers that an automatic declaration can't supply.
+
+`route_with` supports synchronous, owned context setup. For custom setup and
+commit errors, use `EndpointErrorKind::Application { source }` with the route's
+error policy. See [compound transactions](../how-to/transact-mutations.md).
+
+A startup endpoint without a declared method needs `.method(...)`; a supplied
+method must agree with the declaration. Extract the registered endpoint by type:
 
 ```rust,ignore
 use std::sync::Arc;
@@ -377,52 +376,54 @@ before passing a document with no existing routes to the registry. Use
 `.metadata(EndpointMetadata { ... })` for per-operation annotations and additional
 middleware error responses. Policy-owned responses cannot be overridden.
 
-The extractor URL-decodes path/query values, preserves repeated query keys,
-checks nonempty bodies for JSON content type, parses JSON, and honors
-`DefaultBodyLimit`. Execution handles strict binding, storage, projection, and
-encoding. One `RouteOptions` extension configures budgets, timeouts, and cache
-constraints.
-GET/HEAD allow queries only, POST allows queries and mutations, and PUT/PATCH/DELETE
-allow mutations only. Register the latter with `Method::Put`, `Method::Patch`,
-or `Method::Delete`; they use the same path/query/JSON body bindings as POST.
-The application owns replacement/update/deletion semantics and must make PUT and
-DELETE effects idempotent. Successful output has no GraphQL envelope.
-Declare possible outcomes with `.responses(vec![Response::json(200),
-Response::json(201)])` in the build endpoint. Startup-defined endpoints use
-`Endpoint::with_responses`. JSON alternatives share the operation's output
-schema; each owns its headers, examples, and description. `Response::empty(204)`
-declares a bodyless outcome. Multiple alternatives require explicit selection.
+### Endpoint extraction and response selection
 
-Use `request.run(...)` to execute, then
-`request.respond(&endpoint, output).status(201).headers(headers).call()` to choose
-a declared outcome and supply dynamic headers. Required response headers are
-checked before construction. `request.execute(...)` selects a sole outcome;
-`route_with` requires an automatic outcome without required application headers.
-Enable `.conditional_get(true)` in build configuration (or `with_conditional_get()`
-at startup) for ETags, If-None-Match, and bodyless 304 on GET/HEAD. The policy
-shares its header/status declarations with OpenAPI and still executes on a hit.
-Configure representation-selection headers with `.vary(...)` / `with_vary(...)`.
-The People creation handler demonstrates a required Location header declared
-in `build.rs`. Responses preserve the completed cache constraints, including
-bodyless outcomes. `EndpointResponse::into_inner()` returns an Axum response. Use `into_output()`
-to retain typed cache constraints and headers for custom transport wrapping.
-202 still awaits execution: the application supplies its deferred-work queue.
+`EndpointRequest` decodes paths and query parameters, preserves repeated query
+keys, parses JSON bodies, and honors `DefaultBodyLimit`. Execution handles
+strict binding, storage, projection, and encoding. Successful output has no
+GraphQL envelope.
 
-`EndpointRouter` and `endpoint_route` explicitly authorize their registered method.
-On a plain Axum route, a declared GET permits GET/HEAD and a declared POST permits
-POST. That declaration is checked after HTTP extraction, so a wrong-method
-request with an invalid body can return 400, 413, or 415 before 405. Prefer
-`EndpointRouter` or `endpoint_route` to reject wrong methods before body extraction.
-After successful extraction, mismatches return 405 with the declaration's `Allow`.
-Declared PUT/PATCH/DELETE endpoints require a routing helper; a missing helper is
-a configuration error (500). Endpoints without a method declaration retain
-GET/HEAD/POST for queries and POST only for mutations on `any(handler)`.
-Without a helper, methods outside GET/HEAD/POST skip body and parameter extraction,
-leaving execution to select the method or configuration error. For manual assembly,
-`endpoint_route` builds a method filter and matching fallback for an ordinary
-Axum handler; use the same method for document registration.
-Mismatched manual route/operation kinds or conflicting endpoint declarations
-return 500 with typed configuration diagnostics, before resolver execution.
+For method compatibility, see [HTTP methods](openapi.md#http-methods-and-parameter-bindings).
+Your application owns update semantics, including idempotence for PUT and DELETE.
+
+| Response choice | API |
+| --- | --- |
+| Declare alternatives at build time | `.responses(...)`. |
+| Declare alternatives at startup | `Endpoint::with_responses(...)`. |
+| JSON with an output schema | `Response::json(status)`. |
+| No body | `Response::empty(status)`. |
+
+JSON alternatives share the operation's schema and can have separate headers,
+examples, and descriptions. Multiple alternatives need explicit or declared
+automatic selection.
+
+| Execution API | Result |
+| --- | --- |
+| `request.execute(...)` | Selects a sole automatic outcome. |
+| `request.run(...)`, then `request.respond(...).status(...).headers(...).call()` | Selects a declared outcome and supplies dynamic headers. |
+| `route_with` | Requires an automatic outcome without required application headers. |
+| `EndpointResponse::into_inner()` | Returns an Axum response. |
+| `EndpointResponse::into_output()` | Retains validated output, cache constraints, and headers for custom wrapping. |
+
+Required headers are checked before construction. Conditional GET and Location
+templates own their headers and status choices; see [response customization](responses.md#fixed-http-contracts).
+A `202` response still awaits execution; your application supplies any work queue.
+
+### Method enforcement
+
+Prefer `EndpointRouter` or `endpoint_route`: they reject wrong methods before
+body extraction and generate a matching `Allow` header.
+
+| Registration | Behavior |
+| --- | --- |
+| Routing helper | Authorizes the registered method; GET includes HEAD. |
+| Plain route with declared GET or POST | Checks the declaration after extraction; invalid bodies can fail before the method check. |
+| Declared PUT, PATCH, or DELETE without a helper | Configuration error (`500`). |
+| Undeclared endpoint on `any(handler)` | Queries allow GET/HEAD/POST; mutations allow POST. |
+| Conflicting method or operation declarations | Configuration error before resolver execution. |
+
+For manually assembled routes, keep the method used by `endpoint_route` and
+document registration in sync.
 
 Errors default to RFC 9457 `application/problem+json`, with `type`, `title`, and
 `status`. Generic server errors hide diagnostics. Client errors can include an

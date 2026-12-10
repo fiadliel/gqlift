@@ -1,7 +1,6 @@
 # Serve your API over HTTP
 
-Serve the greeting from your first query through an Axum HTTP endpoint. You will
-send the same query with `curl` and receive the same GraphQL response.
+Put your greeting API behind an Axum HTTP endpoint, then query it with `curl`.
 
 ## Before you begin
 
@@ -26,14 +25,16 @@ tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "sig
 
 ## 2. Create the HTTP server
 
-`#[snafu::report]` prints startup errors and their causes as readable messages.
-The server's `Resolver<schema::Definition>` prepares incoming operations for
-your generated schema. Enable `.runtime_documents(true)` to accept client query
-strings. In the HTTP handler, `GraphqlRequest` extracts the GraphQL request and
-its `execute` method runs it with the shared resolver, API, and request context.
-Set `.error_disclosure(ErrorDisclosure::Detailed)` while following this tutorial
-so validation errors explain mistyped fields and incorrect argument types.
-For production, omit this setting to use the default redacted messages.
+The server adds three pieces around your existing API:
+
+- `Resolver` selects and prepares incoming queries. `.runtime_documents(true)`
+  lets clients send query text.
+- `GraphqlRequest` extracts the request and executes it with your API and context.
+- `#[snafu::report]` prints startup failures with their causes.
+
+The example enables detailed validation messages to help you spot query mistakes.
+For production, omit `.error_disclosure(ErrorDisclosure::Detailed)` to use the
+default redacted messages.
 
 Create `src/main.rs`:
 

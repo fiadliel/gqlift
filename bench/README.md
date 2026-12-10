@@ -1,8 +1,8 @@
 # Benchmarks
 
-These opt-in tools measure execution, allocations, HTTP behavior, and compilation.
-Run them from the repository root with the documented dependencies installed.
-Use mise as the task entry point:
+Choose the probe that answers your question: compile time, execution cost,
+allocations, or HTTP behavior. Run commands from the repository root with the
+listed dependencies installed. Mise provides these entry points:
 
 | Task | Purpose |
 | --- | --- |

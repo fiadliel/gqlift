@@ -1,9 +1,8 @@
 # Expose compiled operations as MCP tools
 
-Expose precompiled GraphQL queries and mutations as typed Model Context
-Protocol (MCP `2026-07-28`) tools over stateless HTTP, sharing the same
-resolvers, loaders, guards, execution budgets, and authentication middleware as
-`/graphql`.
+Let MCP clients call your compiled queries and mutations over HTTP. The tools
+reuse your existing resolvers and request resources. This adapter supports
+stateless MCP `2026-07-28`.
 
 ## Prerequisites
 
@@ -37,10 +36,11 @@ fn main() {
 
 ## 2. Register compiled operations on `McpServer`
 
-Create one `McpServer` at startup and register each compiled operation as a
-`Tool`. Tool descriptions come from `operations.graphql`, input and output JSON
-Schemas come from `CONTRACT`, and `readOnlyHint` defaults to `true` for queries
-and `false` for mutations:
+Create one `McpServer` at startup and register your operations as tools.
+Descriptions come from the operation file; input and output schemas come from
+the generated contract. These snippets use the
+[People operations](../../examples/people/operations.graphql) and application-defined
+`AppState` and context setup:
 
 ```rust,ignore
 use std::{sync::Arc, time::Duration};
@@ -73,9 +73,9 @@ let mcp = Arc::new(mcp);
 
 ## 3. Mount `McpRequest` in Axum
 
-Put `McpRequest` last in an ordinary Axum handler. Any Axum authentication
-extractor or Tower middleware (such as `huskarl-axum`'s `ValidatorLayer` and
-`ValidatedToken<Claims>`) works on `/mcp` the same way it works on `/graphql`:
+Put the body-consuming `McpRequest` last in your Axum handler. Reuse your
+existing authentication middleware and build fresh request resources in
+`app.context`:
 
 ```rust,ignore
 use axum::{Extension, Router, extract::State, routing::post};
@@ -108,8 +108,9 @@ clients that omit `Origin`.
 
 ## 4. Verify discovery and tool calls
 
-Send a `server/discover` request with the required `2026-07-28` headers and
-`_meta` block:
+Start your application with its usual command. Once it's listening at
+`127.0.0.1:3000`, send a discovery request from another terminal. Keep the
+protocol headers and `_meta` block; the adapter requires both:
 
 ```sh
 curl --silent --show-error http://127.0.0.1:3000/mcp \

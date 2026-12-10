@@ -1,8 +1,8 @@
 # Operation resolution and HTTP policy
 
-Reference for `gqlift-server` operation lookup, plan caching, borrowed inputs,
-and transport-independent execution. For an introduction and a runnable
-example, see the [crate README](../../crates/gqlift-server/README.md).
+Look up operation selection, document matching, plan caching, and execution
+dispatch. For a runnable example, use the
+[server quickstart](../../crates/gqlift-server/README.md).
 
 ## Operation lookup
 
@@ -28,22 +28,17 @@ Standard requests supply `query` and use `operationName` only to select an
 operation within that document. Direct Rust registered-name lookup is independent
 of this HTTP policy.
 
-Enable the `interpreter` feature and explicitly set
-`.runtime_documents(true)` to accept formatting variants and arbitrary
-documents. Runtime interpretation is an instance policy: omitting that setter
-allows only exact registered documents, even when Cargo feature unification
-compiles the interpreter into the application. `.capacity(1024)` controls the
-successful plan cache size and is the default. Zero disables caching. The
-generator pairs runtime metadata with the definition's dispatch. `.build()`
-rejects runtime documents when the schema was generated without runtime dispatch.
-Validation messages default to `ErrorDisclosure::Redacted`, which returns a
-generic explanation for schema-dependent errors and retains short explanations
-for document-only errors, such as undeclared variables or duplicate operation
-names. Both forms include query locations. For development or trusted clients,
-set `.error_disclosure(gqlift_server::ErrorDisclosure::Detailed)` to include
-schema names and expected types. This setting is independent of introspection
-access. Both modes omit suggestions, schema excerpts, and terminal formatting;
-syntax errors retain their request-specific explanations.
+| Runtime setting | Contract |
+| --- | --- |
+| Cargo `interpreter` feature | Makes preparation available; doesn't enable it for a resolver. |
+| `.runtime_documents(true)` | Accepts formatting variants and arbitrary documents. Requires generated runtime dispatch. |
+| `.capacity(n)` | Bounds successful cached entries; default `1024`, `0` disables caching. |
+| `.error_disclosure(ErrorDisclosure::Detailed)` | Includes schema names and expected types in validation messages. Default is `Redacted`. |
+
+`.build()` rejects runtime documents when dispatch wasn't generated.
+Disclosure is independent of introspection. Both modes retain locations and
+omit suggestions, schema excerpts, and terminal formatting. See
+[validation disclosure](http.md#validation-error-disclosure).
 
 `Resolved::execute` uses the generated `gqlift::schema::Executable` contract
 to bind, execute, and encode while application context and loaders remain
@@ -96,22 +91,21 @@ is decoded into owned strings. The existing
 Use `http::Request::resolve_get_with_options` to reject selected mutations with
 405 before binding or execution.
 
-`http::MediaType` validates JSON POST media types, negotiates Accept ranges, and
-encodes request errors. `application/graphql-response+json` uses HTTP 400 for
-invalid JSON or GraphQL syntax, and HTTP 422 for malformed envelopes, document
-validation, operation selection, and variable coercion errors. Execution responses
-containing both `data` and `errors` use the non-standard HTTP 294 only with
-`application/graphql-response+json`, including `data: null`. With `application/json`,
-those same execution results use HTTP 200. Successful execution without errors
-uses HTTP 200 with either media type. Responses retain `execution_status`, and
-`Response::cache_control` forces no-store for request and field errors even when
-an adapter copies a query's cache policy onto a legacy 200 response.
-Non-2xx responses always use `application/graphql-response+json`. Response content
-types include `charset=utf-8`. Framework adapters enforce body limits, allowed
-methods, timeouts, and context construction, and transfer encoded bytes into
-their response body. Document-enabled schemas support introspection through the
-same dynamic dispatch and plan cache. HTTP listeners, request batching, and
-multipart uploads are not implemented here.
+`http::MediaType` validates JSON content types, negotiates `Accept`, and
+encodes request errors. It selects status from execution metadata without
+parsing the response body.
+
+| Outcome | HTTP behavior |
+| --- | --- |
+| Success without field errors | `200` for either supported JSON media type. |
+| Field errors, including `data: null` | `294` for `application/graphql-response+json`; `200` for `application/json`. Always `no-store`. |
+| Invalid JSON or GraphQL syntax | `400`. |
+| Invalid envelope, document, selection, or variables | `422`. |
+| Any non-2xx response | Uses `application/graphql-response+json`. |
+
+Content types include `charset=utf-8`. Adapters supply method and body limits,
+timeouts, resource construction, and the listener. For the full status catalog,
+see [HTTP status codes](http.md#http-status-codes).
 
 ## Streaming execution
 
@@ -124,27 +118,24 @@ or `Break(())` to unsubscribe. Awaiting that callback applies backpressure. Drop
 the execution future cancels setup, event work, and the source. This API adds no
 server runtime or background tasks and preserves borrowed variables and context.
 
-`sse::for_post` shares Accept quality/exclusion handling and JSON content-type
-validation with the JSON endpoint. `sse::subscription_error` preserves public
-messages and extensions while omitting private backend causes. The Axum adapter
-implements GraphQL-over-SSE distinct-connections POST framing and keep-alives.
-Runtime subscriptions require `.runtime_subscriptions(true)` on the resolver
-builder in addition to an interpreter. The default accepts only registered
-subscription documents, including normalized matches; query and mutation
-interpretation remains independent. Rejected documents produce
-`runtime_subscriptions_disabled` before source setup and aren't cached.
-Once enabled, runtime plans dispatch their selected source automatically, including scalar,
-list, interface, and union roots. `Resolved::subscribe_with_options` applies fresh
-resolver-call, list-item, and response-byte limits to each event (exhaustion produces an event
-error and leaves the source available for later events) and optional timeouts to
-source setup and per-event execution (a timeout terminates the stream). Idle
-waits between source events and overall stream lifetime remain application controlled.
-`ws` implements runtime-independent `graphql-transport-ws` message decoding,
-raw JSON response framing, initialization state, and operation ID tracking.
-The Axum adapter's optional `ws` feature supplies sockets, authentication hooks,
-bounded output, concurrent operations, heartbeats, and cancellation. Both transports
-share subscription error encoding through `streaming::subscription_error` (also
-re-exported by `sse`). SSE reservations/multiplexing remain future work.
+| Streaming API or policy | Behavior |
+| --- | --- |
+| `sse::for_post` | Negotiates SSE and validates JSON content type. |
+| `streaming::subscription_error`, also exported by `sse` | Encodes public error details without private causes. |
+| `.runtime_subscriptions(true)` | Allows unregistered subscriptions in addition to query interpretation. |
+| `Resolved::subscribe_with_options` | Applies fresh budgets per event and timeouts to setup and event execution. |
+
+Without the subscription opt-in, unregistered documents fail before setup with
+`runtime_subscriptions_disabled` and aren't cached. Registered matches still
+work. Runtime plans dispatch scalar, list, interface, and union roots.
+
+Budget exhaustion produces an event error and leaves the source available.
+Setup or event timeout terminates the stream. Idle waits and total lifetime
+remain application-controlled.
+
+The runtime-independent `ws` module handles protocol messages, initialization,
+and operation IDs. Axum adds sockets, authentication callbacks, bounded output,
+heartbeats, and cancellation. See the [transport reference](http.md).
 
 ## Errors, limits, and introspection
 

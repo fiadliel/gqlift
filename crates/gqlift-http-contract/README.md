@@ -1,16 +1,13 @@
 # gqlift-http-contract
 
-Shared HTTP endpoint declarations and validation for Gqlift. This crate defines
-methods, input binding locations, response alternatives, and route-template
-rules used by both the build-time generator and runtime endpoint registration.
-The shared rules keep generated endpoints and their OpenAPI descriptions in sync.
+Define and validate HTTP endpoint declarations. The generator and runtime
+share these method, binding, response, and path-template rules to keep routes
+and OpenAPI in sync.
 
-This is a support crate for compiler and adapter development. For an application,
-use the re-exported declarations in
-[`gqlift-build::endpoints`](../gqlift-build/src/endpoints.rs) and
-[gqlift-openapi](../gqlift-openapi/README.md). Start with
-[Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md) for a complete
-application path.
+This crate supports compiler and adapter development. In an application, use
+the declarations re-exported by `gqlift-build::endpoints` or
+[gqlift-openapi](../gqlift-openapi/README.md). For setup, follow
+[Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md).
 
 ## Validate a route declaration
 

@@ -1,14 +1,16 @@
 # Loader architecture
 
-This document explains how `gqlift-loader` works internally: how the operation
-driver coordinates batching without timers or background tasks, how load futures
-avoid per-key waker allocations, how cache generations keep invalidation safe,
-and how lifecycle errors are detected.
+Understand the cooperative driver, shared wakers, cache generations, and
+lifecycle checks. For application code, use the
+[loader quickstart](../../crates/gqlift-loader/README.md) or
+[batching guide](../how-to/batch-reads.md).
 
-For public API usage and examples, see the
-[crate README](../../crates/gqlift-loader/README.md) and the
-[batch reads guide](../how-to/batch-reads.md). For how the GraphQL engine pairs
-the loader with columnar storage, see [Engine architecture](architecture.md).
+| Question | Section |
+| --- | --- |
+| What drives batches? | [Cooperative driver loop](#cooperative-driver-loop). |
+| What keeps a row alive? | [Loaded and projected handles](#loadedv-and-projectedv-t). |
+| How does invalidation work? | [Cache epochs and generations](#cache-epochs-entry-generations-and-invalidation). |
+| What happens on cancellation or misuse? | [Lifecycle safety](#lifecycle-safety-cancellation-and-misuse-detection). |
 
 ## Design goals and module layout
 

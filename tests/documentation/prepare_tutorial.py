@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble the runtime README followed by its linked CLI lesson, in isolation."""
+"""Assemble the first-query tutorial with its own dependency features."""
 
 import json
 from pathlib import Path
@@ -30,26 +30,9 @@ def local_dependency(match):
     return f"{name} = {{ path = {json.dumps(str(crate))}"
 
 
-def check_axum_examples():
-    readme = ROOT / "crates/gqlift-axum/README.md"
-    tutorial = ROOT / "docs/tutorials/serve-graphql.md"
-    for name in ("axum-dependencies", "server-main", "http-query"):
-        if snippet(readme, name) != snippet(tutorial, name):
-            raise AssertionError(f"Axum README differs from the HTTP lesson: {name}")
-
-
 def main():
-    check_axum_examples()
-    readme = ROOT / "crates/gqlift/README.md"
-    handoff = re.search(
-        r"\[first-query lesson\]\(([^)#]+)#5-run-a-query-from-a-cli\)",
-        readme.read_text(),
-    )
-    if handoff is None:
-        raise ValueError("The runtime README must identify its CLI lesson")
-    tutorial = (readme.parent / handoff.group(1)).resolve()
-
-    manifest = snippet(readme, "runtime-manifest")
+    tutorial = ROOT / "docs/tutorials/getting-started.md"
+    manifest = snippet(tutorial, "cli-manifest")
     manifest, replacements = re.subn(
         r'^([\w-]+) = \{ git = "https://github\.com/fiadliel/gqlift\.git", '
         r'branch = "main"',
@@ -58,7 +41,7 @@ def main():
         flags=re.M,
     )
     if not replacements:
-        raise ValueError("Expected Gqlift Git dependencies in the README manifest")
+        raise ValueError("Expected Gqlift Git dependencies in the tutorial manifest")
 
     # Keep feature resolution separate from the documentation test package.
     # Reuse the workspace's dev profile and target directory to retain its cache.
@@ -70,12 +53,12 @@ def main():
     if profile is None:
         raise ValueError("Missing workspace dev profile")
     manifest += "\n[workspace]\n\n" + profile.group(0)
-    directory = ROOT / "target/documentation/readme-handoff"
+    directory = ROOT / "target/documentation/first-query"
     files = {
         "Cargo.toml": manifest,
-        "schema.graphql": snippet(readme, "runtime-schema"),
-        "build.rs": snippet(readme, "runtime-build"),
-        "src/lib.rs": snippet(readme, "runtime-library"),
+        "schema.graphql": snippet(tutorial, "schema"),
+        "build.rs": snippet(tutorial, "cli-build"),
+        "src/lib.rs": snippet(tutorial, "library"),
         "examples/cli.rs": snippet(tutorial, "cli-main"),
     }
     for name, contents in files.items():
@@ -84,8 +67,7 @@ def main():
         if not path.exists() or path.read_text() != contents:
             path.write_text(contents)
     shutil.copyfile(ROOT / "Cargo.lock", directory / "Cargo.lock")
-    print("Axum README matches the HTTP lesson.")
-    print(f"Prepared isolated README-to-CLI application in {directory}")
+    print(f"Prepared isolated first-query application in {directory}")
 
 
 if __name__ == "__main__":

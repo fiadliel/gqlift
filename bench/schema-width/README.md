@@ -1,10 +1,8 @@
 # Wide objects with sparse queries
 
-This opt-in check targets the shape reported in
-[async-graphql issue #1842](https://github.com/async-graphql/async-graphql/issues/1842):
-a schema object with roughly 1,800 fields, while requests select only a handful.
-The issue reports runtime allocation growth with the declared field count.
-Compiling and returning correct JSON alone would not check that failure mode.
+Measure allocations when requests select a few fields from a large object.
+The probe covers the shape reported in [async-graphql issue #1842](https://github.com/async-graphql/async-graphql/issues/1842),
+including runtime allocation growth as the schema widens.
 
 Run from the repository root with cached dependencies:
 

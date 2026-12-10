@@ -1,12 +1,13 @@
 # Add OpenTelemetry or Fastrace tracing
 
-Instrument Gqlift operations, preparation phases, and selected resolvers using
-OpenTelemetry, Fastrace, or both—with zero overhead on unselected resolvers.
+Trace operations, query preparation, and selected resolvers with OpenTelemetry,
+Fastrace, or both. Start with an existing Gqlift application and a configured
+tracing provider.
 
 ## 1. Enable coverage and backend features
 
-In `Cargo.toml`, combine the **coverage** features you want with one or both
-**backend** features on `gqlift`:
+In `Cargo.toml`, choose what to trace and where to send the spans. This example
+enables all three coverage features and the OpenTelemetry backend:
 
 ```toml
 [dependencies]
@@ -28,8 +29,8 @@ gqlift = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", feat
 
 ## 2. Allowlist instrumented resolvers in `build.rs`
 
-Resolver instrumentation is opt-in per concrete `Object.field` coordinate so
-trivial scalar fields pay no tracing overhead:
+If you enabled `telemetry-resolvers`, select fields by their `Object.field`
+name in `build.rs`. Leave fields out when you don't need spans for them:
 
 ```rust,no_run
 fn main() {
@@ -75,6 +76,13 @@ telemetry::with_options(options, async {
 - For **Fastrace**, wrap the request in your root Fastrace span using
   `fastrace::future::FutureExt::in_span`; without an active Fastrace parent,
   the Fastrace backend emits no spans.
+
+## Check the result
+
+Send a request that reaches an instrumented field and inspect your tracing
+backend. You should see an operation span and selected resolver spans, up to
+`max_resolver_spans`. If Fastrace emits nothing, check that the request has an
+active parent span.
 
 ## Related guides
 

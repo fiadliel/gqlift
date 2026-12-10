@@ -1,7 +1,7 @@
 # Batch nested reads with a second loader
 
-Add a teams loader alongside the people loader. You will combine them in a
-named set and resolve both people's team with one backend lookup.
+Add a teams loader so Ada and Grace can share one team lookup. You'll combine
+the two loaders in a named set.
 
 ## Before you begin
 
@@ -183,9 +183,8 @@ Press **Ctrl+C** in that terminal to stop the server.
 
 ## Next steps
 
-You have built an API from its schema, served it over HTTP, compiled an
-operation, returned domain models, and batched reads across nested fields.
-For further tasks, choose the guide that matches your application:
+Your API now batches both person and team reads. Choose a next step that fits
+what you're building:
 
 - Add writes with [Transact compound mutations](../how-to/transact-mutations.md).
 - Explore the [People example](../../examples/people/README.md) to see tenant

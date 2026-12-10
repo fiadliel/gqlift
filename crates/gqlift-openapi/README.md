@@ -1,14 +1,13 @@
 # gqlift-openapi
 
-Expose a compiled Gqlift operation as a fixed JSON endpoint and describe it in
-OpenAPI. HTTP path, query, and body inputs become GraphQL variables; execution
-uses your existing resolvers, request data, and loaders. An optional projection
-returns one root field directly, without a GraphQL response envelope.
+Serve compiled operations as fixed JSON endpoints and describe them in
+OpenAPI. HTTP inputs supply the variables, and your existing resolvers handle
+the request. A projection can return one root value without a GraphQL envelope.
 
-Use this crate when an API needs REST endpoints alongside GraphQL, or when you
-want OpenAPI descriptions for generated clients. It provides endpoint execution
-and document generation; [gqlift-axum](../gqlift-axum/README.md) supplies HTTP
-routing and extraction.
+This crate executes endpoints and generates documents.
+[gqlift-axum](../gqlift-axum/README.md) adds HTTP extraction and routing. See
+[GraphQL and REST from one schema](../../docs/explanation/graphql-and-rest.md)
+for the design.
 
 ## Before you begin
 
@@ -86,72 +85,9 @@ The `{name}` placeholder binds the operation's `$name` variable. The same
 `Endpoint` validates those inputs during execution and describes them in the
 OpenAPI document. Document generation happens at startup or export time.
 
-### Generated OpenAPI document
-
-The example then prints this complete OpenAPI document:
-
-```json
-{
-  "components": {
-    "schemas": {
-      "greet.ResponseBody": {
-        "type": "string"
-      }
-    }
-  },
-  "info": {
-    "title": "Greetings API",
-    "version": "1.0.0"
-  },
-  "openapi": "3.1.0",
-  "paths": {
-    "/greetings/{name}": {
-      "get": {
-        "operationId": "greet",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "default": "World",
-              "minLength": 1,
-              "type": "string"
-            },
-            "style": "simple"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/greet.ResponseBody"
-                }
-              }
-            },
-            "description": "Successful operation data",
-            "headers": {
-              "Cache-Control": {
-                "description": "Completed execution and transport cache constraints.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-The path binding makes `name` a required string parameter. The response schema
-is a string because `.project("greeting")` returns that field directly. Both
-schemas come from the compiled operation; you don't write them separately.
+The example also prints the OpenAPI document. Check that it describes a
+required string path parameter named `name` and a string response. The response
+is a string because `.project("greeting")` selects that field directly.
 
 ## Serve it over HTTP
 
@@ -169,7 +105,7 @@ need both `openapi` and `sse` on the Axum adapter.
 
 - [Endpoint contract reference](../../docs/reference/openapi.md): bindings,
   projections, status and header declarations, conditional GET, and error mapping.
-- [TypeScript exactly-one inputs](../../docs/reference/openapi.md#typescript-exactly-one-inputs):
+- [TypeScript exactly-one inputs](../../docs/how-to/generate-typescript-client.md):
   client-generator configuration for GraphQL `@oneOf` inputs.
 - [GraphQL and REST from one schema](../../docs/explanation/graphql-and-rest.md).
-- [People example](../../examples/people/README.md#graphql-and-fixed-endpoints).
+- [People example](../../examples/people/http.md#graphql-and-fixed-endpoints).

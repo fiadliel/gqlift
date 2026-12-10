@@ -1,6 +1,7 @@
 # Custom scalar binding allocations
 
-Run the opt-in probe from the repository root:
+Count allocations and codec parses during scalar binding. Run the opt-in
+probe from the repository root:
 
 ```sh
 cargo bench -p gqlift-codegen-tests --bench scalar-binding --profile dev

@@ -1,13 +1,15 @@
 # Run your first GraphQL query
 
-Create a GraphQL application in Rust from an empty directory. You will define a
-schema, generate typed resolver contracts, and run a query from a CLI. By the
-end, your resolver will return a greeting using a name supplied in variables.
+Build a small API that greets someone by name. You'll write a GraphQL schema,
+implement one Rust resolver, and run it from a CLI.
 
 ## Before you begin
 
-Install Rust 1.100 or later and Git. You need basic familiarity with Rust,
-Cargo, and async functions. Use a POSIX shell such as Bash or Zsh.
+You'll need:
+
+- Rust 1.100 or later and Git.
+- Basic familiarity with Rust, Cargo, and async functions.
+- A POSIX shell, such as Bash or Zsh.
 
 This tutorial uses Git dependencies from Gqlift's `main` branch, so you don't
 need a local Gqlift checkout or a database.
@@ -61,11 +63,9 @@ type Query {
 
 ## 3. Generate resolver contracts
 
-Cargo runs `build.rs` before compiling your crate. `Compiler` validates
-`schema.graphql`, writes generated Rust bindings to `OUT_DIR/schema.rs`, and
-tracks file changes. Setting `.runtime_dispatch(true)` emits the dispatch table
-needed to execute runtime query strings. If compilation fails,
-`compile_or_exit()` prints a diagnostic report and exits with status 1.
+Cargo runs `build.rs` to check your schema and generate Rust bindings.
+`.runtime_dispatch(true)` adds support for query text supplied at runtime;
+you'll use that to run your first query.
 
 Create `build.rs` beside `Cargo.toml`:
 
@@ -86,14 +86,12 @@ A resolver supplies the value of a GraphQL field. You implement the generated
 contracts on your `Api` type:
 
 - `gqlift::include_schema!()` brings the generated bindings into `pub mod schema`.
-- `schema::Schema` binds your `Api` type to per-request data (`Request`) and
-  loaders (`Loaders`). Both are `()` here: this greeting needs neither request
-  data nor loaders. You can also read a backend directly from a resolver.
-- `schema::objects::Query` requires one async method per field on `Query`.
-  The generated field context, `cx`, provides arguments through `cx.args`.
-  `cx.args.name` is already validated as `&str`. The return type, `Cow<'a, str>`,
-  lets you return borrowed text or an owned string; use `Cow::Owned` for the
-  greeting you construct here.
+- `schema::Schema` sets the request data and loaders. Both are `()` because
+  this greeting doesn't need them.
+- `schema::objects::Query` requires an async resolver for each query field.
+- `cx.args.name` is the validated name, passed as `&str`.
+- `Cow<'a, str>` can hold borrowed or owned text. This resolver builds a new
+  string, so it returns `Cow::Owned`.
 
 Replace `src/lib.rs` with the following code:
 
@@ -124,11 +122,12 @@ impl schema::objects::Query for Api {
 
 ## 5. Run a query from a CLI
 
-Next, run the resolver without a network server. `ResolverContext` holds the
-request data and loaders; its default value supplies `()` for both here.
-The interpreter's `prepare` method validates a query and selects its named
-operation. `dynamic::run` executes the prepared operation with the supplied
-variables and context. `block_on` runs that async work from a synchronous `main`.
+You can run a resolver without a server. The CLI uses:
+
+- `ResolverContext::default()` for the empty request data and loaders.
+- `prepare` to validate the query and select its named operation.
+- `dynamic::run` to execute it with variables.
+- `block_on` to run the async work from `main`.
 
 The query declares a `$name` variable with a default of `"World"`. The JSON
 variables object supplies a value separately from the query text.
@@ -192,9 +191,6 @@ greeting to `"Hello, World!"`, then rerun the CLI. The operation's default
 Restore the variables and assertion to `Ada` before continuing.
 
 ## Next steps
-
-You have defined a schema, implemented its generated resolver contract, and
-executed a query with variables.
 
 Continue with [Serve your API over HTTP](serve-graphql.md) to send the same query
 from an HTTP client. Keep this crate; the next lessons build on it.

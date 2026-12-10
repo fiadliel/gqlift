@@ -1,8 +1,7 @@
 # HTTP, SSE, and WebSocket transport
 
-Reference for `gqlift-server` and `gqlift-axum` HTTP request handling, status
-codes, preparation limits, execution budgets, caching, GraphQL-over-SSE, and
-GraphQL-over-WebSocket.
+Look up request formats, status codes, limits, caching, and streaming policy
+for `gqlift-server` and `gqlift-axum`.
 
 For framework integration details, see the [Axum adapter API](axum.md).
 For operation lookup and borrowed-input APIs, see
@@ -49,6 +48,7 @@ overriding a single field on a route.
 | `operationName` | String | Selects an operation in `query`, or selects a registered name when `query` is omitted. |
 | `variables` | Object | Operation variables. Omission or `null` supplies an empty object. |
 | `extensions` | Object | Accepted and ignored (APQ is not implemented). |
+| `onError` | String | Experimental `PROPAGATE` (default) or `NULL`; see [error behavior](errors.md#client-selected-error-behavior-onerror). |
 
 ### GET and HEAD
 

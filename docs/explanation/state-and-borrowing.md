@@ -1,41 +1,35 @@
 # Application state, models, and borrowing
 
-Gqlift separates your GraphQL schema from your Rust domain types and HTTP
-framework. Understanding where state lives and how values are borrowed helps you
-design clean, low-allocation resolvers.
+Your API needs shared services, request data, and values to return. Gqlift
+keeps those roles separate so you can change your GraphQL schema without
+changing your domain models.
 
 ## Why domain models implement no GraphQL traits
 
-In code-first GraphQL libraries, you annotate domain structs with derive macros
-and trait implementations. That couples your database or domain layer to your
-API schema and makes it harder to expose the same domain model through multiple
-schemas or views.
+The generated `schema::Schema` trait maps a GraphQL object to a Rust type:
+`type ModelPerson = Person`. Field resolver traits live on your `Api` type.
+`Person` can stay a plain struct that your database and other APIs also use.
 
-In Gqlift, `schema::Schema` maps each GraphQL object to an ordinary Rust type
-(such as `type ModelPerson = Person`). Generated traits under
-`schema::objects` live on your `Api` type, not on the model. Your domain types
-stay plain Rust structs without GraphQL dependencies.
+This also lets two GraphQL objects expose different views of the same model.
+The schema defines the public fields; the model doesn't have to mirror them.
 
 ## Three places for application state
 
-Every resolver receives an explicit, copyable field context (`cx`) that
-separates state by lifetime:
+A resolver's field context, usually called `cx`, gives you access to state:
 
-| Location | Lifetime and role | Examples |
+| Location | Put this here | Typical lifetime |
 | --- | --- | --- |
-| `&self` (API value) | Process-wide shared services. | Database pools, HTTP clients, configuration. |
-| `cx.request` (`Schema::Request`) | Per-request state. | Authenticated user, tenant, deadline, transaction, optional request allocator. |
-| `cx.loaders` (`Schema::Loaders`) | Per-request batched reads and cache. | Fresh `Loader<S>` instances scoped to this request's identity. |
+| `&self` | Database pools, HTTP clients, configuration. | Shared across requests. |
+| `cx.request` | User identity, tenant, deadline, transaction. | One request. |
+| `cx.loaders` | Batched reads and cached outcomes. | One request and access scope. |
 
-For why loaders participate in execution separately from request data, see
-[Why loaders have a dedicated API slot](batching-and-mutations.md#why-loaders-have-a-dedicated-api-slot).
-For their cache lifetime and identity rules, see
-[Cache freshness after writes](batching-and-mutations.md#cache-freshness-after-writes).
+Loaders have their own slot because execution must drive their queues while
+resolvers wait. A loader stored only in request data won't be registered with
+that driver. See [why loaders have a dedicated slot](batching-and-mutations.md#why-loaders-have-a-dedicated-api-slot).
 
 ### Owning vs. reference-valued `ResolverContext`
 
-`ResolverContext<C, L>` bundles `request` and `loaders` into one value that you
-pass by reference (`&context`) to execution:
+`ResolverContext` bundles request data and loaders. It can own them:
 
 ```rust
 use gqlift::ResolverContext;
@@ -45,8 +39,7 @@ let loaders = ();
 let context = ResolverContext { request, loaders };
 ```
 
-If `request` and `loaders` already have separate owners, construct a
-reference-valued context instead:
+Or it can borrow values that already have owners:
 
 ```rust
 use gqlift::ResolverContext;
@@ -59,65 +52,47 @@ let context = ResolverContext {
 };
 ```
 
-In both forms, pass `&context` to execution and keep it alive until response
-encoding finishes. Execution never clones your request state or loader caches,
-and `ResolverContext::default()` is available whenever both `C` and `L`
-implement `Default`.
+Either way, execution borrows `&context`. Keep it alive until response encoding
+finishes. Execution doesn't clone your request state or loader caches.
 
-`ResolverContext` holds application resources only. Per-execution response
-cache policy (`cx.response`) lives in generated execution storage and resets on
-every run, so reusing a context can never leak cache headers from an earlier
-response.
+Response cache policy lives in execution storage and resets on each run.
+Reusing a context doesn't carry response headers into the next execution.
 
 ## Borrowing data through execution and encoding
 
-GraphQL responses often contain many strings that already exist in loaded
-models, request context, or variables. Copying every string into owned `String`
-values wastes allocations.
+A person's name often already exists in a loaded model. Returning
+`Cow::Borrowed(&cx.parent.name)` lets the encoder read it there; you don't
+need to allocate another string. A newly computed greeting uses `Cow::Owned`.
 
-Gqlift stores resolved models in reusable per-field `Vec<Model>` columns and
-freezes each column into `&[Model]` before descendant resolvers run. Because
-the frozen slice stays alive until JSON encoding finishes, scalar resolvers
-returning `Cow<'a, str>` can return `Cow::Borrowed(&cx.parent.name)` without
-copying. When a resolver computes a new string, it returns `Cow::Owned(...)`.
+This works because Gqlift keeps resolved models alive while child fields run
+and the response is encoded. It stores models in per-field vectors, then
+freezes them into slices for child resolvers to borrow.
 
-The same lifetime rule applies when you use the low-level `execute` API with
-reusable `Storage`: keep `Inputs`, `&api`, `&context`, and `Storage` alive
-until `Response::encode_into` finishes, then drop the response. Storage retains
-its allocated model-vector capacity for the next execution and clears old
-models when the next execution begins (or when you explicitly reset it).
+With the low-level `execute` API, you own that lifetime: keep inputs, the API,
+context, and `Storage` alive through `Response::encode_into`. Drop the response
+before reusing storage. Storage retains vector capacity for the next run.
+
+For resolver code, see [Borrow strings](../how-to/borrow-strings.md).
 
 ## Projections and independent child ownership
 
-An object field must return the model type selected by your `schema::Schema`
-binding. An embedded `Address` and an `Arc<Address>` therefore need different
-ownership choices, even if they expose the same GraphQL fields.
+An object resolver returns the model type you chose in `schema::Schema`.
+For nested objects, that choice determines what stays alive:
 
-An owning projection keeps a parent handle and selects a reference to data
-inside it. This lets an embedded, non-`Clone` address stay available after other
-owners are dropped, without copying its data. The retained storage depends on
-the handle: `gqlift_loader::Projected` keeps the entire loaded batch alive,
-including rows and members unrelated to the selected child.
+| Choice | What it keeps alive | Tradeoff |
+| --- | --- | --- |
+| Copy or clone the child | The returned child value. | Simple, but cloning can copy data and allocate. |
+| Clone an `Arc<Child>` | The shared child. | Increments a reference count without copying the child. |
+| Project from an owning parent handle | The parent owner and its selected child. | Avoids copying the child, but can retain unrelated parent data. |
 
-If the parent already stores an `Arc<Team>`, cloning that member gives the child
-resolver its own shared team handle. This increments the reference count without
-cloning the `Team`, and lets the child outlive its parent without retaining the
-parent's unrelated data. Other owners, including execution storage, may still
-retain the parent until they release it.
+For example, `gqlift_loader::Projected` retains the entire loaded batch.
+Cloning that projection retains the same owner again; it doesn't detach the
+child or guarantee an allocation-free conversion.
 
-Cloning a projection has different behavior: it retains the projection's owner
-again. It does not detach the child. Cloning a plain struct or a `Vec` can copy
-data and allocate, depending on the type's `Clone` implementation. Copying a
-small `Copy` object can be cheaper than retaining a parent through another
-handle. Projection costs also depend on the handle implementation; avoiding a
-model clone does not guarantee an allocation-free conversion.
+Parent types also affect reuse: `Projected<Person, Address>` and
+`Projected<Company, Address>` are different Rust types. One GraphQL model
+binding needs a common wrapper for them. An `Arc<Address>` has the same type
+regardless of where the address came from.
 
-The parent type also affects reuse. `Projected<Person, Address>` and
-`Projected<Company, Address>` are different Rust types, even when both expose
-the same GraphQL object. One model binding must accommodate both origins, for
-example through an application wrapper or enum. An independently shared
-`Arc<Address>` has the same type regardless of its parent.
-
-The practical choice depends on where the child is stored and how long you
-need its owner. See [Expose model fields](../how-to/expose-model-fields.md) for
-the implementation steps.
+Choose based on your data's ownership and how long you need it. See
+[Expose model fields](../how-to/expose-model-fields.md) for implementation options.

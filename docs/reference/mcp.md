@@ -1,7 +1,7 @@
 # MCP `2026-07-28` transport and tool reference
 
-Reference for `gqlift-mcp` and `gqlift-axum`'s `mcp` feature, which expose
-precompiled GraphQL operations as stateless Model Context Protocol (MCP) tools.
+Look up the protocol, schemas, headers, and errors used by `gqlift-mcp` and
+`gqlift-axum/mcp`. These adapters expose compiled operations as stateless tools.
 
 For a step-by-step setup guide, see
 [Expose compiled operations as MCP tools](../how-to/expose-mcp-tools.md).

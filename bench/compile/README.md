@@ -125,6 +125,6 @@ checkout. The operation-contract schema and Rust fixture remain in `contracts/`
 because normal codegen tests generate and compile them.
 
 For build configuration advice, see the
-[compiler build settings](../../docs/reference/compiler.md#development-builds).
+[compiler build settings](../../docs/how-to/speed-up-builds.md).
 For contributor validation, see the
 [development guide](../../docs/development/README.md#build-feedback).

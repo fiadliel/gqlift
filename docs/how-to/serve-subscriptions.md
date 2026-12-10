@@ -123,20 +123,27 @@ impl schema::objects::Subscription for Api {
 }
 ```
 
-The generated method name starts with `subscribe_`. Its field context provides
-arguments and setup request state. The separate `setup_loaders` parameter
-provides loaders for setup checks. Register the receiver before awaiting any
-existence or authorization check so events can queue during that check. Setup
-loaders are dropped after the source opens; the source can borrow the API and
-setup request state for its lifetime, `'a`.
+The source resolver has a few lifecycle rules:
 
-`Source<'a, T>` yields `SourceEvent<T>`. Return
-`SourceEvent::Event(Ok(value))` with the field's value type: `Cow<'a, str>` for
-this string field, or your model for an object field. You don't need to wrap
-models in `Arc`; generated event execution handles shared ownership internally.
-An `Event(Err(error))` produces a field error and lets the subscription
-continue. `SourceEvent::Failed(error)` ends the subscription. In this example,
-a subscriber that falls behind the channel's capacity gets a terminal error.
+- Its name starts with `subscribe_`.
+- Its field context carries arguments and setup request state.
+- `setup_loaders` serves setup checks and is dropped after the source opens.
+- The source can borrow the API and setup request state for its lifetime, `'a`.
+
+Register the receiver before awaiting authorization or existence checks so
+events can queue during those checks.
+
+`Source<'a, T>` yields events with the field's value type. You don't need to
+wrap object models in `Arc`; generated event execution handles sharing.
+
+| Yield | Effect |
+| --- | --- |
+| `SourceEvent::Event(Ok(value))` | Execute an event with the value. |
+| `SourceEvent::Event(Err(error))` | Report a field error and keep listening. |
+| `SourceEvent::Failed(error)` | End the subscription. |
+
+This example ends the subscription if the receiver falls behind the channel's
+capacity.
 
 ## 3. Mount the SSE handler
 
@@ -235,7 +242,7 @@ For a browser client, use a `fetch`-based SSE client. Native `EventSource` sends
 
 - [Expose a subscription as a fixed SSE endpoint](expose-rest-endpoints.md#stream-a-subscription-over-sse)
   for browser `EventSource` and OpenAPI 3.2 `itemSchema` support.
-- [Run the People subscription example](../../examples/people/README.md#subscriptions-over-http)
+- [Run the People subscription example](../../examples/people/subscriptions.md#subscriptions-over-http)
   for tenant-scoped setup checks, event loaders, and cleanup guards.
 - [HTTP and SSE transport](../reference/http.md) for framing, heartbeats, and
   per-event budgets.

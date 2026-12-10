@@ -1,69 +1,58 @@
 # Registered and runtime operations
 
-Gqlift supports two ways to execute GraphQL operations: **registered
-operations** compiled at build time, and **runtime documents** prepared on
-demand by an optional interpreter. Both paths call the same application
-resolvers and share the same input coercion, loader driving, null propagation,
-and JSON encoding.
+You can compile queries you know in advance or accept query text from clients.
+Both paths call the same resolvers and use the same coercion, loaders, null
+propagation, and JSON encoder.
 
 ## Comparing the two paths
 
-| Characteristic | Registered operations | Runtime documents |
+| Question | Registered operations | Runtime documents |
 | --- | --- | --- |
-| Where preparation happens | Build time (`operations.graphql` + `build.rs`) | Request time (`gqlift/interpreter`) |
-| Runtime GraphQL parser required | No | Yes |
-| Arbitrary client queries allowed | No (only compiled operations) | Yes |
-| Future and work representation | Inline generated Rust joins | Boxed field futures over a `dynamic::Plan` |
-| Error `locations` in JSON | Omitted (no client source document) | Included (Unicode scalar columns) |
-| Adding a new query | Requires rebuilding the application | Immediate |
+| When is the query checked? | During the build. | When a new document arrives. |
+| Can clients choose new selections? | Only by adding and rebuilding an operation. | Yes. |
+| Does the server need a GraphQL parser? | No. | Yes, through the optional interpreter. |
+| How does execution run? | Generated Rust joins. | Boxed field futures over a prepared plan. |
+| Do field errors include source locations? | No. | Yes. |
 
 ### When to use registered operations only
 
-If you control your clients (first-party web/mobile apps, internal services, or
-fixed REST/OpenAPI endpoints), registered-only mode gives you the smallest
-binary, fastest compilation, lowest per-request overhead, and strongest defense
-against untrusted query documents. Leave `.runtime_dispatch(false)` (the
-default) in `build.rs` and omit the `interpreter` Cargo feature.
+Registered operations fit clients whose queries you control: your web app,
+internal services, REST endpoints, or MCP tools. Query mistakes fail the build,
+and the server can run without a runtime parser or planner.
+
+The cost is deployment: adding a query means rebuilding the server. See
+[Accept only registered operations](../how-to/registered-operations.md) for setup.
 
 ### When to enable runtime documents
 
-If you need GraphiQL, third-party clients, or ad-hoc queries alongside compiled
-operations, opt in at three independent boundaries:
+Runtime documents fit query explorers and clients that need to choose their
+own selections. They require generated runtime dispatch, an interpreter Cargo
+feature, and an explicit resolver setting.
 
-1. Generate runtime dispatch in `build.rs` with `.runtime_dispatch(true)`.
-2. Enable the `interpreter` Cargo feature on `gqlift`, `gqlift-server`, or
-   `gqlift-axum`.
-3. Enable `.runtime_documents(true)` (and optionally
-   `.runtime_subscriptions(true)`) on `gqlift_server::Resolver`.
+Those separate switches let one binary accept query text on an internal route
+while keeping another route restricted to registered operations. Enabling a
+Cargo feature alone doesn't change a resolver's policy. Runtime subscriptions
+have an additional opt-in.
 
-Separating the Cargo feature from the resolver setting lets one binary enable
-interpretation for an internal route while keeping a public route locked to
-registered operations.
+For exact settings, see [Operation lookup](../reference/server.md#operation-lookup).
 
 ## Document matching and plan caching
 
-`gqlift_server::Resolver<schema::Definition>` resolves incoming requests in
-this order:
+A registered query can still arrive as query text. Exact registered text goes
+straight to compiled execution. With runtime documents enabled, formatting
+variants can also match after validation and normalization.
 
-1. **Exact registered text:** If the incoming `query` string exactly matches a
-   registered operation's `document()`, the resolver dispatches straight to the
-   compiled operation—bypassing parsing, preparation limits, and the plan
-   cache, even when the interpreter is enabled.
-2. **Registered name (opt-in):** If `RouteOptions::allow_registered_names` is
-   enabled and the client sends `operationName` without `query`, the resolver
-   looks up the compiled operation by exact case-sensitive name.
-3. **Plan cache lookup:** Otherwise, when runtime documents are enabled, the
-   resolver looks up `(SHA-256(document), operation_name)` in a bounded local
-   cache (default: 1,024 entries; insertion-order eviction; `capacity(0)`
-   disables caching).
-4. **Preparation and normalization (cache miss):** The interpreter enforces
-   `interpreter::Limits`, validates the entire document, and normalizes the
-   selected operation and its reachable fragments (stripping formatting and
-   comments while preserving names, aliases, field order, and literals). If the
-   normalized text matches a registered operation, the resolver records and
-   uses compiled dispatch; otherwise it constructs a `dynamic::Plan`.
+For other documents, the resolver prepares and caches a plan. The cache saves
+query preparation work; it doesn't cache responses.
 
-Cache entries store only structural resolution results—never variable values,
-identities, authorization decisions, loader caches, or response data.
-Preparation budgets are immutable per resolver instance, so every cached plan
-has already passed those limits. Failed preparations are never cached.
+| Cached | Never cached here |
+| --- | --- |
+| Prepared plans and normalized matches to registered operations. | Variables, user identities, authorization decisions, loader outcomes, or response data. |
+
+Variables are bound and fields are authorized on every request. Loader caches
+have a different job and belong to the request's access scope.
+
+The plan cache is local to one resolver and schema version. It has a bounded
+capacity and doesn't retain failed preparations. For lookup order, keys,
+normalization rules, and defaults, see
+[Document matching and plan caching](../reference/server.md#document-matching-and-plan-caching).

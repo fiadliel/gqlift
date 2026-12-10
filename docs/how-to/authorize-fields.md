@@ -1,14 +1,13 @@
 # Authorize fields with guards and directives
 
-Enforce centralized, synchronous authorization across every reached field using
-custom schema directives and `Schema::authorize_field`.
+Protect fields with a shared authorization hook. Mark them with a schema
+directive, then check the caller's permissions in `Schema::authorize_field`.
 
 ## Prerequisites
 
-Prepare any asynchronous authentication or role lookup when constructing
-`Schema::Request` (for example, in an Axum extractor or middleware). Field
-guards run synchronously over `&self`, `&Self::Request`, and static field
-metadata.
+Start with generated Gqlift bindings. Authenticate the caller and fetch roles
+before execution, such as in an Axum extractor. Store the result in
+`Schema::Request`; field guards run synchronously.
 
 ## 1. Annotate fields with custom directives
 
@@ -97,6 +96,12 @@ fn allow_introspection(&self, request: &Request) -> bool {
 Denials reject the entire operation before any resolver runs and return HTTP
 403 with `introspection_disabled`. To remove introspection completely at build
 time, set `.introspection(false)` in `build.rs`.
+
+## Check the guard
+
+Query `secret` with `Request { admin: false }`. Expect a field error with
+`extensions.code` set to `forbidden`. With `admin: true`, the resolver can run.
+Guards apply only to fields execution reaches.
 
 ## Related guides
 

@@ -1,119 +1,92 @@
 # Cooperative batching, mutations, and cache freshness
 
-Loaders coordinate backend reads across resolvers. Their role in execution
-explains why Gqlift gives them a separate place in the API and how their caches
-interact with request identity and writes.
+A loader combines concurrent reads into backend calls and reuses the results
+within a request. The key is concurrency: it can only batch reads that are
+ready together.
 
 ## What a loader does
 
-A loader collects concurrent reads by key, deduplicates their keys, sends them
-to a backend in a batch, and caches the outcomes for subsequent reads. In
-`gqlift-loader`, a `Source` implements the backend's batch lookup;
-`Loader<S>` supplies the queue and cache around that source. A successful load
-returns a `Loaded<T>` handle to the fetched value.
+Imagine a query for 100 people and their teams. Reading each team separately
+can mean 101 database calls: one for the people, then one per person. This is
+the N+1 query problem.
 
-Consider a query that returns 100 people and their teams. A direct implementation
-can make one database query for the people and another query for each person's
-team: 101 queries in total. This is the **N+1 query problem**. A teams loader can
-collect all ready team IDs into one lookup. People on the same team share one
-key, and later reads of that key reuse its cached outcome.
+A teams loader collects team IDs, removes duplicates, and fetches them in a
+batch. People on the same team share one result. In `gqlift-loader`:
 
-Loaders are optional. A resolver can compute a value, read an already available
-model, or call a backend directly. `type Loaders = ();` selects an empty loader
-set. A single `Loader<S>` can be the loader set itself; `loaders!` composes
-multiple named loaders. These choices all use the same execution API. For a
-working progression, start with
-[Return domain models](../tutorials/domain-models.md) and continue through the
-loading lessons.
+- `Source` defines the backend lookup.
+- `Loader<S>` adds the queue and cache.
+- `Loaded<T>` keeps a fetched value available to its consumers.
+
+You can still read a backend directly. Use `type Loaders = ();` when you don't
+need loaders. The [loading tutorials](../tutorials/domain-models.md) show the
+same query before and after batching.
 
 ## Why loaders have a dedicated API slot
 
-Request data and loaders both belong to the request, but execution uses them
-differently. `Schema::Request` supplies data such as identity and tenant;
-`Schema::Loaders` implements `Serve<Schema::Request>` so execution can drive
-queued reads while resolvers await their results.
+Request data tells a resolver who is asking. The loader set also tells
+execution how to serve queued reads while those resolvers wait.
 
-This is why resolvers receive `cx.loaders` separately from `cx.request`.
-Execution needs access to the loader set's serving behavior, beyond the access
-that a resolver needs to call `load_ref`. Storing a loader only inside ordinary
-request data doesn't register it with the driver.
+That's why `cx.request` and `cx.loaders` are separate. Putting a loader only
+inside ordinary request data doesn't register it with the driver.
 
-The generated operation entry points arrange this coordination automatically.
-There is no timer or background task to start in an HTTP handler. The loader
-crate also works outside Gqlift, where the application wraps its future in
-`drive` or `drive_with`; see the
-[standalone loader guide](../../crates/gqlift-loader/README.md).
+Generated entry points arrange the driving for you. There's no batching timer
+or background task to start. Outside Gqlift, you can use the loader crate with
+`drive` or `drive_with`; see the [standalone loader guide](../../crates/gqlift-loader/README.md).
 
 ## How cooperative batching works
 
-When you execute a Gqlift operation, `gqlift_loader::drive_with` drives both
-your GraphQL resolvers and your loader set (`Schema::Loaders`) together:
+The driver alternates between resolvers and loaders:
 
-1. The driver polls all runnable resolvers across the entire query until every
-   active resolver is either finished or waiting on a loader (or other I/O).
-2. The driver flushes all newly queued keys in each loader via `Source::fetch`,
-   deduplicating repeated keys into one batch.
-3. When a batch resolves, the driver advances a revision counter and
-   immediately re-polls the operation so newly unblocked resolvers can run.
+1. Poll runnable resolver work until it finishes or waits.
+2. Fetch the keys now queued in each loader.
+3. Poll the operation again as batch results become available.
 
-Because the driver polls *all* ready subtrees before flushing, two independent
-subtrees that request overlapping keys (`[1, 2]` and `[2, 3]`) coalesce into a
-single backend batch (`[1, 2, 3]`). If a second subtree becomes ready after the
-first batch completes, key `2` hits the request-local cache and only `[3]` goes
-to the backend.
+If two ready subtrees request `[1, 2]` and `[2, 3]`, the backend can receive one
+batch: `[1, 2, 3]`. If the second subtree becomes ready later, it can reuse key
+`2` from the cache and fetch only `3`.
 
 ### Queue reads together instead of sequentially
 
-Batching works only when independent loads are polled concurrently. Inside a
-single resolver that loads a list of IDs, queue them together with
-`gqlift_loader::rows` or `try_rows` instead of awaiting each `load()` inside a
-`for` loop:
+Within one resolver, how you await reads changes the batch:
 
-- **Concurrent (`try_rows`):** All IDs enter the pending queue before the
-  driver flushes, producing one `Source::fetch` call.
-- **Sequential (`for id in ids { loader.load(id).await }`)**: Each iteration
-  waits for the previous key to finish before queuing the next, producing N
-  separate backend calls.
+| Pattern | Result |
+| --- | --- |
+| Queue independent keys with `rows` or `try_rows`. | The keys can enter one batch. |
+| Await each key in a loop. | Each read finishes before the next queues, causing separate calls. |
+
+See [Batch backend reads](../how-to/batch-reads.md) for the resolver pattern.
 
 ### Per-selection parent barrier vs. depth barrier
 
-Within one selected object field (such as `people`), Gqlift waits for all
-parent rows of that field to finish so it can freeze their models into a
-contiguous `&[Model]` slice for its children. That wait applies *only* to that
-selection's own children—sibling scalars and unrelated object subtrees continue
-progressing concurrently.
+Children need stable references to their parent models. For a selected object
+field, Gqlift waits for its parent rows and freezes their models into a slice
+before starting its children. Unrelated subtrees and sibling scalars can keep
+running during that wait.
 
 ## Serial mutations and why they are not transactions
 
-Following the GraphQL specification, Gqlift executes top-level mutation fields
-serially: each root mutation and its entire selected response subtree completes
-before the next top-level mutation begins.
+Top-level mutation fields run in order. Each field's selected response subtree
+finishes before the next mutation root begins.
 
-Serial execution orders side effects, but it **does not** create a database
-transaction or roll back completed writes if a later root fails or if the
-client disconnects. If your application needs multiple mutation roots to commit
-or roll back atomically, open and commit the transaction in your HTTP handler
-(or request setup) and pass the transaction handle through `cx.request` or your
-loader source. See [Transact compound mutations](../how-to/transact-mutations.md).
+That orders side effects, but a later failure doesn't roll back an earlier
+write. Neither does a client disconnect. If several roots must succeed or fail
+together, your application needs a transaction around execution. See
+[Transact compound mutations](../how-to/transact-mutations.md).
 
 ## Cache freshness after writes
 
-Loader caches belong to an access scope. Create fresh loaders for each request
-and keep identity, tenant, and other data that affects results fixed for their
-lifetime. Sharing caches across users can return unauthorized data. A source
-can hold a cheap shared service handle, such as `Arc<Pool>`, while its loader's
-queue and cache remain local to the request.
+A loader cache belongs to one access scope. Keep its user, tenant, and other
+lookup-relevant context fixed. Fresh requests and subscription events need
+fresh loaders; the source can still share a database pool.
 
-One loader driver and one loader cache epoch serve an entire mutation across
-all of its serial roots. If root 1 updates a record and root 2 reads that same
-record, the loader would return the stale cached value unless you invalidate it.
+All serial roots in a mutation share a loader cache. If the first root updates
+a person and the next reads that person, invalidate the key after persisting
+the write. Otherwise, the next root can see the old cached value.
 
-Invalidation retires the cached generation. Consumers already reading it keep
-their immutable `Loaded<T>` values, while later loads fetch fresh data.
-In-flight batches record a generation cutoff, so an older backend response
-cannot overwrite a newer generation. For the write and invalidation procedure,
-see [Invalidate keys after writes](../how-to/batch-reads.md#5-invalidate-keys-after-writes).
+Invalidation retires a cache generation. Existing `Loaded<T>` handles remain
+valid, while later reads fetch a new value. An older in-flight response can't
+overwrite the newer generation.
 
-For subscriptions, the runner constructs fresh request state and fresh loaders
-for every event, preventing stale read caches from persisting across a
-long-lived stream.
+See [Invalidate keys after writes](../how-to/batch-reads.md#5-invalidate-keys-after-writes)
+for the procedure and the [loader reference](../reference/loader.md#cache-lifetime-and-writes)
+for exact behavior.

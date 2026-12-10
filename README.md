@@ -1,11 +1,31 @@
 # Gqlift
 
-Gqlift is a schema-first GraphQL server library for Rust (currently under
-development, requiring Rust 1.100+). Write GraphQL SDL, generate typed Rust
-resolver contracts at build time, and implement them on your API type—keeping
-your domain models completely free of GraphQL traits.
+Build a GraphQL API in Rust from a schema. Gqlift generates typed resolver
+contracts at build time; you implement them on your API type. Your domain
+models stay ordinary Rust structs.
 
-## What it looks like
+Gqlift is under development and requires Rust 1.100 or later.
+
+## Start here
+
+- **Build your first API:** [Run your first GraphQL query](docs/tutorials/getting-started.md).
+- **Try working code:** Run the command below from a repository checkout.
+- **Work on an existing API:** Browse the [how-to guides](docs/how-to/README.md).
+- **Look something up:** Open the [reference](docs/reference/README.md).
+
+```sh
+cargo run -p gqlift-example-getting-started -- '{"name":"Ada"}'
+```
+
+The example prints:
+
+```json
+{"data":{"greeting":"Hello, Ada!"}}
+```
+
+## Write the schema, implement the fields
+
+Resolver traits live on your API. Models don't need GraphQL traits or derives:
 
 ```rust,ignore
 use std::borrow::Cow;
@@ -14,7 +34,7 @@ use schema::objects::person;
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loaders;
-    type ModelPerson = Person; // ordinary application struct
+    type ModelPerson = Person;
 }
 
 impl schema::objects::Person for Api {
@@ -29,88 +49,46 @@ impl schema::objects::Person for Api {
 }
 ```
 
-## Highlights
+This excerpt assumes generated bindings and your own `Api`, `Person`, request,
+and loader types. The [first tutorial](docs/tutorials/getting-started.md) walks
+through the setup.
 
-- **Schema-first, model-independent**: Domain types implement no GraphQL traits.
-  Shared services live on `&self`, per-request state in `cx.request`, and
-  batched reads in `cx.loaders`.
-- **Precompiled & dynamic execution**: Operations can be registered at build
-  time (zero runtime parser/compiler dependency) or prepared at runtime via the
-  optional `interpreter` feature. Both paths share the same resolvers, coercion,
-  loaders, completion, and encoding.
-- **Built for Rust async & low overhead**: Direct JSON encoding to caller-owned
-  buffers (`json-escape-simd`, `itoa`, `zmij`), `Cow<str>` borrowing through
-  completion, reusable model storage, and `#![forbid(unsafe_code)]`.
-- **Standalone DataLoader**: [`gqlift-loader`](crates/gqlift-loader/README.md)
-  provides request-local batching, caching, and coalesced driving with
-  application-defined errors—usable with Gqlift or `async-graphql`.
-- **Subscriptions & HTTP**: Transport-independent subscription runner plus
-  Axum JSON POST, GraphQL-over-SSE, and WebSocket support in
-  [`gqlift-axum`](crates/gqlift-axum/README.md).
-- **Fixed REST endpoints & OpenAPI 3.1/3.2**:
-  [`gqlift-openapi`](crates/gqlift-openapi/README.md) exposes precompiled
-  GraphQL operations as typed HTTP endpoints with path/query/body bindings,
-  root-field projection, conditional GET/ETags, subscription-backed SSE streams,
-  and OpenAPI descriptions.
-- **Stateless MCP `2026-07-28` tools**:
-  [`gqlift-mcp`](crates/gqlift-mcp/README.md) exposes precompiled queries and
-  mutations as typed Model Context Protocol tools with generated JSON Schema
-  2020-12 input/output schemas, SEP-2243 header validation, and Axum
-  `McpRequest` support in [`gqlift-axum`](crates/gqlift-axum/README.md).
-- **Production controls**: Field authorization guards, execution budgets
-  (resolver-call and list-item limits), lookahead, custom scalar codecs
-  (`jiff`, `uuid`, `regex`, `serde_json`), and optional OpenTelemetry/Fastrace
-  tracing.
+## What you can build
 
-## Get started
+- **GraphQL services:** Compile known operations or accept client query text
+  with the optional interpreter. Both paths use the same resolvers.
+- **APIs with batched reads:** Use request-local loaders to combine backend
+  lookups and reuse results.
+- **HTTP and streaming APIs:** Serve JSON, SSE, or WebSockets through Axum.
+- **REST endpoints and MCP tools:** Expose compiled operations through other
+  transports without rewriting your resolver logic.
 
-Follow [Run your first GraphQL query](docs/tutorials/getting-started.md) to build
-an application from an empty directory. Continue through the
-[tutorial sequence](docs/README.md#tutorials) to add HTTP, compiled operations,
-domain models, and batched reads one concept at a time.
-
-To run existing code from a checkout, try the minimal CLI example from the
-repository root (Rust 1.100+):
-
-```sh
-cargo run -p gqlift-example-getting-started -- '{"name":"Ada"}'
-```
-
-Expected output:
-
-```json
-{"data":{"greeting":"Hello, Ada!"}}
-```
-
-For a complete server with mutations and multiple transports, see the
+For a complete application with models, mutations, and subscriptions, try the
 [People example](examples/people/README.md).
 
-## Workspace crates
+## Choose a crate
 
-| Crate | Role |
+| You need to… | Crate |
 | --- | --- |
-| [`gqlift`](crates/gqlift/README.md) | Async execution, shape completion, errors, JSON encoding, and optional `interpreter` |
-| [`gqlift-loader`](crates/gqlift-loader/README.md) | Standalone batching, request-local caching, and async operation driver |
-| [`gqlift-build`](crates/gqlift-build/README.md) | Build-time SDL/operation validation and Rust wiring generation |
-| [`gqlift-frontend`](crates/gqlift-frontend/README.md) | Shared GraphQL analysis for build generation and runtime preparation |
-| [`gqlift-server`](crates/gqlift-server/README.md) | Operation resolution, plan caching, and shared HTTP/SSE/WebSocket policy |
-| [`gqlift-axum`](crates/gqlift-axum/README.md) | Axum extractors, responses, SSE/WebSockets, fixed-endpoint routing, and stateless MCP |
-| [`gqlift-openapi`](crates/gqlift-openapi/README.md) | Fixed-operation endpoint execution and OpenAPI 3.1/3.2 document generation |
-| [`gqlift-mcp`](crates/gqlift-mcp/README.md) | Stateless MCP `2026-07-28` tool registry, schemas, and JSON-RPC 2.0 dispatch |
-| [`gqlift-http-contract`](crates/gqlift-http-contract/README.md) | Shared HTTP method, response, header, and path-template validation |
+| Execute operations and encode responses | [`gqlift`](crates/gqlift/README.md) |
+| Generate Rust bindings from GraphQL files | [`gqlift-build`](crates/gqlift-build/README.md) |
+| Batch and cache backend reads, with or without GraphQL | [`gqlift-loader`](crates/gqlift-loader/README.md) |
+| Serve an API with Axum | [`gqlift-axum`](crates/gqlift-axum/README.md) |
+| Build another transport adapter | [`gqlift-server`](crates/gqlift-server/README.md) |
+| Expose fixed endpoints and generate OpenAPI | [`gqlift-openapi`](crates/gqlift-openapi/README.md) |
+| Expose stateless MCP tools | [`gqlift-mcp`](crates/gqlift-mcp/README.md) |
 
-## Documentation
+The [frontend](crates/gqlift-frontend/README.md) and
+[HTTP contract](crates/gqlift-http-contract/README.md) crates support the
+compiler and adapters.
 
-- **Start here**: [Run your first GraphQL query](docs/tutorials/getting-started.md)
-- **Full docs**: [Documentation index](docs/README.md) (tutorials, how-to guides,
-  reference, and explanation)
-- **Examples**: [Example guide](examples/README.md) (including
-  [People](examples/people/README.md),
-  [cursor connections](examples/cursor-connections/README.md), and
-  [Diesel async](examples/diesel-async/README.md))
-- **Benchmarks**: [Benchmark guide](bench/README.md)
-- **Contributing**: [Development guide](docs/development/README.md) (engine
-  architecture, build feedback, and testing)
+## Find your next step
+
+- [Documentation](docs/README.md): Learn, solve a task, look up an API, or
+  understand a design choice.
+- [Examples](examples/README.md): Applications you can run and inspect.
+- [Development](docs/development/README.md): Contribute code and documentation.
+- [Benchmarks](bench/README.md): Measure execution and build costs.
 
 ## License
 

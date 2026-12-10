@@ -1,9 +1,8 @@
 # Field guard execution costs
 
-This standalone probe compares disabled field authorization, a synchronous
-request permission check, and a typed schema-annotation check. Every variant
-verifies response bytes and resolver counts. The schema and features match
-between variants; only `.authorize_field(...)` and its implementation change.
+Compare execution with no guard, a request permission check, and a typed
+schema-annotation check. All variants verify response bytes and resolver counts;
+only authorization generation and implementation change.
 
 The committed lockfile pins dependencies. Telemetry features match the
 execution-budget probe; resolver instrumentation is not selected.

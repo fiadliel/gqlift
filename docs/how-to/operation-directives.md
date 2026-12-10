@@ -1,15 +1,14 @@
 # Read operation directives
 
-Use custom directives on `QUERY`, `MUTATION`, or `SUBSCRIPTION` to pass execution
-options to your resolvers. Compiled and interpreted operations expose the same
-typed values after variable and directive argument coercion.
+Pass execution options through custom operation directives. Resolvers can read
+their typed values in both compiled and interpreted operations.
 
 Start with an application that already generates a schema with `gqlift-build`.
 The examples use a `people` field that returns objects with `id` and `name` fields.
 
 ## Enable operation directives
 
-Operation directives are disabled by default. To enable them, follow these steps:
+Operation directives need both a Cargo feature and a compiler setting:
 
 1. In `Cargo.toml`, enable the `operation-directives` feature on the runtime or
    transport crate that your application uses. For example, if you use Axum,
@@ -41,15 +40,10 @@ Operation directives are disabled by default. To enable them, follow these steps
    schema and its operation shards. Enabling this compiler setting without the
    Cargo feature produces a compile error that identifies the required feature.
 
-The compiler setting applies to each schema independently. With the default
-setting, generated schemas omit operation context fields, directive storage, and
-context factory APIs. They reject custom operation directives in registered and
-runtime queries. Schema directives, type directives, `@skip`, and `@include` remain
-available without this feature.
+Without this opt-in, custom operation directives are rejected. Schema and type
+directives, `@skip`, and `@include` remain available.
 
 ## Declare and read directives
-
-To make directive values available to your resolvers, follow these steps:
 
 1. In `schema.graphql`, declare the directives and their allowed locations:
 

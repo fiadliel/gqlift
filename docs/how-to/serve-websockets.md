@@ -5,12 +5,10 @@ mutations, and subscriptions over one connection.
 
 ## Before you begin
 
-You need an Axum application with a generated schema and a shared
-`gqlift_server::Resolver`. The examples below use the `Api`, `schema`, and
-`Application` types as of lesson 2,
-[Serve your API over HTTP](../tutorials/serve-graphql.md). At that stage, the
-application's request state and loaders are both `()`. Later lessons change the
-`Api` type and its loaders.
+Start with the greeting API from [Serve your API over HTTP](../tutorials/serve-graphql.md).
+The snippets use that lesson's `Api`, `schema`, and `Application` types, with
+`()` for request state and loaders. If you already have your own application,
+adapt the resource callback to your types.
 
 If you need subscriptions, first [implement a subscription source](serve-subscriptions.md#2-implement-the-source-resolver).
 The WebSocket route uses the same sources as SSE.
@@ -93,10 +91,8 @@ Replace the two callbacks passed to `request.execute` for your application:
   refresh them here. The callback runs for each query or mutation, for
   subscription setup, and for every subscription event.
 
-The resource callback returns `Ok((request_state, loaders))`. The SSE handler
-uses the same pair. The JSON handler instead takes a reference to a
-`ResolverContext` containing those resources. Return fresh loaders from the
-streaming callbacks so each event reads current data.
+Return `Ok((request_state, loaders))` from the resource callback. Use fresh
+loaders each time so events read current data.
 
 Keep your resolver's existing document policy. To accept unregistered
 subscriptions, enable the `interpreter` feature, generate runtime dispatch,
@@ -166,13 +162,12 @@ registered document in the check.
    {"data":{"greeting":"Hello, Grace!"}}
    ```
 
-The client handles subprotocol negotiation and connection initialization. It
-uses its default lazy mode to close after each operation and reconnect for the
-next. The check runs two operations to exercise this lifecycle. Send query
-documents even if your HTTP route accepts name-only requests.
+The check runs two operations, closing and reconnecting between them through
+the client's default lazy mode. Send query documents even if your HTTP route
+accepts name-only requests.
 
 For a check that also sends a mutation and observes a subscription event on the
-same socket, [run the People WebSocket client](../../examples/people/README.md#graphql-over-websockets).
+same socket, [run the People WebSocket client](../../examples/people/subscriptions.md#graphql-over-websockets).
 
 ## 5. Set connection limits and shutdown handling
 

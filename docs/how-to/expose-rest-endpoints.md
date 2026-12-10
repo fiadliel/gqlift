@@ -1,8 +1,8 @@
 # Expose compiled operations as REST endpoints
 
-Expose precompiled GraphQL operations as JSON HTTP endpoints and server-sent
-event (SSE) streams with generated OpenAPI documentation. The endpoints use the
-same resolvers, loaders, guards, and request context as GraphQL execution.
+Serve compiled operations as fixed HTTP endpoints and generate their OpenAPI
+document from the same declarations. You can reuse the resolvers from a
+GraphQL API.
 
 This example stores one person in memory. It provides `GET` and `PATCH` routes
 at `/people/{id}`, a subscription at `/people/{id}/events`, and an OpenAPI
@@ -78,10 +78,12 @@ and generated clients.
 
 ## 2. Declare endpoints in `build.rs`
 
-Set `build.rs` to the following code. Each declaration names the generated
-constructor. The `{id}` placeholder automatically binds the operation's `$id`
-variable to the path. The unbound `$name` variable in `PatchPerson` becomes a
-JSON body property.
+Set `build.rs` to the code below. Each declaration names a generated endpoint
+constructor:
+
+- `{id}` binds `$id` from the URL path.
+- The unbound `$name` in `PatchPerson` becomes a JSON body property.
+- `.projection(...)` returns one root value without a GraphQL envelope.
 
 <!-- snippet: rest-build -->
 ```rust,no_run
@@ -312,18 +314,14 @@ async fn main() -> Result<(), WhateverLocal> {
 }
 ```
 
-`#[snafu::report]` prints startup errors and their causes as readable messages.
-Call `.call()?` once for each route registration. `into_router()?` serves
-`/openapi.json` automatically. It uses the same methods, parameter bindings,
-and error policy as the mounted routes. This example uses the default
-`RouteOptions`; configure `.endpoint_errors(...)` on `RouteOptions::builder()`
-to customize the error policy.
+Call `.call()?` for each route registration. `into_router()?` also serves
+`/openapi.json`, using the mounted routes' declarations.
 
-For a create operation, declare `Response::json(201).location("/people/{id}")`
-and project the created object. The automatic handler fills `Location` from its
-returned `id`; you don't need a custom handler. See
-[Created resources and Location headers](../reference/openapi.md#created-resources-and-location-headers)
-for template rules and the complete People example.
+This example keeps the default error policy. To change it, set
+`.endpoint_errors(...)` on `RouteOptions::builder()`.
+
+For creation endpoints, see [Location headers](../reference/openapi.md#created-resources-and-location-headers).
+A declared template can fill the header from the returned object.
 
 For asynchronous setup or work after execution, such as a transaction commit,
 use `.route(...)` with a custom Axum handler and `EndpointRequest`. Use
@@ -400,7 +398,7 @@ data: {"id":"1","name":"Grace"}
 After setup, a failure sends a terminal `event: problem` with RFC 9457 Problem
 Details. Normal completion sends `event: complete` with `data: null`. This
 broadcast source stays open until you disconnect or stop the server. Press
-Control+C in the client and server terminals when you finish.
+**Ctrl+C** in the client and server terminals when you finish.
 
 For browser clients, this `GET` route works with `EventSource`. Close the
 `EventSource` on `problem` or `complete` to prevent automatic reconnection.

@@ -48,19 +48,19 @@ The client stage:
    Checks cover named fragments, dotted operation component names, discriminated
    unions, nullable references, omitted fields, request serialization, and null responses.
 
-The contract stage uses Schemathesis to generate positive and negative requests
-for each non-failing operation. It checks statuses, media types, response schemas,
-and input acceptance/rejection. Independent value assertions verify that echo
-responses reflect decoded inputs, including defaults; a schema-shaped constant
-response is insufficient. Deterministic regressions cover boundary values,
-invalid inputs, query serialization, optional bodies, transport errors, and
-corrupted response payloads. The intentional `/failure` endpoint is checked
-separately against its documented 500 response. Mixed temporal scalar routes disable
-only generated positive-data acceptance: Span per-unit bounds and Timestamp UTC
-normalization bounds remain codec checks. Patterns describe calendar validity,
-syntax, precision and canonical output; standard Date/Timestamp mappings are
-also exercised by `/standard-scalars`. Deterministic valid values exercise successful requests on
-both body and textual bindings.
+The contract stage generates positive and negative requests with Schemathesis.
+It checks status, media type, schema, and input acceptance. Independent echo
+assertions verify decoded values and defaults, so a constant schema-shaped
+response can't pass.
+
+Deterministic regressions cover boundaries, query serialization, optional
+bodies, transport failures, and corrupted responses. `/failure` is checked
+separately against its documented `500`.
+
+Mixed temporal routes disable generated positive-data acceptance because Span
+and Timestamp codecs enforce extra bounds. Deterministic values check success
+through body and textual bindings. `/standard-scalars` also exercises standard
+Date and Timestamp mappings.
 
 `fixture/` is a workspace member, so normal Rust workspace checks compile it.
 The external suites are opt-in and do not run during ordinary Cargo tests.
@@ -158,7 +158,7 @@ adds optional `never` properties for the excluded members of closed single-prope
 alternatives. Compile-time regressions reject multiple members in literals,
 variables, and spreads. This is an explicit generator configuration requirement,
 not a guarantee made by the OpenAPI document for every client generator. See the
-[configuration guide](../../docs/reference/openapi.md#typescript-exactly-one-inputs).
+[configuration guide](../../docs/how-to/generate-typescript-client.md).
 
 `@hey-api/openapi-ts` 0.99.0 does **not** automatically serialize query parameters
 with `content: application/json`. The live document is valid and the contract

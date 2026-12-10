@@ -1,8 +1,7 @@
 # Compile an operation
 
-Run the greeting query through a generated Rust function. You will move the
-query into a GraphQL file, validate it at build time, and compare its response
-with the runtime query from the first lesson.
+Move your greeting query into a file and call it through a generated Rust
+function. You'll get the same response, with the query checked during the build.
 
 ## Before you begin
 
@@ -12,9 +11,6 @@ the same `hello-api` crate and run all commands from its directory.
 Keep the schema, resolver implementation, and HTTP server unchanged.
 
 ## 1. Save the operation
-
-When you know a query in advance, Gqlift can validate it at build time and
-generate a direct Rust entry point that runs without runtime GraphQL parsing.
 
 Create `operations.graphql` in the crate root:
 

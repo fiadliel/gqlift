@@ -18,7 +18,7 @@ the Node, Go, .NET, and JVM comparison servers in adjacent directories.
 through `GQLIFT_REST_MODE=gqlift|axum`. Both serve GET and POST `/people/{id}`
 using the same backend and successful response. `mise run bench-rest` builds and
 compares both implementations with precise process CPU accounting; see the
-[REST comparison](../../README.md#rest-versus-direct-axum).
+[REST comparison](../../comparisons.md#rest-versus-direct-axum).
 
 Run fixture, transport, cache, and comparison tests with:
 

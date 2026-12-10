@@ -1,13 +1,14 @@
 # Fixed-operation contracts and OpenAPI
 
-Reference for build-time operation contracts, root-field projection, HTTP
-parameter bindings, conditional `GET`/ETags, `gqlift-openapi`, and
-`gqlift-axum/openapi`.
+Look up fixed-operation contracts, HTTP bindings, response projection, and
+OpenAPI generation for `gqlift-openapi` and `gqlift-axum/openapi`.
 
 For a step-by-step setup guide, see
 [Expose compiled operations as REST endpoints](../how-to/expose-rest-endpoints.md).
 For the full map of schema policy, endpoint outcomes, and HTTP wrapping, see
 [Response customization](responses.md).
+
+Jump to: [Projection](#root-field-projection) · [Methods and inputs](#http-methods-and-parameter-bindings) · [Schemas](#openapi-31-schema-mapping) · [Streams](#subscription-streaming-openapi-32) · [HTTP defaults and errors](#axum-http-defaults).
 
 ## Contract generation
 
@@ -173,45 +174,6 @@ Inherited conditions can also prevent reuse when they change which fragment
 fields are required. Ineligible selections remain inline so the schema describes
 the fields returned by that operation.
 
-## TypeScript exactly-one inputs
-
-GraphQL `@oneOf` input objects are exported as closed `oneOf` alternatives with
-one required, non-null member each. JSON Schema validators reject inputs with
-zero or multiple members. TypeScript's ordinary object unions can accept an
-object containing members from several alternatives, even when the OpenAPI
-schema disallows it.
-
-For `@hey-api/openapi-ts` 0.99.0, copy the reusable
-[`contrib/hey-api.mjs`](../../crates/gqlift-openapi/contrib/hey-api.mjs) module into
-your client project and use its TypeScript plugin configuration:
-
-```js
-import { createClient } from '@hey-api/openapi-ts';
-import { gqliftTypeScript } from './hey-api.mjs';
-
-await createClient({
-  input: './openapi.json',
-  output: './sdk',
-  plugins: [gqliftTypeScript, '@hey-api/client-fetch', '@hey-api/sdk'],
-});
-```
-
-The resolver gives excluded members optional `never` types, so `{ id: '1' }`
-and `{ name: 'Ada' }` are accepted while `{ id: '1', name: 'Ada' }` is rejected,
-including when passed through a variable or spread. It preserves member types
-and documentation and leaves other union shapes to the generator. Enable
-TypeScript `strict` mode. Without `exactOptionalPropertyTypes`, an excluded member
-may be explicitly `undefined`; JSON serialization omits that member.
-
-The OpenAPI schema, generator package, and generated SDK files need no patches.
-Other generators may need their own configuration to preserve this constraint.
-
-This configuration targets version 0.99.0's `$resolvers` API and intermediate
-schema representation. The conformance harness pins that version and checks the
-generated types in `tests/openapi/typescript.test.mjs`; run the client checks
-when upgrading. An input with N members generates N(N − 1) optional `never`
-properties, so very wide `@oneOf` inputs increase SDK type size quadratically.
-
 ## Subscription streaming (OpenAPI 3.2)
 
 Declare a fixed subscription response with
@@ -229,23 +191,27 @@ With `gqlift-axum` features `openapi,sse`, register an ordinary handler through
 The asynchronous resource factory returns owned `(Request, Loaders)` for setup
 and each event. `EndpointRouter::route_with` remains for finite responses.
 
-Source establishment completes before HTTP 200 is sent. Input and setup failures
-use the endpoint's HTTP error policy. After setup, `event: next` carries a complete
-successful JSON value without the GraphQL envelope. Any field, budget, context,
-or source failure sends a terminal `event: problem` containing policy-selected
-Problem Details; partial data is discarded. In-stream errors always carry Problem
-Details, including when HTTP errors use status-only formatting. The stream's
-problem schema comes from the same policy definitions and resolver code enums
-as HTTP errors, narrowed to post-setup statuses (`403`, `500`, plus mapped codes
-and batch rules) and referenced via reusable schema components. `EndpointRouter`
-registers that component automatically; direct `Document` callers use
-`Document::route_stream` with `EndpointErrorPolicy::stream_problem_schema` or
-`stream_problem_schema_for`. Normal completion sends `event: complete` with `data: null`.
-Shutdown and application lifetime
-limits send the same `complete` event, so clients cannot distinguish those cases
-from natural source exhaustion. Applications using EventSource should close it
-on `problem` or `complete` to prevent automatic reconnection; `problem` is
-separate from EventSource's built-in connection `error` event.
+Source setup completes before HTTP `200` is sent. Input and setup failures
+use the endpoint's HTTP error policy. After setup:
+
+| Event | Payload and effect |
+| --- | --- |
+| `next` | One successful JSON value, without a GraphQL envelope. |
+| `problem` | Terminal Problem Details for a field, budget, context, or source failure. Partial data is discarded. |
+| `complete` | `data: null`; sent on exhaustion, shutdown, or application lifetime limits. |
+
+In-stream errors always use Problem Details, even if HTTP errors use status-only
+formatting. The problem schema shares policy definitions and code enums with
+HTTP errors, narrowed to post-setup statuses: `403`, `500`, and mapped codes or
+batch rules.
+
+`EndpointRouter` registers that schema automatically. Direct document callers
+use `Document::route_stream` with `EndpointErrorPolicy::stream_problem_schema`
+or `stream_problem_schema_for`.
+
+Browser clients must close `EventSource` on `problem` or `complete` to prevent
+automatic reconnection. `problem` is distinct from its built-in connection
+`error` event.
 
 The response owns execution, applies backpressure, and cancels the source on
 disconnect. Event resources and execution budgets are fresh for each event.

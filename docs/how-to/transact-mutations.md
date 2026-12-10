@@ -1,15 +1,15 @@
 # Transact compound mutations
 
-Commit multiple GraphQL mutation roots atomically by owning the transaction
-boundary in your Axum handler and passing the transaction handle through
-request context.
+Make several mutation roots commit or roll back together. Open the transaction
+in your Axum handler and pass its handle through request context.
 
-## Why handlers own the transaction
+This guide uses a fixed-operation endpoint and application-defined transaction
+methods. Start with [REST endpoint routing](expose-rest-endpoints.md).
 
-Gqlift executes top-level mutation roots serially, but it does not open a
-database transaction or roll back earlier roots when a later root fails. When
-several roots must commit or roll back together, manage the transaction around
-`request.execute(...)`.
+Gqlift runs mutation roots in order, but it doesn't start a transaction. The
+handler must wrap `request.execute(...)` and commit only after execution
+succeeds. See [mutation ordering](../explanation/batching-and-mutations.md#serial-mutations-and-why-they-are-not-transactions)
+for the distinction.
 
 ## 1. Define a compound mutation
 
@@ -54,9 +54,14 @@ errors return a generic `500` with internal causes hidden.
 
 ## Try the runnable example
 
-Start the People server (`cargo run -p gqlift-example-people --features server --example server`)
-and send a request whose second root fails (person `3` belongs to another
-tenant):
+From the repository root, start the People server and leave it running:
+
+```sh
+cargo run -p gqlift-example-people --features server --example server
+```
+
+In another terminal, send a request whose second root fails because person `3`
+belongs to another tenant:
 
 ```sh
 curl --include --silent --show-error http://127.0.0.1:3000/people/1/rename-and-set-status \
@@ -67,7 +72,9 @@ curl --include --silent --show-error http://127.0.0.1:3000/people/1/rename-and-s
 The endpoint returns HTTP `404` (`application/problem+json`) and rolls back the
 rename on person `1`. See
 [examples/people/src/server/transactions.rs](../../examples/people/src/server/transactions.rs)
-for the complete implementation.
+for the complete implementation. Read person `1` again with
+`GET http://127.0.0.1:3000/people/1` and confirm its name is still `Ada`.
+Press **Ctrl+C** in the server terminal when you finish.
 
 ## Related guides
 

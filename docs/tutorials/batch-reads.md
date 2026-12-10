@@ -1,8 +1,7 @@
 # Batch your backend reads
 
-Add a loader to the people API from the previous lesson. You will batch the two
-person lookups in one backend call. Keep the GraphQL query and response
-unchanged so you can observe the effect of the loader.
+Combine the two person lookups into one backend call. You'll add a loader
+and run the same query to see what changed.
 
 ## Before you begin
 
@@ -23,14 +22,15 @@ Add `gqlift-loader` to `[dependencies]` in `Cargo.toml`:
 gqlift-loader = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 ```
 
-Create `src/people_source.rs` to implement `Source`, the backend lookup that
-the loader calls with a batch of keys. Set `Key` to `String` and `Value` to
-`Person`. `Context = ()` matches this API's empty request data; `Error` is the
-error type the source can return.
+Create `src/people_source.rs`. Its `Source` implementation defines the lookup:
 
-`SourceRows` is a result containing keyed row results: `Ok` for the batch, then
-`(id, Ok(person))` for each record found. The loader reports an omitted key as a
-missing-record error. Here, `fetch` reads the maps directly:
+- `Key = String` and `Value = Person` describe what you request and receive.
+- `Context = ()` matches your empty request data.
+- `Error` names the backend error type.
+- `fetch` returns a batch result containing `(id, Ok(person))` for each record.
+  An omitted key becomes a missing-record error.
+
+Here, `fetch` reads the store's maps:
 
 <!-- snippet: people-source -->
 ```rust
@@ -91,11 +91,9 @@ impl schema::Schema for Api {
 
 ## 3. Queue concurrent reads
 
-In the query resolver, `cx.loaders` now refers to that `Loader<PeopleSource>`.
-Its `load_ref` method accepts a borrowed key, here `&str`, even though the source
-stores keys as `String`. Awaiting the read reuses a cached result or queues the
-key for fetching. The loader copies the key only when it needs to queue a new
-lookup. A successful read yields a `Loaded<Person>`.
+Use `cx.loaders.load_ref` to request a person with a borrowed `&str` key.
+The loader reuses a cached result or queues the key, then returns a
+`Loaded<Person>` handle.
 
 For one person, the call is `cx.loaders.load_ref("1").await?`. The `?` propagates
 a load error to GraphQL.

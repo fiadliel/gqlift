@@ -1,5 +1,6 @@
 # Generated future sizes and execution costs
 
+Measure generated future sizes and the cost of executing wide operations.
 Run the Criterion benchmark from the repository root:
 
 ```sh

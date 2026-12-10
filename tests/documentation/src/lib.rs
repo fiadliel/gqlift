@@ -27,7 +27,7 @@ mod documentation {
     #[doc = include_str!("../../../docs/tutorials/compiled-operations.md")]
     mod compiled_operations {}
 
-    #[doc = include_str!("../../../docs/how-to/add-field.md")]
+    #[doc = include_str!(concat!(env!("OUT_DIR"), "/add-field.md"))]
     mod add_field {}
 
     #[doc = include_str!("../../../docs/how-to/expose-model-fields.md")]
@@ -38,6 +38,9 @@ mod documentation {
 
     #[doc = include_str!("../../../docs/how-to/handle-errors.md")]
     mod handle_errors {}
+
+    #[doc = include_str!("../../../docs/how-to/borrow-strings.md")]
+    mod borrow_strings {}
 
     #[doc = include_str!("../../../docs/how-to/protect-server.md")]
     mod protect_server {}
@@ -62,6 +65,9 @@ mod documentation {
 
     #[doc = include_str!("../../../docs/reference/compiler.md")]
     mod compiler {}
+
+    #[doc = include_str!("../../../docs/how-to/speed-up-builds.md")]
+    mod speed_up_builds {}
 
     #[doc = include_str!("../../../docs/reference/http.md")]
     mod http {}

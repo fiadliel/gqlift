@@ -1,9 +1,12 @@
 # Use Diesel with async resolvers
 
-Connect a PostgreSQL database to Gqlift using
-[diesel-async](https://docs.rs/diesel-async/0.9.2/diesel_async/) and a `bb8`
-connection pool without holding connections across child resolvers or
-deadlocking small pools.
+Read and write PostgreSQL data with [diesel-async](https://docs.rs/diesel-async/0.9.2/diesel_async/)
+and a `bb8` pool. Keep connections short-lived so child resolvers can acquire
+their own.
+
+You need an existing Gqlift application, Diesel models, and a configured pool.
+For database setup and complete source, use the
+[Diesel example](../../examples/diesel-async/README.md).
 
 ## 1. Keep the pool on `&self` and release connections early
 
@@ -55,11 +58,10 @@ Inside a mutation resolver that updates multiple tables:
 
 ## Run the full example
 
-The repository includes a complete PostgreSQL + `diesel-async` + JWT
-authentication example with cursor pagination, batched teams, field guards,
-lookahead, and cancellation tests. See
-[examples/diesel-async/README.md](../../examples/diesel-async/README.md) for
-database setup, CLI/HTTP commands, and ignored PostgreSQL test instructions.
+Follow the [Diesel example setup](../../examples/diesel-async/README.md), then
+run its CLI and HTTP requests. It combines tenant filtering, cursor pagination,
+batched teams, and transactional writes. Its PostgreSQL tests check commit,
+rollback, and cancellation behavior.
 
 ## Related guides
 

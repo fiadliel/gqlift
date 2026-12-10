@@ -1,16 +1,16 @@
 # Batch backend reads with `gqlift-loader`
 
-Use `gqlift-loader` to batch and deduplicate backend reads within a single
-request, map backend errors to `ResolverError`, and invalidate cached keys
-after mutations.
+Combine independent backend lookups into batches and reuse repeated reads
+within a request. This guide connects an existing backend to Gqlift loaders.
 
 ## Prerequisites
 
-Start with an application that generates Gqlift resolver contracts. Add
-`gqlift-loader` to `[dependencies]` in `Cargo.toml`. For a guided progression
-from direct reads to one and two loaders, start with
-[Return domain models](../tutorials/domain-models.md) and continue through the
-loading lessons.
+You need generated resolver contracts and a backend that can fetch several
+keys at once. Add `gqlift-loader` to `[dependencies]` in `Cargo.toml`.
+
+The snippets use application-defined `Database`, `Request`, `User`, and
+`DbError` types. For a complete working path, follow the
+[loading tutorials](../tutorials/domain-models.md).
 
 ## 1. Implement `Source` for a backend
 
@@ -122,6 +122,13 @@ let updated = cx.loaders.users.reload_ref(cx.args.id).await?;
 Construct a fresh `Loaders` instance for every HTTP request and subscription
 event. For the cache lifetime and identity rules, see
 [Cache freshness after writes](../explanation/batching-and-mutations.md#cache-freshness-after-writes).
+
+## Check the batch
+
+Log the keys received by `Source::fetch`, then request several users, including
+a repeated ID. Concurrent reads should share a batch, and the duplicate key
+should appear once. After a write and invalidation, a new read should fetch the
+updated value.
 
 ## Related guides
 

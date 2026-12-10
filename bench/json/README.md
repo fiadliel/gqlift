@@ -1,7 +1,8 @@
 # JSON input and writing comparisons
 
-Run the benchmarks from the repository root. If dependencies aren't cached,
-omit `--offline`.
+Compare request decoding, variable binding, and response writing on matching
+workloads. Run from the repository root; omit `--offline` if dependencies
+aren't cached.
 
 These Criterion benchmarks compare JSON implementations using the same workloads.
 The input benchmarks measure two tasks separately:

@@ -1,8 +1,8 @@
 # Return domain models
 
-Replace the greeting with a query for people and their teams. You will bind
-GraphQL object types to plain Rust structs and resolve a field using its parent
-model. This lesson reads directly from an in-memory store.
+Replace the greeting with people and teams. You'll return plain Rust structs
+and read a person's team through its parent model. An in-memory store keeps
+the focus on resolvers; there's no database to set up.
 
 ## Before you begin
 
@@ -15,10 +15,11 @@ it already reads `schema.graphql` and `operations.graphql`.
 
 ## 1. Define people and teams
 
-Replace `schema.graphql` with the following schema. `Person` and `Team` are
-object types: a query can select their individual fields. `ID` identifies a
-record and is represented as a string here. Square brackets mark a list;
-`[Person!]!` is a non-null list whose items are also non-null.
+Replace `schema.graphql` with the schema below:
+
+- `Person` and `Team` are objects whose fields clients can select.
+- `ID` identifies a record and uses a string here.
+- `[Person!]!` is a list that can't be null or contain null items.
 
 <!-- snippet: loading-schema -->
 ```graphql
@@ -130,9 +131,8 @@ pub struct Api {
 }
 ```
 
-The generated `Schema` trait has a `ModelPerson` associated type for the Rust
-value returned by a field of GraphQL type `Person`. `ModelTeam` does the same
-for `Team`. Bind them to the structs you just created.
+Bind `ModelPerson` to your `Person` struct and `ModelTeam` to `Team`. These
+associated types tell Gqlift which Rust values back the GraphQL objects.
 
 In `resolve_people`, `cx.args.ids` contains the requested IDs. Use `as_ref()`
 to pass each ID to the store as `&str`:

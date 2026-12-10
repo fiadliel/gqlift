@@ -1,9 +1,11 @@
 # Expose a cursor-paginated connection
 
-Implement forward cursor pagination following the
-[GraphQL Cursor Connections specification](https://relay.dev/graphql/connections.htm)
-using ordinary SDL types and plain Rust models—no special Gqlift pagination
-abstraction is required.
+Add forward cursor pagination with ordinary GraphQL types and Rust models.
+The result follows the [Cursor Connections specification](https://relay.dev/graphql/connections.htm).
+
+Start with generated resolver contracts and a data source you can read in a
+stable order. The [runnable example](../../examples/cursor-connections/README.md)
+uses an in-memory list.
 
 ## 1. Define the connection in `schema.graphql`
 
@@ -17,13 +19,14 @@ accepting `first: Int! = 2` and `after: String = null`:
 
 ## 2. Bind connection objects to plain Rust structs
 
-Map `ModelPersonConnection`, `ModelPersonEdge`, `ModelPageInfo`, and
-`ModelPerson` on `schema::Schema` to ordinary application structs, and use
-`fields!` to expose their members. For plain connection structs, use ordinary
-expressions such as `edges = |connection| connection.edges.clone()` and
-`node = |edge| edge.node`. Derive `Clone` for `PersonEdge` and `PageInfo`, and
-`Copy` for `Person` as in this example. For shared or embedded models, follow
-[Expose model fields](expose-model-fields.md).
+On `schema::Schema`, bind the connection, edge, page-info, and person models
+to your Rust structs. Expose their members with `fields!`:
+
+- Use `edges = |connection| connection.edges.clone()` for the edge list.
+- Use `node = |edge| edge.node` when `Person` implements `Copy`.
+- Derive `Clone` for `PersonEdge` and `PageInfo`, as in the example.
+
+For shared or embedded models, follow [Expose model fields](expose-model-fields.md).
 
 ## 3. Select `first + 1` rows in the root resolver
 

@@ -1,7 +1,7 @@
 # Gqlift examples
 
-Use Rust 1.100 or newer and run commands from the repository root. The examples
-use local workspace dependencies, so start from a checkout of this repository.
+Choose an application to run and inspect. Use Rust 1.100 or later and run
+commands from the repository root; the examples use local workspace dependencies.
 
 To build an API from scratch, follow the
 [tutorial sequence](../docs/README.md#tutorials). The
@@ -13,7 +13,7 @@ for creating your own application.
 | [First query](getting-started/README.md) | SDL, code generation, resolver context, variables, execution, JSON encoding | `cargo run -p gqlift-example-getting-started` |
 | [People](people/README.md) | Models, batched loaders, tenant context, mutations, and GraphQL/fixed Axum endpoints | `cargo run -p gqlift-example-people` |
 | [Errors and borrowing](errors-and-borrowing/README.md) | Partial responses, nullable failures, and borrowed strings | `cargo run -p gqlift-example-errors-and-borrowing` |
-| [Cursor Connections](cursor-connections/README.md) | Standard connection SDL, model bindings, cursors, and page metadata | `cargo run -p gqlift-example-cursor-connections` |
+| [Cursor connections](cursor-connections/README.md) | Standard connection SDL, model bindings, cursors, and page metadata | `cargo run -p gqlift-example-cursor-connections` |
 | [Diesel async](diesel-async/README.md) | PostgreSQL, pooled async queries, batching, transactional writes, and optional Axum HTTP | `cargo run -p gqlift-example-diesel-async` after database setup |
 | [Standalone loader](../crates/gqlift-loader/README.md) | Batching and caching, including integration with async-graphql | See the crate's examples |
 

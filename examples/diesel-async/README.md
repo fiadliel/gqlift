@@ -1,14 +1,26 @@
 # PostgreSQL with diesel-async
 
-A small database-backed GraphQL CLI with an optional Axum endpoint: cursor pagination, one batched relationship,
-prepared request scopes, a conditional aggregate, and a transactional mutation.
-It uses Diesel 2.3,
-[diesel-async 0.9](https://docs.rs/diesel-async/0.9.2/diesel_async/), Tokio, and bb8.
-The integration was tested with PostgreSQL 19.0.
+Run a PostgreSQL-backed API with cursor pagination, batched team reads, and
+transactional writes. The optional Axum server adds JWT authentication.
 
-Follow [Use Diesel with async resolvers](../../docs/how-to/diesel-async.md) to start
-an isolated PostgreSQL server, create the example database, and run the checks.
-Once `DATABASE_URL` points at that database:
+## Before you begin
+
+You need Rust 1.100 or later, a running PostgreSQL server, and permission to
+create a database. This example uses Diesel 2.3, diesel-async 0.9, Tokio, and
+bb8; the integration was tested with PostgreSQL 19.0.
+
+Run commands from the repository root. Create a dedicated example database:
+
+```sh
+createdb gqlift_example
+export DATABASE_URL='postgres://localhost/gqlift_example'
+```
+
+If your server needs different connection details, set `DATABASE_URL` to that
+database's URL instead. The setup command creates tables and inserts missing
+seed rows; it leaves existing rows unchanged.
+
+## Run the CLI
 
 ```sh
 cargo run -p gqlift-example-diesel-async -- setup
@@ -24,6 +36,8 @@ email command to see a normal `forbidden` field error and a null email; the rest
 of the response remains available. `TENANT_ID` defaults to `1`; set it to `2` to
 read the other seeded tenant. These CLI inputs stand in for authenticated request
 setup, rather than implementing a login system.
+
+## Run the HTTP server
 
 The optional HTTP server uses [huskarl-axum](https://docs.rs/huskarl-axum/latest/huskarl_axum/)
 to validate RFC 9068 access tokens against a configured issuer, audience, and
@@ -55,6 +69,8 @@ tokens instead. The example expects a positive integer `tenant_id` claim.
 See [Use Diesel with async resolvers](../../docs/how-to/diesel-async.md) for the
 connection-pool, batching, and transaction patterns used here.
 
+## Find the source
+
 | File | Purpose |
 | --- | --- |
 | [schema.graphql](schema.graphql) | Connection types, team relationship, and scope annotation |
@@ -85,3 +101,15 @@ transaction rolls back that root's writes; earlier roots remain committed.
 The sample bootstrap uses `CREATE TABLE IF NOT EXISTS` and inserts missing seed
 rows; it leaves existing rows unchanged. It is an explicit development setup
 command, not a versioned migration system.
+
+## Run PostgreSQL checks
+
+With `DATABASE_URL` set, run the opt-in integration checks:
+
+```sh
+cargo test -p gqlift-example-diesel-async -- --ignored
+```
+
+The tests create isolated schemas and use one-connection pools to exercise
+transaction, cancellation, and connection-release behavior. Your database role
+needs permission to create schemas and functions.

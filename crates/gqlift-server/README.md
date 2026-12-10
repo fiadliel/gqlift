@@ -1,13 +1,12 @@
 # gqlift-server
 
-Resolve an incoming GraphQL operation and execute it against a generated Gqlift
-schema. This crate looks up compiled operations, optionally prepares runtime
-query text, and supplies HTTP, SSE, and WebSocket protocol helpers.
+Select an incoming operation, then execute it against a generated schema.
+This crate handles compiled-operation lookup, optional runtime preparation,
+and HTTP, SSE, and WebSocket protocol helpers.
 
-Use it to build a transport adapter or embed request handling in your server.
-For an Axum application, start with [gqlift-axum](../gqlift-axum/README.md), which
-connects these helpers to HTTP handlers. `gqlift-server` starts no listener,
-async runtime, or background task.
+Use it to build a transport adapter or embed request handling. For Axum,
+start with [gqlift-axum](../gqlift-axum/README.md). Your application supplies the
+listener and async runtime.
 
 ## Add the dependency
 
@@ -101,4 +100,4 @@ without parsing the response body. The
   matching, normalization, cache lifetime, input borrowing, and streaming execution.
 - [HTTP transport reference](../../docs/reference/http.md): configuration,
   status codes, limits, cache headers, and streaming protocols.
-- [People server example](../../examples/people/README.md#http-server).
+- [People server example](../../examples/people/http.md#start-the-server).

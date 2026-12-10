@@ -1,7 +1,9 @@
 # Register custom scalars
 
-Bind GraphQL `scalar` declarations to built-in Gqlift codecs (`jiff`, `uuid`,
-`regex`, `serde_json`) or your own `gqlift::scalar::Scalar` implementation.
+Give a GraphQL scalar a Rust representation and validation rules. Use a built-in
+codec when it fits, or implement `gqlift::scalar::Scalar` for your own type.
+
+Start with an application that generates bindings through `gqlift-build`.
 
 ## 1. Declare the scalar in `schema.graphql`
 
@@ -64,18 +66,11 @@ builder:
 .scalar("Username", "::gqlift::scalars::BoundedString<3, 32>")
 ```
 
-The codecs use `Cow<'a, str>` for resolver values and preserve borrowed input.
-Length counts Unicode scalar values. For example, `é` counts as one character;
-`e` followed by a combining accent counts as two. If `MIN > MAX`, parsing,
-serializing, or generating an OpenAPI schema fails compilation.
+These codecs preserve borrowed text. Bounds count Unicode scalar values:
+`é` counts as one; `e` followed by a combining accent counts as two.
 
-OpenAPI includes the same `minLength` and `maxLength` constraints for JSON
-values, path parameters, and query parameters. The scalar schema omits
-`maxLength` if `MAX` is `usize::MAX`, and `minLength` if `MIN` is zero. Path
-parameters also require at least one character.
-
-In `[Username!]!`, the codec validates each username independently. It does not
-limit the number of items in the list.
+The bounds apply to each string, including strings in a list. For OpenAPI
+constraints and edge cases, see [bounded strings](../reference/compiler.md#bounded-string-codecs).
 
 ## 4. Implement a custom codec (when needed)
 
@@ -92,6 +87,13 @@ crate:
 - If the scalar is exposed through a fixed REST/OpenAPI endpoint, also
   implement `gqlift::contract::ScalarContract` so `gqlift-openapi` can emit
   its JSON Schema type, numeric bounds, or I-Regexp pattern.
+
+## Check the codec
+
+Rebuild after adding the scalar binding. Send a valid scalar value through a
+resolver argument, then an invalid value. The invalid input should fail
+coercion before the resolver runs. Check output validation too if your
+resolver can construct values outside the codec's accepted range.
 
 ## Related guides
 

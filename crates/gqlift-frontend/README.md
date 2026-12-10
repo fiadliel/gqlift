@@ -1,13 +1,11 @@
 # gqlift-frontend
 
-Shared GraphQL analysis for Gqlift's build-time generator and runtime interpreter.
-This crate collects selected fields, tracks conditional selections, normalizes
-operation documents, and detects introspection use. Both execution paths use the
-same analysis so they interpret selections consistently.
+Analyze validated GraphQL documents for Gqlift's compiler and interpreter.
+Both execution paths share field collection, inclusion conditions, document
+normalization, and introspection detection.
 
-This is a support crate for people working on Gqlift's compiler or interpreter.
-Application authors normally use [gqlift-build](../gqlift-build/README.md) for
-code generation and [gqlift](../gqlift/README.md) for execution.
+Use this crate when working on the compiler or interpreter. For an application,
+use [gqlift-build](../gqlift-build/README.md) and [gqlift](../gqlift/README.md).
 
 ## Analyze a validated operation
 

@@ -1,8 +1,8 @@
 # Input-object conversion cost
 
-This opt-in probe compares the parent revision's infallible input-object
-conversions with the fallible codec implementation. It uses the same schema,
-operations, native values, and JSON variables for each source snapshot.
+Compare a chosen revision's infallible input conversion with the fallible
+codec implementation. Both snapshots use the same schema, operations, native
+values, and JSON variables.
 
 Run from the repository root with cached dependencies. Preparation, each Cargo
 build, and measurement are separate commands:
