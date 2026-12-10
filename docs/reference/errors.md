@@ -12,6 +12,20 @@ Reference for Gqlift's error types and built-in `extensions.code` values.
 | `LoadError<E>` | `gqlift-loader` | Loader outcome error: `Backend(Arc<E>)`, `MissingRecord`, `Cancelled`, or `Misuse`. Converted to `ResolverError` via `IntoResolverError` or `ResolverError::from_load_error`. |
 | `ExtensionValue` | `gqlift` | Format-neutral extension payload (`Null`, `String`, `Int`, `Float`, `Boolean`, `List`, `Map`). |
 
+## Convert ordinary result errors
+
+Import `gqlift::ResolverResultExt` to adapt a `Result<T, E>`:
+
+| Method | Public message and code | Source |
+| --- | --- | --- |
+| `.resolver_err(message, code)` | Supplied by the caller. | Original error, retained privately. |
+| `.internal()` | `Internal server error.` and `internal_error`. | Original error, retained privately. |
+
+Both return `gqlift::Result<T>` and leave successful values unchanged. The
+source type must implement `Into<Box<dyn std::error::Error + Send + Sync>>`.
+For `?` examples and additional extensions, see
+[Return structured errors](../how-to/handle-errors.md).
+
 ## Built-in `extensions.code` values
 
 ### Request and preparation errors
@@ -40,6 +54,7 @@ These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
 | --- | --- |
 | `execution_limit` | Operation exceeded `ExecutionLimits::max_resolver_calls` or `max_list_items`. |
 | `required_field_null` | A non-nullable field resolved to `null` (or a non-finite float). |
+| `internal_error` | `.internal()` wrapped an application error, or an internal input-binding invariant failed. The original cause is retained for server-side reporting. |
 | `missing_record` | `gqlift-loader` `Source::fetch` omitted a requested key (`LoadError::MissingRecord`). |
 | `driver_cancelled` | Pending loader demand was orphaned because its operation driver ended (`LoadError::Cancelled`). |
 | `loader_misuse` | Invalid loader ownership, such as sharing one loader across two concurrent drivers (`LoadError::Misuse`). |
@@ -97,8 +112,17 @@ For example, omitting a required `$n: String!` produces:
 ```
 
 Nested variable failures retain field names and list indices in
-`extensions.inputPath`. Custom scalar failures retain the codec's public
-explanation.
+`extensions.inputPath`. Type mismatches also name the expected type at the
+failing position and the received value kind. For example, sending `{"n": 3}`
+for `$n: String!` produces code `input_type` and this message:
+
+```text
+Variable $n of type String! has an invalid value. Expected value of type String!, found an integer.
+```
+
+These details appear with either `ErrorDisclosure` setting. Messages describe
+the received kind without including the value itself. Custom scalar failures
+retain the codec's public explanation.
 
 ## Client-selected error behavior (`onError`)
 

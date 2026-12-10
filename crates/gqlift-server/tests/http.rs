@@ -90,6 +90,8 @@ fn disabled_introspection_matches_the_runtime_hook_response() {
 #[cfg(feature = "interpreter")]
 #[test]
 fn variable_errors_have_readable_messages_across_binding_paths() {
+    use std::error::Error as _;
+
     use gqlift::{dynamic, operation::Kind};
 
     let definitions = [input::Variable {
@@ -110,28 +112,58 @@ fn variable_errors_have_readable_messages_across_binding_paths() {
         false,
     )
     .unwrap();
-    for (variables, code, message) in [
+    for (variables, code, message, reason) in [
         (
             serde_json::json!({}),
             "input_required",
             "Variable $n of type String! was not provided.",
+            None,
         ),
         (
-            serde_json::json!({"n": 42}),
+            serde_json::json!({"n": 3}),
             "input_type",
             "Variable $n of type String! has an invalid value.",
+            Some("Expected value of type String!, found an integer."),
+        ),
+        (
+            serde_json::json!({"n": 3.5}),
+            "input_type",
+            "Variable $n of type String! has an invalid value.",
+            Some("Expected value of type String!, found a float."),
+        ),
+        (
+            serde_json::json!({"n": true}),
+            "input_type",
+            "Variable $n of type String! has an invalid value.",
+            Some("Expected value of type String!, found a Boolean."),
+        ),
+        (
+            serde_json::json!({"n": []}),
+            "input_type",
+            "Variable $n of type String! has an invalid value.",
+            Some("Expected value of type String!, found a list."),
+        ),
+        (
+            serde_json::json!({"n": {}}),
+            "input_type",
+            "Variable $n of type String! has an invalid value.",
+            Some("Expected value of type String!, found an object."),
         ),
         (
             serde_json::json!({"n": null}),
             "input_non_null",
             "Variable $n of type String! must not be null.",
+            None,
         ),
     ] {
         let native = variables.get("n").map_or(Input::Missing, |value| {
             Input::Value(input::from_json(value))
         });
+        let body = format!(r#"{{"query":"{{a}}","variables":{variables}}}"#);
+        let raw = Request::decode(body.as_bytes(), MediaType::Graphql).unwrap();
         let errors = [
             input::decode_variables(&definitions, &variables).unwrap_err(),
+            input::decode_variables(&definitions, &raw.variables).unwrap_err(),
             input::decode_endpoint_variables_cached(&definitions, &variables, &mut input::NoCache)
                 .unwrap_err(),
             input::bind_variables(&definitions, vec![native]).unwrap_err(),
@@ -139,6 +171,13 @@ fn variable_errors_have_readable_messages_across_binding_paths() {
         ];
         for error in errors {
             assert_eq!(error.to_string(), message);
+            let public_message = reason.map_or_else(
+                || message.to_owned(),
+                |reason| {
+                    assert_eq!(error.source().unwrap().to_string(), reason);
+                    format!("{message} {reason}")
+                },
+            );
             for media in [MediaType::Graphql, MediaType::Json] {
                 let response = media.input_error(&error);
                 assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -146,7 +185,7 @@ fn variable_errors_have_readable_messages_across_binding_paths() {
                 assert_eq!(
                     body,
                     serde_json::json!({"errors":[{
-                        "message": message,
+                        "message": public_message,
                         "extensions": {"code": code, "inputPath": ["n"]}
                     }]})
                 );
@@ -170,8 +209,26 @@ fn variable_errors_format_nested_paths_and_graphql_types() {
         (
             Type::Nullable(&Type::Scalar(Scalar::String)),
             serde_json::json!({"n": false}),
-            "Variable $n of type String has an invalid value.",
+            "Variable $n of type String has an invalid value. Expected value of type String, found a Boolean.",
             serde_json::json!(["n"]),
+        ),
+        (
+            Type::Nullable(&Type::Object(|| &FILTER)),
+            serde_json::json!({"n": 3}),
+            "Variable $n of type Filter has an invalid value. Expected value of type Filter, found an integer.",
+            serde_json::json!(["n"]),
+        ),
+        (
+            Type::Nullable(&Type::List(&Type::Nullable(&Type::Scalar(Scalar::String)))),
+            serde_json::json!({"n": [3]}),
+            "Variable $n of type [String] has an invalid value at [0]. Expected value of type String, found an integer.",
+            serde_json::json!(["n", 0]),
+        ),
+        (
+            Type::Nullable(&Type::Object(|| &FILTER)),
+            serde_json::json!({"n": {"names": ["Ada", 3]}}),
+            "Variable $n of type Filter has an invalid value at names[1]. Expected value of type String!, found an integer.",
+            serde_json::json!(["n", "names", 1]),
         ),
         (
             Type::List(&Type::Nullable(&Type::List(&Type::Scalar(Scalar::String)))),

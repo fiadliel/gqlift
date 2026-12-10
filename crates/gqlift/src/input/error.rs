@@ -49,6 +49,46 @@ impl InputError {
         }
     }
 
+    pub(crate) fn type_mismatch(
+        ty: &dyn crate::wiring::input::TypeShape,
+        value: &crate::input::Value<'_>,
+    ) -> Self {
+        use crate::input::Value;
+
+        let actual = match value {
+            Value::Null => "null",
+            Value::Text(_) | Value::StringLiteral(_) => "a string",
+            Value::Enum(_) => "an enum value",
+            Value::Int(_) | Value::IntegerText(_) => "an integer",
+            Value::Float(_) | Value::FloatLiteral(_) => "a float",
+            Value::Boolean(_) => "a Boolean",
+            Value::List(_) => "a list",
+            Value::Object(_) => "an object",
+            Value::Invalid => "an invalid input value",
+            Value::Cached(_) => "a scalar value",
+        };
+        Self {
+            source: InputFailure::TypeMismatch {
+                source: Box::new(TypeMismatch {
+                    expected: crate::wiring::input::TypeDisplay(ty).to_string(),
+                    actual,
+                }),
+            },
+            ..Self::new("input_type")
+        }
+    }
+
+    pub(crate) fn with_expected_type(mut self, ty: &dyn crate::wiring::input::TypeShape) -> Self {
+        // Nullable coercion delegates to the inner type. Keep its nullability
+        // in a mismatch at this level, without replacing a nested field's type.
+        if self.path.is_empty()
+            && let InputFailure::TypeMismatch { source } = &mut self.source
+        {
+            source.expected = crate::wiring::input::TypeDisplay(ty).to_string();
+        }
+        self
+    }
+
     pub(crate) fn for_variable(mut self, ty: &dyn crate::wiring::input::TypeShape) -> Self {
         self.variable_type = Some(crate::wiring::input::TypeDisplay(ty).to_string());
         self
@@ -112,11 +152,12 @@ impl InputError {
         self
     }
 
-    /// Public codec explanation, or the input diagnostic and path for kernel errors.
+    /// Public codec explanation, or the input diagnostic, path, and type mismatch details.
     #[must_use]
     pub fn message(&self) -> Cow<'_, str> {
         match &self.source {
             InputFailure::Resolver { source } => Cow::Borrowed(source.message()),
+            InputFailure::TypeMismatch { .. } => Cow::Owned(format!("{self} {}", self.source)),
             _ => Cow::Owned(self.to_string()),
         }
     }
@@ -141,6 +182,8 @@ pub(crate) enum InputFailure {
     NonNull,
     #[snafu(display("The value does not match the expected input type."))]
     Type,
+    #[snafu(transparent)]
+    TypeMismatch { source: Box<TypeMismatch> },
     #[snafu(display("The value does not name a member of the input enum."))]
     EnumValue,
     #[snafu(display("GraphQL Int values must be 32-bit signed integers."))]
@@ -169,6 +212,14 @@ pub(crate) enum InputFailure {
     Other,
     #[snafu(transparent)]
     Resolver { source: crate::ResolverError },
+}
+
+/// Expected GraphQL type and received kind, boxed to keep input errors small.
+#[derive(Clone, Debug, Snafu)]
+#[snafu(display("Expected value of type {expected}, found {actual}."))]
+pub(crate) struct TypeMismatch {
+    expected: String,
+    actual: &'static str,
 }
 
 impl InputFailure {

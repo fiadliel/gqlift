@@ -32,10 +32,7 @@ impl schema::objects::Query for Api {
         &'a self,
         cx: schema::objects::query::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
-        Ok(Cow::Owned(format!(
-            "{}, {}!",
-            cx.request.salutation, cx.args.name
-        )))
+        Ok(format!("{}, {}!", cx.request.salutation, cx.args.name).into())
     }
 }
 

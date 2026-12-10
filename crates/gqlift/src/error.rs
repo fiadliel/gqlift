@@ -109,6 +109,76 @@ pub struct ResolverError {
     source: Arc<Failure>,
 }
 
+/// Convert ordinary result errors into resolver failures with private causes.
+///
+/// Import this trait to choose a public message and code with
+/// [`resolver_err`](Self::resolver_err), or use [`internal`](Self::internal)
+/// for a generic internal error. Both retain the original cause for logging;
+/// only the resolver message and extensions are serialized to clients.
+/// The source must convert into an owned `Box<dyn Error + Send + Sync>`.
+///
+/// ```
+/// use gqlift::ResolverResultExt;
+///
+/// fn parse_count(text: &str) -> gqlift::Result<u32> {
+///     let count = text.parse::<u32>()
+///         .resolver_err("Count must be an unsigned integer.", "invalid_count")?;
+///     Ok(count)
+/// }
+///
+/// assert_eq!(parse_count("42").unwrap(), 42);
+/// assert_eq!(parse_count("many").unwrap_err().code(), Some("invalid_count"));
+/// ```
+pub trait ResolverResultExt<T>: Sized {
+    /// Attach a public message and code while retaining the original error as a
+    /// private source. Successful values pass through unchanged.
+    ///
+    /// # Errors
+    /// Returns a [`ResolverError`] when the original result is an error.
+    fn resolver_err(
+        self,
+        message: impl Into<Cow<'static, str>>,
+        code: impl Into<Cow<'static, str>>,
+    ) -> crate::Result<T>;
+
+    /// Use the public message `Internal server error.` and code `internal_error`.
+    /// The original error remains in the private source chain.
+    ///
+    /// ```
+    /// use gqlift::ResolverResultExt;
+    ///
+    /// let result: std::io::Result<()> = Err(std::io::Error::other("connection reset"));
+    /// let error = result.internal().unwrap_err();
+    /// assert_eq!(error.message(), "Internal server error.");
+    /// assert_eq!(error.code(), Some("internal_error"));
+    /// ```
+    ///
+    /// # Errors
+    /// Returns a [`ResolverError`] when the original result is an error.
+    fn internal(self) -> crate::Result<T> {
+        self.resolver_err("Internal server error.", "internal_error")
+    }
+}
+
+impl<T, E> ResolverResultExt<T> for std::result::Result<T, E>
+where
+    E: Into<Box<dyn Error + Send + Sync>>,
+{
+    fn resolver_err(
+        self,
+        message: impl Into<Cow<'static, str>>,
+        code: impl Into<Cow<'static, str>>,
+    ) -> crate::Result<T> {
+        self.map_err(|source| {
+            ResolverError::builder()
+                .message(message)
+                .code(code)
+                .source(source)
+                .build()
+        })
+    }
+}
+
 /// Translate a shared backend failure into its public resolver representation.
 ///
 /// Implement this on an application's source error type to propagate loader

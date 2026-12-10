@@ -300,6 +300,82 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn local_field_helpers(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guide = "../../docs/how-to/speed-up-builds.md";
+    let schema = out.join("local-fields.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "local-fields-schema"))?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .output("local-fields-core.rs")
+        .build()
+        .compile()?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .schema_module("::hello_api::shared_field_schema")
+        .output("local-fields.rs")
+        .build()
+        .compile()?;
+
+    // Keep the published application code verbatim. Only the doctest copy gets
+    // the existing models and schema dependency that this how-to assumes.
+    let application = snippet(guide, "local-fields-application");
+    let setup = r"
+mod api_dispatch {
+    pub use hello_api::shared_field_schema as schema;
+}
+struct Api;
+struct Person { id: String, name: String }
+impl api_dispatch::schema::Schema for Api {
+    type Request = ();
+    type Loaders = ();
+    type ModelPerson = Person;
+}
+";
+    let verify = r#"
+fn main() {
+    let api = Api;
+    let person = Person { id: "1".into(), name: "Ada".into() };
+    let cx = local_fields::objects::person::Name {
+        parent: &person, args: (), request: &(), loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    };
+    let name = futures::executor::block_on(
+        schema::objects::Person::resolve_name(&api, cx)
+    ).unwrap();
+    assert_eq!(name, "Ada");
+    assert_eq!(name.as_ptr(), person.name.as_ptr());
+}
+"#;
+    let hidden = |code: &str| {
+        let mut hidden = String::new();
+        for line in code.lines() {
+            hidden.push_str("# ");
+            hidden.push_str(line);
+            hidden.push('\n');
+        }
+        hidden
+    };
+    let indented = |code: &str| {
+        let mut indented = String::new();
+        for line in code.lines() {
+            if !line.is_empty() {
+                indented.push_str("   ");
+            }
+            indented.push_str(line);
+            indented.push('\n');
+        }
+        indented
+    };
+    let tested = format!("{}{}{}", hidden(setup), application, hidden(verify));
+    let markdown = replace_once(
+        &fs::read_to_string(guide)?,
+        &indented(&application),
+        &indented(&tested),
+    );
+    gqlift_build::write_if_changed(out.join("speed-up-builds.md"), markdown)?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tutorial = "../../docs/tutorials/getting-started.md";
     let http = "../../docs/tutorials/serve-graphql.md";
@@ -310,6 +386,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     loading_tutorial(out)?;
     subscription_guide(out)?;
     rest_guide(out)?;
+    local_field_helpers(out)?;
     let schema = out.join("schema.graphql");
     let operations = out.join("operations.graphql");
     // Compiler::compile tracks these generated inputs. Preserve their mtimes

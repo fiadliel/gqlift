@@ -861,7 +861,7 @@ pub(super) fn generate(
         dispatch: if analysis.options.runtime_dispatch {
             dispatch::generate(&analysis, &guards)
         } else {
-            TokenStream::new()
+            dispatch::disabled()
         },
     };
     let tokens = match mode {

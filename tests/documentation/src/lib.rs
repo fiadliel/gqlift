@@ -16,6 +16,10 @@ pub mod rest {
     include!(concat!(env!("OUT_DIR"), "/rest-library.rs"));
 }
 
+pub mod shared_field_schema {
+    gqlift::include_schema!("local-fields-core.rs");
+}
+
 #[cfg(doctest)]
 mod documentation {
     #[doc = include_str!("../../../docs/tutorials/getting-started.md")]
@@ -69,7 +73,7 @@ mod documentation {
     #[doc = include_str!("../../../docs/reference/compiler.md")]
     mod compiler {}
 
-    #[doc = include_str!("../../../docs/how-to/speed-up-builds.md")]
+    #[doc = include_str!(concat!(env!("OUT_DIR"), "/speed-up-builds.md"))]
     mod speed_up_builds {}
 
     #[doc = include_str!("../../../docs/reference/http.md")]

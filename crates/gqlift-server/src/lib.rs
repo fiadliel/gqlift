@@ -291,7 +291,7 @@ impl<S: Definition> Resolved<S> {
 pub enum Error {
     /// Runtime documents were enabled without generated runtime metadata.
     #[snafu(display(
-        "The schema must be generated with runtime dispatch to accept runtime documents."
+        "Runtime documents require generated runtime dispatch. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
     ))]
     DynamicDisabled,
     /// No operation has this registered name.
@@ -379,7 +379,8 @@ impl<S: Definition> Resolver<S> {
     ///
     /// # Errors
     /// Returns an error for missing runtime dispatch or invalid generated metadata
-    /// when runtime documents are enabled.
+    /// when runtime documents are enabled. Generate runtime dispatch with
+    /// `.runtime_dispatch(true)` on `gqlift_build::Compiler::builder()` in `build.rs`.
     #[builder]
     #[cfg_attr(
         not(feature = "interpreter"),

@@ -269,6 +269,64 @@ fn input_failures_add_readable_reasons_and_preserve_codes() {
 }
 
 #[test]
+fn input_type_mismatches_retain_expected_and_received_types() {
+    use std::error::Error as _;
+
+    use input::{Scalar, Type};
+
+    for (ty, value, reason) in [
+        (
+            Type::Scalar(Scalar::Int),
+            serde_json::json!("private value"),
+            "Expected value of type Int!, found a string.",
+        ),
+        (
+            Type::Scalar(Scalar::Float),
+            serde_json::json!(true),
+            "Expected value of type Float!, found a Boolean.",
+        ),
+        (
+            Type::Scalar(Scalar::Boolean),
+            serde_json::json!(3),
+            "Expected value of type Boolean!, found an integer.",
+        ),
+        (
+            Type::Enum(&input::Enum {
+                name: "Status",
+                values: &["ACTIVE"],
+            }),
+            serde_json::json!(3),
+            "Expected value of type Status!, found an integer.",
+        ),
+        (
+            Type::Nullable(&Type::List(&Type::Scalar(Scalar::Int))),
+            serde_json::json!({}),
+            "Expected value of type [Int!], found an object.",
+        ),
+        (
+            Type::Scalar(Scalar::Id),
+            serde_json::json!(3),
+            "Expected value of type ID!, found an integer.",
+        ),
+    ] {
+        let variables = [input::Variable {
+            name: "n",
+            ty,
+            default: input::Expr::Missing,
+        }];
+        let supplied = serde_json::json!({"n": value});
+        let error =
+            input::decode_endpoint_variables_cached(&variables, &supplied, &mut input::NoCache)
+                .unwrap_err();
+        assert_eq!(error.code, "input_type");
+        assert_eq!(error.path, vec![PathSegment::OwnedField("n".to_owned())]);
+        assert_eq!(error.source().unwrap().to_string(), reason);
+        assert!(error.message().ends_with(reason));
+        assert_eq!(error.resolver_error().message(), reason);
+    }
+}
+
+#[test]
 fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
     use crate::scalar;
     let duplicate = scalar::Value::Object(vec![
@@ -403,6 +461,56 @@ fn scalar_shapes_share_nullability_and_error_policy_with_inline_roots() {
             }
         }
     }
+}
+
+#[test]
+fn resolver_result_adapters_support_question_mark_and_retain_parse_errors() {
+    fn parse_count(text: &str) -> Result<u32> {
+        let count = text
+            .parse::<u32>()
+            .resolver_err("Invalid count.", String::from("invalid_count"))?;
+        Ok(count)
+    }
+
+    assert_eq!(parse_count("42").unwrap(), 42);
+    let error = parse_count("private input").unwrap_err();
+    assert_eq!(error.message(), "Invalid count.");
+    assert_eq!(error.code(), Some("invalid_count"));
+    assert!(
+        std::error::Error::source(&error)
+            .unwrap()
+            .is::<std::num::ParseIntError>()
+    );
+    let mut encoded = Vec::new();
+    error.encode_into(&mut encoded);
+    assert_eq!(
+        encoded,
+        br#"{"message":"Invalid count.","extensions":{"code":"invalid_count"}}"#,
+    );
+}
+
+#[test]
+fn resolver_result_adapters_redact_backend_details_and_accept_boxed_sources() {
+    let source: Box<dyn std::error::Error + Send + Sync> =
+        Box::new(std::io::Error::other("private database address"));
+    let error = Err::<(), _>(source).internal().unwrap_err();
+    assert_eq!(error.message(), "Internal server error.");
+    assert_eq!(error.code(), Some("internal_error"));
+    let source = std::error::Error::source(&error).unwrap();
+    assert!(source.is::<std::io::Error>());
+    assert_eq!(source.to_string(), "private database address");
+    let mut encoded = Vec::new();
+    error.encode_into(&mut encoded);
+    assert_eq!(
+        encoded,
+        br#"{"message":"Internal server error.","extensions":{"code":"internal_error"}}"#,
+    );
+
+    let value = String::from("profile");
+    let pointer = value.as_ptr();
+    let result: std::io::Result<String> = Ok(value);
+    let value = result.internal().unwrap();
+    assert_eq!(value.as_ptr(), pointer);
 }
 
 #[test]

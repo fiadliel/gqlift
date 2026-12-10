@@ -33,7 +33,7 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
-| `getting_started` | Complete tutorial files compile verbatim; both greeting CLIs return the expected JSON. |
+| `getting_started` | Complete tutorial files compile verbatim; both greeting CLIs exit successfully. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
 | `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |
 | `subscriptions` | Subscription setup, event delivery, errors, and cancellation. |
@@ -74,7 +74,7 @@ Run it with the existing target cache:
 cargo run --offline --manifest-path target/documentation/first-query/Cargo.toml --target-dir target -p hello-api --example cli
 ```
 
-Expect `{"data":{"greeting":"Hello, Ada!"}}` and a passing response assertion.
+Expect `{"data":{"greeting":"Hello, Ada!"}}` on standard output and exit status 0.
 This separate manifest intentionally checks a different dependency feature set.
 
 ## Check commands and responses

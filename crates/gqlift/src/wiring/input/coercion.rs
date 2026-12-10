@@ -40,12 +40,13 @@ pub fn list_value<'a>(values: impl IntoIterator<Item = Input<Value<'a>>>) -> Val
     )
 }
 fn coerce_object<'a, const GRAPHQL: bool>(
+    ty: &dyn TypeShape,
     definition: &Object,
     value: Value<'a>,
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Value<'a>, InputError> {
     let Value::Object(fields) = value else {
-        return Err(InputError::new("input_type"));
+        return Err(InputError::type_mismatch(ty, &value));
     };
     let mut provided = std::collections::BTreeMap::new();
     for (name, value) in fields {
@@ -115,7 +116,7 @@ fn coerce<'a, const GRAPHQL: bool>(
         return if matches!(value, Value::Null) {
             Ok(value)
         } else {
-            coerce::<GRAPHQL>(inner, value, scalars)
+            coerce::<GRAPHQL>(inner, value, scalars).map_err(|error| error.with_expected_type(ty))
         };
     }
     if matches!(value, Value::Null) {
@@ -125,7 +126,7 @@ fn coerce<'a, const GRAPHQL: bool>(
         let mut values = match value {
             Value::List(values) => values,
             value if GRAPHQL => vec![value],
-            _ => return Err(InputError::new("input_type")),
+            value => return Err(InputError::type_mismatch(ty, &value)),
         };
         for (index, value) in values.iter_mut().enumerate() {
             *value = coerce::<GRAPHQL>(item, std::mem::replace(value, Value::Null), scalars)
@@ -134,14 +135,14 @@ fn coerce<'a, const GRAPHQL: bool>(
         return Ok(Value::List(values));
     }
     if let TypeKind::Object(definition) = ty.kind() {
-        return coerce_object::<GRAPHQL>(definition, value, scalars);
+        return coerce_object::<GRAPHQL>(ty, definition, value, scalars);
     }
     // Endpoint ID inputs require JSON strings. GraphQL also accepts integers.
     if !GRAPHQL
         && matches!(ty.kind(), TypeKind::Scalar(Scalar::Id))
         && !matches!(value, Value::Text(_))
     {
-        return Err(InputError::new("input_type"));
+        return Err(InputError::type_mismatch(ty, &value));
     }
     if let TypeKind::Custom(definition) = ty.kind() {
         return scalars.validate(definition, value);
@@ -225,7 +226,7 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         (TypeKind::Scalar(Scalar::Float), Value::Float(value)) if value.is_finite() => {
             Ok(Value::Float(value))
         }
-        _ => Err(InputError::new("input_type")),
+        (_, value) => Err(InputError::type_mismatch(ty, &value)),
     }
 }
 /// Apply presence, defaults, and type coercion for one variable or argument.

@@ -12,6 +12,35 @@ use super::{
     types::{members, named},
 };
 
+/// Keep disabled entry points resolvable so Rust can show the build setting.
+/// The markers cannot execute queries or supply runtime schema metadata.
+pub(super) fn disabled() -> TokenStream {
+    quote! {
+        #[doc(hidden)]
+        #[allow(deprecated)]
+        pub mod dynamic {
+            // Deprecation notes are emitted at the use site, including imports.
+            // An absent module would leave Rust with only an unresolved-name error.
+            #[deprecated(note = "Runtime dispatch was not generated. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild.")]
+            pub struct __RuntimeDispatchDisabled;
+
+            pub use self::__RuntimeDispatchDisabled as SCHEMA;
+            pub use self::__RuntimeDispatchDisabled as Inputs;
+            pub use self::__RuntimeDispatchDisabled as Storage;
+            pub use self::__RuntimeDispatchDisabled as decode;
+            pub use self::__RuntimeDispatchDisabled as execute;
+            pub use self::__RuntimeDispatchDisabled as execute_budgeted;
+            pub use self::__RuntimeDispatchDisabled as run;
+            pub use self::__RuntimeDispatchDisabled as run_budgeted;
+            pub use self::__RuntimeDispatchDisabled as run_into;
+            pub use self::__RuntimeDispatchDisabled as run_into_budgeted;
+            pub use self::__RuntimeDispatchDisabled as run_into_with_context;
+            pub use self::__RuntimeDispatchDisabled as subscribe_with_context;
+            pub use self::__RuntimeDispatchDisabled as subscribe_with_options;
+        }
+    }
+}
+
 struct Invocation {
     field: usize,
     body: TokenStream,

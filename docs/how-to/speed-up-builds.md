@@ -135,35 +135,73 @@ so it still needs memory for the schema when you use separate crates.
 
 ## Use `fields!` in the application crate
 
-Keep the compiled schema and dispatch libraries above. Add `api_core` as a
-dependency of your application and `gqlift-build` as a build dependency, using
-the same versions as those libraries. In the application's `build.rs`, import
-the shared schema and generate local helpers:
+Start with the `api_core`, `api_dispatch`, and application crates above. The
+example uses this shared schema and an existing `Api` whose `ModelPerson`
+has `id: String` and `name: String` members:
 
-```rust,no_run
-fn main() {
-    gqlift_build::Compiler::builder()
-        .schema("schema.graphql")
-        .schema_module("::api_core::schema")
-        .output("local-fields.rs")
-        .build()
-        .compile_or_exit();
-}
+<!-- snippet: local-fields-schema -->
+```graphql
+type Query { person: Person! }
+type Person { id: ID! name: String! }
 ```
 
-Use the same SDL and schema-level compiler settings as `api_core`. Without
-`.operations(...)` or `.runtime_dispatch(true)`, this imports the schema's
-types and emits local `fields!` helpers without generating operation
-implementations or runtime dispatch.
-The fingerprint check still verifies that the schema settings match.
+1. In the application's `Cargo.toml`, keep your `gqlift` and `api_dispatch`
+   dependencies. Add `api_core` under `[dependencies]` and `gqlift-build` under
+   `[build-dependencies]`. Use the same Gqlift version as the shared libraries.
 
-Include the output in an application-local module:
-`mod local_fields { gqlift::include_schema!("local-fields.rs"); }`.
-Inside your existing resolver implementation, call
-`local_fields::objects::person::fields!(in crate::local_fields; id, name);`
-for the fields you want to expose. This uses the shared schema's resolver
-traits and field contexts. Continue using `api_dispatch::schema` for operation
-execution; the local module supplies the macros.
+2. In the application's `build.rs`, generate local helpers from the shared SDL:
+
+   <!-- snippet: local-fields-build -->
+   ```rust,no_run
+   fn main() {
+       gqlift_build::Compiler::builder()
+           .schema("../api_core/schema.graphql")
+           .schema_module("::api_core::schema")
+           .output("local-fields.rs")
+           .build()
+           .compile_or_exit();
+   }
+   ```
+
+   This path assumes the application and `api_core` directories are siblings;
+   adjust it to point to your shared SDL file. Match `api_core`'s schema-level
+   compiler settings, such as guards, introspection, and lookahead. The
+   fingerprint check verifies that they agree.
+
+   With no `.operations(...)` or `.runtime_dispatch(true)`, this imports the
+   shared types and emits local helpers without generating operation
+   implementations or runtime dispatch.
+
+3. In the application module containing your `Person` resolvers, include the
+   generated file and replace the `id` and `name` methods with `fields!`:
+
+   <!-- snippet: local-fields-application -->
+   ```rust
+   use api_dispatch::schema;
+
+   mod local_fields {
+       gqlift::include_schema!("local-fields.rs");
+   }
+
+   impl schema::objects::Person for Api {
+       local_fields::objects::person::fields!(in crate::local_fields; id, name);
+   }
+   ```
+
+   This example places `local_fields` at the application crate root. Adjust
+   `in crate::local_fields` if you put it in a nested module. Keep your existing
+   `Api`, model bindings, and other resolver implementations. Continue using
+   `api_dispatch::schema` for operation execution; `local_fields` supplies the
+   macros and reuses the shared resolver traits and field contexts.
+
+4. From the application crate directory, run:
+
+   ```sh
+   cargo check
+   ```
+
+   The check should succeed with the `Person` resolver implemented by the local
+   macro. Your existing queries still execute through `api_dispatch`.
 
 ## Check the improvement
 

@@ -40,6 +40,49 @@ fn assert_compiles(source: &Path) {
 }
 
 #[test]
+fn missing_runtime_dispatch_points_to_the_build_setting() {
+    let directory = tempfile::tempdir().unwrap();
+    let unused = write_case(directory.path(), "unused_runtime_dispatch", "");
+    let output = compile(&unused);
+    assert!(output.status.success(), "{}", output.diagnostics);
+    assert!(
+        !output.diagnostics.contains("deprecated"),
+        "{}",
+        output.diagnostics
+    );
+
+    for (name, body) in [
+        (
+            "missing_dispatch_import",
+            "use schema::dynamic; let _: &gqlift::dynamic::Schema = &dynamic::SCHEMA;",
+        ),
+        (
+            "missing_dispatch_nested_import",
+            "use schema::dynamic::SCHEMA; let _: &gqlift::dynamic::Schema = &SCHEMA;",
+        ),
+        (
+            "missing_dispatch_qualified_call",
+            "let _ = schema::dynamic::run(&(), &(), &(), &());",
+        ),
+    ] {
+        let source = write_case(directory.path(), name, body);
+        let output = compile(&source);
+        assert!(!output.status.success(), "{name} compiled unexpectedly");
+        for hint in [
+            "Runtime dispatch was not generated",
+            ".runtime_dispatch(true)",
+            "build.rs",
+        ] {
+            assert!(
+                output.diagnostics.contains(hint),
+                "{name}: {}",
+                output.diagnostics
+            );
+        }
+    }
+}
+
+#[test]
 fn native_builders_require_fields_without_defaults_at_compile_time() {
     let directory = tempfile::tempdir().unwrap();
     let valid = write_case(

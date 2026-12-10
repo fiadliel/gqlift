@@ -294,12 +294,15 @@ mod interpreter {
 
     #[test]
     fn runtime_documents_require_generated_metadata() {
-        std::assert_matches!(
-            Resolver::<TestSchema>::builder()
-                .runtime_documents(true)
-                .build()
-                .err(),
-            Some(Error::DynamicDisabled)
+        let error = Resolver::<TestSchema>::builder()
+            .runtime_documents(true)
+            .build()
+            .err()
+            .unwrap();
+        std::assert_matches!(error, Error::DynamicDisabled);
+        assert_eq!(
+            error.to_string(),
+            "Runtime documents require generated runtime dispatch. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild."
         );
     }
 

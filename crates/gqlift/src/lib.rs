@@ -117,6 +117,7 @@ mod vary;
 pub use context::ResolverContext;
 pub use error::{
     ExtensionValue, FieldError, IntoResolverError, Location, ResolverError, ResolverErrorBuilder,
+    ResolverResultExt,
 };
 pub use response_policy::{CachePolicy, CacheScope, ResponsePolicy};
 use serde::Serialize;

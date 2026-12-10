@@ -56,7 +56,10 @@ of this HTTP policy.
 | `.capacity(n)` | Bounds successful cached entries; default `1024`, `0` disables caching. |
 | `.error_disclosure(ErrorDisclosure::Detailed)` | Includes schema names and expected types in validation messages. Default is `Redacted`. |
 
-`.build()` rejects runtime documents when dispatch wasn't generated.
+`.build()` rejects runtime documents when dispatch wasn't generated. Its error
+names `.runtime_dispatch(true)` and `build.rs`. Direct uses of disabled
+`schema::dynamic` entry points also produce a compiler note with that setting;
+add it to the compiler builder and rebuild the schema crate.
 Disclosure is independent of introspection. Both modes retain locations and
 omit suggestions, schema excerpts, and terminal formatting. See
 [validation disclosure](http.md#validation-error-disclosure).

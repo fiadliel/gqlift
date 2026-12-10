@@ -532,7 +532,10 @@ fn omission_null_and_variable_and_argument_defaults_remain_distinct() {
         if required.is_none() {
             assert_eq!(response.errors().len(), 1);
             assert_eq!(body["errors"][0]["path"], serde_json::json!(["required"]));
-            assert_eq!(body["errors"][0]["message"], "input_non_null");
+            assert_eq!(
+                body["errors"][0]["message"],
+                "A non-null input cannot accept null."
+            );
             assert_eq!(state.calls.load(Ordering::Relaxed), 6);
         } else {
             assert!(response.errors().is_empty());
@@ -597,6 +600,56 @@ fn invalid_variables_match_direct_registered_and_interpreted_entry_points(
     }
     assert_eq!(output, b"existing");
     assert_eq!(state.calls.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn variable_type_mismatches_describe_received_kinds_with_either_disclosure_policy() {
+    use std::error::Error as _;
+
+    use gqlift::interpreter::{ErrorDisclosure, Schema};
+    use gqlift_server::http::MediaType;
+
+    for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
+        let interpreter = Schema::new(&schema::dynamic::SCHEMA)
+            .unwrap()
+            .with_error_disclosure(disclosure);
+        let plan = interpreter
+            .prepare("query($n: String!) { echo(text: $n) }", None)
+            .unwrap();
+        let variables = serde_json::json!({"n": 3});
+        let Err(error) = schema::dynamic::decode(&plan, &variables) else {
+            panic!("invalid variables accepted");
+        };
+        assert_eq!(
+            error.source().unwrap().to_string(),
+            "Expected value of type String!, found an integer."
+        );
+        for media in [MediaType::Graphql, MediaType::Json] {
+            let response = media.input_error(&error);
+            let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+            assert_eq!(
+                body,
+                serde_json::json!({"errors": [{
+                    "message": "Variable $n of type String! has an invalid value. Expected value of type String!, found an integer.",
+                    "extensions": {"code": "input_type", "inputPath": ["n"]}
+                }]})
+            );
+        }
+
+        let plan = interpreter
+            .prepare(include_str!("../input-operations.graphql"), Some("People"))
+            .unwrap();
+        let variables = serde_json::json!({"ids": [], "note": 3});
+        let registered = schema::operations::people::decode(&variables).unwrap_err();
+        let Err(runtime_error) = schema::dynamic::decode(&plan, &variables) else {
+            panic!("invalid variables accepted");
+        };
+        assert_eq!(registered.message(), runtime_error.message());
+        assert_eq!(
+            registered.message(),
+            "Variable $note of type String has an invalid value. Expected value of type String, found an integer."
+        );
+    }
 }
 
 #[test]
