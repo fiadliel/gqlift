@@ -16,8 +16,8 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.operations(path)` | `Option<PathBuf>` | `None` | Path to named operations compiled into `schema::operations::*`. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit one file per concrete object and operation under `<output>.parts`. |
-| `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit only this crate's operations and/or `runtime_dispatch`, guarded by a compile-time schema fingerprint check. |
-| `.runtime_dispatch(bool)` | `bool` | `false` | Emit `schema::dynamic` metadata and typed dispatch for `gqlift/interpreter`. |
+| `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
+| `.runtime_dispatch(bool)` | `bool` | `false` | Generate execution support for [runtime queries](server.md#enable-runtime-queries); pair with the `interpreter` Cargo feature and the server's `.runtime_documents(true)` policy. |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
 | `.introspection(bool)` | `bool` | `true` | Emit `__schema` and `__type` metadata and resolvers. `__typename` is always enabled. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
@@ -63,6 +63,13 @@ pub mod schema {
 ```
 
 ## Cargo feature flags
+
+The `interpreter` feature supplies parsing and planning for
+[runtime queries](server.md#enable-runtime-queries). Build scripts generate
+their execution support with `.runtime_dispatch(true)`; servers accept them
+with `.runtime_documents(true)`. Enable the feature on the outermost crate
+you use: `gqlift-axum` forwards it to `gqlift-server`, which forwards it to
+`gqlift`.
 
 | Crate | Feature | Purpose |
 | --- | --- | --- |
@@ -190,10 +197,23 @@ Entries can be mixed, and a trailing comma is allowed. A field with arguments
 requires a handwritten resolver, even if every argument has a default. Root
 object modules do not provide `fields!`.
 
+The macros are crate-local. When contracts live in a separate schema crate,
+generate a local copy with `.schema_module(...)` in the resolver crate; no
+operations or runtime dispatch are needed. See
+[Use `fields!` in the application crate](../how-to/speed-up-builds.md#use-fields-in-the-application-crate).
+
 Direct and renamed member entries borrow text through deref coercion, borrow
 custom scalars through their codecs, and copy numbers, Booleans, and enums.
 They preserve options and nested lists, allocating an output vector for each
-list.
+list. At each nullable boundary, a member may be either `T` or `Option<T>`;
+non-optional values become `Some(...)`. For example, a `String` member can
+back a nullable `String` field, and `Vec<String>` can back `[String]`.
+Non-null fields still require non-optional members. `ID` fields require text;
+format numeric IDs explicitly in an expression, such as
+`id = |parent| parent.id.to_string().into()` for `ID!`.
+
+An incompatible member reports its GraphQL coordinate and field type, such as
+`Person.id` (`ID!`), with a conversion hint.
 
 Object, union, and interface fields, including nullable values and lists,
 require an expression. Bare or renamed entries for these fields produce a

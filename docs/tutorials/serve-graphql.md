@@ -5,8 +5,8 @@ Put your greeting API behind an Axum HTTP endpoint, then query it with `curl`.
 ## Before you begin
 
 Complete [Run your first GraphQL query](getting-started.md). Use the same
-`hello-api` crate, with `examples/cli.rs` restored to the `Ada` variables and
-assertion. Install `curl`. Run Cargo commands from `hello-api`.
+`hello-api` crate, with `examples/cli.rs` restored to the `Ada` variables.
+Install `curl`. Run Cargo commands from `hello-api`.
 
 Keep `schema.graphql`, `build.rs`, and `src/lib.rs` unchanged in this lesson.
 
@@ -21,6 +21,13 @@ gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "signal"] }
 ```
+
+The server's `interpreter` feature also enables `gqlift/interpreter`, which
+you used in the CLI lesson. Your `build.rs` already generates runtime query
+support with `.runtime_dispatch(true)`; the server below completes the setup
+with `.runtime_documents(true)`. See
+[Enable runtime queries](../reference/server.md#enable-runtime-queries) for all
+three settings together.
 
 ## 2. Create the HTTP server
 
@@ -58,7 +65,7 @@ async fn graphql(
     State(app): State<Application>,
     request: GraphqlRequest,
 ) -> GraphqlResponse {
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     request
         .execute(&app.resolver, &*app.api, &context)
         .await

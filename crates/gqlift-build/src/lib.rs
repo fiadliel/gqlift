@@ -215,7 +215,8 @@ pub enum ConfigError {
         /// Rust parser diagnostic.
         source: syn::Error,
     },
-    /// `schema_module` requires at least one registered operation or `runtime_dispatch(true)`.
+    /// Legacy diagnostic for a schema import without operations or runtime dispatch.
+    /// The compiler now supports this configuration for local `fields!` helpers.
     #[snafu(display(
         "schema_module requires a non-empty operations document or runtime_dispatch(true)"
     ))]
@@ -660,9 +661,11 @@ pub struct Compiler {
     ///
     /// Use this to shard registered operations or `runtime_dispatch(true)` across
     /// multiple workspace crates while sharing a single schema crate (for example
-    /// `"::api_core::schema"`). Requires a non-empty `operations` document or
-    /// `runtime_dispatch(true)`. Emits a compile-time fingerprint check ensuring
-    /// the SDL and schema-level compiler options match the referenced module.
+    /// `"::api_core::schema"`). Emits crate-local `fields!` helpers, including
+    /// when neither operations nor runtime dispatch are requested. Include the
+    /// output in the crate that implements resolvers to use those macros there.
+    /// Emits a compile-time fingerprint check ensuring the SDL and schema-level
+    /// compiler options match the referenced module.
     #[builder(into)]
     schema_module: Option<String>,
 }
@@ -922,9 +925,6 @@ fn generate_file_options(
     }
     .map_err(|error| Diagnostics::new(error.errors, &schema))
     .context(ValidationSnafu)?;
-    if schema_module.is_some() && !runtime_dispatch && document.operations.is_empty() {
-        return Err(ConfigError::SchemaModuleRequiresOperations.into());
-    }
     let root = schema
         .schema_definition
         .query

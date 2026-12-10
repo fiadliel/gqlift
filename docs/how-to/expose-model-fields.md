@@ -115,6 +115,11 @@ Run commands from your application directory. For model setup, follow
    Look up other [output value types](../reference/compiler.md#output-values)
    when adapting the expressions to your schema.
 
+   Member shorthand also accepts a non-optional member for a nullable field:
+   a `name: String` model member can back GraphQL `name: String`. Existing
+   `Option` members preserve their nulls. An `ID` member must contain text;
+   for a numeric ID, use `id = |parent| parent.id.to_string().into()` for `ID!`.
+
 4. Rebuild your application and query the fields through your existing GraphQL
    endpoint. For the registered execution path, add this operation to your
    configured operations file before rebuilding:

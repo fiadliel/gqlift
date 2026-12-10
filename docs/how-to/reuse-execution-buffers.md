@@ -18,7 +18,7 @@ use snafu::{ResultExt, Whatever};
 
 #[snafu::report]
 fn main() -> Result<(), Whatever> {
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let mut output = Vec::new();
     for name in ["Ada", "World"] {
         output.clear();
@@ -54,7 +54,7 @@ use snafu::{ResultExt, Whatever};
 
 #[snafu::report]
 fn main() -> Result<(), Whatever> {
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let mut storage = greet::Storage::default();
     let mut output = Vec::new();
     for name in ["Ada", "World"] {

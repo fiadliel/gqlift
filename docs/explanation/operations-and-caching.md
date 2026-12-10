@@ -34,7 +34,8 @@ while keeping another route restricted to registered operations. Enabling a
 Cargo feature alone doesn't change a resolver's policy. Runtime subscriptions
 have an additional opt-in.
 
-For exact settings, see [Operation lookup](../reference/server.md#operation-lookup).
+For the three settings and their roles, see
+[Enable runtime queries](../reference/server.md#enable-runtime-queries).
 
 ## Document matching and plan caching
 

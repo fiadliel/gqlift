@@ -23,6 +23,9 @@ The example prints:
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
+This example runs a compiled operation with request data; the first tutorial
+starts with runtime query text and an empty request context.
+
 ## Write the schema, implement the fields
 
 Resolver traits live on your API. Models don't need GraphQL traits or derives:

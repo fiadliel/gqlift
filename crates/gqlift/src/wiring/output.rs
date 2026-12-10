@@ -15,6 +15,9 @@ use crate::ResolverError;
 mod codec;
 pub use codec::{Boolean, Codec, Custom, Float, Int, Text, impl_into_value_codec};
 
+#[doc(hidden)]
+pub mod __member;
+
 mod completion;
 use completion::failure;
 pub use completion::{Completion, CompletionStatus, FieldKey};

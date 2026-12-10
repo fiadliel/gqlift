@@ -466,7 +466,20 @@ pub mod objects {
         note = "Implement the generated `objects::Item` trait on your API type using its field contexts."
     )]
     pub trait Item: super::Schema {
-        ///Resolves `Item.id` using explicit request context.
+        /**Resolves the `Item.id` field.
+
+Copy this method into `impl schema::objects::Item for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+
+```text
+async fn resolve_id<'a>(
+    &'a self,
+    cx: schema::objects::item::Id<'a, Self>,
+) -> ::gqlift::Result<::std::borrow::Cow<'a, str>> {
+    todo!()
+}
+```
+
+See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
         fn resolve_id<'a>(
             &'a self,
             cx: item::Id<'a, Self>,
@@ -539,14 +552,51 @@ pub mod objects {
             )
         }
         #[doc(hidden)]
+        #[allow(non_camel_case_types)]
+        #[diagnostic::on_unimplemented(
+            message = "fields! cannot resolve GraphQL field `Item.id` (ID!) from model member `{Self}`",
+            label = "incompatible member for GraphQL field `Item.id`",
+            note = "Text fields require String, &str, or a type that dereferences to str. Format numeric IDs explicitly in a fields! expression."
+        )]
+        pub(crate) trait __GqliftMemberId<'a, Mode> {
+            fn project(&'a self) -> ::std::borrow::Cow<'a, str>;
+        }
+        #[diagnostic::do_not_recommend]
+        impl<'a, T: ?Sized, Mode> __GqliftMemberId<'a, Mode> for T
+        where
+            T: ::gqlift::wiring::output::__member::Project<
+                'a,
+                ::gqlift::wiring::output::Text,
+                Mode,
+                Value = ::std::borrow::Cow<'a, str>,
+            >,
+        {
+            fn project(&'a self) -> ::std::borrow::Cow<'a, str> {
+                <T as ::gqlift::wiring::output::__member::Project<
+                    'a,
+                    ::gqlift::wiring::output::Text,
+                    Mode,
+                >>::project(self)
+            }
+        }
+        #[doc(hidden)]
+        pub(crate) fn __gqlift_member_resolve_id<'a, T: ?Sized, Mode>(
+            value: &'a T,
+        ) -> ::std::borrow::Cow<'a, str>
+        where
+            T: __GqliftMemberId<'a, Mode>,
+        {
+            <T as __GqliftMemberId<'a, Mode>>::project(value)
+        }
+        #[doc(hidden)]
         macro_rules! __gqlift_fields {
             (@ field[$($schema:ident)::+] id[$source:ident] []) => {
                 fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
                 'a, Self >) -> impl ::std::future::Future < Output =
                 ::std::result::Result < ::std::borrow::Cow < 'a, str >,
                 ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > = ::std::borrow::Cow:: < str >
-                ::Borrowed(& cx.parent. $source);
+                ::std::borrow::Cow < 'a, str > = $($schema)::+
+                ::objects::item::__gqlift_member_resolve_id(& cx.parent. $source);
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
@@ -605,7 +655,8 @@ pub mod objects {
         /// GraphQL field names; rename members with `display_name = name`.
         /// Scalar and enum fields borrow text, borrow custom scalars through their
         /// codecs, and copy numbers, booleans, and enums. Nulls are preserved through
-        /// nested lists. Each list allocates a new vector.
+        /// nested lists. Nullable fields accept both optional and non-optional
+        /// members, including at list boundaries. Each list allocates a new vector.
         ///
         /// Object, union, and interface fields require `field = |parent| expression`.
         /// This form also supports scalar and enum fields. The parent binding is a
@@ -630,7 +681,20 @@ pub mod objects {
         note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
     )]
     pub trait Query: super::Schema {
-        ///Resolves `Query.items` using explicit request context.
+        /**Resolves the `Query.items` field.
+
+Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+
+```text
+async fn resolve_items<'a>(
+    &'a self,
+    cx: schema::objects::query::Items<'a, Self>,
+) -> ::gqlift::Result<::std::vec::Vec<Self::ModelItem>> {
+    todo!()
+}
+```
+
+See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
         fn resolve_items<'a>(
             &'a self,
             cx: query::Items<'a, Self>,

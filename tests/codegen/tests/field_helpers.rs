@@ -9,6 +9,7 @@ mod generated {
     gqlift::include_schema!("field-helpers.rs");
 }
 use generated::enums::Status;
+use generated::objects::Person as _;
 
 #[derive(Clone)]
 struct CoercedText(String);
@@ -111,18 +112,61 @@ fn person() -> Person {
 
 macro_rules! resolve_field {
     ($api:expr, $parent:expr, $method:ident, $context:ident) => {
-        block_on(generated::objects::Person::$method(
-            $api,
-            generated::objects::person::$context {
-                parent: $parent,
-                args: (),
-                request: &(),
-                loaders: &(),
-                response: &gqlift::ResponsePolicy::STREAM,
-            },
-        ))
+        block_on(($api).$method(generated::objects::person::$context {
+            parent: $parent,
+            args: (),
+            request: &(),
+            loaders: &(),
+            response: &gqlift::ResponsePolicy::STREAM,
+        }))
         .unwrap()
     };
+}
+
+struct NonOptionalPerson {
+    note: String,
+    age: i32,
+    labels: Vec<String>,
+    matrix: Vec<Vec<i32>>,
+}
+
+struct NonOptionalApi;
+
+impl generated::Schema for NonOptionalApi {
+    type Request = ();
+    type Loaders = ();
+    type ModelPerson = NonOptionalPerson;
+    type ModelChild = Arc<Child>;
+    type ModelBadge = Badge;
+}
+
+impl NonOptionalApi {
+    generated::objects::person::fields!(in crate::generated; note, age, labels, matrix);
+}
+
+#[test]
+fn nullable_fields_accept_non_optional_members_at_each_list_level() {
+    let parent = NonOptionalPerson {
+        note: "borrowed".into(),
+        age: 37,
+        labels: vec!["label".into()],
+        matrix: vec![vec![1, 2], vec![]],
+    };
+    let note = resolve_field!(&NonOptionalApi, &parent, resolve_note, Note).unwrap();
+    std::assert_matches!(note, Cow::Borrowed(_));
+    assert_eq!(note.as_ptr(), parent.note.as_ptr());
+    assert_eq!(
+        resolve_field!(&NonOptionalApi, &parent, resolve_age, Age),
+        Some(37)
+    );
+    let labels = resolve_field!(&NonOptionalApi, &parent, resolve_labels, Labels).unwrap();
+    let label = labels[0].as_ref().unwrap();
+    std::assert_matches!(label, Cow::Borrowed(_));
+    assert_eq!(label.as_ptr(), parent.labels[0].as_ptr());
+    assert_eq!(
+        resolve_field!(&NonOptionalApi, &parent, resolve_matrix, Matrix),
+        Some(vec![Some(vec![Some(1), Some(2)]), Some(vec![])]),
+    );
 }
 
 #[test]

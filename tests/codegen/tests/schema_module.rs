@@ -5,7 +5,7 @@
     reason = "Test fixtures use async fn resolvers for readability."
 )]
 
-use std::{borrow::Cow, fs, path::Path};
+use std::{fs, path::Path};
 
 use gqlift::{
     ResolverContext, ResolverError, ResponsePolicy, input::Input, operation::Registered,
@@ -26,6 +26,10 @@ mod shard_a {
 
 mod dynamic_shard {
     gqlift::include_schema!("sharded-dynamic.rs");
+}
+
+mod local_fields {
+    gqlift::include_schema!("sharded-local-fields.rs");
 }
 
 struct ItemModel {
@@ -112,19 +116,7 @@ impl core_schema::objects::Query for Api {
 }
 
 impl core_schema::objects::Item for Api {
-    async fn resolve_id<'a>(
-        &'a self,
-        cx: core_schema::objects::item::Id<'a, Self>,
-    ) -> Result<Cow<'a, str>, ResolverError> {
-        Ok(Cow::Borrowed(&cx.parent.id))
-    }
-
-    async fn resolve_title<'a>(
-        &'a self,
-        cx: core_schema::objects::item::Title<'a, Self>,
-    ) -> Result<Cow<'a, str>, ResolverError> {
-        Ok(Cow::Borrowed(&cx.parent.title))
-    }
+    local_fields::objects::item::fields!(in crate::local_fields; id, title);
 
     async fn resolve_score<'a>(
         &'a self,
@@ -135,19 +127,7 @@ impl core_schema::objects::Item for Api {
 }
 
 impl core_schema::objects::Note for Api {
-    async fn resolve_id<'a>(
-        &'a self,
-        cx: core_schema::objects::note::Id<'a, Self>,
-    ) -> Result<Cow<'a, str>, ResolverError> {
-        Ok(Cow::Borrowed(&cx.parent.id))
-    }
-
-    async fn resolve_body<'a>(
-        &'a self,
-        cx: core_schema::objects::note::Body<'a, Self>,
-    ) -> Result<Cow<'a, str>, ResolverError> {
-        Ok(Cow::Borrowed(&cx.parent.body))
-    }
+    dynamic_shard::objects::note::fields!(in crate::dynamic_shard; id, body);
 }
 
 impl core_schema::objects::Mutation for Api {
@@ -421,6 +401,64 @@ fn cross_crate_sharding_compiles_and_rejects_fingerprint_mismatch() {
         dynamic_out.status.success(),
         "dynamic_shard failed to compile against schema_core:\n{}",
         dynamic_out.diagnostics
+    );
+
+    // Generate only local field helpers in the application, importing the
+    // already-compiled schema's contracts and contexts across a crate boundary.
+    let application_rs = work.path().join("application.rs");
+    let application = r"
+        #![forbid(unsafe_code)]
+        #![allow(dead_code)]
+        pub mod local_fields { include!(GENERATED_SOURCE); }
+
+        struct Api;
+        struct Item {
+            id: String,
+            title: String,
+            score: gqlift::scalars::BoundedU32<0, 100>,
+        }
+        struct Note { id: String, body: String }
+
+        impl local_fields::Schema for Api {
+            type Request = bool;
+            type Loaders = ();
+            type ModelItem = Item;
+            type ModelNote = Note;
+
+            fn authorize_field(
+                &self,
+                _: &bool,
+                _: &'static local_fields::FieldInfo,
+                _: &gqlift::ResponsePolicy,
+            ) -> gqlift::Result<()> { Ok(()) }
+        }
+
+        impl local_fields::objects::Item for Api {
+            local_fields::objects::item::fields!(in crate::local_fields; id, title, score);
+        }
+        impl local_fields::objects::Note for Api {
+            local_fields::objects::note::fields!(in crate::local_fields; id, body);
+        }
+    ";
+    fs::write(
+        &application_rs,
+        application.replace(
+            "GENERATED_SOURCE",
+            &format!("{:?}", out_dir.join("sharded-cross-crate-fields.rs")),
+        ),
+    )
+    .unwrap();
+    let application_manifest = cargo::package(
+        &cargo::directory("schema_module", "application_fields"),
+        "application_fields",
+        &application_rs,
+        &[("schema_core", &core_dir)],
+    );
+    let application_out = cargo::check(&application_manifest);
+    assert!(
+        application_out.status.success(),
+        "application field helpers failed against schema_core:\n{}",
+        application_out.diagnostics
     );
 
     // A shard with different schema options must fail its fingerprint check.

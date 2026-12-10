@@ -7,6 +7,14 @@
 /// backend reads. Pass `&context` to execution so resolvers can borrow its fields.
 /// The caller keeps the context alive until response encoding finishes.
 ///
+/// Use [`ResolverContext::empty`] when neither resource is needed:
+///
+/// ```
+/// let context = gqlift::ResolverContext::empty();
+/// let () = context.request;
+/// let () = context.loaders;
+/// ```
+///
 /// `Default` is available whenever both resource types implement `Default`:
 ///
 /// ```
@@ -41,6 +49,17 @@ pub struct ResolverContext<C = (), L = ()> {
     pub request: C,
     /// Application loader set, exposed to field resolvers as `cx.loaders`.
     pub loaders: L,
+}
+
+impl ResolverContext<(), ()> {
+    /// Construct a context with no request data or loaders.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            request: (),
+            loaders: (),
+        }
+    }
 }
 
 impl<C, L> ResolverContext<C, L> {

@@ -14,6 +14,9 @@ For all schema, endpoint, and middleware response controls in one place, see
 Settings apply at three stages: build-time code generation, `Resolver`
 construction, and Axum route options (`Extension<RouteOptions>`).
 
+Runtime queries use the first three settings below together. See
+[Enable runtime queries](server.md#enable-runtime-queries) for their roles.
+
 | Setting | Configured on | Default | Scope |
 | --- | --- | --- | --- |
 | Runtime dispatch | `Compiler::builder().runtime_dispatch(true)` | `false` | Generated schema |

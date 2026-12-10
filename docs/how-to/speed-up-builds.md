@@ -83,6 +83,10 @@ For large schemas with frequent resolver edits, put generated code in library
 crates. Keep models and resolver implementations in your application crate.
 Cargo can then reuse the compiled libraries when only application code changes.
 
+The generated `fields!` macro is crate-local. To use it from the application
+crate in this layout, [generate a local copy](#use-fields-in-the-application-crate)
+that imports the shared schema contracts.
+
 To separate schema contracts, dispatch, and application code:
 
 1. In a library crate named `api_core`, generate schema bindings without
@@ -128,6 +132,38 @@ separate library to cache.
 
 [Rust-analyzer analyzes dependency source](https://rust-analyzer.github.io/book/contributing/architecture.html),
 so it still needs memory for the schema when you use separate crates.
+
+## Use `fields!` in the application crate
+
+Keep the compiled schema and dispatch libraries above. Add `api_core` as a
+dependency of your application and `gqlift-build` as a build dependency, using
+the same versions as those libraries. In the application's `build.rs`, import
+the shared schema and generate local helpers:
+
+```rust,no_run
+fn main() {
+    gqlift_build::Compiler::builder()
+        .schema("schema.graphql")
+        .schema_module("::api_core::schema")
+        .output("local-fields.rs")
+        .build()
+        .compile_or_exit();
+}
+```
+
+Use the same SDL and schema-level compiler settings as `api_core`. Without
+`.operations(...)` or `.runtime_dispatch(true)`, this imports the schema's
+types and emits local `fields!` helpers without generating operation
+implementations or runtime dispatch.
+The fingerprint check still verifies that the schema settings match.
+
+Include the output in an application-local module:
+`mod local_fields { gqlift::include_schema!("local-fields.rs"); }`.
+Inside your existing resolver implementation, call
+`local_fields::objects::person::fields!(in crate::local_fields; id, name);`
+for the fields you want to expose. This uses the shared schema's resolver
+traits and field contexts. Continue using `api_dispatch::schema` for operation
+execution; the local module supplies the macros.
 
 ## Check the improvement
 

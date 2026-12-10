@@ -55,12 +55,11 @@ use snafu::{ResultExt, Whatever};
 #[snafu::report]
 fn main() -> Result<(), Whatever> {
     let variables = serde_json::json!({"name": "Ada"});
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let response = futures::executor::block_on(greet::run(&Api, &context, &variables))
         .whatever_context("Could not run query")?;
     let body = std::str::from_utf8(&response.body)
         .whatever_context("Could not decode the response as UTF-8")?;
-    assert_eq!(body, r#"{"data":{"greeting":"Hello, Ada!"}}"#);
     println!("{body}");
     Ok(())
 }

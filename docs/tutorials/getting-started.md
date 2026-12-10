@@ -65,8 +65,11 @@ type Query {
 ## 3. Generate resolver contracts
 
 Cargo runs `build.rs` to check your schema and generate Rust bindings.
-`.runtime_dispatch(true)` adds support for query text supplied at runtime;
-you'll use that to run your first query.
+`.runtime_dispatch(true)` generates execution support for runtime queries.
+It works with the `interpreter` Cargo feature from step 1, which supplies the
+parser and planner. The HTTP lesson will also set `.runtime_documents(true)`
+to accept query text on the server. These are the
+[three steps for enabling runtime queries](../reference/server.md#enable-runtime-queries).
 
 Create `build.rs` beside `Cargo.toml`:
 
@@ -125,7 +128,7 @@ impl schema::objects::Query for Api {
 
 You can run a resolver without a server. The CLI uses:
 
-- `ResolverContext::default()` for the empty request data and loaders.
+- `ResolverContext::empty()` for the empty request data and loaders.
 - `prepare` to validate the query and select its named operation.
 - `dynamic::run` to execute it with variables.
 - `block_on` to run the async work from `main`.
@@ -160,12 +163,11 @@ fn main() -> Result<(), Whatever> {
         )
         .whatever_context("Could not prepare query")?;
     let variables = serde_json::json!({"name": "Ada"});
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let response = futures::executor::block_on(dynamic::run(&Api, &context, &plan, &variables))
         .whatever_context("Could not run query")?;
     let body = std::str::from_utf8(&response.body)
         .whatever_context("Could not decode the response as UTF-8")?;
-    assert_eq!(body, r#"{"data":{"greeting":"Hello, Ada!"}}"#);
     println!("{body}");
     Ok(())
 }
@@ -183,15 +185,14 @@ The command prints:
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-Change `variables` to `serde_json::json!({})` and the assertion's expected
-greeting to `"Hello, World!"`, then rerun the CLI. The operation's default
-`"World"` applies. The response is:
+Change `variables` to `serde_json::json!({})`, then rerun the CLI. The
+operation's default `"World"` applies. The response is:
 
 ```json
 {"data":{"greeting":"Hello, World!"}}
 ```
 
-Restore the variables and assertion to `Ada` before continuing.
+Restore `variables` to `serde_json::json!({"name": "Ada"})` before continuing.
 
 ## Next steps
 

@@ -4,6 +4,27 @@ Look up operation selection, document matching, plan caching, and execution
 dispatch. For a runnable example, use the
 [server quickstart](../../crates/gqlift-server/README.md).
 
+## Enable runtime queries
+
+Runtime queries let clients supply query text with new selections. Enabling
+them on an HTTP server takes three steps:
+
+| Where | Setting | Role |
+| --- | --- | --- |
+| `build.rs` | `Compiler::builder().runtime_dispatch(true)` | Generate the schema metadata and typed execution dispatch used by runtime queries. |
+| `Cargo.toml` | The `interpreter` feature on `gqlift-server` or `gqlift-axum` | Compile the GraphQL parser, validator, and planner. The feature forwards to `gqlift/interpreter`. |
+| Server setup | `Resolver::builder().runtime_documents(true)` | Allow this resolver instance to prepare incoming query text. Defaults to `false`. |
+
+These names configure the generated code, available library code, and server
+policy for the same capability. You can share generated dispatch and an
+interpreter across resolvers while enabling runtime queries on only some of
+them. The [HTTP tutorial](../tutorials/serve-graphql.md) puts all three together.
+
+For a CLI calling `gqlift::interpreter::Schema::prepare` directly, use the
+first two steps, with `interpreter` on `gqlift`; there is no server resolver to
+configure. Exact registered documents work with all three settings off.
+Unregistered subscriptions additionally require `.runtime_subscriptions(true)`.
+
 ## Operation lookup
 
 `Resolver::<schema::Definition>::builder().build()?` connects to a generated

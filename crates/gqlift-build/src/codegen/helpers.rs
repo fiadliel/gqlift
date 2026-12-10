@@ -3,30 +3,80 @@
 use apollo_compiler::ast::FieldDefinition;
 
 use super::types::{OutputType, is_leaf, rust_type};
-use super::{Ident, Schema, TokenStream, method, names, quote};
+use super::{Ident, Schema, TokenStream, format_ident, method, names, quote};
 
-fn project(schema: &Schema, ty: &OutputType, value: &TokenStream) -> TokenStream {
+fn member_rule(schema: &Schema, ty: &OutputType) -> TokenStream {
     if ty.allows_domain_null() {
-        let inner = project(schema, &ty.required(), &quote!(value));
-        return quote!((#value).as_ref().map(|value| #inner));
+        let inner = member_rule(schema, &ty.required());
+        return quote!(::gqlift::wiring::output::Nullable<#inner>);
     }
     match ty {
         OutputType::List { inner, .. } => {
-            let inner = project(schema, inner, &quote!(value));
-            quote!((#value).iter().map(|value| #inner).collect())
+            let inner = member_rule(schema, inner);
+            quote!(::gqlift::wiring::output::List<#inner>)
         }
         OutputType::Named { name, .. } => {
             if matches!(name.as_str(), "String" | "ID") {
-                // Preserve member deref coercions, including wrappers without AsRef<str>.
-                return quote!(::std::borrow::Cow::<str>::Borrowed(#value));
+                return quote!(::gqlift::wiring::output::Text);
             }
             if super::scalars::custom(schema, name) {
                 let codec = names::object_trait(name);
-                return quote!(<$($schema)::+::scalars::#codec as ::gqlift::scalar::Scalar>::borrow(#value));
+                return quote!(::gqlift::wiring::output::Custom<super::super::scalars::#codec>);
             }
-            quote!(*(#value))
+            let value = rust_type(schema, ty, quote!(Self), &quote!(super::super::));
+            quote!(::gqlift::wiring::output::__member::CopyValue<#value>)
         }
     }
+}
+
+fn member_helper(
+    schema: &Schema,
+    owner: &str,
+    name: &str,
+    field: &FieldDefinition,
+    ty: &OutputType,
+) -> (Ident, TokenStream) {
+    let helper = format_ident!("__gqlift_member_{}", method(name));
+    let bound = format_ident!("__GqliftMember{}", names::field_context(name));
+    let output = rust_type(schema, ty, quote!(Self), &quote!(super::super::));
+    let rule = member_rule(schema, ty);
+    let message = format!(
+        "fields! cannot resolve GraphQL field `{owner}.{name}` ({}) from model member `{{Self}}`",
+        field.ty,
+    );
+    let label = format!("incompatible member for GraphQL field `{owner}.{name}`");
+    let note = if matches!(ty.named(), "ID" | "String") {
+        "Text fields require String, &str, or a type that dereferences to str. Format numeric IDs explicitly in a fields! expression."
+    } else {
+        "The member must match the field's scalar type and list shape. Use a fields! expression for an explicit conversion."
+    };
+    (
+        helper.clone(),
+        quote! {
+            #[doc(hidden)]
+            #[allow(non_camel_case_types)]
+            #[diagnostic::on_unimplemented(message = #message, label = #label, note = #note)]
+            pub(crate) trait #bound<'a, Mode> {
+                fn project(&'a self) -> #output;
+            }
+            #[diagnostic::do_not_recommend]
+            impl<'a, T: ?Sized, Mode> #bound<'a, Mode> for T
+            where
+                T: ::gqlift::wiring::output::__member::Project<'a, #rule, Mode, Value = #output>,
+            {
+                fn project(&'a self) -> #output {
+                    <T as ::gqlift::wiring::output::__member::Project<'a, #rule, Mode>>::project(self)
+                }
+            }
+            #[doc(hidden)]
+            pub(crate) fn #helper<'a, T: ?Sized, Mode>(value: &'a T) -> #output
+            where
+                T: #bound<'a, Mode>,
+            {
+                <T as #bound<'a, Mode>>::project(value)
+            }
+        },
+    )
 }
 
 struct Resolver {
@@ -64,15 +114,18 @@ fn field_arms(
     owner: &str,
     name: &str,
     field: &FieldDefinition,
-) -> Option<TokenStream> {
+) -> Option<(TokenStream, TokenStream)> {
     let member = names::input_field(name).ok()?;
     if !field.arguments.is_empty() {
         let message = format!("{owner}.{name} takes arguments; write a resolver");
-        return Some(quote! {
-            (@field [$($schema:ident)::+] #member $($rest:tt)*) => {
-                ::core::compile_error!(#message);
-            };
-        });
+        return Some((
+            quote! {
+                (@field [$($schema:ident)::+] #member $($rest:tt)*) => {
+                    ::core::compile_error!(#message);
+                };
+            },
+            TokenStream::new(),
+        ));
     }
     let ty = OutputType::from_field(schema, field);
     let resolver = Resolver {
@@ -82,37 +135,47 @@ fn field_arms(
         context: names::field_context(name),
         output: rust_type(schema, &ty, quote!(Self), &quote!($($schema)::+::)),
     };
-    let default = if is_leaf(schema, ty.named()) {
-        let value = project(schema, &ty, &quote!(&cx.parent.$source));
-        resolver.arm(&quote!(), &value)
+    let (default, helper) = if is_leaf(schema, ty.named()) {
+        let (helper, definition) = member_helper(schema, owner, name, field, &ty);
+        let module = &resolver.module;
+        let value = quote!($($schema)::+::objects::#module::#helper(&cx.parent.$source));
+        (resolver.arm(&quote!(), &value), definition)
     } else {
         let message = format!(
             "{owner}.{name} requires an expression; use {member} = |parent| expression to return the field value"
         );
-        quote! {
-            (@field [$($schema:ident)::+] #member [$source:ident] []) => {
-                ::core::compile_error!(#message);
-            };
-        }
+        (
+            quote! {
+                (@field [$($schema:ident)::+] #member [$source:ident] []) => {
+                    ::core::compile_error!(#message);
+                };
+            },
+            TokenStream::new(),
+        )
     };
     let expression = resolver.arm(
         &quote!(@expr $parent:ident, $value:expr),
         &quote!({ let $parent = cx.parent; $value }),
     );
-    Some(quote! {
-        #default
-        #expression
-    })
+    Some((
+        quote! {
+            #default
+            #expression
+        },
+        helper,
+    ))
 }
 
 pub(super) fn fields(schema: &Schema, owner: &str) -> TokenStream {
     let module = names::object_module(owner);
     let object = schema.types[owner].as_object().unwrap();
-    let arms = object
+    let (arms, helpers): (Vec<_>, Vec<_>) = object
         .fields
         .iter()
-        .filter_map(|(name, field)| field_arms(schema, owner, name, field));
+        .filter_map(|(name, field)| field_arms(schema, owner, name, field))
+        .unzip();
     quote! {
+        #(#helpers)*
         #[doc(hidden)]
         macro_rules! __gqlift_fields {
             #(#arms)*
@@ -158,7 +221,8 @@ pub(super) fn fields(schema: &Schema, owner: &str) -> TokenStream {
         /// GraphQL field names; rename members with `display_name = name`.
         /// Scalar and enum fields borrow text, borrow custom scalars through their
         /// codecs, and copy numbers, booleans, and enums. Nulls are preserved through
-        /// nested lists. Each list allocates a new vector.
+        /// nested lists. Nullable fields accept both optional and non-optional
+        /// members, including at list boundaries. Each list allocates a new vector.
         ///
         /// Object, union, and interface fields require `field = |parent| expression`.
         /// This form also supports scalar and enum fields. The parent binding is a

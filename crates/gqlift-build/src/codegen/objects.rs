@@ -212,8 +212,12 @@ impl<'a> Emitter<'a> {
         let mut builtin_arguments = Vec::new();
         let mut buffers = Vec::new();
         let mut argument_resolvers = Vec::new();
+        let mut contexts = Vec::new();
         let runtime_dispatch = self.analysis.options.runtime_dispatch;
         for (name, field) in object_fields(schema, owner, self.analysis.emit_introspection) {
+            if !builtin(name) {
+                contexts.push(names::field_context(name));
+            }
             let registered = self.registered_arguments.contains(&(owner, name));
             if registered || runtime_dispatch {
                 let (args, values) = inputs::contracts(
@@ -231,6 +235,7 @@ impl<'a> Emitter<'a> {
             }
             argument_resolvers.push(self.resolver_helpers(object_info, name, &field));
         }
+        let args_reexport = builtin_arguments.is_empty().then(|| quote!(args,));
         let builtin_args_override = (!builtin_arguments.is_empty()).then(|| {
             quote! {
                 pub mod args {
@@ -240,11 +245,16 @@ impl<'a> Emitter<'a> {
             }
         });
         let contract = Some(quote!(pub use super::__gqlift_schema::objects::#object;));
+        let helpers = (!object_info.root).then(|| helpers::fields(schema, owner));
         let body = quote! {
-            pub use super::super::__gqlift_schema::objects::#module::*;
+            pub use super::super::__gqlift_schema::objects::#module::{
+                #args_reexport
+                #(#contexts,)*
+            };
             #builtin_args_override
             #(#buffers)*
             #(#argument_resolvers)*
+            #helpers
         };
         Ok(Module {
             owner: owner.to_owned(),
@@ -402,7 +412,7 @@ impl<'a> Emitter<'a> {
         };
         let object_trait = object_trait(owner);
         let docs = format!(
-            "Resolves `{owner}.{name}` using explicit request context.\n\n\
+            "Resolves the `{owner}.{name}` field.\n\n\
              Copy this method into `impl schema::objects::{object_trait} for YourApi` \
              and replace `todo!()` with your resolver. The example assumes the generated \
              module is named `schema`.\n\n```text\n{}```\n\n\

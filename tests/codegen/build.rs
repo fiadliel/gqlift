@@ -725,6 +725,24 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
 
     gqlift_build::Compiler::builder()
         .schema(&schema_path)
+        .output("sharded-local-fields.rs")
+        .schema_module("super::core_schema")
+        .authorize_field(true)
+        .lookahead("Query.items")
+        .build()
+        .compile()?;
+
+    gqlift_build::Compiler::builder()
+        .schema(&schema_path)
+        .output("sharded-cross-crate-fields.rs")
+        .schema_module("::schema_core::schema")
+        .authorize_field(true)
+        .lookahead("Query.items")
+        .build()
+        .compile()?;
+
+    gqlift_build::Compiler::builder()
+        .schema(&schema_path)
         .operations(&ops_path)
         .output("sharded-shard-a.rs")
         .schema_module("super::core_schema")

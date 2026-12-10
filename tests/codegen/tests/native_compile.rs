@@ -212,6 +212,91 @@ fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
 }
 
 #[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "The include path must be a quoted Rust string literal."
+)]
+fn field_member_mismatches_name_the_graphql_field() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, members, entry, field, hint) in [
+        (
+            "numeric_id",
+            "id: u64",
+            "id",
+            "Person.id",
+            "Text fields require",
+        ),
+        (
+            "renamed_numeric_text",
+            "id: u64",
+            "display_name = id",
+            "Person.displayName",
+            "Text fields require",
+        ),
+        (
+            "numeric_nullable_text",
+            "note: u64",
+            "note",
+            "Person.note",
+            "Text fields require",
+        ),
+        (
+            "wide_integer",
+            "age: i64",
+            "age",
+            "Person.age",
+            "scalar type and list shape",
+        ),
+        (
+            "numeric_text_list",
+            "labels: Vec<u64>",
+            "labels",
+            "Person.labels",
+            "Text fields require",
+        ),
+        (
+            "optional_required_id",
+            "id: Option<String>",
+            "id",
+            "Person.id",
+            "Text fields require",
+        ),
+    ] {
+        let source = directory.path().join(format!("{name}.rs"));
+        fs::write(&source, format!(
+            "#![allow(dead_code)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ {members} }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entry}); }}\nfn main() {{}}\n",
+            Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
+        )).unwrap();
+        let output = compile(&source);
+        assert!(!output.status.success(), "{name} compiled unexpectedly");
+        assert_eq!(output.errors.len(), 1, "{}", output.diagnostics);
+        assert_eq!(
+            output.errors[0]["code"]["code"], "E0277",
+            "{}",
+            output.diagnostics
+        );
+        assert!(
+            output.errors[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(field),
+            "{}",
+            output.diagnostics,
+        );
+        let labels: Vec<_> = output.errors[0]["spans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|span| span["is_primary"] == true)
+            .filter_map(|span| span["label"].as_str())
+            .collect();
+        let expected_label = format!("incompatible member for GraphQL field `{field}`");
+        assert_eq!(labels, [expected_label.as_str()], "{}", output.diagnostics);
+        assert!(output.diagnostics.contains(hint), "{}", output.diagnostics);
+    }
+}
+
+#[test]
 fn registered_operations_execute_with_only_their_selected_resolver_traits() {
     use futures::executor::block_on;
     use resolver_api::{BareApi, ReadApi, RootOnlyApi, WriteApi, schema};

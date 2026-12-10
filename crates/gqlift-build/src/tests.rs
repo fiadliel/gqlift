@@ -2361,31 +2361,20 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
         })
     );
 
-    assert_matches!(
-        generate_options()
+    for operations in ["", "# comment only\n"] {
+        let local_helpers = generate_options()
             .schema(schema)
             .schema_path("schema")
-            .operations("")
+            .operations(operations)
             .operations_path("operations")
             .schema_module("::api_core::schema")
-            .call(),
-        Err(Error::Config {
-            source: ConfigError::SchemaModuleRequiresOperations
-        })
-    );
-
-    assert_matches!(
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations("# comment only\n")
-            .operations_path("operations")
-            .schema_module("::api_core::schema")
-            .call(),
-        Err(Error::Config {
-            source: ConfigError::SchemaModuleRequiresOperations
-        })
-    );
+            .call()
+            .unwrap();
+        assert!(local_helpers.contains("pub use ::api_core::schema::{"));
+        assert!(local_helpers.contains("macro_rules! __gqlift_fields"));
+        assert!(!local_helpers.contains("pub trait Schema"));
+        assert!(!local_helpers.contains("pub mod dynamic"));
+    }
 
     let dynamic_shard = generate_options()
         .schema(schema)

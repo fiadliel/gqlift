@@ -42,7 +42,7 @@ fn loading_server(models: &str) -> String {
     for (from, to) in [
         ("api: Arc::new(Api),", snippet(models, "model-server-api")),
         (
-            "let context: ResolverContext = ResolverContext::default();",
+            "let context = ResolverContext::empty();",
             snippet(models, "model-server-context"),
         ),
         ("use gqlift::ResolverContext;", String::new()),

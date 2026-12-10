@@ -462,7 +462,20 @@ pub mod objects {
         note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
     )]
     pub trait Query: super::Schema {
-        ///Resolves `Query.value` using explicit request context.
+        /**Resolves the `Query.value` field.
+
+Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+
+```text
+async fn resolve_value<'a>(
+    &'a self,
+    cx: schema::objects::query::Value<'a, Self>,
+) -> ::gqlift::Result<i32> {
+    todo!()
+}
+```
+
+See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
         fn resolve_value<'a>(
             &'a self,
             cx: query::Value<'a, Self>,
