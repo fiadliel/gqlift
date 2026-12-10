@@ -16,7 +16,6 @@ Add the server and Axum dependencies to `[dependencies]` in `Cargo.toml`:
 
 <!-- snippet: axum-dependencies -->
 ```toml
-snafu = "0.9"
 gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["interpreter"] }
 gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }

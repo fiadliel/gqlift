@@ -15,10 +15,11 @@ pub struct InputError {
     pub code: &'static str,
     /// Variable or argument name followed by nested object fields and list indices.
     pub path: Vec<PathSegment>,
-    /// Shared public failure with the optional structured conversion cause.
-    pub(crate) source: crate::ResolverError,
+    /// Input failure reason or retained scalar conversion cause.
+    pub(crate) source: InputFailure,
     pub(crate) variable_type: Option<String>,
 }
+
 impl InputError {
     /// Construct a diagnostic without a path or underlying conversion cause.
     #[must_use]
@@ -26,7 +27,7 @@ impl InputError {
         Self {
             code,
             path: Vec::new(),
-            source: crate::ResolverError::from_code(code),
+            source: InputFailure::from_code(code),
             variable_type: None,
         }
     }
@@ -42,7 +43,8 @@ impl InputError {
                 .code(error.code())
                 .message(cause.to_string())
                 .source(error)
-                .build(),
+                .build()
+                .into(),
             variable_type: None,
         }
     }
@@ -113,17 +115,82 @@ impl InputError {
     /// Public codec explanation, or the input diagnostic and path for kernel errors.
     #[must_use]
     pub fn message(&self) -> Cow<'_, str> {
-        if std::error::Error::source(&self.source).is_some() {
-            Cow::Borrowed(self.source.message())
-        } else {
-            Cow::Owned(self.to_string())
+        match &self.source {
+            InputFailure::Resolver { source } => Cow::Borrowed(source.message()),
+            _ => Cow::Owned(self.to_string()),
         }
     }
 
-    /// Share the failure payload when an argument becomes a field error.
+    /// Use the failure reason when an argument becomes a field error.
+    /// Scalar conversion failures retain their shared payload and cause.
     #[must_use]
     pub fn resolver_error(&self) -> crate::ResolverError {
-        self.source.clone()
+        match &self.source {
+            InputFailure::Resolver { source } => source.clone(),
+            reason => crate::ResolverError::new(reason.to_string(), self.code),
+        }
+    }
+}
+
+/// Reasons for input failures, beneath variable and path context.
+#[derive(Clone, Debug, Snafu)]
+pub(crate) enum InputFailure {
+    #[snafu(display("A required input value is missing."))]
+    Required,
+    #[snafu(display("A non-null input cannot accept null."))]
+    NonNull,
+    #[snafu(display("The value does not match the expected input type."))]
+    Type,
+    #[snafu(display("The value does not name a member of the input enum."))]
+    EnumValue,
+    #[snafu(display("GraphQL Int values must be 32-bit signed integers."))]
+    IntRange,
+    #[snafu(display("The input object does not declare this field."))]
+    UnknownField,
+    #[snafu(display("Input object fields must be unique."))]
+    DuplicateField,
+    #[snafu(display("A one-of input requires exactly one non-null field."))]
+    OneOf,
+    #[snafu(display("The operation does not declare this variable."))]
+    UnknownVariable,
+    #[snafu(display("Variables must be provided as an object."))]
+    VariablesObject,
+    #[snafu(display("Input must be valid JSON."))]
+    InvalidJson,
+    #[snafu(display("The input default value is missing."))]
+    MissingDefault,
+    #[snafu(display("The value is outside the scalar's supported range."))]
+    ScalarRange,
+    #[snafu(display("The operation plan does not match this schema."))]
+    SchemaMismatch,
+    #[snafu(display("The operation directive is not supported."))]
+    UnsupportedOperationDirective,
+    #[snafu(display("The input value is invalid."))]
+    Other,
+    #[snafu(transparent)]
+    Resolver { source: crate::ResolverError },
+}
+
+impl InputFailure {
+    fn from_code(code: &str) -> Self {
+        match code {
+            "input_required" => Self::Required,
+            "input_non_null" => Self::NonNull,
+            "input_type" | "scalar_type" => Self::Type,
+            "input_enum_value" => Self::EnumValue,
+            "input_int_range" => Self::IntRange,
+            "input_unknown_field" => Self::UnknownField,
+            "input_duplicate_field" => Self::DuplicateField,
+            "input_one_of" => Self::OneOf,
+            "input_unknown_variable" => Self::UnknownVariable,
+            "variables_object" => Self::VariablesObject,
+            "invalid_json" => Self::InvalidJson,
+            "input_missing_default" => Self::MissingDefault,
+            "scalar_range" => Self::ScalarRange,
+            "schema_mismatch" => Self::SchemaMismatch,
+            "unsupported_operation_directive" => Self::UnsupportedOperationDirective,
+            _ => Self::Other,
+        }
     }
 }
 

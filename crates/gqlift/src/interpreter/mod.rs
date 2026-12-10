@@ -180,25 +180,25 @@ pub enum Error {
         limit: usize,
     },
     /// The operation document is not valid GraphQL syntax.
-    #[snafu(display("document_parse"))]
+    #[snafu(display("Invalid GraphQL syntax."))]
     Parse {
         /// Underlying parser diagnostics.
         source: Diagnostics,
     },
     /// Invalid schema or operation, with original diagnostics retained.
-    #[snafu(display("document_validation"))]
+    #[snafu(display("Invalid GraphQL document."))]
     Validation {
         /// Underlying compiler diagnostics.
         source: Diagnostics,
     },
     /// The requested operation cannot be selected.
-    #[snafu(display("operation_selection"))]
+    #[snafu(display("Cannot select the GraphQL operation."))]
     Operation {
         /// Underlying operation-selection error.
         source: OperationError,
     },
     /// A parser adapter produced an inconsistent plan.
-    #[snafu(display("plan_validation"))]
+    #[snafu(display("Invalid GraphQL execution plan."))]
     Plan {
         /// Structural plan failure.
         source: dynamic::PlanError,
@@ -207,11 +207,26 @@ pub enum Error {
     #[snafu(display("Schema introspection is disabled for this request."))]
     IntrospectionDisabled,
     /// A validated feature is outside the current interpreted slice.
-    #[snafu(display("unsupported_feature: {feature}"))]
+    #[snafu(display("GraphQL feature {feature:?} is not supported."))]
     Unsupported {
         /// Unsupported feature identifier.
         feature: String,
     },
+}
+impl Error {
+    /// Stable diagnostic code, independent of the displayed explanation.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::LimitExceeded { .. } => "query_limit",
+            Self::Parse { .. } => "document_parse",
+            Self::Validation { .. } => "document_validation",
+            Self::Operation { .. } => "operation_selection",
+            Self::Plan { .. } => "plan_validation",
+            Self::IntrospectionDisabled => "introspection_disabled",
+            Self::Unsupported { .. } => "unsupported_feature",
+        }
+    }
 }
 impl From<gqlift_frontend::Error> for Error {
     fn from(error: gqlift_frontend::Error) -> Self {

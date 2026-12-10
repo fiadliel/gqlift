@@ -37,6 +37,7 @@
 )]
 
 mod codegen;
+mod diagnostics;
 pub mod endpoints;
 mod files;
 
@@ -45,13 +46,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use apollo_compiler::{ExecutableDocument, Schema, validation::DiagnosticList};
+use apollo_compiler::{ExecutableDocument, Schema};
 use bon::Builder;
 use snafu::{ResultExt, Snafu};
 
-/// Compiler diagnostics retained as an error-chain cause.
-#[derive(Debug)]
-pub struct Diagnostics(DiagnosticList);
+pub use diagnostics::Diagnostics;
 
 /// The structured cause of an invalid custom scalar registration.
 #[derive(Debug, Snafu)]
@@ -74,14 +73,6 @@ pub enum ScalarBindingReason {
         source: syn::Error,
     },
 }
-
-impl std::fmt::Display for Diagnostics {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&self.0, f)
-    }
-}
-
-impl std::error::Error for Diagnostics {}
 
 /// The structured reason a configured schema coordinate was rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Snafu)]
@@ -180,7 +171,7 @@ pub enum ConfigError {
     /// A lookahead coordinate must identify a concrete object type and an existing
     /// application field returning an object, interface, or union (including lists).
     /// Scalar and enum fields, subscription sources, and introspection are unsupported.
-    #[snafu(display("invalid_lookahead_coordinate: {coordinate}: {reason}"))]
+    #[snafu(display("Invalid lookahead coordinate {coordinate:?}: {reason}."))]
     Lookahead {
         /// Rejected concrete schema coordinate.
         coordinate: String,
@@ -189,7 +180,7 @@ pub enum ConfigError {
     },
     /// A telemetry coordinate must identify a concrete object type and an existing
     /// application field. Subscription sources and introspection are unsupported.
-    #[snafu(display("invalid_instrumentation_coordinate: {coordinate}: {reason}"))]
+    #[snafu(display("Invalid instrumentation coordinate {coordinate:?}: {reason}."))]
     Instrumentation {
         /// Expected an existing concrete `Object.field`, excluding subscription sources and introspection.
         coordinate: String,
@@ -202,13 +193,13 @@ pub enum ConfigError {
     ))]
     MissingOutDir,
     /// A requested contract or registration refers to an absent named operation.
-    #[snafu(display("registered_operation_missing: {name}"))]
+    #[snafu(display("Registered operation {name:?} was not found."))]
     MissingOperation {
         /// Exact operation name requested by the configuration.
         name: String,
     },
     /// An invalid or missing custom scalar registration.
-    #[snafu(display("scalar_binding: {scalar}"))]
+    #[snafu(display("Invalid Rust codec binding for scalar {scalar:?}."))]
     ScalarBinding {
         /// GraphQL scalar name.
         scalar: String,
@@ -217,7 +208,7 @@ pub enum ConfigError {
         reason: ScalarBindingReason,
     },
     /// `schema_module` is not a syntactically valid Rust module path.
-    #[snafu(display("invalid_schema_module: {path:?}"))]
+    #[snafu(display("Invalid Rust schema module path {path:?}."))]
     InvalidSchemaModule {
         /// Rejected Rust module path.
         path: String,
@@ -349,12 +340,11 @@ impl std::fmt::Display for EndpointError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}: {}.{}: ",
-            self.kind.code(),
-            self.operation,
-            self.endpoint
+            "Invalid HTTP endpoint {}.{}: ",
+            self.operation, self.endpoint
         )?;
-        self.kind.fmt_detail(f)
+        self.kind.fmt_detail(f)?;
+        f.write_str(".")
     }
 }
 
@@ -373,7 +363,7 @@ impl std::error::Error for EndpointError {
 pub enum CodegenError {
     /// A response fragment would reuse a shared schema type's component name.
     #[snafu(display(
-        "contract_name_collision: operation {operation} uses fragment {fragment}, which conflicts with schema {kind} {fragment}"
+        "Operation {operation} uses fragment {fragment}, which conflicts with schema {kind} {fragment}."
     ))]
     ContractNameCollision {
         /// Operation exporting the fragment.
@@ -384,7 +374,7 @@ pub enum CodegenError {
         kind: &'static str,
     },
     /// Generated introspection metadata omits a required field.
-    #[snafu(display("introspection_field_missing: {object}.{field}"))]
+    #[snafu(display("Required introspection field {object}.{field} is missing."))]
     MissingIntrospectionField {
         /// Introspection object type containing the missing field.
         object: String,
@@ -392,7 +382,7 @@ pub enum CodegenError {
         field: String,
     },
     /// Invalid `@semanticNonNull` directive declaration, levels, or interface covariance.
-    #[snafu(display("invalid_semantic_non_null: {target}: {reason}"))]
+    #[snafu(display("Invalid @semanticNonNull declaration at {target}."))]
     SemanticNonNull {
         /// Schema coordinate (`@semanticNonNull` or `Type.field`).
         target: String,
@@ -401,14 +391,14 @@ pub enum CodegenError {
         reason: SemanticNonNullReason,
     },
     /// Generated tokens could not be parsed as a Rust source file.
-    #[snafu(display("generated_syntax"))]
+    #[snafu(display("Generated Rust code has invalid syntax."))]
     GeneratedSyntax {
         /// The syntax error in the generated tokens.
         source: syn::Error,
     },
     /// Two GraphQL declarations produce the same Rust identifier.
     #[snafu(display(
-        "generated_name_collision: {namespace}::{rust_name} from {first} and {second}"
+        "GraphQL declarations {first} and {second} both generate Rust name {namespace}::{rust_name}."
     ))]
     NameCollision {
         /// Generated namespace containing the collision.
@@ -421,7 +411,9 @@ pub enum CodegenError {
         second: String,
     },
     /// A GraphQL declaration cannot be represented by the generated Rust name.
-    #[snafu(display("invalid_rust_name: {graphql_name} becomes {rust_name}"))]
+    #[snafu(display(
+        "GraphQL name {graphql_name:?} produces invalid Rust identifier {rust_name:?}."
+    ))]
     InvalidRustName {
         /// Original GraphQL declaration.
         graphql_name: String,
@@ -431,7 +423,7 @@ pub enum CodegenError {
         source: syn::Error,
     },
     /// A valid GraphQL feature is not implemented by this compiler yet.
-    #[snafu(display("unsupported_feature: {feature}"))]
+    #[snafu(display("GraphQL feature {feature:?} is not supported."))]
     Unsupported {
         /// The feature that requires further implementation.
         feature: String,
@@ -443,7 +435,7 @@ pub enum CodegenError {
 #[non_exhaustive]
 pub enum FileError {
     /// A source or generated file could not be accessed.
-    #[snafu(display("file_access: {}", path.display()))]
+    #[snafu(display("{}", file_access_message(path, source)))]
     Io {
         /// The affected file.
         path: PathBuf,
@@ -451,7 +443,7 @@ pub enum FileError {
         source: std::io::Error,
     },
     /// Publishing output failed and previous files or publication state could not all be restored.
-    #[snafu(display("output_rollback: {source}; {rollback}; recovery files: {}", recovery.display()))]
+    #[snafu(display("Cannot restore generated output after a publication failure: {rollback} Recovery files are in {}.", recovery.display()))]
     OutputRollback {
         /// The original publication error.
         source: Box<FileError>,
@@ -479,7 +471,7 @@ pub enum Error {
         source: EndpointError,
     },
     /// The schema or operation document is invalid.
-    #[snafu(display("document_validation"))]
+    #[snafu(display("Invalid GraphQL document."))]
     Validation {
         /// Compiler diagnostics with source locations.
         source: Diagnostics,
@@ -496,6 +488,71 @@ pub enum Error {
         /// File I/O or publication diagnostic.
         source: FileError,
     },
+}
+
+fn file_access_message(path: &Path, source: &std::io::Error) -> String {
+    if source.kind() == std::io::ErrorKind::NotFound {
+        format!("File {} was not found.", path.display())
+    } else {
+        format!("Cannot access file {}.", path.display())
+    }
+}
+
+impl ConfigError {
+    /// Stable diagnostic code, independent of the displayed explanation.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Lookahead { .. } => "invalid_lookahead_coordinate",
+            Self::Instrumentation { .. } => "invalid_instrumentation_coordinate",
+            Self::MissingOutDir => "missing_out_dir",
+            Self::MissingOperation { .. } => "registered_operation_missing",
+            Self::ScalarBinding { .. } => "scalar_binding",
+            Self::InvalidSchemaModule { .. } => "invalid_schema_module",
+            Self::SchemaModuleRequiresOperations => "schema_module_requires_operations",
+        }
+    }
+}
+
+impl CodegenError {
+    /// Stable diagnostic code, independent of the displayed explanation.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::ContractNameCollision { .. } => "contract_name_collision",
+            Self::MissingIntrospectionField { .. } => "introspection_field_missing",
+            Self::SemanticNonNull { .. } => "invalid_semantic_non_null",
+            Self::GeneratedSyntax { .. } => "generated_syntax",
+            Self::NameCollision { .. } => "generated_name_collision",
+            Self::InvalidRustName { .. } => "invalid_rust_name",
+            Self::Unsupported { .. } => "unsupported_feature",
+        }
+    }
+}
+
+impl FileError {
+    /// Stable diagnostic code, independent of the displayed explanation.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Io { .. } => "file_access",
+            Self::OutputRollback { .. } => "output_rollback",
+        }
+    }
+}
+
+impl Error {
+    /// Stable diagnostic code, independent of the displayed explanation.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Config { source } => source.code(),
+            Self::Endpoint { source } => source.kind.code(),
+            Self::Validation { .. } => "document_validation",
+            Self::Codegen { source } => source.code(),
+            Self::File { source } => source.code(),
+        }
+    }
 }
 
 impl From<gqlift_frontend::Error> for Error {
@@ -670,8 +727,9 @@ impl Compiler {
 
     /// Validates the schema and any registered operations, then writes Rust bindings.
     ///
-    /// Prints Cargo change-tracking directives for the configured input files. The
-    /// output file is written only after validation and generation succeed, and
+    /// Prints Cargo change-tracking directives for the configured input files.
+    /// Relative input paths are resolved from the process's current directory.
+    /// The output file is written only after validation and generation succeed, and
     /// only when its contents change. Diagnostics use the supplied input paths.
     ///
     /// # Errors
@@ -680,10 +738,14 @@ impl Compiler {
     pub fn compile(&self) -> Result<(), Error> {
         let output = output_path(&self.output, std::env::var_os("OUT_DIR"))?;
         println!("cargo:rerun-if-changed={}", self.schema.display());
-        let schema = fs::read_to_string(&self.schema).context(IoSnafu { path: &self.schema })?;
+        let schema = fs::read_to_string(&self.schema).with_context(|_| IoSnafu {
+            path: std::path::absolute(&self.schema).unwrap_or_else(|_| self.schema.clone()),
+        })?;
         let operations = if let Some(path) = &self.operations {
             println!("cargo:rerun-if-changed={}", path.display());
-            fs::read_to_string(path).context(IoSnafu { path })?
+            fs::read_to_string(path).with_context(|_| IoSnafu {
+                path: std::path::absolute(path).unwrap_or_else(|_| path.clone()),
+            })?
         } else {
             String::new()
         };
@@ -849,7 +911,7 @@ fn generate_file_options(
         })
         .transpose()?;
     let schema = Schema::parse_and_validate(schema, schema_path)
-        .map_err(|error| Diagnostics(error.errors))
+        .map_err(|error| Diagnostics::new(error.errors, &error.partial))
         .context(ValidationSnafu)?;
     // A GraphQL document requires at least one definition. At build time, an
     // empty registration list is useful independently of executable documents.
@@ -858,7 +920,7 @@ fn generate_file_options(
     } else {
         ExecutableDocument::parse_and_validate(&schema, operations, operations_path)
     }
-    .map_err(|error| Diagnostics(error.errors))
+    .map_err(|error| Diagnostics::new(error.errors, &schema))
     .context(ValidationSnafu)?;
     if schema_module.is_some() && !runtime_dispatch && document.operations.is_empty() {
         return Err(ConfigError::SchemaModuleRequiresOperations.into());

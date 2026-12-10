@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use gqlift::ResolverContext;
+use snafu::{ResultExt, Whatever};
 
 mod schema {
     gqlift::include_schema!();
@@ -38,11 +39,13 @@ impl schema::objects::Query for Api {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[snafu::report]
+fn main() -> Result<(), Whatever> {
     // Run validates variables before any resolver runs. An empty object
     // applies the operation's default; an explicit null is invalid for String!.
     let variables: serde_json::Value =
-        serde_json::from_str(&std::env::args().nth(1).unwrap_or_else(|| "{}".into()))?;
+        serde_json::from_str(&std::env::args().nth(1).unwrap_or_else(|| "{}".into()))
+            .whatever_context("Could not parse variables as JSON")?;
 
     let api = Api;
     let context = ResolverContext {
@@ -51,7 +54,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         loaders: (),
     };
-    let response = futures::executor::block_on(greet::run(&api, &context, &variables))?;
-    println!("{}", std::str::from_utf8(&response.body)?);
+    let response = futures::executor::block_on(greet::run(&api, &context, &variables))
+        .whatever_context("Could not run query")?;
+    let body = std::str::from_utf8(&response.body)
+        .whatever_context("Could not decode the response as UTF-8")?;
+    println!("{body}");
     Ok(())
 }

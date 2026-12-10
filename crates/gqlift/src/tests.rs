@@ -244,6 +244,31 @@ fn structured_output_normalization_encodes_objects_and_rejects_invalid_leaves() 
 }
 
 #[test]
+fn input_failures_add_readable_reasons_and_preserve_codes() {
+    use std::error::Error as _;
+
+    for (code, message) in [
+        (
+            "input_type",
+            "The value does not match the expected input type.",
+        ),
+        ("input_required", "A required input value is missing."),
+    ] {
+        let error = input::InputError::new(code)
+            .under(PathSegment::Field("name"))
+            .for_variable(&input::Type::Scalar(input::Scalar::String));
+        assert_eq!(error.code, code);
+        assert!(error.to_string().contains("Variable $name"));
+        let reason = error.source().unwrap();
+        assert_eq!(reason.to_string(), message);
+        assert!(reason.source().is_none());
+        let resolver = error.resolver_error();
+        assert_eq!(resolver.code(), Some(code));
+        assert_eq!(resolver.message(), message);
+    }
+}
+
+#[test]
 fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
     use crate::scalar;
     let duplicate = scalar::Value::Object(vec![
@@ -298,6 +323,9 @@ fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
     assert_eq!(error.to_string(), "Scalar container conversion failed.");
     let input = input::InputError::from_scalar(error);
     assert_eq!(input.message(), "Integer 100 is outside -90 through 90.");
+    let cause = std::error::Error::source(&input).unwrap();
+    assert_eq!(cause.to_string(), input.message());
+    assert!(cause.source().unwrap().is::<scalar::Error>());
     assert_eq!(
         input.path,
         vec![PathSegment::Field("coordinates"), PathSegment::Index(1)]

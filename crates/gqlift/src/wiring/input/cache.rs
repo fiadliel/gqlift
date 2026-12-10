@@ -27,7 +27,8 @@ fn internal_binding_error(detail: &'static str) -> InputError {
             .code("internal_error")
             .message("Internal input binding error.")
             .source(BindingInvariantSnafu { detail }.build())
-            .build(),
+            .build()
+            .into(),
         variable_type: None,
     }
 }

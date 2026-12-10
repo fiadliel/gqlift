@@ -646,7 +646,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "endpoint_binding: Read.read: invalid HTTP endpoint"
+            "Invalid HTTP endpoint Read.read: invalid HTTP endpoint."
         );
         let report = snafu::Report::from_error(error).to_string();
         assert!(report.contains("path placeholders without bindings: [\"isbn\"]; path bindings without placeholders: [\"slug\"]"));

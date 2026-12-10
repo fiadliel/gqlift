@@ -38,6 +38,7 @@ impl schema::Schema for Api {
 }
 
 impl schema::objects::Person for Api {
+    // Generate the id resolver from the model's id member.
     schema::objects::person::fields!(id);
 
     async fn resolve_name<'a>(
@@ -48,6 +49,10 @@ impl schema::objects::Person for Api {
     }
 }
 ```
+
+`fields!(id)` implements the argument-free `id` field by reading `cx.parent.id`.
+Write methods such as `resolve_name` for fields that need custom logic. See
+[Expose model fields](docs/how-to/expose-model-fields.md) for the macro's usage.
 
 This excerpt assumes generated bindings and your own `Api`, `Person`, request,
 and loader types. The [first tutorial](docs/tutorials/getting-started.md) walks

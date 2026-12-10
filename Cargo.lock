@@ -1721,6 +1721,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "snafu",
+ "strsim",
  "syn 2.0.119",
  "tempfile",
 ]
@@ -1826,6 +1827,7 @@ dependencies = [
  "gqlift",
  "gqlift-build",
  "serde_json",
+ "snafu",
 ]
 
 [[package]]

@@ -41,6 +41,7 @@ publish = false
 gqlift = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["interpreter"] }
 futures = "0.3"
 serde_json = "1"
+snafu = "0.9"
 
 [build-dependencies]
 gqlift-build = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
@@ -128,6 +129,8 @@ You can run a resolver without a server. The CLI uses:
 - `prepare` to validate the query and select its named operation.
 - `dynamic::run` to execute it with variables.
 - `block_on` to run the async work from `main`.
+- Snafu's `Whatever` and `whatever_context` to describe failed steps, with
+  `#[snafu::report]` printing the full error chain.
 
 The query declares a `$name` variable with a default of `"World"`. The JSON
 variables object supplies a value separately from the query text.
@@ -144,26 +147,26 @@ Create `examples/cli.rs`:
 ```rust
 use gqlift::ResolverContext;
 use hello_api::{Api, schema::dynamic};
+use snafu::{ResultExt, Whatever};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let interpreter = gqlift::interpreter::Schema::new(&dynamic::SCHEMA)?;
-    let plan = interpreter.prepare(
-        "query Greet($name: String! = \"World\") { greeting(name: $name) }",
-        Some("Greet"),
-    )?;
+#[snafu::report]
+fn main() -> Result<(), Whatever> {
+    let interpreter = gqlift::interpreter::Schema::new(&dynamic::SCHEMA)
+        .whatever_context("Could not initialize the GraphQL interpreter")?;
+    let plan = interpreter
+        .prepare(
+            "query Greet($name: String! = \"World\") { greeting(name: $name) }",
+            Some("Greet"),
+        )
+        .whatever_context("Could not prepare query")?;
     let variables = serde_json::json!({"name": "Ada"});
     let context: ResolverContext = ResolverContext::default();
-    let response = futures::executor::block_on(dynamic::run(
-        &Api,
-        &context,
-        &plan,
-        &variables,
-    ))?;
-    assert_eq!(
-        std::str::from_utf8(&response.body)?,
-        r#"{"data":{"greeting":"Hello, Ada!"}}"#,
-    );
-    println!("{}", std::str::from_utf8(&response.body)?);
+    let response = futures::executor::block_on(dynamic::run(&Api, &context, &plan, &variables))
+        .whatever_context("Could not run query")?;
+    let body = std::str::from_utf8(&response.body)
+        .whatever_context("Could not decode the response as UTF-8")?;
+    assert_eq!(body, r#"{"data":{"greeting":"Hello, Ada!"}}"#);
+    println!("{body}");
     Ok(())
 }
 ```

@@ -60,6 +60,9 @@ mod documentation {
     #[doc = include_str!("../../../docs/how-to/registered-operations.md")]
     mod registered_operations {}
 
+    #[doc = include_str!("../../../docs/how-to/reuse-execution-buffers.md")]
+    mod reuse_execution_buffers {}
+
     #[doc = include_str!("../../../docs/how-to/add-telemetry.md")]
     mod add_telemetry {}
 

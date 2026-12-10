@@ -13,8 +13,8 @@ fn compile_in_child() {
     };
     let directory = Path::new(&directory);
     gqlift_build::Compiler::builder()
-        .schema(directory.join("schema.graphql"))
-        .operations(directory.join("operations.graphql"))
+        .schema("schema.graphql")
+        .operations("operations.graphql")
         .endpoints(std::env::var("GQLIFT_BUILD_REPORT_LOCATION").map_or_else(
             |_| vec![],
             |field| {
@@ -43,7 +43,8 @@ fn command(directory: &Path) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "compile_in_child", "--nocapture"])
-        .env("GQLIFT_BUILD_REPORT_FIXTURE", directory);
+        .env("GQLIFT_BUILD_REPORT_FIXTURE", directory)
+        .current_dir(directory);
     command
 }
 
@@ -131,10 +132,7 @@ fn validation_failures_print_plain_reports_and_exit() {
         let output = run(directory.path());
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         let stderr = String::from_utf8(output.stderr).unwrap();
-        assert!(
-            stderr.contains(directory.path().join(filename).to_str().unwrap()),
-            "{stderr}"
-        );
+        assert!(stderr.contains(filename), "{stderr}");
         assert!(stderr.contains("Error:"), "{stderr}");
         assert!(!stderr.contains("Validation {"), "{stderr}");
         assert!(!stderr.contains("Diagnostics("), "{stderr}");
@@ -150,6 +148,43 @@ fn validation_failures_print_plain_reports_and_exit() {
 }
 
 #[test]
+fn misspelled_names_include_correction_hints() {
+    for (schema, operations, misspelled, expected) in [
+        (
+            "type Query { greeting: Strin! }",
+            "query Q { greeting }",
+            "Strin",
+            "String",
+        ),
+        (
+            "type Query { greeting: Strnig! }",
+            "query Q { greeting }",
+            "Strnig",
+            "String",
+        ),
+        (
+            "type Query { greeting: String! }",
+            "query Q { greting }",
+            "greting",
+            "greeting",
+        ),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("schema.graphql"), schema).unwrap();
+        fs::write(directory.path().join("operations.graphql"), operations).unwrap();
+        let output = run(directory.path());
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains(misspelled), "{stderr}");
+        assert!(
+            stderr.contains(&format!("Did you mean `{expected}`?")),
+            "{stderr}"
+        );
+        assert!(!directory.path().join("bindings.rs").exists());
+    }
+}
+
+#[test]
 fn io_failures_print_the_error_chain_and_exit() {
     let directory = tempfile::tempdir().unwrap();
     let output = run(directory.path());
@@ -159,6 +194,8 @@ fn io_failures_print_the_error_chain_and_exit() {
         stderr.contains(directory.path().join("schema.graphql").to_str().unwrap()),
         "{stderr}"
     );
+    assert!(stderr.contains("was not found"), "{stderr}");
+    assert!(!stderr.contains("file_access"), "{stderr}");
     assert!(stderr.contains("Caused by"), "{stderr}");
     assert!(!stderr.contains("File {"), "{stderr}");
     assert!(!stderr.contains("Io {"), "{stderr}");

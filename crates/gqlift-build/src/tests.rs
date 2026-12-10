@@ -117,7 +117,7 @@ fn contract_fragment_names_reject_shared_schema_types_early() {
         assert_eq!(
             error.to_string(),
             format!(
-                "contract_name_collision: operation Read uses fragment Clash, which conflicts with schema {kind} Clash"
+                "Operation Read uses fragment Clash, which conflicts with schema {kind} Clash."
             )
         );
         generate(operations, false).unwrap();
@@ -375,7 +375,7 @@ fn lookahead_requires_composite_output_through_list_and_null_wrappers() {
             assert_eq!(
                 error.to_string(),
                 format!(
-                    "invalid_lookahead_coordinate: {coordinate}: field output is not an object, interface, or union"
+                    "Invalid lookahead coordinate {coordinate:?}: field output is not an object, interface, or union."
                 )
             );
         } else {
@@ -1028,7 +1028,7 @@ fn telemetry_coordinates_select_only_application_resolvers() {
             .call().unwrap_err();
     assert_eq!(
         error.to_string(),
-        "invalid_instrumentation_coordinate: Node.id: owner is not a concrete object type"
+        "Invalid instrumentation coordinate \"Node.id\": owner is not a concrete object type."
     );
 }
 
@@ -1463,10 +1463,23 @@ fn registered_generation_preserves_apollos_depth_boundary() {
 }
 
 #[test]
+fn correction_hints_use_the_parent_type_and_omit_unrelated_names() {
+    let schema = "type Query { person: Person greeting: String } type Person { greeter: String }";
+    let error = generate(schema, "query Q { person { greter } }").unwrap_err();
+    let cause = std::error::Error::source(&error).unwrap().to_string();
+    assert!(cause.contains("Did you mean `greeter`?"), "{cause}");
+    assert!(!cause.contains("`greeting`"), "{cause}");
+    let error = generate(schema, "query Q { completelyUnrelated }").unwrap_err();
+    let cause = std::error::Error::source(&error).unwrap().to_string();
+    assert!(!cause.contains("Did you mean"), "{cause}");
+}
+
+#[test]
 fn validates_before_emission() {
     let error = generate("type Query { hello: String! }", "query Q { missing }").unwrap_err();
     assert_matches!(error, Error::Validation { .. });
-    assert_eq!(error.to_string(), "document_validation");
+    assert_eq!(error.code(), "document_validation");
+    assert_eq!(error.to_string(), "Invalid GraphQL document.");
     let cause = std::error::Error::source(&error).unwrap();
     assert!(cause.to_string().contains("missing"));
 }
@@ -1997,7 +2010,11 @@ fn scalar_registration_diagnostics_are_structured() {
     .unwrap();
     assert!(source.contains("pub type Positive = ::gqlift::scalars::NonZeroU32;"));
     let error = generate(vec![("Positive".into(), "&".into())]).unwrap_err();
-    assert_eq!(error.to_string(), "scalar_binding: Positive");
+    assert_eq!(error.code(), "scalar_binding");
+    assert_eq!(
+        error.to_string(),
+        "Invalid Rust codec binding for scalar \"Positive\"."
+    );
     let reason = std::error::Error::source(&error).unwrap();
     assert_eq!(reason.to_string(), "Invalid Rust scalar codec path \"&\".");
     assert!(reason.source().unwrap().is::<syn::Error>());
@@ -2281,7 +2298,8 @@ fn compile_preserves_paths_and_unchanged_output() {
     let error = compiler.compile().unwrap_err();
     let cause = std::error::Error::source(&error).unwrap().to_string();
     assert!(cause.contains(schema.to_str().unwrap()), "{cause}");
-    assert_eq!(error.to_string(), "document_validation");
+    assert_eq!(error.code(), "document_validation");
+    assert_eq!(error.to_string(), "Invalid GraphQL document.");
     assert_eq!(fs::read_to_string(&output).unwrap(), "previous output");
 
     fs::write(&schema, "type Query { hello: String! }").unwrap();

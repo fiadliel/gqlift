@@ -50,20 +50,18 @@ Create `examples/static.rs`:
 ```rust
 use gqlift::ResolverContext;
 use hello_api::{Api, schema::operations::greet};
+use snafu::{ResultExt, Whatever};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[snafu::report]
+fn main() -> Result<(), Whatever> {
     let variables = serde_json::json!({"name": "Ada"});
     let context: ResolverContext = ResolverContext::default();
-    let response = futures::executor::block_on(greet::run(
-        &Api,
-        &context,
-        &variables,
-    ))?;
-    assert_eq!(
-        std::str::from_utf8(&response.body)?,
-        r#"{"data":{"greeting":"Hello, Ada!"}}"#,
-    );
-    println!("{}", std::str::from_utf8(&response.body)?);
+    let response = futures::executor::block_on(greet::run(&Api, &context, &variables))
+        .whatever_context("Could not run query")?;
+    let body = std::str::from_utf8(&response.body)
+        .whatever_context("Could not decode the response as UTF-8")?;
+    assert_eq!(body, r#"{"data":{"greeting":"Hello, Ada!"}}"#);
+    println!("{body}");
     Ok(())
 }
 ```

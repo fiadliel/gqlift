@@ -378,7 +378,37 @@ impl<'a> Emitter<'a> {
         let method = method(name);
         let ty = types::OutputType::from_field(schema, field);
         let output = rust_type(schema, &ty, quote!(Self), &quote!(super::));
-        let docs = format!("Resolves `{owner}.{name}` using explicit request context.");
+        let implementation_output = rust_type(schema, &ty, quote!(Self), &quote!(schema::));
+        let implementation: syn::File = if object.subscription_root {
+            let method = subscriptions::method(name);
+            syn::parse_quote! {
+                async fn #method<'a>(
+                    &'a self,
+                    cx: schema::objects::#module::#field_context<'a, Self>,
+                    setup_loaders: &Self::Loaders,
+                ) -> ::gqlift::Result<::gqlift::subscription::Source<'a, #implementation_output>> {
+                    todo!()
+                }
+            }
+        } else {
+            syn::parse_quote! {
+                async fn #method<'a>(
+                    &'a self,
+                    cx: schema::objects::#module::#field_context<'a, Self>,
+                ) -> ::gqlift::Result<#implementation_output> {
+                    todo!()
+                }
+            }
+        };
+        let object_trait = object_trait(owner);
+        let docs = format!(
+            "Resolves `{owner}.{name}` using explicit request context.\n\n\
+             Copy this method into `impl schema::objects::{object_trait} for YourApi` \
+             and replace `todo!()` with your resolver. The example assumes the generated \
+             module is named `schema`.\n\n```text\n{}```\n\n\
+             See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).",
+            prettyplease::unparse(&implementation),
+        );
         if object.subscription_root {
             let method = subscriptions::method(name);
             quote! {

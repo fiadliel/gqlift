@@ -22,7 +22,10 @@ mod cli {
 
     #[test]
     fn runs_published_example() {
-        main().unwrap();
+        assert_eq!(
+            std::process::Termination::report(main()),
+            std::process::ExitCode::SUCCESS,
+        );
     }
 }
 
@@ -31,6 +34,9 @@ mod static_cli {
 
     #[test]
     fn runs_published_example() {
-        main().unwrap();
+        assert_eq!(
+            std::process::Termination::report(main()),
+            std::process::ExitCode::SUCCESS,
+        );
     }
 }

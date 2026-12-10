@@ -61,8 +61,17 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    Cargo reruns `build.rs` when the schema changes. The generator turns the new
    field into the `resolve_farewell` contract and `query::Farewell` context. If
    you omit the method, the Rust compiler reports an incomplete implementation.
-   Edit the schema and application source; keep generated files in Cargo's
-   output directory.
+   At the generated method's location, its doc comment includes a copyable
+   implementation signature. Paste that method into your `impl`, then replace
+   `todo!()` with the field's logic. See the
+   [resolver mapping rules](../reference/compiler.md#resolver-contracts) for
+   method names and the [generated modules and types](../reference/compiler.md#generated-modules-and-types)
+   for generated contexts and models. Keep your implementation in application
+   source; Cargo regenerates files in its output directory.
+
+   Once the implementation compiles, run `cargo doc --no-deps --open` from
+   `hello-api` to browse `hello_api::schema::objects::Query`, including each
+   method's signature and field context.
 
 ## Query the field
 

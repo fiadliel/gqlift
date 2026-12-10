@@ -301,3 +301,5 @@ Custom operation directives and context factories are described in
 `schema::dynamic` exposes matching functions taking `&dynamic::Plan` before
 variables.
 
+For a working example, see [Reuse execution buffers](../how-to/reuse-execution-buffers.md).
+

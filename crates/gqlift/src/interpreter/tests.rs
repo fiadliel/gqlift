@@ -70,6 +70,31 @@ fn interpreter(limits: Limits) -> Schema {
 }
 
 #[test]
+fn preparation_errors_describe_the_stage_and_retain_diagnostics() {
+    let schema = interpreter(Limits::default());
+    for (document, operation, code, message) in [
+        ("{", None, "document_parse", "Invalid GraphQL syntax."),
+        (
+            "{ missing }",
+            None,
+            "document_validation",
+            "Invalid GraphQL document.",
+        ),
+        (
+            "query A { a } query B { a }",
+            None,
+            "operation_selection",
+            "Cannot select the GraphQL operation.",
+        ),
+    ] {
+        let error = schema.prepare(document, operation).err().unwrap();
+        assert_eq!(error.code(), code);
+        assert_eq!(error.to_string(), message);
+        assert!(std::error::Error::source(&error).is_some());
+    }
+}
+
+#[test]
 fn operation_directives_require_both_runtime_and_schema_opt_in() {
     static ENABLED: dynamic::Schema = dynamic::Schema {
         sdl: "directive @tag on QUERY type Query { a: String }",

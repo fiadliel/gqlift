@@ -26,6 +26,7 @@ If you're starting from scratch, follow the
 - [Authorize fields](authorize-fields.md).
 - [Read operation directives](operation-directives.md).
 - [Accept only registered operations](registered-operations.md).
+- [Reuse execution buffers and model storage](reuse-execution-buffers.md).
 - [Set query limits, execution budgets, and timeouts](protect-server.md).
 - [Add OpenTelemetry or Fastrace tracing](add-telemetry.md).
 
