@@ -25,16 +25,16 @@ pub mod streaming;
 mod variables;
 pub mod ws;
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 use std::sync::Arc;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Mutex, PoisonError},
 };
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 use gqlift::dynamic;
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 pub use gqlift::interpreter::ErrorDisclosure;
 use gqlift::{
     operation::{self, Registered},
@@ -66,7 +66,7 @@ pub enum Resolved<S: Definition> {
     /// Execute a generated registered entry directly.
     Registered(S::Operation),
     /// Execute a shared immutable runtime plan.
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
     Dynamic(Arc<dynamic::Plan>),
 }
 
@@ -77,7 +77,7 @@ impl<S: Definition> std::fmt::Debug for Resolved<S> {
                 .debug_tuple("Registered")
                 .field(&operation.name())
                 .finish(),
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => f.debug_tuple("Dynamic").field(plan).finish(),
         }
     }
@@ -87,7 +87,7 @@ impl<S: Definition> Clone for Resolved<S> {
     fn clone(&self) -> Self {
         match self {
             Self::Registered(operation) => Self::Registered(*operation),
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => Self::Dynamic(Arc::clone(plan)),
         }
     }
@@ -153,7 +153,7 @@ impl<S: Definition> Resolved<S> {
                 )
                 .await
             }
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => {
                 S::execute_dynamic_subscription_with_options(
                     api, plan, variables, options, resources, send,
@@ -189,7 +189,7 @@ impl<S: Definition> Resolved<S> {
             Self::Registered(operation) => {
                 S::execute_registered(*operation, api, context, variables, output).await
             }
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => S::execute_dynamic(api, context, plan, variables, output).await,
         }
     }
@@ -222,7 +222,7 @@ impl<S: Definition> Resolved<S> {
                 S::execute_registered_budgeted(*operation, api, context, budget, variables, output)
                     .await
             }
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => {
                 S::execute_dynamic_budgeted(api, context, budget, plan, variables, output).await
             }
@@ -265,7 +265,7 @@ impl<S: Definition> Resolved<S> {
                 )
                 .await
             }
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => {
                 S::execute_dynamic_with_context(
                     api, plan, variables, budget, on_error, output, context,
@@ -280,7 +280,7 @@ impl<S: Definition> Resolved<S> {
     pub fn kind(&self) -> operation::Kind {
         match self {
             Self::Registered(operation) => operation.kind(),
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => plan.kind(),
         }
     }
@@ -311,7 +311,7 @@ pub enum Error {
     ))]
     RuntimeSubscriptionsDisabled,
     /// The interpreter rejected a query document.
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
     #[snafu(display("The query could not be prepared."))]
     Preparation {
         /// Retained parse, validation, or planning diagnostic.
@@ -354,9 +354,9 @@ pub struct CacheStats {
 pub struct Resolver<S: Definition> {
     names: HashMap<&'static str, S::Operation>,
     documents: HashMap<&'static str, S::Operation>,
-    #[cfg(feature = "interpreter")]
-    interpreter: Option<gqlift::interpreter::Schema>,
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
+    interpreter: Option<gqlift::interpreter::Interpreter>,
+    #[cfg(gqlift_interpreter)]
     runtime_subscriptions: bool,
     capacity: usize,
     cache: Mutex<Cache<S>>,
@@ -366,10 +366,10 @@ pub struct Resolver<S: Definition> {
 impl<S: Definition> Resolver<S> {
     /// Configure a generated schema connection with [`Self::builder`].
     ///
-    /// Exact registered documents are always accepted. Other documents require
-    /// `.runtime_documents(true)`, regardless of Cargo feature unification.
-    /// Runtime subscriptions additionally require `.runtime_subscriptions(true)`.
-    /// Registered subscription matches remain accepted without that opt-in.
+    /// Exact registered documents are always accepted. Runtime documents and
+    /// subscriptions default to enabled when generated runtime metadata is
+    /// available. Use `.runtime_documents(false)` for registered-only endpoints,
+    /// or `.runtime_subscriptions(false)` to restrict subscriptions separately.
     /// Capacity defaults to 1,024 successful plans; zero disables the document cache.
     /// With an interpreter, `.limits(...)` configures preparation budgets; omitted
     /// limits use `gqlift::interpreter::Limits::default()`.
@@ -383,7 +383,7 @@ impl<S: Definition> Resolver<S> {
     /// `.runtime_dispatch(true)` on `gqlift_build::Compiler::builder()` in `build.rs`.
     #[builder]
     #[cfg_attr(
-        not(feature = "interpreter"),
+        not(gqlift_interpreter),
         allow(
             clippy::unnecessary_wraps,
             reason = "Keep the fallible builder API stable across feature sets."
@@ -392,31 +392,32 @@ impl<S: Definition> Resolver<S> {
     pub fn new(
         #[builder(default = 1024)] capacity: usize,
         /// Accept runtime documents using this definition's generated metadata.
-        /// Disabled by default, independently of Cargo feature unification.
-        #[cfg(feature = "interpreter")]
-        #[builder(default)]
+        /// Defaults to whether generated runtime metadata is available.
+        #[cfg(gqlift_interpreter)]
+        #[builder(default = S::RUNTIME_SCHEMA.is_some())]
         runtime_documents: bool,
-        /// Allow subscription documents that do not match the registry. Disabled
-        /// by default, independently of runtime query/mutation interpretation.
-        #[cfg(feature = "interpreter")]
-        #[builder(default)]
+        /// Allow subscription documents that do not match the registry.
+        /// Defaults to whether generated runtime metadata is available;
+        /// runtime document preparation must also be enabled.
+        #[cfg(gqlift_interpreter)]
+        #[builder(default = S::RUNTIME_SCHEMA.is_some())]
         runtime_subscriptions: bool,
         /// Preparation budgets for submitted query text. Exact registered
         /// documents and names bypass preparation, even with an interpreter.
-        #[cfg(feature = "interpreter")]
+        #[cfg(gqlift_interpreter)]
         #[builder(default)]
         limits: gqlift::interpreter::Limits,
         /// Schema details included in runtime document validation messages.
         /// Redacted by default, independently of introspection access.
-        #[cfg(feature = "interpreter")]
+        #[cfg(gqlift_interpreter)]
         #[builder(default)]
         error_disclosure: ErrorDisclosure,
     ) -> Result<Self, Error> {
-        #[cfg(feature = "interpreter")]
+        #[cfg(gqlift_interpreter)]
         let interpreter = if runtime_documents {
             let schema = S::RUNTIME_SCHEMA.ok_or(Error::DynamicDisabled)?;
             Some(
-                gqlift::interpreter::Schema::with_limits(schema, limits)
+                gqlift::interpreter::Interpreter::with_limits(schema, limits)
                     .map_err(|source| Error::Preparation { source })?
                     .with_error_disclosure(error_disclosure),
             )
@@ -432,9 +433,9 @@ impl<S: Definition> Resolver<S> {
                 .iter()
                 .map(|&operation| (operation.document(), operation))
                 .collect(),
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             interpreter,
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             runtime_subscriptions,
             capacity,
             cache: Mutex::new(Cache {
@@ -513,24 +514,24 @@ impl<S: Definition> Resolver<S> {
     }
 
     #[cfg_attr(
-        not(feature = "interpreter"),
+        not(gqlift_interpreter),
         allow(
             clippy::unused_self,
             reason = "The interpreter-enabled implementation reads resolver state."
         )
     )]
     fn interpretation_enabled(&self) -> bool {
-        #[cfg(feature = "interpreter")]
+        #[cfg(gqlift_interpreter)]
         {
             self.interpreter.is_some()
         }
-        #[cfg(not(feature = "interpreter"))]
+        #[cfg(not(gqlift_interpreter))]
         {
             false
         }
     }
 
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
     fn prepare(&self, text: &str, name: Option<&str>) -> Result<Resolved<S>, Error> {
         let interpreter = self.interpreter.as_ref().ok_or(Error::DocumentsDisabled)?;
         let parsed = interpreter
@@ -548,7 +549,7 @@ impl<S: Definition> Resolver<S> {
         Ok(Resolved::Dynamic(Arc::new(plan)))
     }
 
-    #[cfg(not(feature = "interpreter"))]
+    #[cfg(not(gqlift_interpreter))]
     #[allow(
         clippy::unused_self,
         reason = "Keep the same method signature as interpreter-enabled preparation."

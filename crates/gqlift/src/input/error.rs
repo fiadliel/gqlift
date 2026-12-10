@@ -246,6 +246,10 @@ impl InputFailure {
 }
 
 /// A value that does not name a member of a generated GraphQL enum.
+///
+/// Converts to [`crate::ResolverError`] for `?` inside resolvers, with code
+/// `enum_value` and a public message naming the enum. The rejected value stays
+/// in the retained source error and is not included in the public message.
 #[derive(Clone, Debug, PartialEq, Eq, Snafu)]
 #[snafu(display("Unknown value {value:?} for enum {enum_name}."))]
 pub struct EnumParseError {
@@ -259,5 +263,16 @@ impl EnumParseError {
     #[must_use]
     pub fn new(enum_name: &'static str, value: &str) -> Self {
         EnumParseSnafu { enum_name, value }.build()
+    }
+}
+
+#[diagnostic::do_not_recommend]
+impl crate::error::__ResolverErrorConversion for EnumParseError {
+    fn into_resolver_error(self) -> crate::ResolverError {
+        crate::ResolverError::builder()
+            .message(format!("Invalid value for enum {}.", self.enum_name))
+            .code("enum_value")
+            .source(self)
+            .build()
     }
 }

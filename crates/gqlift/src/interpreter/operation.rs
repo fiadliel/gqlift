@@ -1,13 +1,13 @@
 use apollo_compiler::{ExecutableDocument, Node, executable::Operation, validation::Valid};
 use gqlift_frontend::operation_document;
 
-use super::{Error, Schema};
+use super::{Error, Interpreter};
 use crate::dynamic::Plan;
 
 /// A validated document with a selected operation, ready for matching or planning.
 #[derive(Debug)]
 pub struct ParsedOperation<'a> {
-    schema: &'a Schema,
+    interpreter: &'a Interpreter,
     document: Valid<ExecutableDocument>,
     operation: Node<Operation>,
     introspection: bool,
@@ -15,13 +15,13 @@ pub struct ParsedOperation<'a> {
 
 impl<'a> ParsedOperation<'a> {
     pub(crate) fn new(
-        schema: &'a Schema,
+        interpreter: &'a Interpreter,
         document: Valid<ExecutableDocument>,
         operation: Node<Operation>,
         introspection: bool,
     ) -> Self {
         Self {
-            schema,
+            interpreter,
             document,
             operation,
             introspection,
@@ -42,7 +42,7 @@ impl<'a> ParsedOperation<'a> {
     pub fn prepare(&self) -> Result<Plan, Error> {
         crate::__gqlift_phase!(
             "plan",
-            self.schema
+            self.interpreter
                 .plan(&self.document, &self.operation, self.introspection)
         )
     }

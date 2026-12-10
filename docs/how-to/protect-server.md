@@ -16,7 +16,6 @@ If your server accepts runtime GraphQL documents, configure
 ```rust
 # use hello_api::schema;
 let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
-    .runtime_documents(true)
     .limits(
         gqlift::interpreter::Limits::builder()
             .max_depth(32)

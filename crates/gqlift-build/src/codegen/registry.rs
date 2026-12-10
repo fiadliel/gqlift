@@ -67,7 +67,7 @@ pub(super) fn generate(
     let dynamic_budgeted = dynamic_execution_budgeted(runtime_dispatch);
     let subscription_execution = subscription_execution(&subscriptions, runtime_dispatch);
     let runtime_schema = if runtime_dispatch {
-        quote!(::std::option::Option::Some(&dynamic::SCHEMA))
+        quote!(::std::option::Option::Some(&dynamic::METADATA))
     } else {
         quote!(::std::option::Option::None)
     };
@@ -90,13 +90,16 @@ pub(super) fn generate(
             }
     });
     Ok(quote! {
-        /// Generated schema connection for server selection and execution.
+        /// Generated server adapter for operation selection and execution.
+        ///
+        /// Pass this type to `gqlift_server::Resolver`. Applications implement
+        /// [`Schema`] on their API type; the compiler implements this adapter.
         #[derive(Clone, Copy, Debug)]
         pub struct Definition;
 
         impl ::gqlift::schema::Definition for Definition {
             type Operation = registered::Operation;
-            const RUNTIME_SCHEMA: ::std::option::Option<&'static ::gqlift::dynamic::Schema> = #runtime_schema;
+            const RUNTIME_SCHEMA: ::std::option::Option<&'static ::gqlift::dynamic::Metadata> = #runtime_schema;
         }
 
         /// Name-addressable registered operations with concrete generated dispatch.

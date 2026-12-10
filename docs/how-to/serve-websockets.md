@@ -95,9 +95,9 @@ Return `Ok((request_state, loaders))` from the resource callback. Use fresh
 loaders each time so events read current data.
 
 Keep your resolver's existing document policy. To accept unregistered
-subscriptions, enable the `interpreter` feature, generate runtime dispatch,
-and set both `.runtime_documents(true)` and `.runtime_subscriptions(true)` on
-the resolver builder. See
+subscriptions, enable the `interpreter` feature. Generation and the resolver
+infer support; `.runtime_subscriptions(false)` can restrict subscriptions to
+the registry. See
 [Registered and runtime operations](../explanation/operations-and-caching.md)
 for the other resolver settings.
 

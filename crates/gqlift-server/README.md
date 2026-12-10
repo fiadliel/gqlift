@@ -66,8 +66,11 @@ its generated `run` function directly instead.
 | --- | --- |
 | A registered operation name, such as `Greet` | `OperationRequest::Registered`; no interpreter required. |
 | An exact registered document | `OperationRequest::Document`; text and any supplied operation name must match the registered operation. |
-| Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature, generate `.runtime_dispatch(true)`, and set `.runtime_documents(true)` on the resolver builder. |
-| An unregistered subscription | Also set `.runtime_subscriptions(true)`; query interpretation alone does not enable it. |
+| Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature; code generation and the resolver infer support. |
+| An unregistered subscription | Enabled with runtime documents; use `.runtime_subscriptions(false)` to restrict it. |
+
+Set `.runtime_documents(false)` on endpoints that must accept only registered
+operations, including when Cargo unifies the feature through another dependency.
 
 Direct Rust name lookup is separate from HTTP policy. Over HTTP, `operationName`
 without `query` is a Gqlift extension disabled by default; adapters must opt in.

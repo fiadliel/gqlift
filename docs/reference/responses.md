@@ -19,6 +19,14 @@ Compiled and interpreted operations share the schema-level controls below.
 | Arbitrary HTTP headers and middleware metadata | Axum response parts, `Extension<T>`, or the converted Axum response | Decorate the HTTP response after execution. Typed HTTP extensions are not serialized into JSON. |
 | Custom transport wrapping | `GraphqlResponse::into_inner()`, `EndpointResponse::into_output()`, or `EndpointResponse::into_inner()` | Obtain encoded bytes and metadata, validated endpoint output, or an Axum response for application-owned handling. |
 
+## Read an encoded body
+
+`gqlift::operation::EncodedResponse` (returned by compiled and runtime `run`
+functions) and `gqlift_server::http::Response` expose `body_str()` to borrow the
+JSON body as `Result<&str, Utf8Error>`. The method doesn't allocate. Gqlift's
+encoder produces valid UTF-8; replacing the public `body` bytes can make the
+method return an error.
+
 ## Execution contributions
 
 Guards receive `&ResponsePolicy`; field resolvers access the same execution-local

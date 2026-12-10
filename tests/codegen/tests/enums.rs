@@ -176,6 +176,37 @@ fn generated_enum_helpers_round_trip_exact_names_and_preserve_parse_errors() {
 }
 
 #[test]
+fn generated_enum_parse_errors_convert_directly_to_private_resolver_causes() {
+    fn parse(value: &str) -> gqlift::Result<Status> {
+        Ok(value.parse()?)
+    }
+    fn convert(value: &str) -> gqlift::Result<Status> {
+        Ok(Status::try_from(value)?)
+    }
+    assert_eq!(parse("ACTIVE").unwrap(), Status::Active);
+    assert_eq!(convert("archived").unwrap(), Status::Archived);
+    for error in [
+        parse("private backend status").unwrap_err(),
+        convert("private backend status").unwrap_err(),
+    ] {
+        assert_eq!(error.code(), Some("enum_value"));
+        assert_eq!(error.message(), "Invalid value for enum Status.");
+        let cause = std::error::Error::source(&error)
+            .unwrap()
+            .downcast_ref::<gqlift::input::EnumParseError>()
+            .unwrap();
+        assert_eq!(cause.enum_name, "Status");
+        assert_eq!(cause.value, "private backend status");
+        let mut output = Vec::new();
+        error.encode_into(&mut output);
+        assert_eq!(
+            output,
+            br#"{"message":"Invalid value for enum Status.","extensions":{"code":"enum_value"}}"#
+        );
+    }
+}
+
+#[test]
 fn enum_defaults_presence_literals_lists_and_original_names_match_on_both_paths() {
     for variables in [
         serde_json::json!({}),

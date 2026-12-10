@@ -7,9 +7,13 @@ use crate::{
     wiring::input::{self, Input, InputError, TypeKind, TypeShape},
 };
 
-/// Schema metadata emitted independently of registered operations.
+/// Generated schema data used to validate and bind runtime operations.
+///
+/// Available as `schema::dynamic::METADATA` when runtime dispatch is generated.
+/// This is data for the interpreter and execution engine; applications implement
+/// the generated `schema::Schema` trait to supply their Rust types.
 #[derive(Debug)]
-pub struct Schema {
+pub struct Metadata {
     /// SDL for an optional runtime validator.
     pub sdl: &'static str,
     /// Whether operation preparation permits `__schema` and `__type`.
@@ -35,7 +39,7 @@ pub struct Schema {
     /// Schema fields, indexed by generated field ID.
     pub fields: &'static [Field],
 }
-impl Schema {
+impl Metadata {
     fn validated_root(&self, kind: Kind) -> Result<usize, PlanError> {
         let bad = |code| PlanError { code };
         if self.query >= self.objects.len() {
@@ -205,7 +209,7 @@ pub struct Plan {
     operation_name: Option<String>,
     #[cfg(feature = "operation-directives")]
     directives: Vec<OperationDirective>,
-    schema: &'static Schema,
+    schema: &'static Metadata,
     kind: Kind,
     variables: Vec<Variable>,
     selections: Vec<Selection>,
@@ -342,7 +346,7 @@ impl Plan {
     /// Rejects bad IDs, owners, child shapes, argument slots, variable references,
     /// duplicate occurrences, cycles, and unreachable selections.
     pub fn new(
-        schema: &'static Schema,
+        schema: &'static Metadata,
         kind: Kind,
         mut variables: Vec<Variable>,
         selections: Vec<Selection>,
@@ -505,7 +509,7 @@ impl Plan {
     }
     /// Generated schema identity checked at the typed binding boundary.
     #[must_use]
-    pub fn schema(&self) -> &'static Schema {
+    pub fn schema(&self) -> &'static Metadata {
         self.schema
     }
     /// Immutable, checked selections in document order.

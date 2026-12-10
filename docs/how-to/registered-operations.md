@@ -9,7 +9,7 @@ commands from that lesson's `hello-api` directory.
 ## Configure the resolver
 
 1. Stop the server.
-2. In `src/main.rs`, remove `.runtime_documents(true)` from the
+2. In `src/main.rs`, set `.runtime_documents(false)` on the
    resolver builder. The field initializer becomes:
 
    <!-- snippet: registered-resolver -->
@@ -20,7 +20,7 @@ commands from that lesson's `hello-api` directory.
    # struct Application { resolver: Arc<Resolver<schema::Definition>> }
    # fn main() -> Result<(), Box<dyn std::error::Error>> {
    # let app = Application {
-   resolver: Arc::new(Resolver::builder().build()?),
+   resolver: Arc::new(Resolver::builder().runtime_documents(false).build()?),
    # };
    # std::assert_matches!(app.resolver.resolve(gqlift_server::OperationRequest::Document {
    #     text: "{ greeting(name: \"Ada\") }", name: None,
@@ -30,8 +30,8 @@ commands from that lesson's `hello-api` directory.
    ```
 
    This disables runtime document preparation on this resolver instance. It
-   keeps interpretation available to `examples/cli.rs`; the Cargo feature alone
-   doesn't accept runtime queries on the HTTP route.
+   keeps interpretation available to `examples/cli.rs` and remains restrictive
+   even when another dependency enables the `interpreter` feature.
 
 3. To allow clients to select registered operations by name, add this layer to
    the router before `.with_state(app)`:

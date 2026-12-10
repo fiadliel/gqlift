@@ -243,7 +243,7 @@ pub(crate) async fn execute(
     let operation = schema::registered::Operation::by_name(operation_name)
         .ok_or("Unknown registered operation")?;
     if interpreted {
-        let compiler = gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA)?;
+        let compiler = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)?;
         let plan = compiler.prepare(operation.document(), Some(operation_name))?;
         <schema::Definition as Executable<Api>>::execute_dynamic(
             api,

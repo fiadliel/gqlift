@@ -42,7 +42,7 @@ Run `cargo run --example query` from `hello-api`. It prints:
 | Path | Use it when… | Setup |
 | --- | --- | --- |
 | Compiled operation | You know the queries in advance. | Register named operations in `build.rs`. |
-| Runtime query text | Clients choose their selections. | Enable `interpreter` and generate `.runtime_dispatch(true)`. Servers also opt in with `.runtime_documents(true)`. |
+| Runtime query text | Clients choose their selections. | Enable `interpreter`; generation and servers infer support. |
 
 Both paths use the same resolvers, loaders, and encoder. See
 [Registered and runtime operations](../../docs/explanation/operations-and-caching.md)

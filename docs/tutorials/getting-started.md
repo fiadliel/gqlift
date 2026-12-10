@@ -65,11 +65,8 @@ type Query {
 ## 3. Generate resolver contracts
 
 Cargo runs `build.rs` to check your schema and generate Rust bindings.
-`.runtime_dispatch(true)` generates execution support for runtime queries.
-It works with the `interpreter` Cargo feature from step 1, which supplies the
-parser and planner. The HTTP lesson will also set `.runtime_documents(true)`
-to accept query text on the server. These are the
-[three steps for enabling runtime queries](../reference/server.md#enable-runtime-queries).
+The `interpreter` feature from step 1 also tells the build script to generate
+support for runtime queries.
 
 Create `build.rs` beside `Cargo.toml`:
 
@@ -77,7 +74,6 @@ Create `build.rs` beside `Cargo.toml`:
 ```rust,no_run
 fn main() {
     gqlift_build::Compiler::builder()
-        .runtime_dispatch(true)
         .schema("schema.graphql")
         .build()
         .compile_or_exit();
@@ -90,8 +86,9 @@ A resolver supplies the value of a GraphQL field. You implement the generated
 contracts on your `Api` type:
 
 - `gqlift::include_schema!()` brings the generated bindings into `pub mod schema`.
-- `schema::Schema` sets the request data and loaders. Both are `()` because
-  this greeting doesn't need them.
+- `schema::Schema` is the application binding trait. Implement it on `Api` to
+  set the Rust types for request data and loaders. Both are `()` because this
+  greeting doesn't need them.
 - `schema::objects::Query` requires an async resolver for each query field.
 - `cx.args.name` is the validated name, passed as `&str`.
 - String fields return `Cow<'a, str>`, which holds borrowed or owned text.
@@ -126,11 +123,14 @@ impl schema::objects::Query for Api {
 
 ## 5. Run a query from a CLI
 
-You can run a resolver without a server. The CLI uses:
+You can run a resolver without a server. `Interpreter` reads
+`dynamic::METADATA`, the generated data describing your GraphQL types and fields.
+Its `prepare` method validates query text and produces a plan for `dynamic::run`
+to execute with your API and variables.
+
+The CLI also uses:
 
 - `ResolverContext::empty()` for the empty request data and loaders.
-- `prepare` to validate the query and select its named operation.
-- `dynamic::run` to execute it with variables.
 - `block_on` to run the async work from `main`.
 - Snafu's `Whatever` and `whatever_context` to describe failed steps, with
   `#[snafu::report]` printing the full error chain.
@@ -148,13 +148,13 @@ Create `examples/cli.rs`:
 
 <!-- snippet: cli-main -->
 ```rust
-use gqlift::ResolverContext;
+use gqlift::{ResolverContext, interpreter::Interpreter};
 use hello_api::{Api, schema::dynamic};
 use snafu::{ResultExt, Whatever};
 
 #[snafu::report]
 fn main() -> Result<(), Whatever> {
-    let interpreter = gqlift::interpreter::Schema::new(&dynamic::SCHEMA)
+    let interpreter = Interpreter::new(&dynamic::METADATA)
         .whatever_context("Could not initialize the GraphQL interpreter")?;
     let plan = interpreter
         .prepare(
@@ -166,9 +166,7 @@ fn main() -> Result<(), Whatever> {
     let context = ResolverContext::empty();
     let response = futures::executor::block_on(dynamic::run(&Api, &context, &plan, &variables))
         .whatever_context("Could not run query")?;
-    let body = std::str::from_utf8(&response.body)
-        .whatever_context("Could not decode the response as UTF-8")?;
-    println!("{body}");
+    println!("{}", response.body_str().whatever_context("Could not read the response body")?);
     Ok(())
 }
 ```

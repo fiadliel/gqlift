@@ -57,7 +57,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
         /// Call [`run`](dynamic::run) for an owned encoded response, or
         /// [`run_into`](dynamic::run_into) to reuse an output buffer.
         ///
-        /// Prepare a plan against [`SCHEMA`](dynamic::SCHEMA), bind its variables with
+        /// Prepare a plan against [`METADATA`](dynamic::METADATA), bind its variables with
         /// [`decode`](dynamic::decode), and call [`execute`](dynamic::execute) with reusable
         /// [`Storage`](dynamic::Storage). Keep the plan, variables, inputs, API, context,
         /// and storage alive through response encoding.
@@ -68,10 +68,13 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
                 #(#abstract_imports,)*
             };
 
-            /// Optional interpreter metadata for the complete reachable schema.
-            pub static SCHEMA: ::gqlift::dynamic::Schema = ::gqlift::dynamic::Schema {
+            /// Generated data used by the interpreter to validate runtime queries.
+            pub static METADATA: ::gqlift::dynamic::Metadata = ::gqlift::dynamic::Metadata {
                 sdl: #sdl, operation_directives: #operation_directives, introspection: #emit_introspection, objects: &[#(#names,)*], query: #root_id, mutation: #mutation, subscription: #subscription, enums: &[#(#enum_definitions,)*], scalars: __gqlift_scalar_inputs::DESCRIPTORS, input_objects: &[#(#input_objects,)*], fields: &[#(#metadata,)*],
             };
+            /// Compatibility spelling for [`METADATA`].
+            #[doc(hidden)]
+            pub use METADATA as SCHEMA;
             #routes
             #storage
             #inputs
@@ -312,7 +315,7 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
     });
     quote! {
         /// Bound, request-owned typed arguments for one validated runtime plan.
-        /// Private fields and `decode` enforce identity with this module's `SCHEMA`.
+        /// Private fields and `decode` enforce identity with this module's `METADATA`.
         pub struct Inputs<'a> {
             #operation_field
             plan: &'a ::gqlift::dynamic::Plan,
@@ -328,7 +331,7 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
         /// # Panics
         /// Panics if generated argument dispatch is inconsistent with its schema metadata.
         pub fn decode<'a>(plan: &'a ::gqlift::dynamic::Plan, variables: &'a (impl ::gqlift::input::VariableValues + ?Sized)) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
-            if !::std::ptr::eq(plan.schema(), &raw const SCHEMA) {
+            if !::std::ptr::eq(plan.schema(), &raw const METADATA) {
                 return ::std::result::Result::Err(::gqlift::input::InputError::new("schema_mismatch"));
             }
             let mut scalar_cache = __gqlift_scalar_inputs::Store::default();
@@ -422,7 +425,7 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
             type Column<'a> = Column<'a> where Self: 'a;
             fn root<'a>() -> Self::Parents<'a> where Self: 'a { Parents::Root }
             fn resolve<'a>(adapter: Self::Context<'a>, field_index: usize, parents: Self::Parents<'a>, arguments: &'a ::std::result::Result<Self::Arguments<'a>, ::gqlift::input::InputError>, destination: ::std::option::Option<Self::Destination<'a>>) -> ::gqlift::dynamic::Resolve<'a, ::gqlift::dynamic::Publication<Self::Column<'a>, Self::Parents<'a>>> where Self: 'a {
-                let (parents, count) = parents.for_owner(SCHEMA.fields[field_index].owner);
+                let (parents, count) = parents.for_owner(METADATA.fields[field_index].owner);
                 match field_route(field_index) { #(#resolutions)* }
             }
         }

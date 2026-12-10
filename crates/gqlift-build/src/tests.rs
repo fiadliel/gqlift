@@ -1078,10 +1078,10 @@ fn schema_definition_connects_generated_runtime_dispatch() {
             .unwrap();
         assert!(code.contains("pub struct Definition;"));
         assert!(code.contains("impl ::gqlift::schema::Definition for Definition"));
-        assert_eq!(code.contains("&dynamic::SCHEMA"), enabled);
+        assert_eq!(code.contains("&dynamic::METADATA"), enabled);
         assert_eq!(code.contains("async fn execute_dynamic("), enabled);
         assert!(code.contains("pub mod dynamic {"));
-        assert_eq!(code.contains("pub static SCHEMA:"), enabled);
+        assert_eq!(code.contains("pub static METADATA:"), enabled);
         assert_eq!(
             code.contains("Runtime dispatch was not generated"),
             !enabled
@@ -2381,7 +2381,7 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
         assert!(local_helpers.contains("pub use ::api_core::schema::{"));
         assert!(local_helpers.contains("macro_rules! __gqlift_fields"));
         assert!(!local_helpers.contains("pub trait Schema"));
-        assert!(!local_helpers.contains("pub static SCHEMA:"));
+        assert!(!local_helpers.contains("pub static METADATA:"));
     }
 
     let dynamic_shard = generate_options()

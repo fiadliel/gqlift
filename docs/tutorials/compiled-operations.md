@@ -31,7 +31,6 @@ Replace `build.rs` with the following code, which adds
 ```rust,no_run
 fn main() {
     gqlift_build::Compiler::builder()
-        .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
         .build()
@@ -59,9 +58,7 @@ fn main() -> Result<(), Whatever> {
     let context = ResolverContext::empty();
     let response = futures::executor::block_on(greet::run(&Api, &context, &variables))
         .whatever_context("Could not run query")?;
-    let body = std::str::from_utf8(&response.body)
-        .whatever_context("Could not decode the response as UTF-8")?;
-    println!("{body}");
+    println!("{}", response.body_str().whatever_context("Could not read the response body")?);
     Ok(())
 }
 ```

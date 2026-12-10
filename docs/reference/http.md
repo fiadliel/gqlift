@@ -14,15 +14,16 @@ For all schema, endpoint, and middleware response controls in one place, see
 Settings apply at three stages: build-time code generation, `Resolver`
 construction, and Axum route options (`Extension<RouteOptions>`).
 
-Runtime queries use the first three settings below together. See
-[Enable runtime queries](server.md#enable-runtime-queries) for their roles.
+Enable the Cargo `interpreter` feature for runtime queries and subscriptions.
+The build and resolver infer support from it; the settings below allow explicit
+overrides. See [Enable runtime queries](server.md#enable-runtime-queries).
 
 | Setting | Configured on | Default | Scope |
 | --- | --- | --- | --- |
-| Runtime dispatch | `Compiler::builder().runtime_dispatch(true)` | `false` | Generated schema |
-| Runtime parser | Cargo `interpreter` feature (`gqlift-server` / `gqlift-axum`) | Off | Binary |
-| Runtime documents | `Resolver::builder().runtime_documents(true)` | `false` | Resolver instance |
-| Runtime subscriptions | `Resolver::builder().runtime_subscriptions(true)` | `false` | Resolver instance |
+| Runtime dispatch | `Compiler::builder().runtime_dispatch(bool)` | Follows the runtime's `interpreter` feature in Cargo; `false` without dependency metadata | Generated schema |
+| Runtime parser | Cargo `interpreter` feature (`gqlift`, `gqlift-server`, or `gqlift-axum`) | Off | Binary |
+| Runtime documents | `Resolver::builder().runtime_documents(bool)` | Enabled with generated runtime metadata and parser support | Resolver instance |
+| Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | Enabled with runtime documents | Resolver instance |
 | Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
 | Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
 | Name-only requests | `RouteOptions::builder().allow_registered_names(true)` | `false` | GraphQL JSON and SSE routes |
@@ -100,7 +101,6 @@ use hello_api::schema;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _resolver = Resolver::<schema::Definition>::builder()
-        .runtime_documents(true)
         .error_disclosure(ErrorDisclosure::Detailed)
         .build()?;
     Ok(())
@@ -115,7 +115,7 @@ Disclosure is independent of `.introspection(false)` and
 
 When using the interpreter directly, call
 `Schema::with_error_disclosure(ErrorDisclosure::Detailed)` on the
-`gqlift::interpreter::Schema` instance. Full local diagnostic reports remain
+`gqlift::interpreter::Interpreter` instance. Full local diagnostic reports remain
 available for server-side reporting in both modes.
 
 ## Query preparation limits
@@ -194,8 +194,8 @@ and merges it with all existing `Vary` header values.
 - Disconnecting cancels active setup, polling, or event execution and drops the
   source. Attach `.with_shutdown(future)` on `GraphqlSseResponse` for graceful
   server shutdown.
-- Unregistered subscriptions require `.runtime_subscriptions(true)` on
-  `Resolver::builder()`; otherwise they return `runtime_subscriptions_disabled`.
+- Unregistered subscriptions follow runtime document support. A resolver with
+  `.runtime_subscriptions(false)` returns `runtime_subscriptions_disabled`.
 
 `GraphqlSseRequest` checks media negotiation, content encoding, and body size
 before starting a stream. These failures return an HTTP error response, such

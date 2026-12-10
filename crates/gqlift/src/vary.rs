@@ -104,12 +104,13 @@ impl std::fmt::Display for InvalidVaryField {
 
 impl std::error::Error for InvalidVaryField {}
 
-impl From<InvalidVaryField> for crate::ResolverError {
-    fn from(error: InvalidVaryField) -> Self {
-        Self::builder()
+#[diagnostic::do_not_recommend]
+impl crate::error::__ResolverErrorConversion for InvalidVaryField {
+    fn into_resolver_error(self) -> crate::ResolverError {
+        crate::ResolverError::builder()
             .message("Invalid response header dependency.")
             .code("invalid_vary_field")
-            .source(error)
+            .source(self)
             .build()
     }
 }
@@ -117,6 +118,22 @@ impl From<InvalidVaryField> for crate::ResolverError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_vary_fields_keep_their_resolver_mapping_and_source() {
+        fn add_dependency() -> crate::Result<()> {
+            crate::ResponsePolicy::new().vary("bad name")?;
+            Ok(())
+        }
+        let error = add_dependency().unwrap_err();
+        assert_eq!(error.code(), Some("invalid_vary_field"));
+        assert_eq!(error.message(), "Invalid response header dependency.");
+        assert!(
+            std::error::Error::source(&error)
+                .unwrap()
+                .is::<InvalidVaryField>()
+        );
+    }
 
     #[test]
     fn vary_union_is_order_independent_and_wildcard_absorbs() {

@@ -45,15 +45,13 @@ subscription Greetings {
 ```
 
 Add `.operations("operations.graphql")` to your existing compiler configuration
-in `build.rs`. Keep your other compiler settings. For the
-[tutorial HTTP server](../tutorials/serve-graphql.md), keep
-`.runtime_dispatch(true)`:
+in `build.rs`. Keep your other compiler settings. Runtime dispatch follows
+the `interpreter` feature already enabled in the tutorial:
 
 <!-- snippet: subscription-build -->
 ```rust,no_run
 fn main() {
     gqlift_build::Compiler::builder()
-        .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
         .build()
@@ -61,9 +59,8 @@ fn main() {
 }
 ```
 
-If startup says the schema must be generated with runtime dispatch, add
-`.runtime_dispatch(true)` to the compiler configuration and rebuild. The tutorial's
-`.runtime_documents(true)` resolver setting requires generated runtime dispatch.
+An explicit `.runtime_dispatch(false)` overrides inference; remove it if the
+schema must also support runtime documents.
 
 ## 2. Implement the source resolver
 
@@ -201,9 +198,9 @@ for each call so events don't reuse cached data from earlier events. This
 example uses `()` for both resources because it doesn't need either.
 
 To accept unregistered subscription documents, enable the `interpreter`
-feature, generate runtime dispatch, and set both `.runtime_documents(true)`
-and `.runtime_subscriptions(true)` on `Resolver::builder()`. Registered
-operations don't need these settings.
+feature. Generation and the resolver infer support. Set
+`.runtime_subscriptions(false)` to restrict subscriptions to registered
+operations while allowing runtime queries and mutations.
 
 For graceful shutdown, attach `.with_shutdown(future)` to the
 `GraphqlSseResponse`. The future must complete when your application begins

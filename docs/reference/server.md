@@ -6,24 +6,28 @@ dispatch. For a runnable example, use the
 
 ## Enable runtime queries
 
-Runtime queries let clients supply query text with new selections. Enabling
-them on an HTTP server takes three steps:
+Runtime queries let clients supply query text with new selections. Enable the
+`interpreter` Cargo feature on `gqlift`, `gqlift-server`, or `gqlift-axum`.
+The transport features forward to `gqlift`; enabling it on `gqlift` directly
+also makes the parser available to the server.
 
-| Where | Setting | Role |
-| --- | --- | --- |
-| `build.rs` | `Compiler::builder().runtime_dispatch(true)` | Generate the schema metadata and typed execution dispatch used by runtime queries. |
-| `Cargo.toml` | The `interpreter` feature on `gqlift-server` or `gqlift-axum` | Compile the GraphQL parser, validator, and planner. The feature forwards to `gqlift/interpreter`. |
-| Server setup | `Resolver::builder().runtime_documents(true)` | Allow this resolver instance to prepare incoming query text. Defaults to `false`. |
+Cargo dependency metadata tells `Compiler` to generate runtime dispatch.
+`Resolver` enables runtime documents and subscriptions when that generated
+metadata is present. The same feature enables a CLI calling
+`gqlift::interpreter::Interpreter::prepare` directly.
 
-These names configure the generated code, available library code, and server
-policy for the same capability. You can share generated dispatch and an
-interpreter across resolvers while enabling runtime queries on only some of
-them. The [HTTP tutorial](../tutorials/serve-graphql.md) puts all three together.
+The existing settings are overrides:
 
-For a CLI calling `gqlift::interpreter::Schema::prepare` directly, use the
-first two steps, with `interpreter` on `gqlift`; there is no server resolver to
-configure. Exact registered documents work with all three settings off.
-Unregistered subscriptions additionally require `.runtime_subscriptions(true)`.
+| Setting | Use |
+| --- | --- |
+| `Compiler::builder().runtime_dispatch(false)` | Generate compiled operations and schema contracts without runtime dispatch. |
+| `Compiler::builder().runtime_dispatch(true)` | Generate dispatch explicitly, including outside a Cargo build script. |
+| `Resolver::builder().runtime_documents(false)` | Accept only exact registered documents and registered names. |
+| `Resolver::builder().runtime_subscriptions(false)` | Accept runtime queries and mutations while restricting subscriptions to the registry. |
+
+Cargo can unify features across dependencies. Set `.runtime_documents(false)`
+explicitly when an endpoint must remain registered-only. Exact registered
+documents also work without the `interpreter` feature.
 
 ## Operation lookup
 
@@ -51,8 +55,9 @@ of this HTTP policy.
 
 | Runtime setting | Contract |
 | --- | --- |
-| Cargo `interpreter` feature | Makes preparation available; doesn't enable it for a resolver. |
-| `.runtime_documents(true)` | Accepts formatting variants and arbitrary documents. Requires generated runtime dispatch. |
+| Cargo `interpreter` feature | Enables parsing, inferred runtime dispatch, and default runtime document/subscription support. |
+| `.runtime_documents(bool)` | Overrides inferred document support. `true` requires generated runtime dispatch. |
+| `.runtime_subscriptions(bool)` | Overrides runtime subscription support; runtime documents must also be enabled. |
 | `.capacity(n)` | Bounds successful cached entries; default `1024`, `0` disables caching. |
 | `.error_disclosure(ErrorDisclosure::Detailed)` | Includes schema names and expected types in validation messages. Default is `Redacted`. |
 
@@ -146,10 +151,10 @@ server runtime or background tasks and preserves borrowed variables and context.
 | --- | --- |
 | `sse::for_post` | Negotiates SSE and validates JSON content type. |
 | `streaming::subscription_error`, also exported by `sse` | Encodes public error details without private causes. |
-| `.runtime_subscriptions(true)` | Allows unregistered subscriptions in addition to query interpretation. |
+| `.runtime_subscriptions(false)` | Restricts subscriptions to the registry while retaining runtime queries and mutations. |
 | `Resolved::subscribe_with_options` | Applies fresh budgets per event and timeouts to setup and event execution. |
 
-Without the subscription opt-in, unregistered documents fail before setup with
+With runtime subscriptions explicitly disabled, unregistered documents fail before setup with
 `runtime_subscriptions_disabled` and aren't cached. Registered matches still
 work. Runtime plans dispatch scalar, list, interface, and union roots.
 

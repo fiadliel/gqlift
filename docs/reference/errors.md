@@ -39,7 +39,7 @@ These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
 | `invalid_operation` | `422` | Document validation or operation selection failure. |
 | `unknown_operation` | `422` | Unknown registered operation name in a name-only request. |
 | `documents_disabled` | `422` | Unrecognized document sent to a resolver without runtime documents enabled. |
-| `runtime_subscriptions_disabled` | `422` / SSE | Unregistered subscription sent without `.runtime_subscriptions(true)`. |
+| `runtime_subscriptions_disabled` | `422` / SSE | Unregistered subscription sent to a resolver with `.runtime_subscriptions(false)`. |
 | `query_limit` | `422` | Runtime document exceeded `gqlift::interpreter::Limits`. |
 | `introspection_disabled` | `403` | Schema introspection was disabled with `.introspection(false)`, or `Schema::allow_introspection` returned `false`. |
 | `input_required` | `422` | A required variable was omitted. |
@@ -54,6 +54,7 @@ These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
 | --- | --- |
 | `execution_limit` | Operation exceeded `ExecutionLimits::max_resolver_calls` or `max_list_items`. |
 | `required_field_null` | A non-nullable field resolved to `null` (or a non-finite float). |
+| `enum_value` | Parsing a generated enum in a resolver failed. The public message names the enum; the rejected value is retained only in the source error. |
 | `internal_error` | `.internal()` wrapped an application error, or an internal input-binding invariant failed. The original cause is retained for server-side reporting. |
 | `missing_record` | `gqlift-loader` `Source::fetch` omitted a requested key (`LoadError::MissingRecord`). |
 | `driver_cancelled` | Pending loader demand was orphaned because its operation driver ended (`LoadError::Cancelled`). |

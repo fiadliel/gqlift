@@ -10,7 +10,6 @@
 //!     gqlift_build::Compiler::builder()
 //!         .schema("schema.graphql")
 //!         .operations("operations.graphql")
-//!         .runtime_dispatch(true)
 //!         .build()
 //!         .compile_or_exit();
 //! }
@@ -21,8 +20,9 @@
 //! - **Schema & operation contracts**: Generates `Schema`, per-object traits
 //!   under `objects`, an automatic `Resolvers` bound, and one module per
 //!   registered operation under `operations`.
-//! - **Runtime dispatch**: Opt in with `runtime_dispatch(true)` to emit the
-//!   schema metadata and dispatch table used by `gqlift/interpreter`.
+//! - **Runtime dispatch**: Follows the runtime's `interpreter` Cargo feature
+//!   through build metadata. Override with `runtime_dispatch(true/false)` when
+//!   generating outside Cargo or deliberately choosing a different capability.
 //! - **Fixed HTTP endpoints**: Declare build-time REST/OpenAPI routes via
 //!   [`endpoints::Endpoint`], generating validated `gqlift-openapi` constructors.
 //! - **Custom scalars, guards, lookahead, and telemetry**: Register custom
@@ -614,9 +614,10 @@ pub struct Compiler {
     split_files: bool,
     /// Emit schema-level metadata and dispatch for the optional interpreter.
     ///
-    /// Defaults to false. This setting is independent of application Cargo
-    /// features; enabling it does not require a runtime interpreter dependency.
-    #[builder(default)]
+    /// In Cargo build scripts, defaults to whether the application's `gqlift`
+    /// dependency has the `interpreter` feature. Without Cargo's dependency
+    /// metadata, defaults to false. An explicit value overrides inference.
+    #[builder(default = runtime_dispatch_default())]
     runtime_dispatch: bool,
     /// Emit typed operation directives and context factories (default: false).
     /// Enable `operation-directives` on the runtime or outermost transport crate;
@@ -775,6 +776,13 @@ impl Compiler {
             .call()?;
         files::write(&output, file, self.split_files)
     }
+}
+
+fn runtime_dispatch_default() -> bool {
+    // Cargo tracks dependency build metadata itself. Tracking this with
+    // rerun-if-env-changed would compare a Cargo-provided value to the shell's
+    // environment and can cause unnecessary build-script reruns.
+    std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1")
 }
 
 fn output_path(output: &Path, out_dir: Option<std::ffi::OsString>) -> Result<PathBuf, Error> {

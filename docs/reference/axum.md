@@ -13,6 +13,15 @@ to resolvers, endpoint declarations, handlers, and middleware in one place.
 
 ## GraphQL JSON
 
+`gqlift_axum::router(api, resolver)` returns an `axum::Router` serving GET,
+HEAD, and POST at `/graphql`. It owns and shares the API and resolver, creates
+an empty context per request, and requires the generated schema's `Request` and
+`Loaders` types to both be `()`. Merge the returned router into your application
+or serve it directly. Route layers, including `Extension<RouteOptions>` and
+`DefaultBodyLimit`, apply as usual. SSE and WebSockets use separate routes.
+
+For request data or loaders, construct your context in a handler:
+
 `GraphqlRequest` is a body-consuming Axum extractor for query-only GET/HEAD and JSON POST endpoints.
 `GraphqlResponse` implements `IntoResponse` without reencoding the generated JSON.
 Use ordinary handlers to construct your application's generic request context and
@@ -98,21 +107,20 @@ Configure a resolver once and share it in application state:
 ```rust,ignore
 // Exact registered query documents only, regardless of enabled Cargo features.
 let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+    .runtime_documents(false)
     .build()?;
 
-// Explicit instance-level opt-in to interpretation; requires the interpreter feature
-// and bindings generated with runtime_dispatch(true).
+// Runtime support is inferred from the interpreter feature and generated metadata.
 let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
     .capacity(1024)
-    .runtime_documents(true)
     .build()?;
 ```
 
-The `interpreter` feature only makes runtime interpretation available. Omitting
-`.runtime_documents(true)` accepts only exact registered query documents,
-with an optional matching operation name. This path needs no parser or validator
-and bypasses the document cache. Cargo feature unification never enables
-interpretation by itself.
+The `interpreter` feature enables runtime interpretation by default when the
+generated metadata is available. Set `.runtime_documents(false)` to accept
+only exact registered query documents with an optional matching operation name.
+That restricted path bypasses parsing and the document cache, including when
+Cargo unifies the feature through another dependency.
 Runtime plans and registered operations share the generated
 `gqlift::schema::Executable` bridge; applications do not implement it manually.
 Interpreter preparation limits are configured on the resolver.
@@ -228,7 +236,8 @@ stays with the source. Loaders mustn't borrow the temporary factory context.
 Refresh permissions in the factory when they can change during a stream.
 
 Queries and mutations produce one result. Unregistered subscriptions also need
-an interpreter and `.runtime_subscriptions(true)` on the resolver.
+the `interpreter` feature; `.runtime_subscriptions(false)` restricts a resolver
+to registered subscriptions.
 
 | Control | SSE behavior |
 | --- | --- |

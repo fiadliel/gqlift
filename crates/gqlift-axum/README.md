@@ -4,8 +4,8 @@ Serve a Gqlift API with Axum. Extract GraphQL requests, execute your resolvers,
 and return HTTP responses. Optional features add SSE, WebSockets, REST
 endpoints, and MCP tools.
 
-Your application supplies the listener, router, authentication, and request
-data. For another HTTP framework, use [gqlift-server](../gqlift-server/README.md).
+Your application supplies the listener, authentication, and request data.
+For another HTTP framework, use [gqlift-server](../gqlift-server/README.md).
 
 ## Get started
 
@@ -13,34 +13,25 @@ Use Rust 1.100 or later and Axum 0.8. Follow
 [Serve your API over HTTP](../../docs/tutorials/serve-graphql.md) for the full
 dependency list, server, and a request you can send with `curl`.
 
-In that lesson's greeting API, the handler's job is small:
+For the greeting API, pass your configured resolver to `gqlift_axum::router`:
 
 ```rust,no_run
-use std::sync::Arc;
-use axum::{Router, extract::State, routing::post};
-use gqlift::ResolverContext;
-use gqlift_axum::{GraphqlRequest, GraphqlResponse};
 use gqlift_server::Resolver;
 use hello_api::{Api, schema};
 
-#[derive(Clone)]
-struct Application {
-    api: Arc<Api>,
-    resolver: Arc<Resolver<schema::Definition>>,
-}
-
-async fn graphql(State(app): State<Application>, request: GraphqlRequest) -> GraphqlResponse {
-    let context: ResolverContext = ResolverContext::default();
-    request.execute(&app.resolver, &*app.api, &context).await
-}
-
-fn router(app: Application) -> Router {
-    Router::new().route("/graphql", post(graphql)).with_state(app)
+fn app(resolver: Resolver<schema::Definition>) -> axum::Router {
+    gqlift_axum::router(Api, resolver)
 }
 ```
 
-Keep the body-consuming `GraphqlRequest` last. Replace the empty context with
-your request data and fresh loaders when your API needs them.
+This serves GET, HEAD, and POST at `/graphql`, sharing the API and resolver.
+It requires `Request = ()` and `Loaders = ()`. Layers such as
+`Extension<RouteOptions>` and `DefaultBodyLimit` apply to the returned router.
+
+When your API needs request data or loaders, use an ordinary Axum handler with
+`GraphqlRequest` last. Create the context and fresh loaders there, then call
+`GraphqlRequest::execute`. See the
+[Axum reference](../../docs/reference/axum.md#request-resources).
 
 ## Add a transport
 
@@ -52,8 +43,9 @@ your request data and fresh loaders when your API needs them.
 | `mcp` | Stateless MCP tools. | [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md) |
 | `operation-directives` | Typed operation metadata and context factories. | [Read operation directives](../../docs/how-to/operation-directives.md) |
 
-The `interpreter` feature makes runtime preparation available. Each resolver
-still needs `.runtime_documents(true)` to accept arbitrary query text.
+The `interpreter` feature enables runtime preparation, inferred dispatch, and
+default runtime query/subscription support. Use `.runtime_documents(false)`
+on resolvers that must accept only registered operations.
 
 ## Configure request policy
 

@@ -297,20 +297,29 @@ fn unsupported(feature: impl Into<String>) -> Error {
     }
 }
 
-/// A runtime validator attached to one generated schema's metadata.
+/// Parse, validate, and plan runtime queries using generated metadata.
+///
+/// Construct once from the generated `schema::dynamic::METADATA`, then call
+/// [`Self::prepare`] for each query document. This type prepares operations;
+/// the generated `schema::Schema` trait connects your application's Rust types
+/// to resolver contracts.
 #[derive(Debug)]
-pub struct Schema {
-    metadata: &'static dynamic::Schema,
+pub struct Interpreter {
+    metadata: &'static dynamic::Metadata,
     validated: Valid<ApolloSchema>,
     limits: Limits,
     error_disclosure: ErrorDisclosure,
 }
-impl Schema {
+/// Compatibility spelling for [`Interpreter`].
+#[doc(hidden)]
+pub use Interpreter as Schema;
+
+impl Interpreter {
     /// Validate generated SDL once and use the default [`Limits`] for query text.
     ///
     /// # Errors
     /// Returns schema diagnostics for invalid metadata.
-    pub fn new(metadata: &'static dynamic::Schema) -> Result<Self, Error> {
+    pub fn new(metadata: &'static dynamic::Metadata) -> Result<Self, Error> {
         Self::with_limits(metadata, Limits::default())
     }
 
@@ -319,7 +328,10 @@ impl Schema {
     ///
     /// # Errors
     /// Returns schema diagnostics for invalid metadata.
-    pub fn with_limits(metadata: &'static dynamic::Schema, limits: Limits) -> Result<Self, Error> {
+    pub fn with_limits(
+        metadata: &'static dynamic::Metadata,
+        limits: Limits,
+    ) -> Result<Self, Error> {
         let validated =
             ApolloSchema::parse_and_validate(metadata.sdl, "<schema>").map_err(|error| {
                 Error::Validation {
@@ -501,7 +513,7 @@ impl Schema {
     }
 }
 fn operation_variables(
-    metadata: &'static dynamic::Schema,
+    metadata: &'static dynamic::Metadata,
     document: &Valid<ExecutableDocument>,
     operation: &apollo_compiler::executable::Operation,
     names: &[String],
@@ -531,7 +543,7 @@ fn operation_variables(
         })
         .collect::<Result<Vec<_>, Error>>()
 }
-fn input_type(metadata: &'static dynamic::Schema, ty: &Type) -> Result<InputType, Error> {
+fn input_type(metadata: &'static dynamic::Metadata, ty: &Type) -> Result<InputType, Error> {
     let inner = match ty {
         Type::Named(name) | Type::NonNullNamed(name) => match name.as_str() {
             "String" => InputType::Scalar(Scalar::String),
@@ -614,7 +626,7 @@ impl From<gqlift_frontend::Location> for crate::Location {
     }
 }
 struct CollectionContext<'a> {
-    metadata: &'static dynamic::Schema,
+    metadata: &'static dynamic::Metadata,
     schema: &'a ApolloSchema,
     document: &'a ExecutableDocument,
     variables: &'a [String],

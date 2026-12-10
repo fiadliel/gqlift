@@ -200,25 +200,68 @@ impl Api {
 Delete `examples/cli.rs` and `examples/static.rs`. They query the greeting field,
 which you replaced with `people` in this lesson.
 
-In `src/main.rs`, replace `api: Arc::new(Api),` with this initializer:
+Replace `src/main.rs` with this server. It uses an explicit handler so you can
+create request-scoped loaders in the next lesson. The handler shares the store
+through `Api` and calls the same context method as the CLI:
 
-<!-- snippet: model-server-api -->
-```rust
-api: Arc::new(Api {
-    store: Arc::new(hello_api::store::Store::demo()),
-}),
+<!-- snippet: model-server -->
+```rust,no_run
+use std::sync::Arc;
+
+use axum::{Router, extract::State, routing::post};
+use gqlift_axum::{GraphqlRequest, GraphqlResponse};
+use gqlift_server::{ErrorDisclosure, Resolver};
+use snafu::{ResultExt, WhateverLocal};
+use hello_api::{Api, schema};
+
+#[derive(Clone)]
+struct Application {
+    api: Arc<Api>,
+    resolver: Arc<Resolver<schema::Definition>>,
+}
+
+async fn graphql(
+    State(app): State<Application>,
+    request: GraphqlRequest,
+) -> GraphqlResponse {
+    let context = app.api.context();
+    request
+        .execute(&app.resolver, &*app.api, &context)
+        .await
+}
+
+#[snafu::report]
+#[tokio::main]
+async fn main() -> Result<(), WhateverLocal> {
+    let app = Application {
+        api: Arc::new(Api {
+            store: Arc::new(hello_api::store::Store::demo()),
+        }),
+        resolver: Arc::new(
+            Resolver::builder()
+                .error_disclosure(ErrorDisclosure::Detailed)
+                .build()
+                .whatever_context("Could not initialize the GraphQL resolver")?,
+        ),
+    };
+    let router = Router::new()
+        .route("/graphql", post(graphql))
+        .with_state(app);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
+        .await
+        .whatever_context("Could not bind the HTTP listener")?;
+    println!("GraphQL endpoint: http://127.0.0.1:3000/graphql");
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .whatever_context("The HTTP server failed")?;
+    Ok(())
+}
 ```
 
-In the `graphql` handler, replace the context declaration with:
-
-<!-- snippet: model-server-context -->
-```rust
-let context = app.api.context();
-```
-
-Remove the unused `use gqlift::ResolverContext;` import from `src/main.rs`.
-The server now shares the store through `Api` and creates its execution context
-through the same method as the CLI. Keep this call when you add loaders later.
+Keep `let context = app.api.context();` when you add loaders later.
 
 Create `examples/loading.rs`:
 
@@ -240,7 +283,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             {"name":"Grace","team":{"name":"Research"}}
         ]}}),
     );
-    println!("{}", std::str::from_utf8(&response.body)?);
+    println!("{}", response.body_str()?);
     Ok(())
 }
 ```

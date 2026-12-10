@@ -53,8 +53,11 @@ fn main() -> Result<(), Whatever> {
     };
     let response = futures::executor::block_on(greet::run(&api, &context, &variables))
         .whatever_context("Could not run query")?;
-    let body = std::str::from_utf8(&response.body)
-        .whatever_context("Could not decode the response as UTF-8")?;
-    println!("{body}");
+    println!(
+        "{}",
+        response
+            .body_str()
+            .whatever_context("Could not read the response body")?
+    );
     Ok(())
 }

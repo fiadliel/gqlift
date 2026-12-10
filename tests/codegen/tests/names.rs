@@ -211,7 +211,10 @@ mod runtime_only {
     #[test]
     fn generated_definition_connects_a_runtime_only_server() {
         use gqlift_server::{OperationRequest, Resolved, Resolver};
-        let disabled = Resolver::<schema::Definition>::builder().build().unwrap();
+        let disabled = Resolver::<schema::Definition>::builder()
+            .runtime_documents(false)
+            .build()
+            .unwrap();
         std::assert_matches!(
             disabled.resolve(OperationRequest::Document {
                 text: "{ _ }",
@@ -220,10 +223,7 @@ mod runtime_only {
             Err(gqlift_server::Error::DocumentsDisabled)
         );
 
-        let resolver = Resolver::<schema::Definition>::builder()
-            .runtime_documents(true)
-            .build()
-            .unwrap();
+        let resolver = Resolver::<schema::Definition>::builder().build().unwrap();
         let operation = resolver
             .resolve(OperationRequest::Document {
                 text: "{ _ }",

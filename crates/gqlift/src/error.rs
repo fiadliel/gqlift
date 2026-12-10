@@ -1,6 +1,6 @@
 //! Shared public failures and occurrence-specific GraphQL diagnostics.
 
-use std::{borrow::Cow, collections::BTreeMap, error::Error, sync::Arc};
+use std::{borrow::Cow, collections::BTreeMap, error::Error, fmt, sync::Arc};
 
 use snafu::{IntoError, Snafu};
 
@@ -86,6 +86,8 @@ impl Failure {
 /// extensions are encoded; the backend cause remains in SNAFU's source chain.
 /// Add context by wrapping the failure in another error type, as [`FieldError`]
 /// does for response paths and query locations.
+/// For ordinary errors, import [`ResolverResultExt`] and call
+/// `.resolver_err(message, code)?` or `.internal()?` on the result.
 ///
 /// ```
 /// let error = gqlift::ResolverError::builder()
@@ -103,10 +105,42 @@ impl Failure {
 /// let error = gqlift::ResolverError::from_code("backend_unavailable");
 /// let changed = error.extension("retryable", true);
 /// ```
-#[derive(Clone, Debug, Snafu)]
-#[snafu(transparent)]
+#[derive(Clone, Debug)]
 pub struct ResolverError {
     source: Arc<Failure>,
+}
+
+// Delegate transparently without Snafu's automatic From<Arc<Failure>>, which
+// would expose a private implementation detail in conversion diagnostics.
+impl fmt::Display for ResolverError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.source, formatter)
+    }
+}
+
+impl Error for ResolverError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source.as_ref().source()
+    }
+}
+
+impl snafu::ErrorCompat for ResolverError {}
+
+// From is a standard-library trait, so it cannot carry our diagnostic. Route
+// the approved conversions through a private bound whose label Rust can attach
+// to a failing `?`. Applications can still define their own From conversions.
+#[diagnostic::on_unimplemented(
+    message = "Choose a public resolver error for `{Self}` before using `?`",
+    label = "import `gqlift::ResolverResultExt`, then use `.resolver_err(message, code)?` or `.internal()?`"
+)]
+pub(crate) trait __ResolverErrorConversion {
+    fn into_resolver_error(self) -> ResolverError;
+}
+
+impl<E: __ResolverErrorConversion> From<E> for ResolverError {
+    fn from(error: E) -> Self {
+        error.into_resolver_error()
+    }
 }
 
 /// Convert ordinary result errors into resolver failures with private causes.
@@ -241,9 +275,10 @@ impl IntoResolverError for ! {
     }
 }
 
-impl<E: IntoResolverError> From<gqlift_loader::LoadError<E>> for ResolverError {
-    fn from(error: gqlift_loader::LoadError<E>) -> Self {
-        Self::from_load_error(error, E::into_resolver_error)
+#[diagnostic::do_not_recommend]
+impl<E: IntoResolverError> __ResolverErrorConversion for gqlift_loader::LoadError<E> {
+    fn into_resolver_error(self) -> ResolverError {
+        ResolverError::from_load_error(self, E::into_resolver_error)
     }
 }
 

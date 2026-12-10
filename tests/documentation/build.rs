@@ -36,20 +36,14 @@ fn snippet(path: &str, name: &str) -> String {
 }
 
 fn loading_server(models: &str) -> String {
-    // Apply the model lesson's edits to the published HTTP server so it can
-    // compile against each successive set of model and loader bindings.
-    let mut server = snippet("../../docs/tutorials/serve-graphql.md", "server-main");
+    // Compile the model lesson's handler against each successive set of
+    // model and loader bindings.
+    let mut server = snippet(models, "model-server");
     for (from, to) in [
-        ("api: Arc::new(Api),", snippet(models, "model-server-api")),
-        (
-            "let context = ResolverContext::empty();",
-            snippet(models, "model-server-context"),
-        ),
-        ("use gqlift::ResolverContext;", String::new()),
-        ("use hello_api::", "use super::".into()),
-        ("hello_api::store::", "super::store::".into()),
+        ("use hello_api::", "use super::"),
+        ("hello_api::store::", "super::store::"),
     ] {
-        server = replace_once(&server, from, to.trim_end());
+        server = replace_once(&server, from, to);
     }
     server
 }
@@ -306,12 +300,14 @@ fn local_field_helpers(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     gqlift_build::write_if_changed(&schema, snippet(guide, "local-fields-schema"))?;
     gqlift_build::Compiler::builder()
         .schema(&schema)
+        .runtime_dispatch(false)
         .output("local-fields-core.rs")
         .build()
         .compile()?;
     gqlift_build::Compiler::builder()
         .schema(&schema)
         .schema_module("::hello_api::shared_field_schema")
+        .runtime_dispatch(false)
         .output("local-fields.rs")
         .build()
         .compile()?;

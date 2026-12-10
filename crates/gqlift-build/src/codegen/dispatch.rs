@@ -21,9 +21,10 @@ pub(super) fn disabled() -> TokenStream {
         pub mod dynamic {
             // Deprecation notes are emitted at the use site, including imports.
             // An absent module would leave Rust with only an unresolved-name error.
-            #[deprecated(note = "Runtime dispatch was not generated. Add `.runtime_dispatch(true)` to `gqlift_build::Compiler::builder()` in build.rs and rebuild.")]
+            #[deprecated(note = "Runtime dispatch was not generated. Enable the `interpreter` Cargo feature, or set `.runtime_dispatch(true)` on `gqlift_build::Compiler::builder()` in build.rs and rebuild.")]
             pub struct __RuntimeDispatchDisabled;
 
+            pub use self::__RuntimeDispatchDisabled as METADATA;
             pub use self::__RuntimeDispatchDisabled as SCHEMA;
             pub use self::__RuntimeDispatchDisabled as Inputs;
             pub use self::__RuntimeDispatchDisabled as Storage;

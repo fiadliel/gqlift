@@ -759,7 +759,10 @@ fn schema_tokens(
         #[doc(hidden)]
         pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<'a, <A as Schema>::Request, <A as Schema>::Loaders #operation_type>;
         #guard_contracts
-        /// Shared application types used by every object's resolver contract.
+        /// Application binding trait shared by every object's resolver contract.
+        ///
+        /// Implement this trait on your API type to associate request data,
+        /// loaders, and model types with the generated resolver contracts.
         ///
         /// Keep shared services on the implementing API value (`&self`), request
         /// data in `Request`, and batched read caches in `Loaders`. The caller

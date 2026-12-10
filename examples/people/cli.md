@@ -151,8 +151,9 @@ omission becomes `None`, a value becomes `Some(value)`, and null constructs the 
 
 The native binder accepts `schema::enums::PersonStatus::Archived`. The application
 stores backend status text, parses it with `str::parse`, and writes typed values
-using `as_str()`. Unknown backend values become field errors with the parse cause
-retained for diagnostics. No Serde implementation is needed on the model or enum.
+using `as_str()`. Enum parse errors convert directly through `?` to field errors
+with code `enum_value`; the rejected value stays in the source for diagnostics.
+No Serde implementation is needed on the model or enum.
 Wire names retain the SDL spelling, while Rust variants use UpperCamelCase.
 `PersonStatus::ALL` lists every variant; `Display` and `TryFrom<&str>` use the same
 exact names.

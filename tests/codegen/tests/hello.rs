@@ -56,6 +56,27 @@ mod tests {
     fn assert_send<T: Send>(_: &T) {}
 
     #[test]
+    fn runtime_metadata_names_preserve_plan_identity() {
+        use gqlift::interpreter::{Interpreter, Schema};
+
+        let metadata: &gqlift::dynamic::Metadata = &schema::dynamic::METADATA;
+        let previous_name: &gqlift::dynamic::Schema = &schema::dynamic::SCHEMA;
+        assert!(std::ptr::eq(metadata, previous_name));
+
+        for interpreter in [
+            Interpreter::new(metadata).unwrap(),
+            Schema::new(previous_name).unwrap(),
+        ] {
+            let plan = interpreter.prepare("{ greeting }", None).unwrap();
+            assert!(std::ptr::eq(plan.schema(), metadata));
+            let variables = serde_json::json!({});
+            // Both names must produce plans accepted by generated dispatch,
+            // which checks the address of the original metadata static.
+            assert!(schema::dynamic::decode(&plan, &variables).is_ok());
+        }
+    }
+
+    #[test]
     fn constructing_or_dropping_an_operation_does_not_call_resolvers() {
         struct LazyApi(std::sync::atomic::AtomicUsize);
 

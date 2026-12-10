@@ -25,6 +25,15 @@ assert_eq!(error.code(), Some("invalid_count"));
 
 Use the same pattern inside a resolver, for example on
 `cx.args.name.parse::<u32>()`. Successful results pass through unchanged.
+An ordinary error followed directly by `?` cannot choose a public message or
+code. Its compiler diagnostic points to these adapters; it doesn't require you
+to implement another error trait.
+
+Generated enums are an exception to the explicit adapter requirement:
+`Ok(text.parse()?)` works directly when the resolver returns a generated enum.
+`EnumParseError` converts to code `enum_value`, naming the enum in the public
+message and retaining the rejected value in the private source. Use
+`.resolver_err(...)` instead when you need a field-specific message or code.
 
 ## Use a generic message for backend failures
 

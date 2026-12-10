@@ -67,9 +67,16 @@ supporting Axum keep-alives and explicit shutdown signals.
 
 ### Dynamic (interpreted) execution
 
-Enabling `Compiler::runtime_dispatch(true)` generates schema-wide `dynamic`
-metadata and typed dispatch independently of registered operations. Enabling
-the `gqlift/interpreter` feature lets `gqlift::interpreter` validate the
+The `gqlift/interpreter` feature is published through Cargo build metadata
+under the versioned `gqlift_0_1` links key. `gqlift-build::Compiler` infers
+runtime dispatch from `DEP_GQLIFT_0_1_INTERPRETER`; `gqlift-server` uses the
+same capability to enable its parser integration. Cargo tracks changes to
+dependency metadata, so consumers don't add `rerun-if-env-changed` for this
+Cargo-provided variable. Keep the metadata key and its consumers aligned when
+changing the runtime compatibility version.
+
+Inferred dispatch generates schema-wide `dynamic` metadata and typed dispatch
+independently of registered operations. `gqlift::interpreter` validates the
 generated SDL once and prepare arbitrary runtime queries, mutations, and
 subscriptions into reusable `dynamic::Plan` values.
 

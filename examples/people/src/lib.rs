@@ -322,16 +322,7 @@ impl schema::objects::Person for Api {
         &'a self,
         cx: person::Status<'a, Self>,
     ) -> gqlift::Result<PersonStatus> {
-        cx.parent
-            .status
-            .parse()
-            .map_err(|cause: gqlift::input::EnumParseError| {
-                ResolverError::builder()
-                    .message("The person has an unsupported status.")
-                    .code("status_unavailable")
-                    .source(cause)
-                    .build()
-            })
+        Ok(cx.parent.status.parse()?)
     }
 
     async fn resolve_name<'a>(

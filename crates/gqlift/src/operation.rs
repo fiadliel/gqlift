@@ -50,6 +50,17 @@ pub struct EncodedResponse {
     pub vary: crate::Vary,
 }
 
+impl EncodedResponse {
+    /// Borrow the encoded JSON body as UTF-8 text without copying it.
+    ///
+    /// # Errors
+    /// Returns an error if the public [`Self::body`] bytes contain invalid UTF-8.
+    /// Responses produced by Gqlift's JSON encoder contain valid UTF-8.
+    pub fn body_str(&self) -> Result<&str, std::str::Utf8Error> {
+        std::str::from_utf8(&self.body)
+    }
+}
+
 impl std::fmt::Debug for EncodedResponse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EncodedResponse")

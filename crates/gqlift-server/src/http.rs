@@ -633,7 +633,7 @@ impl MediaType {
         }
     }
 
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
     fn diagnostics_error(
         self,
         status: StatusCode,
@@ -677,7 +677,7 @@ impl MediaType {
             Error::RuntimeSubscriptionsDisabled => {
                 ("runtime_subscriptions_disabled", error.to_string())
             }
-            #[cfg(feature = "interpreter")]
+            #[cfg(gqlift_interpreter)]
             Error::Preparation { source } => {
                 let message = match source {
                     gqlift::interpreter::Error::LimitExceeded { .. } => {
@@ -782,6 +782,15 @@ pub struct Response {
 }
 
 impl Response {
+    /// Borrow the encoded JSON body as UTF-8 text without copying it.
+    ///
+    /// # Errors
+    /// Returns an error if the public [`Self::body`] bytes contain invalid UTF-8.
+    /// Responses produced by Gqlift's JSON encoder contain valid UTF-8.
+    pub fn body_str(&self) -> Result<&str, std::str::Utf8Error> {
+        std::str::from_utf8(&self.body)
+    }
+
     /// HTTP cache control. Request/field errors, non-2xx responses, and GraphQL's
     /// partial-success 294 retain no-store even if a caller assigns a cache policy.
     /// Successful execution honors the completed policy.

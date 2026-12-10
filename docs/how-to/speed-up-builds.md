@@ -90,7 +90,7 @@ that imports the shared schema contracts.
 To separate schema contracts, dispatch, and application code:
 
 1. In a library crate named `api_core`, generate schema bindings without
-   `.operations(...)` or `.runtime_dispatch(true)`.
+   `.operations(...)` and set `.runtime_dispatch(false)`.
 2. In a library crate named `api_dispatch`, add a dependency on `api_core`.
    In its `build.rs`, import the schema contracts and generate dynamic dispatch:
 
@@ -157,6 +157,7 @@ type Person { id: ID! name: String! }
        gqlift_build::Compiler::builder()
            .schema("../api_core/schema.graphql")
            .schema_module("::api_core::schema")
+           .runtime_dispatch(false)
            .output("local-fields.rs")
            .build()
            .compile_or_exit();
@@ -168,7 +169,7 @@ type Person { id: ID! name: String! }
    compiler settings, such as guards, introspection, and lookahead. The
    fingerprint check verifies that they agree.
 
-   With no `.operations(...)` or `.runtime_dispatch(true)`, this imports the
+   With no `.operations(...)` and `.runtime_dispatch(false)`, this imports the
    shared types and emits local helpers without generating operation
    implementations or runtime dispatch.
 

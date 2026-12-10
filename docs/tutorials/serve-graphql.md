@@ -16,28 +16,28 @@ Add the server and Axum dependencies to `[dependencies]` in `Cargo.toml`:
 
 <!-- snippet: axum-dependencies -->
 ```toml
-gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["interpreter"] }
+gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "signal"] }
 ```
 
-The server's `interpreter` feature also enables `gqlift/interpreter`, which
-you used in the CLI lesson. Your `build.rs` already generates runtime query
-support with `.runtime_dispatch(true)`; the server below completes the setup
-with `.runtime_documents(true)`. See
-[Enable runtime queries](../reference/server.md#enable-runtime-queries) for all
-three settings together.
+The `interpreter` feature already enabled on `gqlift` also supplies the server's
+runtime-query support. No additional runtime settings are needed.
 
 ## 2. Create the HTTP server
 
 The server adds three pieces around your existing API:
 
-- `Resolver` selects and prepares incoming queries. `.runtime_documents(true)`
-  lets clients send query text.
-- `GraphqlRequest` extracts the request and executes it with your API and context.
+- `Resolver` selects and prepares incoming queries using the generated metadata.
+- `gqlift_axum::router` shares the API and resolver and serves `/graphql`.
 - `#[snafu::report]` prints startup failures with their causes.
 
+`schema::Definition` is the generated server adapter: it connects `Resolver` to
+your API's operations and execution code. The compiler implements this adapter;
+you supply the application types through `impl schema::Schema for Api`.
+
+The router handles GET, HEAD, and POST with an empty execution context.
 The example enables detailed validation messages to help you spot query mistakes.
 For production, omit `.error_disclosure(ErrorDisclosure::Detailed)` to use the
 default redacted messages.
@@ -46,51 +46,22 @@ Create `src/main.rs`:
 
 <!-- snippet: server-main -->
 ```rust,no_run
-use std::sync::Arc;
-
-use axum::{Router, extract::State, routing::post};
-use gqlift::ResolverContext;
-use gqlift_axum::{GraphqlRequest, GraphqlResponse};
 use gqlift_server::{ErrorDisclosure, Resolver};
 use snafu::{ResultExt, WhateverLocal};
 use hello_api::{Api, schema};
 
-#[derive(Clone)]
-struct Application {
-    api: Arc<Api>,
-    resolver: Arc<Resolver<schema::Definition>>,
-}
-
-async fn graphql(
-    State(app): State<Application>,
-    request: GraphqlRequest,
-) -> GraphqlResponse {
-    let context = ResolverContext::empty();
-    request
-        .execute(&app.resolver, &*app.api, &context)
-        .await
-}
-
 #[snafu::report]
 #[tokio::main]
 async fn main() -> Result<(), WhateverLocal> {
-    let app = Application {
-        api: Arc::new(Api),
-        resolver: Arc::new(
-            Resolver::builder()
-                .runtime_documents(true)
-                .error_disclosure(ErrorDisclosure::Detailed)
-                .build()
-                .whatever_context("Could not initialize the GraphQL resolver")?,
-        ),
-    };
-    let router = Router::new()
-        .route("/graphql", post(graphql))
-        .with_state(app);
+    let resolver = Resolver::<schema::Definition>::builder()
+        .error_disclosure(ErrorDisclosure::Detailed)
+        .build()
+        .whatever_context("Could not initialize the GraphQL resolver")?;
+    let router = gqlift_axum::router(Api, resolver);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
         .await
         .whatever_context("Could not bind the HTTP listener")?;
-    println!("GraphQL POST endpoint: http://127.0.0.1:3000/graphql");
+    println!("GraphQL endpoint: http://127.0.0.1:3000/graphql");
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -109,7 +80,7 @@ In your project terminal, start the server:
 cargo run -p hello-api
 ```
 
-Wait for `GraphQL POST endpoint: http://127.0.0.1:3000/graphql` and leave this
+Wait for `GraphQL endpoint: http://127.0.0.1:3000/graphql` and leave this
 terminal open.
 
 ## 4. Query the endpoint
@@ -130,7 +101,7 @@ Expected response:
 {"data":{"greeting":"Hello, Ada!"}}
 ```
 
-The HTTP handler uses the same `Api` and `resolve_greeting` implementation as
+The HTTP router uses the same `Api` and `resolve_greeting` implementation as
 the CLI. The adapter handles the HTTP request and response around that execution.
 
 ## 5. Stop the server

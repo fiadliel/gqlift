@@ -9,6 +9,21 @@ use crate::wiring::{
 };
 
 #[test]
+fn encoded_response_body_str_borrows_unicode_and_checks_modified_bytes() {
+    let mut response = operation::EncodedResponse {
+        body: "{\"data\":\"こんにちは\"}".as_bytes().to_vec(),
+        status: operation::ExecutionStatus::Success,
+        cache_policy: CachePolicy::NoStore,
+        vary: Vary::new(),
+    };
+    let body = response.body_str().unwrap();
+    assert_eq!(body, "{\"data\":\"こんにちは\"}");
+    assert_eq!(body.as_ptr(), response.body.as_ptr());
+    response.body = vec![0xff];
+    assert_eq!(response.body_str().unwrap_err().valid_up_to(), 0);
+}
+
+#[test]
 fn repeated_directive_iteration_outlives_the_borrowed_view() {
     use wiring::directives::{Application, Repeated};
 

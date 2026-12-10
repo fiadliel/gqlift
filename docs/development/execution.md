@@ -117,9 +117,9 @@ When a request arrives over HTTP (`gqlift-axum` and `gqlift-server`):
    - **Registered operation names** (when explicitly enabled via
      `allow_registered_names`) resolve directly from the registry without query
      text or an interpreter.
-   - **Unregistered query text** is rejected unless the application enabled all
-     three of `.runtime_dispatch(true)`, the `interpreter` Cargo feature, and
-     `.runtime_documents(true)`. When enabled, the resolver looks up
+   - **Unregistered query text** follows the `interpreter` Cargo feature through
+     dependency build metadata, generated dispatch, and resolver defaults.
+     Explicit compiler or resolver overrides can disable it. The resolver looks up
      `(SHA-256(document), operation_name)` in a bounded local cache. On a miss,
      it enforces `interpreter::Limits`, validates the full document, normalizes
      the selected operation and reachable fragments, and checks whether the

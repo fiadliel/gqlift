@@ -1,6 +1,6 @@
 //! Operation lookup, normalization, and plan-cache policy, independent of HTTP.
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 use gqlift::dynamic;
 use gqlift::operation::{self, Registered};
 use gqlift_server::{Error, OperationRequest, Resolved, Resolver};
@@ -33,7 +33,7 @@ impl Registered for Saved {
 struct TestSchema<const RUNTIME: bool = false>;
 impl<const RUNTIME: bool> gqlift::schema::Definition for TestSchema<RUNTIME> {
     type Operation = Saved;
-    #[cfg(feature = "interpreter")]
+    #[cfg(gqlift_interpreter)]
     const RUNTIME_SCHEMA: Option<&'static dynamic::Schema> = if RUNTIME {
         Some(&interpreter::SCHEMA)
     } else {
@@ -116,7 +116,7 @@ fn registered_documents_require_exact_text_and_matching_operation_selection() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 mod interpreter {
     use std::sync::Arc;
 
@@ -329,8 +329,23 @@ mod interpreter {
     }
 
     #[test]
-    fn generated_metadata_does_not_enable_runtime_documents_without_opt_in() {
+    fn generated_metadata_enables_runtime_documents_by_default() {
         let resolver = Resolver::<TestSchema<true>>::builder().build().unwrap();
+        std::assert_matches!(
+            resolver.resolve(OperationRequest::Document {
+                text: "{ alias: a }",
+                name: None,
+            }),
+            Ok(Resolved::Dynamic(_))
+        );
+    }
+
+    #[test]
+    fn runtime_documents_can_be_disabled_with_generated_metadata() {
+        let resolver = Resolver::<TestSchema<true>>::builder()
+            .runtime_documents(false)
+            .build()
+            .unwrap();
         std::assert_matches!(
             resolver.resolve(OperationRequest::Document {
                 text: "{ alias: a }",

@@ -586,17 +586,15 @@ fn runtime_abstract_events_retry_without_cloning_application_models() {
 }
 
 #[test]
-fn runtime_subscriptions_require_independent_opt_in() {
+fn runtime_subscriptions_follow_metadata_and_allow_explicit_restriction() {
     use gqlift_server::{Error, OperationRequest, Resolved, Resolver};
     for capacity in [0, 1] {
         let restricted = Resolver::<schema::Definition>::builder()
-            .runtime_documents(true)
+            .runtime_subscriptions(false)
             .capacity(capacity)
             .build()
             .unwrap();
         let enabled = Resolver::<schema::Definition>::builder()
-            .runtime_documents(true)
-            .runtime_subscriptions(true)
             .capacity(capacity)
             .build()
             .unwrap();

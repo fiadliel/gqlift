@@ -40,6 +40,94 @@ fn assert_compiles(source: &Path) {
 }
 
 #[test]
+fn ordinary_resolver_errors_point_to_result_adapters() {
+    let directory = tempfile::tempdir().unwrap();
+    let resolver = |adapter: &str| {
+        format!(
+            r"
+        struct Api;
+        impl schema::Schema for Api {{ type Request = (); type Loaders = (); }}
+        impl schema::objects::Query for Api {{
+            async fn resolve_echo<'a>(&'a self, cx: schema::objects::query::Echo<'a, Self>)
+                -> gqlift::Result<std::borrow::Cow<'a, str>>
+            {{
+                let count = cx.args.input.id.parse::<u32>(){adapter}?;
+                Ok(count.to_string().into())
+            }}
+        }}
+    "
+        )
+    };
+    let source = write_case(directory.path(), "unmapped_resolver_parse", &resolver(""));
+    let output = compile(&source);
+    assert!(!output.status.success());
+    assert_eq!(output.errors.len(), 1, "{}", output.diagnostics);
+    assert_eq!(output.errors[0]["code"]["code"], "E0277");
+    let labels: Vec<_> = output.errors[0]["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|span| span["label"].as_str())
+        .collect();
+    assert!(
+        labels
+            .iter()
+            .any(|label| label.contains("import `gqlift::ResolverResultExt`")
+                && label.contains(".resolver_err(message, code)?")
+                && label.contains(".internal()?")),
+        "{}",
+        output.diagnostics
+    );
+    assert!(
+        !output.diagnostics.contains("Arc<gqlift::error::Failure>"),
+        "{}",
+        output.diagnostics
+    );
+    assert!(
+        !output.diagnostics.contains("InvalidVaryField"),
+        "{}",
+        output.diagnostics
+    );
+    for (name, adapter) in [
+        (
+            "mapped_resolver_parse",
+            r#".resolver_err("Invalid count.", "invalid_count")"#,
+        ),
+        ("internal_resolver_parse", ".internal()"),
+    ] {
+        let body = format!("use gqlift::ResolverResultExt; {}", resolver(adapter));
+        assert_compiles(&write_case(directory.path(), name, &body));
+    }
+}
+
+#[test]
+fn resolver_errors_accept_application_conversions_and_error_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = write_case(
+        directory.path(),
+        "application_resolver_conversion",
+        r#"
+        #[derive(Debug)]
+        struct Backend;
+        impl std::fmt::Display for Backend {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("private backend cause") }
+        }
+        impl std::error::Error for Backend {}
+        impl From<Backend> for gqlift::ResolverError {
+            fn from(error: Backend) -> Self {
+                Self::builder().message("Profile unavailable.").code("unavailable").source(error).build()
+            }
+        }
+        fn propagate() -> gqlift::Result<()> { Err::<(), _>(Backend)?; Ok(()) }
+        fn vary(policy: &gqlift::ResponsePolicy) -> gqlift::Result<()> { policy.vary("Accept")?; Ok(()) }
+        let error = propagate().unwrap_err();
+        let _: Box<dyn std::error::Error + Send + Sync> = Box::new(error);
+    "#,
+    );
+    assert_compiles(&source);
+}
+
+#[test]
 fn missing_schema_implementation_explains_request_and_loaders() {
     let directory = tempfile::tempdir().unwrap();
     let resolver = r#"
@@ -124,7 +212,7 @@ fn missing_runtime_dispatch_points_to_the_build_setting() {
     for (name, body) in [
         (
             "missing_dispatch_import",
-            "use schema::dynamic; let _: &gqlift::dynamic::Schema = &dynamic::SCHEMA;",
+            "use schema::dynamic; let _: &gqlift::dynamic::Metadata = &dynamic::METADATA;",
         ),
         (
             "missing_dispatch_nested_import",

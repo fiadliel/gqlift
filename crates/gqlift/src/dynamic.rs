@@ -13,7 +13,11 @@ pub use plan::OperationDirective;
 pub use execute::{
     Column, Data, Dispatch, Publication, Resolve, RowBatch, RowHooks, execute, execute_event,
 };
-pub use plan::{Expr, Field, InputType, Plan, PlanError, Schema, Selected, Selection, Variable};
+pub use plan::{Expr, Field, InputType, Metadata, Plan, PlanError, Selected, Selection, Variable};
 
 #[cfg(test)]
 mod tests;
+
+/// Compatibility spelling for [`Metadata`].
+#[doc(hidden)]
+pub use Metadata as Schema;

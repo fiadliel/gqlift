@@ -22,7 +22,7 @@ pub trait Definition: Send + Sync + 'static {
     /// implement [`BudgetedExecutable::execute_dynamic_budgeted`] and
     /// [`crate::subscription::Executable::execute_dynamic_subscription_with_options`],
     /// respectively. Generated definitions supply matching metadata and dispatch.
-    const RUNTIME_SCHEMA: Option<&'static dynamic::Schema> = None;
+    const RUNTIME_SCHEMA: Option<&'static dynamic::Metadata> = None;
 }
 
 /// Generated execution bridge for a schema definition and application API.

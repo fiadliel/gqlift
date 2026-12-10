@@ -1,5 +1,6 @@
 //! Axum integration for `gqlift` GraphQL, SSE, and fixed-endpoint routes.
 //!
+//! Use [`router`] for an API with no request data or loaders.
 //! Put [`GraphqlRequest`] last in an ordinary Axum handler. Construct
 //! application context and request-local loaders from state, extractors, or the
 //! request's HTTP extensions, then call [`GraphqlRequest::execute`]. The context
@@ -32,10 +33,12 @@ mod streaming;
 #[cfg(feature = "ws")]
 mod ws;
 
+use std::sync::Arc;
+
 use axum::{
     RequestExt,
     body::Bytes,
-    extract::{FromRequest, Request},
+    extract::{FromRequest, Request, State},
     http::{Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -64,6 +67,42 @@ pub use ws::{GraphqlWebSocket, WebSocketOptions};
 #[cfg(all(doctest, feature = "openapi"))]
 #[doc = include_str!("../../../docs/reference/openapi.md")]
 mod openapi_reference {}
+
+/// Serve GraphQL GET, HEAD, and POST requests at `/graphql`.
+///
+/// Shares the API and resolver across requests and creates an empty execution
+/// context for each request. The schema must use `()` for both request data and
+/// loaders. For request data, authentication extractors, or fresh loaders, write
+/// a handler using [`GraphqlRequest::execute`].
+///
+/// The returned router can be merged into another Axum router. Ordinary layers,
+/// including `Extension<RouteOptions>` and `DefaultBodyLimit`, configure it just
+/// as they configure a handler built with [`GraphqlRequest`]. Default execution
+/// limits and timeouts apply. Streaming transports need separate routes.
+pub fn router<A, R>(api: A, resolver: Resolver<R>) -> axum::Router
+where
+    A: Send + Sync + 'static,
+    R: BudgetedExecutable<A, Request = (), Loaders = ()>,
+{
+    axum::Router::new()
+        .route(
+            "/graphql",
+            axum::routing::get(empty_context::<A, R>).post(empty_context::<A, R>),
+        )
+        .with_state(Arc::new((api, resolver)))
+}
+
+async fn empty_context<A, R>(
+    State(state): State<Arc<(A, Resolver<R>)>>,
+    request: GraphqlRequest,
+) -> GraphqlResponse
+where
+    A: Send + Sync + 'static,
+    R: BudgetedExecutable<A, Request = (), Loaders = ()>,
+{
+    let context = gqlift::ResolverContext::empty();
+    request.execute(&state.1, &state.0, &context).await
+}
 
 /// An owned GraphQL envelope and HTTP metadata, ready for borrowed decoding.
 ///

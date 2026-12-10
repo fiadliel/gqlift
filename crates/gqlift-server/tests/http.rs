@@ -12,7 +12,18 @@ use http::{
     header::{ACCEPT, CONTENT_TYPE},
 };
 
-#[cfg(feature = "interpreter")]
+#[test]
+fn response_body_str_borrows_json_and_checks_modified_bytes() {
+    let mut response =
+        MediaType::Graphql.error(StatusCode::BAD_REQUEST, "invalid", "Invalid query.");
+    let body = response.body_str().unwrap();
+    assert!(body.contains("Invalid query."));
+    assert_eq!(body.as_ptr(), response.body.as_ptr());
+    response.body = vec![0xff];
+    assert_eq!(response.body_str().unwrap_err().valid_up_to(), 0);
+}
+
+#[cfg(gqlift_interpreter)]
 static ERROR_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
     sdl: "type Query { greeting(name: String!, count: Int): Secret } type Secret { title: String }",
     introspection: false,
@@ -27,7 +38,7 @@ static ERROR_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
     fields: &[],
 };
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn disabled_introspection_matches_the_runtime_hook_response() {
     use gqlift::operation::ExecutionStatus;
@@ -87,7 +98,7 @@ fn disabled_introspection_matches_the_runtime_hook_response() {
     assert_eq!(body["errors"][0]["extensions"]["code"], "invalid_operation");
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn variable_errors_have_readable_messages_across_binding_paths() {
     use std::error::Error as _;
@@ -256,7 +267,7 @@ fn variable_errors_format_nested_paths_and_graphql_types() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn preparation_diagnostics_have_short_messages_and_query_locations() {
     static PUBLIC_SCHEMA: gqlift::dynamic::Schema = gqlift::dynamic::Schema {
@@ -303,7 +314,7 @@ fn preparation_diagnostics_have_short_messages_and_query_locations() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn redacted_document_only_diagnostics_retain_their_explanations() {
     use gqlift::interpreter::ErrorDisclosure;
@@ -374,7 +385,7 @@ fn redacted_document_only_diagnostics_retain_their_explanations() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn redacted_mixed_diagnostics_hide_only_schema_dependent_details() {
     let schema = gqlift::interpreter::Schema::new(&ERROR_SCHEMA).unwrap();
@@ -399,7 +410,7 @@ fn redacted_mixed_diagnostics_hide_only_schema_dependent_details() {
     );
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn preparation_diagnostics_disclosure_is_independent_of_introspection() {
     use gqlift::interpreter::ErrorDisclosure;
@@ -536,7 +547,7 @@ fn on_error_get_parameters_follow_the_json_envelope_rules() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn preparation_limits_are_request_errors_without_partial_data() {
     for resource in [
@@ -863,7 +874,7 @@ fn errors_use_negotiated_status_rules_and_escape_messages() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn unknown_operation_names_list_the_operations_in_the_document() {
     use gqlift::interpreter::{ErrorDisclosure, Schema};
@@ -894,7 +905,7 @@ fn unknown_operation_names_list_the_operations_in_the_document() {
     }
 }
 
-#[cfg(feature = "interpreter")]
+#[cfg(gqlift_interpreter)]
 #[test]
 fn document_syntax_validation_and_operation_selection_have_distinct_statuses_and_codes() {
     use gqlift::dynamic;

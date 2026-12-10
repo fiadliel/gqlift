@@ -17,7 +17,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit one file per concrete object and operation under `<output>.parts`. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
-| `.runtime_dispatch(bool)` | `bool` | `false` | Generate execution support for [runtime queries](server.md#enable-runtime-queries); pair with the `interpreter` Cargo feature and the server's `.runtime_documents(true)` policy. |
+| `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
 | `.introspection(bool)` | `bool` | `true` | Emit `__schema` and `__type` metadata and resolvers. `__typename` is always enabled. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
@@ -65,11 +65,11 @@ pub mod schema {
 ## Cargo feature flags
 
 The `interpreter` feature supplies parsing and planning for
-[runtime queries](server.md#enable-runtime-queries). Build scripts generate
-their execution support with `.runtime_dispatch(true)`; servers accept them
-with `.runtime_documents(true)`. Enable the feature on the outermost crate
-you use: `gqlift-axum` forwards it to `gqlift-server`, which forwards it to
-`gqlift`.
+[runtime queries](server.md#enable-runtime-queries), tells Cargo build scripts
+to generate dispatch, and enables runtime documents and subscriptions by default.
+Enable it on `gqlift` or the outermost transport crate you use: `gqlift-axum`
+and `gqlift-server` forward it to `gqlift`. Their parser support also follows
+the feature when another dependency enables it on `gqlift`.
 
 | Crate | Feature | Purpose |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 
 | Generated API | Purpose |
 | --- | --- |
-| `schema::Schema` | Associates `Request`, `Loaders`, `Model<Object>` types, optional `authorize_field`, and `allow_introspection`. |
+| `schema::Schema` | Application binding trait you implement on your API: associates `Request`, `Loaders`, `Model<Object>` types, optional `authorize_field`, and `allow_introspection`. |
 | `schema::objects::<Object>` | One resolver trait per concrete GraphQL object type. |
 | `schema::objects::<object>::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |
@@ -123,11 +123,21 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::directives` | Typed schema directive views (`metadata()?`, `DEFINITIONS`, `Directive`). |
 | `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
 | `schema::operations::<op>` | Per-operation `Variables`, `Inputs`, `Storage`, `Data`, `bind`, `decode`, `execute`, `run`, `run_into`, and budgeted variants. |
-| `schema::Definition` | Schema descriptor passed to `gqlift_server::Resolver<schema::Definition>`. |
+| `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |
 | `schema::registered::Operation` | Compiled operation identifier with `by_name`, `document()`, and dispatch. |
-| `schema::dynamic` | Schema-wide `SCHEMA`, `Storage`, `Inputs`, `decode`, `execute`, `run`, `run_into`, and subscription dispatch (when `runtime_dispatch(true)`). |
+| `schema::dynamic` | Generated `METADATA`, `Storage`, `Inputs`, `decode`, `execute`, `run`, `run_into`, and subscription dispatch (when runtime dispatch is enabled). |
 
-Items marked `#[doc(hidden)]` in generated output are internal compiler wiring (used across crate boundaries by `.schema_module(...)`) and are not part of the stable public API.
+For runtime queries, pass `&schema::dynamic::METADATA` (a
+`gqlift::dynamic::Metadata` value) to `gqlift::interpreter::Interpreter::new`.
+`Interpreter` parses and validates query text and prepares execution plans.
+The metadata is generated data; the interpreter does the preparation work.
+
+The previous names `gqlift::interpreter::Schema`, `gqlift::dynamic::Schema`, and
+`schema::dynamic::SCHEMA` remain available as hidden compatibility reexports.
+`SCHEMA` refers to the same static as `METADATA`, preserving plan identity.
+Other items marked `#[doc(hidden)]` in generated output are internal compiler
+wiring (used across crate boundaries by `.schema_module(...)`) and are not part
+of the stable public API.
 
 For native variable builders and response inspection, follow
 [Supply typed variables](../tutorials/compiled-operations.md#5-supply-typed-variables).

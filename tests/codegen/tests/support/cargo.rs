@@ -7,6 +7,8 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
+static CHECK: Mutex<()> = Mutex::new(());
+
 pub(super) struct Check {
     pub status: ExitStatus,
     pub errors: Vec<serde_json::Value>,
@@ -85,7 +87,6 @@ pub(super) fn package(
 pub(super) fn check(manifest: &Path) -> Check {
     // Test cases can run on separate libtest threads. Share dependency artifacts
     // while keeping one fixture Cargo invocation active at a time.
-    static CHECK: Mutex<()> = Mutex::new(());
     let _guard = CHECK.lock().unwrap_or_else(PoisonError::into_inner);
     let output = Command::new(env!("CARGO"))
         .current_dir(workspace())
@@ -124,4 +125,23 @@ pub(super) fn check(manifest: &Path) -> Check {
         errors,
         diagnostics,
     }
+}
+
+#[allow(
+    dead_code,
+    reason = "Other suites compile this shared module for check-only fixtures."
+)]
+pub(super) fn run_tests(manifest: &Path, features: &[&str]) -> std::process::Output {
+    let _guard = CHECK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut command = Command::new(env!("CARGO"));
+    command
+        .current_dir(workspace())
+        .args(["test", "--offline", "--lib", "--manifest-path"])
+        .arg(manifest)
+        .arg("--target-dir")
+        .arg(target_directory());
+    if !features.is_empty() {
+        command.arg("--features").arg(features.join(","));
+    }
+    command.output().unwrap()
 }
