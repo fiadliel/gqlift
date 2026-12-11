@@ -1,0 +1,3 @@
+query Measure($ids: [ID!]! = [], $rows: [Row!]! = [], $labels: [String!]! = [], $numbers: [Float!]! = []) {
+  count(ids: $ids, rows: $rows, labels: $labels, numbers: $numbers)
+}

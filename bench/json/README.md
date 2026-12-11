@@ -8,8 +8,8 @@ These Criterion benchmarks compare JSON implementations using the same workloads
 The input benchmarks measure two tasks separately:
 
 - Decode a request into an owned, typed value.
-- Decode a request and bind its variables using Sonic lazy values,
-  `serde_json::Value`, or borrowed raw JSON values.
+- Decode a request and bind its variables using either an owned
+  `serde_json::Value` or the production borrowed variable decoder.
 
 The writer benchmarks compare response encoding and reuse output buffers.
 
@@ -74,19 +74,11 @@ The providers share the same schema coercion and JSON scalar implementation.
 
 | Provider | Representation |
 |---|---|
-| Current | Server `JsonVariables` with the existing Serde visitor |
+| Legacy | Previous Serde value decoder, retained as a test oracle |
 | Dom | Application-owned `serde_json::Value` |
-| RawTokens | Prototype using borrowed `serde_json::value::RawValue` children |
-| SonicTokens | Prototype using `sonic_rs::LazyValue` children |
-| Hybrid | Borrowed raw variables with a single traversal of each requested value |
+| Hybrid | Production `JsonVariables` with a single traversal of each requested value |
 
-RawTokens and SonicTokens in [providers.rs](providers.rs) use public parser APIs to
-extract one container level at a time. They preserve key order and use the
-last value for duplicate keys. Child containers incur additional scans.
-The parser supplies complete numeric tokens to Gqlift, which applies the
-destination type's rules at binding time. All three prototypes are test-only.
-
-[Hybrid](hybrid.rs) uses Serde to validate the outer object and capture each
+[Hybrid](../../crates/gqlift-server/src/variables/decode.rs) uses Serde to validate the outer object and capture each
 variable as a raw slice. Its cursor walks a requested slice once, borrowing
 number tokens and unescaped strings. It decodes escapes directly into owned
 strings and uses Rust’s UTF-16 decoder for surrogate pairs. The cursor
@@ -110,31 +102,10 @@ cargo bench -p gqlift-codegen-tests --bench json-tokens -- \
 cargo test --release -p gqlift-codegen-tests --test token_allocations -- --nocapture
 ```
 
-### Initial comparison on Apple M6, release profile
-
-Each cell gives Criterion's point estimate in microseconds followed by
-allocation calls. Reallocations are reported separately by the test and
-excluded from the counts below. The ID and decimal arrays have 100 items.
-Nested and escaped workloads have 16 objects each.
-
-| Workload | Current | Dom | RawTokens | SonicTokens |
-|---|---:|---:|---:|---:|
-| Mixed JSON | 0.773 / 25 | 0.870 / 36 | 0.985 / 27 | 1.121 / 27 |
-| String IDs | 3.034 / 3 | 2.826 / 105 | 4.244 / 5 | 4.922 / 5 |
-| Numeric IDs | 7.763 / 203 | 10.527 / 305 | 6.398 / 105 | 6.749 / 105 |
-| Decimals | 4.437 / 103 | 5.906 / 205 | 3.950 / 5 | 5.216 / 5 |
-| Nested JSON | 10.383 / 438 | 12.251 / 599 | 14.154 / 489 | 16.962 / 504 |
-| Escaped keys and values | 4.837 / 231 | 5.159 / 280 | 6.980 / 280 | 9.105 / 296 |
-| Marker key | 0.249 / 11 | excluded | 0.301 / 14 | 0.320 / 14 |
-
-RawTokens reduced allocation calls for numeric arrays, although the decimal
-array still allocated 6,460 bytes versus 5,996 for Current. String arrays,
-nested objects and escaped text favored the existing borrowed decoder over
-either of those prototypes.
-
 ### Hybrid before escape optimization
 
-The full short comparison now includes Hybrid. The numeric and nested
+The ID and decimal arrays have 100 items. Nested and escaped workloads
+have 16 objects each. The numeric and nested
 timings varied across short runs, so the three corresponding rows below
 use a longer head-to-head run. The other four rows use the short run.
 These are local measurements of variable binding. Small differences may
@@ -143,10 +114,10 @@ vary with machine load.
 ```sh
 cargo bench -p gqlift-codegen-tests --bench json-tokens -- \
   --warm-up-time 0.5 --measurement-time 2 --sample-size 50 --nresamples 5000 --noplot \
-  'tokens/(numeric_ids|decimals|nested)/(Current|Hybrid)'
+  'tokens/(numeric_ids|decimals|nested)/(Legacy|Hybrid)'
 ```
 
-| Workload | Current µs | Hybrid µs | Current allocations | Hybrid allocations |
+| Workload | Legacy µs | Hybrid µs | Legacy allocations | Hybrid allocations |
 |---|---:|---:|---:|---:|
 | Mixed JSON | 0.755 | 0.712 | 25 | 22 |
 | String IDs | 2.949 | 2.838 | 3 | 3 |
@@ -169,14 +140,14 @@ two escaped supplementary characters per value. The original workload
 also includes a numeric field.
 
 In the control with both keys and values escaped, opening a Serde stream
-per string added 31 allocations compared with Current. Reusing one scratch
-buffer reduced the count from 214 to 183, matching Current. That experiment
-used hidden Serde JSON reader methods. The retained prototype instead
+per string added 31 allocations compared with Legacy. Reusing one scratch
+buffer reduced the count from 214 to 183, matching Legacy. That experiment
+used hidden Serde JSON reader methods. The production decoder
 writes into the final string, eliminating the temporary copy. It reserves
 room for one more UTF-8 scalar when a second escape follows. Longer strings
 with many escapes can still require reallocations.
 
-| Workload | Hybrid allocations before → after | Current allocations | Current µs | Hybrid µs after |
+| Workload | Hybrid allocations before → after | Legacy allocations | Legacy µs | Hybrid µs after |
 |---|---:|---:|---:|---:|
 | Plain | 150 → 150 | 150 | 2.939 | 2.793 |
 | Escaped keys | 182 → 166 | 167 | 3.119 | 3.029 |
@@ -190,13 +161,60 @@ These are separate local runs. Treat the close timing differences as
 approximate parity. The allocation counts exclude four reallocations per
 binding for both providers in the final run. Hybrid now owns escape
 decoding logic. Keep the Unicode, malformed surrogate and nested string
-regressions alongside it. This experiment leaves production decoding unchanged.
+regressions alongside it. The measurements above were taken before promotion to production.
 
 ```sh
 cargo bench -p gqlift-codegen-tests --bench json-tokens -- \
   --warm-up-time 0.4 --measurement-time 1.25 --sample-size 40 --nresamples 5000 --noplot \
-  'tokens/escape[^/]*/(Current|Hybrid)'
+  'tokens/escape[^/]*/(Legacy|Hybrid)'
 cargo test --release -p gqlift-codegen-tests --test token_allocations -- --nocapture
 PROPTEST_CASES=10000 PROPTEST_RNG_SEED=1 cargo test --release -p gqlift-codegen-tests \
   --test numeric_inputs --test input_objects -- hybrid_ nested_presence
 ```
+
+## Registered GraphQL requests
+
+[json-requests](requests.rs) sends a POST through an in-process Axum router
+on a single-threaded Tokio runtime. Each iteration builds the HTTP request
+from prebuilt body bytes, resolves the registered document, binds variables,
+executes a count resolver and collects the encoded response. Each case checks
+the status and complete JSON response before timing. The resolver returns
+a small result so response size stays similar across workloads. The benchmark
+excludes sockets, concurrency and external services.
+
+Run the production path from the repository root with this command.
+
+```sh
+cargo bench -p gqlift -p gqlift-server -p gqlift-codegen-tests -p gqlift-axum \
+  --features gqlift-axum/ws --profile release --bench json-requests -- \
+  --warm-up-time 0.4 --measurement-time 1.5 --sample-size 50 --nresamples 10000 --noplot
+```
+
+For the legacy comparison, build a second copy with only the lookup in
+[variables.rs](../../crates/gqlift-server/src/variables.rs) changed from
+`decode::decode(raw)` to `serde_json::from_str::<Value<'_>>(raw.get())` and
+the unused `mod decode;` declaration removed. Both builds use the same
+envelope parser, variable map, coercion, response metadata and HTTP stack.
+Use `--no-run` before the argument separator to build each executable, save
+each under a separate name and pass `--bench` plus the Criterion options
+above when invoking it directly.
+
+### Apple M6, macOS arm64, release
+
+Times are microseconds per request, taking the median of four Criterion
+point estimates per build. The paired run order was legacy first, hybrid
+first, hybrid first, legacy first. The first legacy run was unusually slow,
+especially for decimals. Excluding the first pair leaves the same conclusions.
+
+| Variables | Legacy µs | Hybrid µs | Change in time |
+|---|---:|---:|---:|
+| One numeric ID | 1.435 | 1.419 | −1.1% |
+| 100 numeric IDs near u64::MAX | 11.881 | 9.821 | −17.3% |
+| 100 decimal floats | 7.742 | 6.500 | −16.0% |
+| 16 input objects with nested float lists | 8.665 | 8.098 | −6.5% |
+| 64 strings with newlines and surrogate pairs | 7.456 | 7.409 | −0.6% |
+| One ID and 100 unused decimals | 2.849 | 2.833 | −0.6% |
+
+The numeric arrays and nested inputs improved in every pair. Treat the
+roughly 1% or smaller differences as inconclusive. The unused array still
+undergoes structural validation in both builds. Neither binds its elements.

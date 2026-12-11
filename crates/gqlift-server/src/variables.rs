@@ -1,3 +1,5 @@
+mod decode;
+
 use std::{borrow::Cow, collections::HashMap, fmt};
 
 use gqlift::input::{Input, InputError, InputErrorKind, Value, VariableValues};
@@ -8,7 +10,8 @@ use serde::{
 use serde_json::value::RawValue;
 
 /// A borrowed variable object. Values remain raw JSON until binding requests them.
-/// Unescaped strings in requested values borrow the HTTP body through encoding.
+/// Unescaped strings and number tokens borrow the request body. Numeric
+/// conversion happens during binding, once the destination type is known.
 #[derive(Debug, Default)]
 pub struct JsonVariables<'a>(HashMap<Cow<'a, str>, &'a RawValue>);
 
@@ -75,12 +78,12 @@ impl VariableValues for JsonVariables<'_> {
         let Some(raw) = self.0.get(name) else {
             return Ok(Input::Missing);
         };
-        serde_json::from_str::<Value<'_>>(raw.get())
+        decode::decode(raw)
             .map(|value| match value {
                 Value::Null => Input::Null,
                 value => Input::Value(value),
             })
-            .map_err(|_| {
+            .map_err(|()| {
                 InputError::new(InputErrorKind::InvalidJson)
                     .under(gqlift::PathSegment::OwnedField(name.to_owned()))
             })
@@ -107,10 +110,13 @@ mod tests {
                 .keys()
                 .any(|key| matches!(key, Cow::Owned(name) if name == "escaped"))
         );
-        std::assert_matches!(variables.get("plain").unwrap(), Input::Value(Value::Int(3)));
+        std::assert_matches!(
+            variables.get("plain").unwrap(),
+            Input::Value(Value::JsonNumber(Cow::Borrowed("3")))
+        );
         std::assert_matches!(
             variables.get("escaped").unwrap(),
-            Input::Value(Value::Int(2))
+            Input::Value(Value::JsonNumber(Cow::Borrowed("2")))
         );
     }
 }

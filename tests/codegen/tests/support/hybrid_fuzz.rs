@@ -1,7 +1,8 @@
 //! Compare the two lazy decoders at both observable failure boundaries.
-use super::providers::{self, tokens::Hybrid};
 use gqlift::input::{Input, Value, VariableValues};
 use proptest::prelude::*;
+
+use super::providers::{self, legacy::Legacy};
 
 fn names(vars: &dyn VariableValues) -> Vec<String> {
     let mut names = Vec::new();
@@ -14,7 +15,7 @@ fn names(vars: &dyn VariableValues) -> Vec<String> {
     names
 }
 
-// Production parses small integers eagerly and normalizes exponent spelling.
+// The old decoder parses small integers eagerly and normalizes exponent spelling.
 // Reparse only the number spans, leaving keys, order and strings untouched.
 fn normalize(value: &mut Value<'_>) {
     match value {
@@ -41,9 +42,12 @@ enum Outcome {
 }
 
 fn compare(text: &str) -> Outcome {
-    let raw = serde_json::from_str::<gqlift_server::JsonVariables>(text);
-    let (raw, hybrid) = match (raw, Hybrid::parse(text)) {
-        (Err(_), Err(_)) => return Outcome::Rejected,
+    let raw = Legacy::parse(text);
+    let (raw, hybrid) = match (
+        raw,
+        serde_json::from_str::<gqlift_server::JsonVariables>(text),
+    ) {
+        (Err(()), Err(_)) => return Outcome::Rejected,
         (Ok(raw), Ok(hybrid)) => (raw, hybrid),
         _ => panic!("parse disagreement on {text:?}"),
     };
@@ -163,7 +167,7 @@ proptest! {
     ], 1..12)) {
         let token = format!(r#""{}""#, parts.concat());
         let valid = serde_json::from_str::<String>(&token).is_ok();
-        for body in [format!(r#"{{"x":{token}}}"#), format!(r#"{{"x":{{{token}:1}}}}"#), format!(r#"{{{token}:null}}"#)] {
+        for body in [format!(r#"{{"x":{token}}}"#), format!(r#"{{"x":{{{token}:1}}}}"#), format!("{{{token}:null}}")] {
             prop_assert_eq!(compare(&body) == Outcome::Accepted, valid, "{}", body);
         }
     }

@@ -15,7 +15,7 @@ fn token_allocations() {
             let run = || {
                 case.bind(backend, |value| {
                     std::hint::black_box(value);
-                })
+                });
             };
             run();
             let region = stats_alloc::Region::new(ALLOCATOR);

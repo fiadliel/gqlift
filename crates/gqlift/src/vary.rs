@@ -1,6 +1,6 @@
 //! Additive request-header dependencies for response selection.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 /// Validated request header names that can influence a response.
 ///
@@ -9,16 +9,15 @@ use std::collections::BTreeSet;
 /// transports merge it with their own dependencies when constructing headers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Vary {
-    fields: BTreeSet<String>,
+    // None is the only empty state. Snapshots share names until a write.
+    fields: Option<Arc<BTreeSet<String>>>,
 }
 
 impl Vary {
     /// Construct an empty dependency set without allocating.
     #[must_use]
     pub const fn new() -> Self {
-        Self {
-            fields: BTreeSet::new(),
-        }
+        Self { fields: None }
     }
 
     /// Add one request header name, or `*` for unspecified request dependencies.
@@ -28,36 +27,57 @@ impl Vary {
     /// Pass individual names, rather than a comma-separated header value.
     pub fn insert(&mut self, name: &str) -> Result<(), InvalidVaryField> {
         validate_field(name)?;
-        if self.fields.contains("*") {
+        if self.is_wildcard() {
             return Ok(());
         }
         if name == "*" {
-            self.fields.clear();
+            self.fields = None;
         }
-        self.fields.insert(name.to_ascii_lowercase());
+        let name = name.to_ascii_lowercase();
+        let fields = self.fields.get_or_insert_with(Arc::default);
+        if !fields.contains(&name) {
+            Arc::make_mut(fields).insert(name);
+        }
         Ok(())
     }
 
     /// Union another validated dependency set into this one.
     pub fn merge(&mut self, other: &Self) {
-        if self.fields.contains("*") || other.is_empty() {
+        let Some(incoming) = &other.fields else {
+            return;
+        };
+        if self.is_wildcard() {
             return;
         }
-        if other.fields.contains("*") {
-            self.fields.clear();
+        match &mut self.fields {
+            Some(fields) if !other.is_wildcard() => {
+                if !incoming.is_subset(fields) {
+                    Arc::make_mut(fields).extend(incoming.iter().cloned());
+                }
+            }
+            _ => self.fields = Some(Arc::clone(incoming)),
         }
-        self.fields.extend(other.fields.iter().cloned());
+    }
+
+    fn is_wildcard(&self) -> bool {
+        self.fields
+            .as_ref()
+            .is_some_and(|fields| fields.contains("*"))
     }
 
     /// Whether no dependencies have been contributed.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.fields.is_empty()
+        self.fields.is_none()
     }
 
     /// Normalized names in deterministic order, or the single wildcard `*`.
     pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.fields.iter().map(String::as_str)
+        self.fields
+            .as_deref()
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
     }
 }
 
@@ -118,6 +138,24 @@ impl crate::error::ResolverErrorConversion for InvalidVaryField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vary_snapshots_are_independent_after_insert_and_merge() {
+        let policy = crate::ResponsePolicy::new();
+        policy.vary("Accept").unwrap();
+        let snapshot = policy.vary_fields();
+        policy.vary("X-Tenant").unwrap();
+        assert_eq!(snapshot.iter().collect::<Vec<_>>(), ["accept"]);
+        let mut merged = Vary::new();
+        merged.merge(&snapshot);
+        merged.merge(&policy.vary_fields());
+        assert_eq!(snapshot.iter().collect::<Vec<_>>(), ["accept"]);
+        assert_eq!(merged.iter().collect::<Vec<_>>(), ["accept", "x-tenant"]);
+        let mut wildcard = merged.clone();
+        wildcard.insert("*").unwrap();
+        assert_eq!(merged, policy.vary_fields());
+        assert_eq!(wildcard.iter().collect::<Vec<_>>(), ["*"]);
+    }
 
     #[test]
     fn invalid_vary_fields_keep_their_resolver_mapping_and_source() {

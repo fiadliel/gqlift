@@ -1,0 +1,4 @@
+input Row { name: String!, values: [Float!]! }
+type Query {
+  count(ids: [ID!]!, rows: [Row!]!, labels: [String!]!, numbers: [Float!]!): Int!
+}

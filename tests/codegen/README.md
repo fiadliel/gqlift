@@ -107,8 +107,7 @@ Enums, input objects, custom scalars, and mutations remain outside this Smith
 fixture; their dedicated integration suites cover those matrices.
 
 The separate numeric input suite constructs raw JSON integer, decimal and
-exponent tokens. It checks the borrowed and owned providers and all three
-[token prototypes](../../bench/json/README.md#token-preserving-variable-providers)
+exponent tokens. It checks the [production decoder, owned DOM and legacy oracle](../../bench/json/README.md#token-preserving-variable-providers)
 against exact integers and fractions around 2³¹, 2⁵³, 2⁶³ and 2⁶⁴, including fractions that round
 to whole numbers in binary floating point.
 The custom scalar fixture also checks literals and variables through both
@@ -117,11 +116,11 @@ registered and interpreted execution.
 The input object property varies omitted, null and supplied values at the
 variable, field and nested list item levels. It checks values observed by the
 resolver and the paths of errors that prevent execution. A separate property
-compares Hybrid with RawTokens on generated nested JSON trees in compact
-and pretty-printed form. Proptest saves local replay seeds next to the
+compares the production decoder with the original generated JSON tree after
+compact and pretty-printed serialization. Proptest saves local replay seeds next to the
 numeric input and nested input test sources.
 
-The `hybrid_fuzz` tests compare Hybrid with production `JsonVariables` at
+The `hybrid_fuzz` tests compare production `JsonVariables` with the previous Serde decoder at
 parse time and on each variable lookup. They mutate JSON documents, generate
 UTF-16 escapes and numeric fragments, and exercise duplicate keys across the
 small-object threshold. Fixed cases pin down malformed syntax, lazy errors
@@ -132,7 +131,7 @@ use the following command.
 
 Run the input regression matrix with the following command.
 
-    cargo test -p gqlift-codegen-tests --test numeric_inputs --test custom_scalars --test input_objects -- numeric_ fractional_ nested_presence token_providers hybrid_
+    cargo test -p gqlift-codegen-tests --test numeric_inputs --test custom_scalars --test input_objects -- numeric_ fractional_ nested_presence hybrid_
 
 Run the Smith property test with its default 256 cases, or select a larger reproducible
 run using Proptest's environment variables:

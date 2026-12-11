@@ -411,7 +411,8 @@ fn nested_abstract_destinations_merge_object_children_and_interface_fragments() 
             Some(313) => "nested_leaf_failure",
             _ => unreachable!(),
         };
-        insta::assert_json_snapshot!(snapshot, body);
+        // Let serde_json format arbitrary-precision numbers before Insta sees them.
+        insta::assert_snapshot!(snapshot, format!("{body:#}"), "body");
     }
 }
 

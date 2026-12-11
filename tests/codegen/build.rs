@@ -567,6 +567,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("schema", "operations", &[] as &[(&str, &str)]),
         ("objects", "object-operations", &[]),
         ("inputs", "input-operations", &[]),
+        ("json-requests", "json-request-operations", &[]),
         ("abstracts", "abstract-operations", &[]),
         ("empty-abstracts", "empty-abstract-operations", &[]),
         ("mutations", "mutation-operations", &[]),

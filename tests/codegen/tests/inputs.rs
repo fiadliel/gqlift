@@ -1174,7 +1174,8 @@ fn shared_loader_failure_keeps_one_payload_and_distinct_field_paths_and_location
     }
     response::assert_equivalent(&outputs[0], &outputs[1]);
     let body: serde_json::Value = serde_json::from_slice(&outputs[1]).unwrap();
-    insta::assert_json_snapshot!("shared_loader_failure", body);
+    // Let serde_json format arbitrary-precision numbers before Insta sees them.
+    insta::assert_snapshot!("shared_loader_failure", format!("{body:#}"), "body");
 }
 
 #[test]

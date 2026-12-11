@@ -1,7 +1,7 @@
 //! Compare parser-only decoding and the complete variable-binding paths.
 //! Run with `cargo bench -p gqlift-server --bench json-input --offline`.
 
-use std::{borrow::Cow, collections::HashMap, hint::black_box};
+use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use gqlift::wiring::input::{self, Expr, Scalar, Type, Variable};
@@ -64,61 +64,11 @@ fn serde_raw_binding(bytes: &[u8]) {
     black_box(request);
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SonicRequest<'a> {
-    query: Option<String>,
-    operation_name: Option<String>,
-    #[serde(borrow)]
-    variables: SonicVariables<'a>,
-}
-struct SonicVariables<'a>(HashMap<String, sonic_rs::LazyValue<'a>>);
-impl<'de: 'a, 'a> Deserialize<'de> for SonicVariables<'a> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let values: HashMap<String, sonic_rs::LazyValue<'de>> = HashMap::deserialize(deserializer)?;
-        Ok(Self(values))
-    }
-}
-impl input::VariableValues for SonicVariables<'_> {
-    fn validate(&self) -> Result<(), input::InputError> {
-        Ok(())
-    }
-    fn visit_names(
-        &self,
-        visit: &mut dyn FnMut(&str) -> Result<(), input::InputError>,
-    ) -> Result<(), input::InputError> {
-        self.0.keys().try_for_each(|name| visit(name))
-    }
-    fn get(&self, name: &str) -> Result<input::Input<input::Value<'_>>, input::InputError> {
-        let Some(raw) = self.0.get(name) else {
-            return Ok(input::Input::Missing);
-        };
-        let result = match raw.as_raw_cow() {
-            Cow::Borrowed(raw) => sonic_rs::from_str::<input::Value<'_>>(raw),
-            Cow::Owned(raw) => {
-                sonic_rs::from_str::<input::Value<'_>>(&raw).map(input::Value::into_owned)
-            }
-        };
-        result
-            .map(|value| match value {
-                input::Value::Null => input::Input::Null,
-                value => input::Input::Value(value),
-            })
-            .map_err(|_| input::InputError::new(input::InputErrorKind::InvalidJson))
-    }
-}
-
 fn sonic_typed(bytes: &[u8]) {
     black_box(sonic_rs::from_slice::<TypedRequest>(bytes).unwrap());
 }
 fn serde_typed(bytes: &[u8]) {
     black_box(serde_json::from_slice::<TypedRequest>(bytes).unwrap());
-}
-fn sonic_binding(bytes: &[u8]) {
-    let request: SonicRequest<'_> = sonic_rs::from_slice(bytes).unwrap();
-    assert!(request.query.is_some() || request.operation_name.is_some());
-    black_box(input::decode_variables(VARIABLES, &request.variables).unwrap());
-    black_box(request);
 }
 fn serde_binding(bytes: &[u8]) {
     let request: BasicRequest = serde_json::from_slice(bytes).unwrap();
@@ -150,7 +100,6 @@ fn benchmarks(c: &mut Criterion) {
             sonic_rs::from_slice::<TypedRequest>(bytes).unwrap(),
             serde_json::from_slice::<TypedRequest>(bytes).unwrap()
         );
-        let sonic: SonicRequest<'_> = sonic_rs::from_slice(bytes).unwrap();
         let basic: BasicRequest = serde_json::from_slice(bytes).unwrap();
         let raw = Request::decode_with_options(
             bytes,
@@ -168,13 +117,6 @@ fn benchmarks(c: &mut Criterion) {
         assert_eq!(
             format!(
                 "{:?}",
-                input::decode_variables(VARIABLES, &sonic.variables).unwrap()
-            ),
-            expected
-        );
-        assert_eq!(
-            format!(
-                "{:?}",
                 input::decode_variables(VARIABLES, &raw.variables).unwrap()
             ),
             expected
@@ -184,7 +126,6 @@ fn benchmarks(c: &mut Criterion) {
         for (phase, implementation, run) in [
             ("typed", "sonic", sonic_typed as fn(&[u8])),
             ("typed", "serde_json", serde_typed),
-            ("bind", "sonic_lazy", sonic_binding),
             ("bind", "serde_json_value", serde_binding),
             ("bind", "serde_json_raw", serde_raw_binding),
         ] {

@@ -1,27 +1,19 @@
 //! Parse a variables object and bind its requested value, excluding HTTP framing.
-#[path = "providers.rs"]
-mod providers;
+#[path = "legacy.rs"]
+mod legacy;
 use gqlift::{
     input::{Input, VariableValues},
     wiring::input::{self, Expr, Scalar, Type, Variable},
 };
-use providers::{Hybrid, Serde, Sonic, Tokens};
+use legacy::Legacy;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Backend {
-    Current,
+    Legacy,
     Dom,
-    RawTokens,
-    SonicTokens,
     Hybrid,
 }
-pub const BACKENDS: [Backend; 5] = [
-    Backend::Current,
-    Backend::Dom,
-    Backend::RawTokens,
-    Backend::SonicTokens,
-    Backend::Hybrid,
-];
+pub const BACKENDS: [Backend; 3] = [Backend::Legacy, Backend::Dom, Backend::Hybrid];
 
 pub struct Case {
     pub name: &'static str,
@@ -44,7 +36,7 @@ impl Case {
                 serde_json::Value::String(format!("{value:?}"))
             })
         };
-        let matches = result(backend) == result(Backend::Current);
+        let matches = result(backend) == result(Backend::Legacy);
         if self.name == "marker" && matches!(backend, Backend::Dom) && !matches {
             return false;
         }
@@ -70,13 +62,11 @@ impl Case {
             consume(value)
         };
         match backend {
-            Backend::Current => {
+            Backend::Hybrid => {
                 bind(&serde_json::from_str::<gqlift_server::JsonVariables>(&self.text).unwrap())
             }
             Backend::Dom => bind(&serde_json::from_str::<serde_json::Value>(&self.text).unwrap()),
-            Backend::RawTokens => bind(&Tokens::<Serde>::parse(&self.text).unwrap()),
-            Backend::Hybrid => bind(&Hybrid::parse(&self.text).unwrap()),
-            Backend::SonicTokens => bind(&Tokens::<Sonic>::parse(&self.text).unwrap()),
+            Backend::Legacy => bind(&Legacy::parse(&self.text).unwrap()),
         }
     }
 }

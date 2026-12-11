@@ -1,4 +1,4 @@
-//! Check JSON token coercion against exact integers independently of either provider.
+//! Check JSON token coercion against exact integers across variable providers.
 
 #[path = "support/hybrid_fuzz.rs"]
 mod hybrid_fuzz;
@@ -11,6 +11,10 @@ use gqlift::{
     wiring::input::{NoCache, Scalar, Type, coerce_input, parse_custom_cached},
 };
 use proptest::prelude::*;
+
+fn hybrid(text: &str) -> Result<gqlift_server::JsonVariables<'_>, ()> {
+    serde_json::from_str(text).map_err(|_| ())
+}
 
 type Signed = BoundedI64<{ i64::MIN }, { i64::MAX }>;
 type Unsigned = BoundedU64<0, { u64::MAX }>;
@@ -34,7 +38,7 @@ fn check_integer(n: i128) {
         };
         match i32::try_from(n) {
             Ok(_) => {
-                assert!(matches!(coerce(Scalar::Int), Ok(Input::Value(Value::Int(i))) if i == n))
+                assert!(matches!(coerce(Scalar::Int), Ok(Input::Value(Value::Int(i))) if i == n));
             }
             Err(_) => assert_eq!(coerce(Scalar::Int).unwrap_err().code(), "input_int_range"),
         }
@@ -51,13 +55,13 @@ fn check_integer(n: i128) {
         }
         assert_eq!(
             parse_custom_cached::<Signed>(value.clone(), &NoCache)
-                .map(|v| v.get())
+                .map(Signed::get)
                 .map_err(|e| e.code()),
             i64::try_from(n).map_err(|_| "scalar_range")
         );
         assert_eq!(
             parse_custom_cached::<Unsigned>(value, &NoCache)
-                .map(|v| v.get())
+                .map(Unsigned::get)
                 .map_err(|e| e.code()),
             u64::try_from(n).map_err(|_| "scalar_range")
         );
@@ -220,15 +224,14 @@ proptest! {
     #[test]
     fn hybrid_escaped_strings_match_serde(chars in prop::collection::vec(any::<char>(), 0..48)) {
         use gqlift::input::VariableValues;
-        use providers::tokens::Hybrid;
-        use std::fmt::Write;
+            use std::fmt::Write;
         let expected = chars.iter().collect::<String>();
         let mut escaped = String::new();
         for unit in expected.encode_utf16() {
             write!(escaped, "\\u{unit:04x}").unwrap();
         }
         let body = format!(r#"{{"x":{{"{escaped}":"{escaped}"}}}}"#);
-        let hybrid = Hybrid::parse(&body).unwrap();
+        let hybrid = hybrid(&body).unwrap();
         let Input::Value(Value::Object(fields)) = hybrid.get("x").unwrap() else { panic!("object") };
         prop_assert_eq!(fields[0].0.as_ref(), expected.as_str());
         let Input::Value(Value::Text(s)) = &fields[0].1 else { panic!("text") };
@@ -236,20 +239,18 @@ proptest! {
     }
 
     #[test]
-    fn hybrid_nested_tokens_match_raw_values(tree in json_tree(), pretty in any::<bool>()) {
+    fn hybrid_nested_tokens_match_generated_values(tree in json_tree(), pretty in any::<bool>()) {
         use gqlift::input::VariableValues;
-        use providers::tokens::{Hybrid, Serde, Tokens};
         let object = serde_json::json!({"x": tree});
         let text = if pretty {
             serde_json::to_string_pretty(&object).unwrap()
         } else {
             object.to_string()
         };
-        let raw = Tokens::<Serde>::parse(&text).unwrap();
-        let hybrid = Hybrid::parse(&text).unwrap();
+        let hybrid = hybrid(&text).unwrap();
         prop_assert_eq!(
             format!("{:?}", hybrid.get("x").unwrap()),
-            format!("{:?}", raw.get("x").unwrap())
+            format!("{:?}", VariableValues::get(&object, "x").unwrap())
         );
     }
 }
@@ -257,7 +258,6 @@ proptest! {
 #[test]
 fn hybrid_unescapes_mixed_strings_and_rejects_unpaired_surrogates() {
     use gqlift::input::VariableValues;
-    use providers::tokens::Hybrid;
     for token in [
         r#""a\"b\\c\/d\b\f\n\r\t""#,
         r#""🦀\u0000\u00E6\uD83D\uDe80終""#,
@@ -270,7 +270,7 @@ fn hybrid_unescapes_mixed_strings_and_rejects_unpaired_surrogates() {
     ] {
         let body = format!(r#"{{"x":{token}}}"#);
         let actual =
-            Hybrid::parse(&body).and_then(|provider| match provider.get("x").map_err(|_| ())? {
+            hybrid(&body).and_then(|provider| match provider.get("x").map_err(|_| ())? {
                 Input::Value(Value::Text(s)) => Ok(s.into_owned()),
                 _ => panic!("expected string"),
             });
@@ -283,37 +283,31 @@ fn hybrid_unescapes_mixed_strings_and_rejects_unpaired_surrogates() {
 }
 
 #[test]
-fn token_providers_preserve_keys_and_number_spelling() {
+fn hybrid_preserves_keys_and_number_spelling() {
     use gqlift::input::VariableValues;
-    use providers::tokens::{Hybrid, Serde, Sonic, Tokens};
     let text = r#"{"x":{"$serde_json::private::Number":"42","$serde_json::private::RawValue":"false","n":1,"\u006e":1.2300e+4},"y":null,"z":"borrow"}"#;
-    let serde = Tokens::<Serde>::parse(text).unwrap();
-    let sonic = Tokens::<Sonic>::parse(text).unwrap();
-    let hybrid = Hybrid::parse(text).unwrap();
-    for provider in [&serde as &dyn VariableValues, &sonic, &hybrid] {
-        let Input::Value(Value::Object(fields)) = provider.get("x").unwrap() else {
-            panic!("object")
-        };
-        assert_eq!(fields.len(), 3);
-        assert_eq!(fields[0].0, "$serde_json::private::Number");
-        assert!(matches!(&fields[0].1, Input::Value(Value::Text(s)) if s == "42"));
-        assert_eq!(fields[1].0, "$serde_json::private::RawValue");
-        assert!(matches!(&fields[1].1, Input::Value(Value::Text(s)) if s == "false"));
-        assert_eq!(fields[2].0, "n");
-        assert!(matches!(&fields[2].1, Input::Value(Value::JsonNumber(s)) if s == "1.2300e+4"));
-        assert!(matches!(provider.get("y").unwrap(), Input::Null));
-        assert!(matches!(provider.get("missing").unwrap(), Input::Missing));
-        assert!(matches!(
-            provider.get("z").unwrap(),
-            Input::Value(Value::Text(std::borrow::Cow::Borrowed("borrow")))
-        ));
-    }
+    let provider = hybrid(text).unwrap();
+    let Input::Value(Value::Object(fields)) = provider.get("x").unwrap() else {
+        panic!("object")
+    };
+    assert_eq!(fields.len(), 3);
+    assert_eq!(fields[0].0, "$serde_json::private::Number");
+    assert!(matches!(&fields[0].1, Input::Value(Value::Text(s)) if s == "42"));
+    assert_eq!(fields[1].0, "$serde_json::private::RawValue");
+    assert!(matches!(&fields[1].1, Input::Value(Value::Text(s)) if s == "false"));
+    assert_eq!(fields[2].0, "n");
+    assert!(matches!(&fields[2].1, Input::Value(Value::JsonNumber(s)) if s == "1.2300e+4"));
+    assert!(matches!(provider.get("y").unwrap(), Input::Null));
+    assert!(matches!(provider.get("missing").unwrap(), Input::Missing));
+    assert!(matches!(
+        provider.get("z").unwrap(),
+        Input::Value(Value::Text(std::borrow::Cow::Borrowed("borrow")))
+    ));
 }
 
 #[test]
-fn token_providers_reject_malformed_or_too_deep_values() {
+fn hybrid_rejects_malformed_or_too_deep_values() {
     use gqlift::input::VariableValues;
-    use providers::tokens::{Hybrid, Serde, Sonic, Tokens};
     let deep = format!(r#"{{"x":{}1{}}}"#, "[".repeat(128), "]".repeat(128));
     for text in [
         "[]",
@@ -323,19 +317,7 @@ fn token_providers_reject_malformed_or_too_deep_values() {
         &deep,
     ] {
         assert!(
-            Tokens::<Serde>::parse(text)
-                .and_then(|v| v.get("x").map(drop).map_err(|_| ()))
-                .is_err(),
-            "{text}"
-        );
-        assert!(
-            Tokens::<Sonic>::parse(text)
-                .and_then(|v| v.get("x").map(drop).map_err(|_| ()))
-                .is_err(),
-            "{text}"
-        );
-        assert!(
-            Hybrid::parse(text)
+            hybrid(text)
                 .and_then(|v| v.get("x").map(drop).map_err(|_| ()))
                 .is_err(),
             "{text}"
@@ -345,9 +327,9 @@ fn token_providers_reject_malformed_or_too_deep_values() {
 
 #[test]
 fn hybrid_preserves_wide_objects_borrowing_and_depth_limits() {
-    use gqlift::input::VariableValues;
-    use providers::tokens::Hybrid;
     use std::borrow::Cow;
+
+    use gqlift::input::VariableValues;
 
     let fields = (0..32)
         .map(|i| format!(r#""k{i}":{i}"#))
@@ -355,7 +337,7 @@ fn hybrid_preserves_wide_objects_borrowing_and_depth_limits() {
         .join(", ");
     let text =
         format!(r#"{{"x": {{ {fields}, "k\u0030": 0.000e-12, "k31": "🦀\n" }}, "n": 123.45 }}"#);
-    let provider = Hybrid::parse(&text).unwrap();
+    let provider = hybrid(&text).unwrap();
     let Input::Value(Value::Object(fields)) = provider.get("x").unwrap() else {
         panic!("object")
     };
@@ -373,10 +355,10 @@ fn hybrid_preserves_wide_objects_borrowing_and_depth_limits() {
         Input::Value(Value::JsonNumber(Cow::Borrowed("123.45")))
     ));
     let deep = format!(r#"{{"x":{}true{}}}"#, "[".repeat(127), "]".repeat(127));
-    assert!(Hybrid::parse(&deep).unwrap().get("x").is_ok());
+    assert!(hybrid(&deep).unwrap().get("x").is_ok());
     let invalid = r#"{"x":"\ud800"}"#;
     assert!(
-        Hybrid::parse(invalid)
+        hybrid(invalid)
             .and_then(|v| v.get("x").map(drop).map_err(|_| ()))
             .is_err()
     );

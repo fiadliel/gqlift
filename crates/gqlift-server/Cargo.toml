@@ -24,6 +24,8 @@ harness = false
 bon.workspace = true
 gqlift = { path = "../gqlift" }
 http = "1"
+indexmap = "2"
+memchr = "2"
 percent-encoding = "2"
 mime = "0.3"
 sha2 = "0.10"

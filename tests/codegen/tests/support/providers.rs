@@ -1,16 +1,14 @@
-//! Run each regression against the two production paths and three prototypes.
-#[path = "../../../../bench/json/providers.rs"]
-pub mod tokens;
+//! Exercise production variables, the owned DOM and the previous Serde decoder.
+#[path = "../../../../bench/json/legacy.rs"]
+pub mod legacy;
 
 use gqlift::input::VariableValues;
-use tokens::{Hybrid, Serde, Sonic, Tokens};
+use legacy::Legacy;
 
 pub struct Providers<'a> {
     raw: gqlift_server::JsonVariables<'a>,
     dom: serde_json::Value,
-    serde: Tokens<'a, Serde>,
-    sonic: Tokens<'a, Sonic>,
-    hybrid: Hybrid<'a>,
+    legacy: Legacy<'a>,
 }
 
 impl<'a> Providers<'a> {
@@ -18,13 +16,11 @@ impl<'a> Providers<'a> {
         Self {
             raw: serde_json::from_str(body).unwrap(),
             dom: serde_json::from_str(body).unwrap(),
-            serde: Tokens::parse(body).expect("serde tokens"),
-            sonic: Tokens::parse(body).expect("sonic tokens"),
-            hybrid: Hybrid::parse(body).expect("hybrid tokens"),
+            legacy: Legacy::parse(body).expect("legacy variables"),
         }
     }
-    pub fn all(&self) -> [&dyn VariableValues; 5] {
-        [&self.raw, &self.dom, &self.serde, &self.sonic, &self.hybrid]
+    pub fn all(&self) -> [&dyn VariableValues; 3] {
+        [&self.raw, &self.dom, &self.legacy]
     }
 }
 

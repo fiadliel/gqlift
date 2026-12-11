@@ -1,45 +1,17 @@
-//! Serde validates the variables object and records slices for each value.
-//! Walk a requested slice once and decode escaped strings into their final storage.
-use super::Text;
-use gqlift::{
-    PathSegment,
-    input::{Input, InputError, InputErrorKind, Value, VariableValues},
-};
+//! Decode one variable from the validated slice captured by `JsonVariables`.
+use std::borrow::Cow;
+
+use gqlift::input::{Input, Value};
 use indexmap::IndexMap;
 use serde_json::value::RawValue;
-use std::{borrow::Cow, collections::HashMap};
 
-pub struct Hybrid<'a>(HashMap<Text<'a>, &'a RawValue>);
-
-impl<'a> Hybrid<'a> {
-    pub fn parse(text: &'a str) -> Result<Self, ()> {
-        serde_json::from_str(text).map(Self).map_err(|_| ())
+pub(super) fn decode(raw: &RawValue) -> Result<Value<'_>, ()> {
+    let mut cursor = Cursor(raw.get());
+    let value = cursor.value(0)?;
+    if !cursor.0.is_empty() {
+        return Err(());
     }
-}
-
-impl VariableValues for Hybrid<'_> {
-    fn validate(&self) -> Result<(), InputError> {
-        Ok(())
-    }
-
-    fn visit_names(
-        &self,
-        visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
-    ) -> Result<(), InputError> {
-        self.0.keys().try_for_each(|name| visit(&name.0))
-    }
-
-    fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        let Some(raw) = self.0.get(name) else {
-            return Ok(Input::Missing);
-        };
-        match Cursor::decode(raw) {
-            Ok(Value::Null) => Ok(Input::Null),
-            Ok(value) => Ok(Input::Value(value)),
-            Err(()) => Err(InputError::new(InputErrorKind::InvalidJson)
-                .under(PathSegment::OwnedField(name.to_owned()))),
-        }
-    }
+    Ok(value)
 }
 
 // Input is always a validated RawValue. Only advance at ASCII boundaries.
@@ -47,15 +19,6 @@ impl VariableValues for Hybrid<'_> {
 struct Cursor<'a>(&'a str);
 
 impl<'a> Cursor<'a> {
-    fn decode(raw: &'a RawValue) -> Result<Value<'a>, ()> {
-        let mut cursor = Self(raw.get());
-        let value = cursor.value(0)?;
-        if !cursor.0.is_empty() {
-            return Err(());
-        }
-        Ok(value)
-    }
-
     fn advance(&mut self, n: usize) {
         self.0 = self.0[n..].trim_ascii_start();
     }

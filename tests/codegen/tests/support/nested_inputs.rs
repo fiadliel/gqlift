@@ -86,7 +86,7 @@ fn check(variables: &Value) {
                 assert_eq!(source.code(), "input_non_null");
                 assert_eq!(serde_json::to_value(source.path()).unwrap(), path);
                 assert_eq!(state.calls.load(Ordering::Relaxed), 0);
-                assert!(output.is_empty());
+                assert_eq!(output.as_slice(), b"");
                 continue;
             }
             result.unwrap();

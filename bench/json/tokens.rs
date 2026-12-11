@@ -1,7 +1,8 @@
-//! Timings only. See the token_allocations test for counts without Criterion.
+//! Timings only. See the `token_allocations` test for counts without Criterion.
 mod workloads;
-use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
+
+use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use workloads::{BACKENDS, cases};
 
 fn measurements(c: &mut Criterion) {
@@ -18,7 +19,7 @@ fn measurements(c: &mut Criterion) {
                     black_box(&case).bind(backend, |value| {
                         black_box(value);
                     });
-                })
+                });
             });
         }
         group.finish();
