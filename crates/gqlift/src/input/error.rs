@@ -234,7 +234,7 @@ impl InputError {
             Value::Null => "null",
             Value::Text(_) | Value::StringLiteral(_) => "a string",
             Value::Enum(_) => "an enum value",
-            Value::Int(_) | Value::IntegerText(_) => "an integer",
+            Value::Int(_) | Value::IntegerText(_) | Value::LargeJsonInteger(_) => "an integer",
             Value::Float(_) | Value::FloatLiteral(_) => "a float",
             Value::Boolean(_) => "a Boolean",
             Value::List(_) => "a list",

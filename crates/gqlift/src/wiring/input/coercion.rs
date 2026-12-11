@@ -178,11 +178,17 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         )
         | (TypeKind::Scalar(Scalar::Id), Value::IntegerText(value)) => Ok(Value::Text(value)),
         (TypeKind::Scalar(Scalar::Boolean), value @ Value::Boolean(_)) => Ok(value),
+        (TypeKind::Scalar(Scalar::Int), Value::LargeJsonInteger(_)) => {
+            Err(InputError::new(InputErrorKind::IntRange))
+        }
         (TypeKind::Scalar(Scalar::Int), Value::IntegerText(value)) => value
             .parse::<i32>()
             .map(|value| Value::Int(value.into()))
             .map_err(|_| InputError::new(InputErrorKind::IntRange)),
-        (TypeKind::Scalar(Scalar::Float), Value::IntegerText(value)) => {
+        (
+            TypeKind::Scalar(Scalar::Float),
+            Value::IntegerText(value) | Value::LargeJsonInteger(value),
+        ) => {
             let value = value
                 .parse::<f64>()
                 .map_err(|_| InputError::new(InputErrorKind::Type))?;
@@ -195,10 +201,8 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         (TypeKind::Scalar(Scalar::Id), Value::Int(value)) => {
             Ok(Value::Text(Cow::Owned(value.to_string())))
         }
-        // JSON does not distinguish Int and Float: integral numbers are integer
-        // input values. Literal validity was already checked by the compiler.
         (TypeKind::Scalar(Scalar::Id), Value::Float(value))
-            if value.is_finite() && value.fract() == 0.0 =>
+            if crate::scalars::safe_integer(value) =>
         {
             let text = if value == 0.0 {
                 "0".to_owned()

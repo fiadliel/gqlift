@@ -8,7 +8,7 @@ use std::{
 
 use axum::{
     extract::{FromRequest, Request},
-    http::{header, request::Parts},
+    http::{Method, StatusCode, header, request::Parts},
     response::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
@@ -43,6 +43,15 @@ impl<S: Send + Sync> FromRequest<S> for GraphqlSseRequest {
     type Rejection = GraphqlResponse;
 
     async fn from_request(request: Request, _: &S) -> Result<Self, Self::Rejection> {
+        if request.method() != Method::POST {
+            let mut response = MediaType::Graphql.error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "method_not_allowed",
+                "Use POST for GraphQL over SSE.",
+            );
+            response.allow = Some("POST");
+            return Err(response.into());
+        }
         sse::for_post(request.headers())?;
         let (parts, body) = buffer_request(request, MediaType::Graphql).await?;
         Ok(Self {
@@ -300,6 +309,26 @@ mod tests {
     use http_body_util::BodyExt;
 
     use super::*;
+
+    #[tokio::test]
+    async fn sse_requires_post_even_on_a_method_agnostic_route() {
+        for method in [Method::GET, Method::HEAD, Method::PUT, Method::POST] {
+            let request = Request::builder()
+                .method(method.clone())
+                .header(header::ACCEPT, "text/event-stream")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"query":"mutation { update }"}"#))
+                .unwrap();
+            let result = GraphqlSseRequest::from_request(request, &()).await;
+            if method == Method::POST {
+                assert!(result.is_ok());
+            } else {
+                let response = result.unwrap_err().into_response();
+                assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+                assert_eq!(response.headers()[header::ALLOW], "POST");
+            }
+        }
+    }
 
     fn stream() -> (ResponseStream, oneshot::Sender<()>) {
         let (mut outgoing, incoming) = mpsc::channel(0);

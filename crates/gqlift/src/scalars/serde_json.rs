@@ -170,13 +170,13 @@ fn serialize(value: Json) -> Result<Value<'static>, Error> {
             } else if let Some(value) = value.as_u64() {
                 Value::Integer(value.into())
             } else {
-                // Also handle applications enabling serde_json/arbitrary_precision:
-                // never turn an out-of-range integer into a rounded float.
-                let text = value.to_string();
+                let text = value.as_str();
                 if !text.contains(['.', 'e', 'E']) {
-                    let value = text
-                        .parse::<i128>()
-                        .map_err(|_| Error::IntegerTextEncodingRange { value: text })?;
+                    let value =
+                        text.parse::<i128>()
+                            .map_err(|_| Error::IntegerTextEncodingRange {
+                                value: text.to_owned(),
+                            })?;
                     return Err(Error::IntegerEncodingRange { value });
                 }
                 let value = value
@@ -330,39 +330,28 @@ mod tests {
             "-170141183460469231731687303715884105729",
         ] {
             let number: ::serde_json::Number = text.parse().unwrap();
-            let floating = number.is_f64();
-            let result = Json::serialize(Json::Array(vec![Json::Number(number)]));
-            if floating {
-                // Without arbitrary_precision, Serde JSON has already converted
-                // this input to a float; the codec preserves that representation.
-                std::assert_matches!(
-                    result.unwrap(),
-                    Value::List(values) if matches!(values[0], Value::Float(_))
-                );
-            } else {
-                let error = result.unwrap_err();
-                assert_eq!(error.code(), "scalar_range");
-                let (path, reason) = error.path_and_reason();
-                assert_eq!(path, [PathSegment::Index(0)]);
-                match text.parse::<i128>() {
-                    Ok(integer) => {
-                        std::assert_matches!(
-                            reason,
-                            Error::IntegerEncodingRange { value } if *value == integer
-                        );
-                        let parsed = Json::parse(Value::Integer(integer)).unwrap_err();
-                        assert_eq!(parsed.code(), error.code());
-                        std::assert_matches!(
-                            parsed,
-                            Error::IntegerEncodingRange { value } if value == integer
-                        );
-                    }
-                    Err(_) => {
-                        std::assert_matches!(
-                            reason,
-                            Error::IntegerTextEncodingRange { value } if value == text
-                        );
-                    }
+            let error = Json::serialize(Json::Array(vec![Json::Number(number)])).unwrap_err();
+            assert_eq!(error.code(), "scalar_range");
+            let (path, reason) = error.path_and_reason();
+            assert_eq!(path, [PathSegment::Index(0)]);
+            match text.parse::<i128>() {
+                Ok(integer) => {
+                    std::assert_matches!(
+                        reason,
+                        Error::IntegerEncodingRange { value } if *value == integer
+                    );
+                    let parsed = Json::parse(Value::Integer(integer)).unwrap_err();
+                    assert_eq!(parsed.code(), error.code());
+                    std::assert_matches!(
+                        parsed,
+                        Error::IntegerEncodingRange { value } if value == integer
+                    );
+                }
+                Err(_) => {
+                    std::assert_matches!(
+                        reason,
+                        Error::IntegerTextEncodingRange { value } if value == text
+                    );
                 }
             }
         }

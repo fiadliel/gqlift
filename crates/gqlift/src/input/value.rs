@@ -126,7 +126,11 @@ pub enum Value<'a> {
     Int(i128),
     /// Integer token digits retained before schema-specific parsing.
     IntegerText(Cow<'a, str>),
-    /// A transport number; integral values can also coerce to GraphQL Int or ID.
+    /// JSON integer outside i64/u64. Custom scalars can inspect the exact
+    /// integer, while numeric ID inputs remain limited to the 64-bit ranges.
+    LargeJsonInteger(Cow<'a, str>),
+    /// A transport number. Integral values can coerce to Int within its range
+    /// or to ID when their absolute value is less than 2^53.
     Float(f64),
     /// A GraphQL float literal, retaining its syntax for custom scalar parsing.
     FloatLiteral(f64),
@@ -143,6 +147,21 @@ pub enum Value<'a> {
     Cached(crate::wiring::input::ScalarRef),
 }
 
+// Shared by the borrowed wire decoder and the JSON DOM provider after the
+// ordinary signed and unsigned 64-bit integer paths.
+pub(super) fn json_number(text: Cow<'_, str>) -> Value<'_> {
+    if text == "-0" {
+        return Value::Int(0);
+    }
+    if !text.contains(['.', 'e', 'E']) {
+        return Value::LargeJsonInteger(text);
+    }
+    match text.parse::<f64>() {
+        Ok(number) if number.is_finite() => Value::Float(number),
+        _ => Value::Invalid,
+    }
+}
+
 /// Borrow text and object keys from a JSON value without applying schema coercion.
 pub fn from_json(value: &serde_json::Value) -> Value<'_> {
     match value {
@@ -155,7 +174,7 @@ pub fn from_json(value: &serde_json::Value) -> Value<'_> {
             } else if let Some(value) = value.as_u64() {
                 Value::Int(value.into())
             } else {
-                value.as_f64().map_or(Value::Invalid, Value::Float)
+                json_number(Cow::Borrowed(value.as_str()))
             }
         }
         serde_json::Value::Array(values) => Value::List(values.iter().map(from_json).collect()),

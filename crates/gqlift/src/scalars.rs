@@ -18,15 +18,19 @@ pub use string::{BoundedString, MaxLengthString, MinLengthString};
 
 use crate::scalar::{Error, Scalar, Value};
 
+// At 2^53 adjacent integers can already round to the same float.
+pub(crate) fn safe_integer(value: f64) -> bool {
+    value.abs() < 9_007_199_254_740_992.0 && value.fract() == 0.0
+}
+
 fn integer_number(value: f64) -> Result<Value<'static>, Error> {
     if !value.is_finite() {
         return Err(Error::NonfiniteFloat);
     }
-    // This half-open interval avoids rounding i128::MAX up to 2^127.
-    if value.fract() == 0.0 && (-2_f64.powi(127)..2_f64.powi(127)).contains(&value) {
+    if safe_integer(value) {
         #[allow(
             clippy::cast_possible_truncation,
-            reason = "Finite integral values are checked against the exact i128 limits."
+            reason = "Only safe integral floats reach this conversion."
         )]
         Ok(Value::Integer(value as i128))
     } else {

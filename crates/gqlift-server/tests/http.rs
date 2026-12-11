@@ -807,6 +807,117 @@ fn registered_name_requests_require_explicit_opt_in() {
 }
 
 #[test]
+fn custom_scalar_variables_preserve_integer_tokens_in_both_providers() {
+    use gqlift::scalars::{BoundedI64, BoundedU64, serde_json::Json};
+    use input::{NoCache, parse_custom_cached};
+
+    type Signed = BoundedI64<{ i64::MIN }, { i64::MAX }>;
+    type Unsigned = BoundedU64<0, { u64::MAX }>;
+    for token in [
+        "-9223372036854775809",
+        "18446744073709551616",
+        "170141183460469231731687303715884105728",
+    ] {
+        let body = format!(r#"{{"x":{token},"nested":{{"items":[{token}]}}}}"#);
+        let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
+        let json: Json = serde_json::from_str(&body).unwrap();
+        for provider in [&raw as &dyn VariableValues, &json] {
+            let Input::Value(value) = provider.get("x").unwrap() else {
+                panic!()
+            };
+            for error in [
+                parse_custom_cached::<Signed>(value.clone(), &NoCache).unwrap_err(),
+                parse_custom_cached::<Unsigned>(value.clone(), &NoCache).unwrap_err(),
+                parse_custom_cached::<Json>(value, &NoCache).unwrap_err(),
+            ] {
+                assert_eq!(error.code(), "scalar_range", "{token}");
+            }
+            let Input::Value(nested) = provider.get("nested").unwrap() else {
+                panic!()
+            };
+            let error = parse_custom_cached::<Json>(nested, &NoCache).unwrap_err();
+            assert_eq!(error.code(), "scalar_range");
+            assert_eq!(
+                error.path(),
+                &[
+                    gqlift::PathSegment::OwnedField("items".into()),
+                    gqlift::PathSegment::Index(0)
+                ]
+            );
+        }
+    }
+
+    let body = r#"{"min":-9223372036854775808,"max":18446744073709551615,"unsafe":9007199254740993.0,"safe":9007199254740991.0,"nested":[1.25,1e20,18446744073709551615]}"#;
+    let raw: gqlift_server::JsonVariables = serde_json::from_str(body).unwrap();
+    let json: Json = serde_json::from_str(body).unwrap();
+    for provider in [&raw as &dyn VariableValues, &json] {
+        let get = |name| match provider.get(name).unwrap() {
+            Input::Value(value) => value,
+            _ => panic!("missing {name}"),
+        };
+        assert_eq!(
+            parse_custom_cached::<Signed>(get("min"), &NoCache)
+                .unwrap()
+                .get(),
+            i64::MIN
+        );
+        assert_eq!(
+            parse_custom_cached::<Unsigned>(get("max"), &NoCache)
+                .unwrap()
+                .get(),
+            u64::MAX
+        );
+        assert!(parse_custom_cached::<Signed>(get("unsafe"), &NoCache).is_err());
+        assert!(parse_custom_cached::<Unsigned>(get("unsafe"), &NoCache).is_err());
+        assert_eq!(
+            parse_custom_cached::<Signed>(get("safe"), &NoCache)
+                .unwrap()
+                .get(),
+            9_007_199_254_740_991
+        );
+        let nested = parse_custom_cached::<Json>(get("nested"), &NoCache).unwrap();
+        assert_eq!(nested[0].as_f64(), Some(1.25));
+        assert_eq!(nested[1].as_f64(), Some(1e20));
+        assert_eq!(nested[2].as_u64(), Some(u64::MAX));
+    }
+}
+
+#[test]
+fn id_variables_reject_ambiguous_floats_and_preserve_exact_digits() {
+    let definitions = [input::Variable {
+        name: "x",
+        ty: Type::Scalar(Scalar::Id),
+        default: Expr::Missing,
+    }];
+    for (token, expected) in [
+        ("18446744073709551616", None),
+        ("18446744073709551617", None),
+        ("-9223372036854775809", None),
+        ("9007199254740992.0", None),
+        ("-9007199254740992.0", None),
+        ("9007199254740991.0", Some("9007199254740991")),
+        ("9007199254740993", Some("9007199254740993")),
+        ("18446744073709551615", Some("18446744073709551615")),
+        (r#""18446744073709551617""#, Some("18446744073709551617")),
+    ] {
+        let variables = format!(r#"{{"x":{token}}}"#);
+        let raw: gqlift_server::JsonVariables = serde_json::from_str(&variables).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&variables).unwrap();
+        for provider in [&raw as &dyn VariableValues, &json] {
+            let result = input::decode_variables(&definitions, provider);
+            if let Some(expected) = expected {
+                assert_matches!(
+                    &result.unwrap()[..],
+                    [Input::Value(Value::Text(id))] if id == expected
+                );
+            } else {
+                assert_eq!(result.unwrap_err().code(), "input_type", "{token}");
+            }
+        }
+    }
+}
+
+#[test]
 fn raw_and_basic_json_variables_apply_the_same_numeric_and_nested_rules() {
     for (scalar, text) in [
         (Scalar::Int, "2147483647"),
@@ -1101,6 +1212,24 @@ fn response_cache_encoding_rounds_down_and_keeps_errors_uncacheable() {
             assert_eq!(response.cache_control(), "no-store");
         }
     }
+}
+
+#[test]
+fn get_parameters_reject_invalid_utf8_and_preserve_real_replacement_characters() {
+    use gqlift_server::http::get_envelope;
+    for parameters in [
+        "que%FFry=x",
+        "query=hello+%FF",
+        "operationName=%C3",
+        "variables=%7B%22id%22%3A%22%FF%22%7D",
+    ] {
+        let error = get_envelope(parameters, MediaType::Graphql).unwrap_err();
+        assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(error.body_str().unwrap().contains("invalid_request"));
+    }
+    let body = get_envelope("query=%EF%BF%BD+%2B", MediaType::Graphql).unwrap();
+    let request = Request::decode(&body, MediaType::Graphql).unwrap();
+    assert_eq!(request.query.as_deref(), Some("� +"));
 }
 
 #[test]

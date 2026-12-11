@@ -21,7 +21,7 @@ fn scalar_value<'a>(
         Value::Null => scalar::Value::Null,
         Value::Text(value) | Value::StringLiteral(value) => scalar::Value::String(value),
         Value::Int(value) => scalar::Value::Integer(value),
-        Value::IntegerText(value) => scalar::Value::Integer(
+        Value::IntegerText(value) | Value::LargeJsonInteger(value) => scalar::Value::Integer(
             value
                 .parse()
                 .map_err(|_| InputError::new(InputErrorKind::ScalarRange))?,
@@ -158,7 +158,7 @@ fn wire(value: scalar::Value<'_>) -> Result<Value<'_>, InputError> {
 // Normalize integer digits once while retaining transport/literal float kinds.
 fn prepare(value: &mut Value<'_>) -> Result<(), InputError> {
     match value {
-        Value::IntegerText(text) => {
+        Value::IntegerText(text) | Value::LargeJsonInteger(text) => {
             *value = Value::Int(
                 text.parse()
                     .map_err(|_| InputError::new(InputErrorKind::ScalarRange))?,
@@ -190,6 +190,7 @@ fn borrowed<'a>(value: &'a Value<'_>) -> Value<'a> {
         Value::StringLiteral(text) => Value::StringLiteral(Cow::Borrowed(text)),
         Value::Enum(text) => Value::Enum(Cow::Borrowed(text)),
         Value::IntegerText(text) => Value::IntegerText(Cow::Borrowed(text)),
+        Value::LargeJsonInteger(text) => Value::LargeJsonInteger(Cow::Borrowed(text)),
         Value::Int(value) => Value::Int(*value),
         Value::Float(value) => Value::Float(*value),
         Value::FloatLiteral(value) => Value::FloatLiteral(*value),

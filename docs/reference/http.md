@@ -55,12 +55,23 @@ overriding a single field on a route.
 | `extensions` | Object | Accepted and ignored (APQ is not implemented). |
 | `onError` | String | Experimental `PROPAGATE` (default) or `NULL`; see [error behavior](errors.md#client-selected-error-behavior-onerror). |
 
+For `ID` variables, send large identifiers as strings. Exact JSON integers in
+the signed or unsigned 64-bit range retain their digits. Numbers decoded as
+floating point must be integral and have an absolute value below 2^53 to
+prevent rounding two different IDs to the same value.
+
+The same floating-point limit applies to Gqlift's bounded integer scalars.
+The JSON and JSON object scalars reject integer tokens outside the signed
+and unsigned 64-bit ranges, including in nested arrays and objects. Decimal
+and exponent tokens use floating-point semantics.
+
 ### GET and HEAD
 
 Mount GET and POST on the same handler with `post(graphql).get(graphql)`.
 
 - Reads form-encoded `query`, `operationName`, `variables` (JSON object), and
   `extensions` (JSON object) from the URL query string.
+- Rejects invalid UTF-8 in decoded parameter names and GraphQL parameter values.
 - Rejects mutations with HTTP 405 and `Allow: POST` before any resolver runs.
 - Rejects subscriptions; streaming uses an SSE or WebSocket endpoint.
 - `HEAD` runs the same query path and strips the body while preserving headers.

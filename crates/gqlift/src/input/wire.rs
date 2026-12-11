@@ -10,29 +10,46 @@ use serde::{
 use super::{Input, Value};
 
 // A local wrapper makes map keys borrow unescaped input, just like string values.
-struct Key<'a>(Cow<'a, str>);
+enum Key<'a> {
+    Field(Cow<'a, str>),
+    Number,
+}
 impl<'de> Deserialize<'de> for Key<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct KeyVisitor;
+        // With arbitrary_precision, serde_json delivers numbers as a synthetic
+        // single-entry map. Real JSON keys honor a newtype request, while the
+        // synthetic key directly visits a borrowed string. Distinguish the two
+        // so an object with the marker's spelling stays an object.
+        struct KeyVisitor(bool);
         impl<'de> Visitor<'de> for KeyVisitor {
             type Value = Key<'de>;
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
                 formatter.write_str("an object key")
             }
+            fn visit_newtype_struct<D: Deserializer<'de>>(
+                self,
+                de: D,
+            ) -> Result<Self::Value, D::Error> {
+                de.deserialize_str(KeyVisitor(true))
+            }
             fn visit_borrowed_str<E: serde::de::Error>(
                 self,
                 value: &'de str,
             ) -> Result<Self::Value, E> {
-                Ok(Key(Cow::Borrowed(value)))
+                if !self.0 && value == "$serde_json::private::Number" {
+                    Ok(Key::Number)
+                } else {
+                    Ok(Key::Field(Cow::Borrowed(value)))
+                }
             }
             fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                Ok(Key(Cow::Owned(value.to_owned())))
+                Ok(Key::Field(Cow::Owned(value.to_owned())))
             }
             fn visit_string<E: serde::de::Error>(self, value: String) -> Result<Self::Value, E> {
-                Ok(Key(Cow::Owned(value)))
+                Ok(Key::Field(Cow::Owned(value)))
             }
         }
-        deserializer.deserialize_str(KeyVisitor)
+        deserializer.deserialize_newtype_struct("Key", KeyVisitor(false))
     }
 }
 
@@ -86,7 +103,11 @@ impl<'de> Deserialize<'de> for Value<'de> {
 
                 let mut fields: Vec<(Cow<'de, str>, Input<Value<'de>>)> = Vec::new();
                 let mut indices: Option<HashMap<Cow<'de, str>, usize>> = None;
-                while let Some((Key(key), value)) = map.next_entry::<Key<'de>, Value<'de>>()? {
+                while let Some(key) = map.next_key::<Key<'de>>()? {
+                    let Key::Field(key) = key else {
+                        return Ok(super::value::json_number(Cow::Owned(map.next_value()?)));
+                    };
+                    let value = map.next_value::<Value<'de>>()?;
                     // Match the existing JSON API's last-value-wins behavior without
                     // degrading to O(n^2) on large objects.
                     if let Some(index) = &mut indices {
@@ -131,6 +152,7 @@ impl Value<'_> {
             Self::StringLiteral(text) => Value::StringLiteral(Cow::Owned(text.into_owned())),
             Self::Enum(text) => Value::Enum(Cow::Owned(text.into_owned())),
             Self::IntegerText(text) => Value::IntegerText(Cow::Owned(text.into_owned())),
+            Self::LargeJsonInteger(text) => Value::LargeJsonInteger(Cow::Owned(text.into_owned())),
             Self::Int(value) => Value::Int(value),
             Self::Float(value) => Value::Float(value),
             Self::FloatLiteral(value) => Value::FloatLiteral(value),
@@ -155,6 +177,16 @@ mod tests {
     use std::fmt::Write;
 
     use super::*;
+
+    #[test]
+    fn number_marker_in_a_real_object_is_a_field() {
+        let json = r#"{"$serde_json::private::Number":"123.5"}"#;
+        let Value::Object(fields) = serde_json::from_str::<Value<'_>>(json).unwrap() else {
+            panic!("expected object");
+        };
+        assert_eq!(fields[0].0, "$serde_json::private::Number");
+        assert!(matches!(&fields[0].1, Input::Value(Value::Text(text)) if text == "123.5"));
+    }
 
     #[test]
     fn small_object_deduplicates_with_last_value_wins_and_preserves_order() {

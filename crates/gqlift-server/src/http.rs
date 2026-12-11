@@ -63,6 +63,20 @@ pub fn merge_vary(
     Ok(())
 }
 
+fn decode_parameter(raw: &str, media: MediaType) -> Result<Cow<'_, str>, Response> {
+    let invalid = |_| media.invalid_request("Expected UTF-8 in GraphQL URL parameters.");
+    // Replace form spaces before decoding so %2B remains a literal plus.
+    if raw.contains('+') {
+        return percent_encoding::percent_decode_str(&raw.replace('+', " "))
+            .decode_utf8()
+            .map(|value| Cow::Owned(value.into_owned()))
+            .map_err(invalid);
+    }
+    percent_encoding::percent_decode_str(raw)
+        .decode_utf8()
+        .map_err(invalid)
+}
+
 /// Normalize URL parameters into an owned JSON envelope for borrowed decoding.
 ///
 /// Uses form URL decoding (`+` is a space). Unknown parameters are ignored;
@@ -71,7 +85,7 @@ pub fn merge_vary(
 /// to enforce query-only execution. URI size limits belong to the HTTP server.
 ///
 /// # Errors
-/// Returns an invalid-request response for duplicates or invalid JSON parameters.
+/// Returns an invalid-request response for duplicates, invalid UTF-8 or invalid JSON.
 #[allow(
     clippy::missing_panics_doc,
     reason = "Strings and validated raw JSON serialize infallibly into Vec."
@@ -79,7 +93,9 @@ pub fn merge_vary(
 pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Response> {
     let mut fields = std::collections::BTreeMap::new();
     let mut seen = std::collections::BTreeSet::new();
-    for (name, value) in form_urlencoded::parse(parameters.as_bytes()) {
+    for pair in parameters.split('&') {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let name = decode_parameter(name, media)?;
         let key = match name.as_ref() {
             "query" => "query",
             "operationName" => "operationName",
@@ -91,6 +107,7 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
         if !seen.insert(key) {
             return Err(media.invalid_request("Duplicate GraphQL URL parameter."));
         }
+        let value = decode_parameter(value, media)?;
         if key != "query" && key != "onError" && value.is_empty() {
             continue;
         }
