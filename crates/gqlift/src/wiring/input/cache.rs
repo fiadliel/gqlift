@@ -2,7 +2,7 @@
 
 use snafu::Snafu;
 
-use super::{Codec, CustomScalar, Input, InputError, Value};
+use super::{Codec, CustomScalar, Input, InputError, InputErrorKind, Value};
 use crate::{PathSegment, scalar};
 
 /// A reference into the current binding's generated scalar columns.
@@ -135,7 +135,7 @@ impl<'a, N: super::IntoInput<'a>, V: super::Decode<'a>, S> CachedDecode<'a, S>
 impl<'a, C: CachedDecode<'a, S>, S> CachedDecode<'a, S> for super::List<C> {
     fn decode_cached(value: Value<'a>, scalars: &S) -> Result<Self::Coerced, InputError> {
         let Value::List(values) = value else {
-            return Err(InputError::new("input_type"));
+            return Err(InputError::new(InputErrorKind::Type));
         };
         let mut decoded = Vec::with_capacity(values.len());
         for (index, value) in values.into_iter().enumerate() {
@@ -184,7 +184,7 @@ pub fn required_cached<'a, C: CachedDecode<'a, S>, S>(
 ) -> Result<C::Coerced, InputError> {
     match decode_cached::<C, S>(name, value, scalars)? {
         Input::Value(value) => Ok(value),
-        _ => Err(InputError::new("input_required").under(PathSegment::Field(name))),
+        _ => Err(InputError::new(InputErrorKind::Required).under(PathSegment::Field(name))),
     }
 }
 /// Decode a nullable cached field whose default has already been applied.
@@ -197,7 +197,7 @@ pub fn defaulted_cached<'a, C: CachedDecode<'a, S>, S>(
         Input::Value(value) => Ok(Some(value)),
         Input::Null => Ok(None),
         Input::Missing => {
-            Err(InputError::new("input_missing_default").under(PathSegment::Field(name)))
+            Err(InputError::new(InputErrorKind::MissingDefault).under(PathSegment::Field(name)))
         }
     }
 }

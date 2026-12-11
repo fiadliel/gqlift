@@ -700,7 +700,7 @@ mod tests {
     use crate::{ResolverError, input::InputError};
 
     fn sample_input_error() -> InputError {
-        InputError::new("invalid_argument")
+        InputError::invalid("invalid_argument")
     }
 
     #[test]

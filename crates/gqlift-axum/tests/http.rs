@@ -15,7 +15,7 @@ use axum::{
 };
 use gqlift::{
     ResolverContext,
-    input::{Input, InputError, Value, VariableValues},
+    input::{Input, InputError, InputErrorKind, Value, VariableValues},
     operation::{self, Error, ExecutionResult, ExecutionStatus, Registered},
     schema::Executable,
 };
@@ -86,7 +86,7 @@ impl<'a> Executable<Api<'a>> for TestSchema {
             .map_err(|source| Error::Input { source })?
         else {
             return Err(Error::Input {
-                source: InputError::new("input_non_null"),
+                source: InputError::new(InputErrorKind::NonNull),
             });
         };
         if value == "pending" {

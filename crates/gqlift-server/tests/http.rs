@@ -621,11 +621,12 @@ fn variable_error_paths_distinguish_variables_and_preserve_nested_locations() {
             );
             assert_matches!(body["errors"][0].get("path"), None);
         }
-        let error = input::InputError::new("variables_object");
+        let error = input::InputError::new(input::InputErrorKind::VariablesObject);
         let response = media.input_error(&error);
         let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
         assert_matches!(body["errors"][0]["extensions"].get("inputPath"), None);
-        let error = input::InputError::new("input_non_null").under(PathSegment::Field("required"));
+        let error = input::InputError::new(input::InputErrorKind::NonNull)
+            .under(PathSegment::Field("required"));
         let response = media.input_error(&error);
         let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
         assert_eq!(

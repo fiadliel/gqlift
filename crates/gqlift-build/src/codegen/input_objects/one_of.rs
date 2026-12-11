@@ -146,7 +146,7 @@ pub(super) fn generate(cx: Context<'_>) -> Result<(TokenStream, TokenStream, Tok
         impl<'a> ::gqlift::wiring::input::CachedDecode<'a, super::super::__gqlift_scalar_inputs::Store<'a>> for #codec {
             fn decode_cached(value: ::gqlift::input::Value<'a>, scalar_cache: &super::super::__gqlift_scalar_inputs::Store<'a>) -> ::std::result::Result<Self::Coerced, ::gqlift::input::InputError> {
                 let ::gqlift::input::Value::Object(mut fields) = value else {
-                    return ::std::result::Result::Err(::gqlift::input::InputError::new("input_type"));
+                    return ::std::result::Result::Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::Type));
                 };
                 debug_assert_eq!(fields.len(), 1, "validated OneOf field count");
                 let (name, value) = fields.pop().expect("validated OneOf field");

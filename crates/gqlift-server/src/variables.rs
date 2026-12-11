@@ -1,6 +1,6 @@
 use std::{borrow::Cow, collections::HashMap, fmt};
 
-use gqlift::input::{Input, InputError, Value, VariableValues};
+use gqlift::input::{Input, InputError, InputErrorKind, Value, VariableValues};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor},
@@ -81,7 +81,7 @@ impl VariableValues for JsonVariables<'_> {
                 value => Input::Value(value),
             })
             .map_err(|_| {
-                InputError::new("invalid_json")
+                InputError::new(InputErrorKind::InvalidJson)
                     .under(gqlift::PathSegment::OwnedField(name.to_owned()))
             })
     }

@@ -1,6 +1,8 @@
 //! Coercion descriptors and binding machinery used by generated code.
 
-pub use crate::input::{EnumParseError, Input, InputError, Value, VariableValues, from_json};
+pub use crate::input::{
+    EnumParseError, Input, InputError, InputErrorKind, Value, VariableValues, from_json,
+};
 
 mod binding;
 mod cache;

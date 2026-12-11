@@ -3,7 +3,8 @@
 use std::borrow::Cow;
 
 use super::{
-    Expr, Input, InputError, Object, Scalar, ScalarCache, TypeKind, TypeShape, Value, cache,
+    Expr, Input, InputError, InputErrorKind, Object, Scalar, ScalarCache, TypeKind, TypeShape,
+    Value, cache,
 };
 use crate::PathSegment;
 
@@ -51,7 +52,7 @@ fn coerce_object<'a, const GRAPHQL: bool>(
     let mut provided = std::collections::BTreeMap::new();
     for (name, value) in fields {
         if provided.insert(name.clone(), value).is_some() {
-            return Err(InputError::new("input_duplicate_field")
+            return Err(InputError::new(InputErrorKind::DuplicateField)
                 .under(PathSegment::OwnedField(name.into_owned())));
         }
     }
@@ -59,18 +60,20 @@ fn coerce_object<'a, const GRAPHQL: bool>(
         // Count supplied keys before resolving Missing entries from variables.
         // Cardinality errors take precedence over unknown-field errors.
         if provided.len() != 1 {
-            return Err(InputError::new("input_one_of"));
+            return Err(InputError::new(InputErrorKind::OneOf));
         }
         let (name, value) = provided.into_iter().next().expect("one OneOf field");
         let Some(field) = definition.fields.iter().find(|field| field.name == name) else {
-            return Err(InputError::new("input_unknown_field")
+            return Err(InputError::new(InputErrorKind::UnknownField)
                 .under(PathSegment::OwnedField(name.into_owned())));
         };
         if matches!(
             value,
             Input::Missing | Input::Null | Input::Value(Value::Null)
         ) {
-            return Err(InputError::new("input_non_null").under(PathSegment::Field(field.name)));
+            return Err(
+                InputError::new(InputErrorKind::NonNull).under(PathSegment::Field(field.name))
+            );
         }
         let value = coerce_input_with_policy::<GRAPHQL>(
             field.name,
@@ -84,7 +87,9 @@ fn coerce_object<'a, const GRAPHQL: bool>(
             value,
             Input::Missing | Input::Null | Input::Value(Value::Null)
         ) {
-            return Err(InputError::new("input_non_null").under(PathSegment::Field(field.name)));
+            return Err(
+                InputError::new(InputErrorKind::NonNull).under(PathSegment::Field(field.name))
+            );
         }
         return Ok(Value::Object(vec![(Cow::Borrowed(field.name), value)]));
     }
@@ -102,7 +107,7 @@ fn coerce_object<'a, const GRAPHQL: bool>(
         fields.push((Cow::Borrowed(field.name), value));
     }
     if let Some((name, _)) = provided.into_iter().next() {
-        return Err(InputError::new("input_unknown_field")
+        return Err(InputError::new(InputErrorKind::UnknownField)
             .under(PathSegment::OwnedField(name.into_owned())));
     }
     Ok(Value::Object(fields))
@@ -120,7 +125,7 @@ fn coerce<'a, const GRAPHQL: bool>(
         };
     }
     if matches!(value, Value::Null) {
-        return Err(InputError::new("input_non_null"));
+        return Err(InputError::new(InputErrorKind::NonNull));
     }
     if let TypeKind::List(item) = ty.kind() {
         let mut values = match value {
@@ -164,7 +169,7 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
             if definition.values.contains(&value.as_ref()) {
                 Ok(Value::Enum(value))
             } else {
-                Err(InputError::new("input_enum_value"))
+                Err(InputError::new(InputErrorKind::EnumValue))
             }
         }
         (
@@ -176,15 +181,15 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         (TypeKind::Scalar(Scalar::Int), Value::IntegerText(value)) => value
             .parse::<i32>()
             .map(|value| Value::Int(value.into()))
-            .map_err(|_| InputError::new("input_int_range")),
+            .map_err(|_| InputError::new(InputErrorKind::IntRange)),
         (TypeKind::Scalar(Scalar::Float), Value::IntegerText(value)) => {
             let value = value
                 .parse::<f64>()
-                .map_err(|_| InputError::new("input_type"))?;
+                .map_err(|_| InputError::new(InputErrorKind::Type))?;
             if value.is_finite() {
                 Ok(Value::Float(value))
             } else {
-                Err(InputError::new("input_type"))
+                Err(InputError::new(InputErrorKind::Type))
             }
         }
         (TypeKind::Scalar(Scalar::Id), Value::Int(value)) => {
@@ -204,12 +209,12 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         }
         (TypeKind::Scalar(Scalar::Int), Value::Int(value)) => i32::try_from(value)
             .map(|value| Value::Int(value.into()))
-            .map_err(|_| InputError::new("input_int_range")),
+            .map_err(|_| InputError::new(InputErrorKind::IntRange)),
         (TypeKind::Scalar(Scalar::Int), Value::Float(value))
             if value.is_finite() && value.fract() == 0.0 =>
         {
             if value < i32::MIN.into() || value > i32::MAX.into() {
-                Err(InputError::new("input_int_range"))
+                Err(InputError::new(InputErrorKind::IntRange))
             } else {
                 // The guard and range check guarantee an exact integral conversion.
                 #[allow(clippy::cast_possible_truncation)]
@@ -286,7 +291,7 @@ fn coerce_present<'a, const GRAPHQL: bool>(
 ) -> Result<Input<Value<'a>>, InputError> {
     let result = match value {
         Input::Missing if matches!(ty.kind(), TypeKind::Nullable(_)) => Ok(Input::Missing),
-        Input::Missing => Err(InputError::new("input_required")),
+        Input::Missing => Err(InputError::new(InputErrorKind::Required)),
         Input::Null => coerce::<GRAPHQL>(ty, Value::Null, scalars).map(|_| Input::Null),
         Input::Value(value) => coerce::<GRAPHQL>(ty, value, scalars).map(Input::Value),
     };

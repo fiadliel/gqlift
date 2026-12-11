@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use gqlift::{
     PathSegment,
     contract::{OperationType, TextEncoding},
-    input::{Input, InputError, Value, VariableValues},
+    input::{Input, InputError, InputErrorKind, Value, VariableValues},
     wiring::input::{Scalar, Type},
 };
 use gqlift_http_contract::Source;
@@ -31,7 +31,7 @@ impl<O: OperationType> Endpoint<O> {
         body: Option<&'a Json>,
     ) -> Result<Variables<'a, O>, InputError> {
         if body.is_some_and(|body| !body.is_object()) {
-            return Err(error("variables_object", "body"));
+            return Err(error(InputErrorKind::VariablesObject, "body"));
         }
         self.validate_names("path", path.iter().map(|(name, _)| *name))?;
         self.validate_names("query", query.iter().map(|(name, _)| *name))?;
@@ -49,7 +49,7 @@ impl<O: OperationType> Endpoint<O> {
                 .filter(|(name, _)| *name == parameter.name)
                 .count();
             if parameter.source == Source::Path && count == 0 {
-                return Err(error("input_required", parameter.variable.name));
+                return Err(error(InputErrorKind::Required, parameter.variable.name));
             }
             let repeated = parameter.source == Source::Query
                 && matches!(non_null(parameter.variable.ty), Type::List(_));
@@ -58,10 +58,13 @@ impl<O: OperationType> Endpoint<O> {
                     .iter()
                     .any(|(name, value)| *name == parameter.name && value.is_empty())
             {
-                return Err(error("input_type", parameter.variable.name));
+                return Err(error(InputErrorKind::Type, parameter.variable.name));
             }
             if count > 1 && !repeated {
-                return Err(error("input_duplicate_parameter", parameter.variable.name));
+                return Err(error(
+                    InputError::invalid("input_duplicate_parameter"),
+                    parameter.variable.name,
+                ));
             }
         }
         Ok(Variables {
@@ -88,7 +91,7 @@ impl<O: OperationType> Endpoint<O> {
             })
             .min();
         match unknown {
-            Some(name) => Err(error("input_unknown_parameter", name)
+            Some(name) => Err(error(InputError::invalid("input_unknown_parameter"), name)
                 .under(PathSegment::OwnedField(location.into()))),
             None => Ok(()),
         }
@@ -195,7 +198,7 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
         }
         let result = if parameter.source == Source::QueryJson {
             serde_json::from_str(values.clone().next().unwrap())
-                .map_err(|_| InputError::new("invalid_json"))
+                .map_err(|_| InputError::new(InputErrorKind::InvalidJson))
         } else if let Type::List(item) = non_null(parameter.variable.ty) {
             values
                 .enumerate()
@@ -224,8 +227,8 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
     }
 }
 
-fn error(code: &'static str, name: &str) -> InputError {
-    InputError::new(code).under(PathSegment::OwnedField(name.into()))
+fn error(error: impl Into<InputError>, name: &str) -> InputError {
+    error.into().under(PathSegment::OwnedField(name.into()))
 }
 
 fn parameter_text<'a>(
@@ -241,7 +244,7 @@ fn parameter_text<'a>(
         TextEncoding::Integer => text
             .parse::<i128>()
             .map(Value::Int)
-            .map_err(|_| InputError::new("input_type")),
+            .map_err(|_| InputError::new(InputErrorKind::Type)),
         TextEncoding::Number => parse_text(Type::Scalar(Scalar::Float), text),
         TextEncoding::Boolean => parse_text(Type::Scalar(Scalar::Boolean), text),
     }
@@ -255,18 +258,18 @@ fn parse_text(ty: Type, text: &str) -> Result<Value<'_>, InputError> {
         Type::Scalar(Scalar::Int) => text
             .parse::<i32>()
             .map(|value| Value::Int(value.into()))
-            .map_err(|_| InputError::new("input_type")),
+            .map_err(|_| InputError::new(InputErrorKind::Type)),
         Type::Scalar(Scalar::Float) => text
             .parse::<f64>()
             .ok()
             .filter(|value| value.is_finite())
             .map(Value::Float)
-            .ok_or_else(|| InputError::new("input_type")),
+            .ok_or_else(|| InputError::new(InputErrorKind::Type)),
         Type::Scalar(Scalar::Boolean) => match text {
             "true" => Ok(Value::Boolean(true)),
             "false" => Ok(Value::Boolean(false)),
-            _ => Err(InputError::new("input_type")),
+            _ => Err(InputError::new(InputErrorKind::Type)),
         },
-        _ => Err(InputError::new("input_type")),
+        _ => Err(InputError::new(InputErrorKind::Type)),
     }
 }

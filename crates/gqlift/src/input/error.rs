@@ -6,134 +6,66 @@ use snafu::Snafu;
 
 use crate::PathSegment;
 
-/// The input path and declared variable type shared by input failures.
-#[derive(Clone, Debug, Default)]
-pub struct InputContext {
+/// Input failure. Variable failures prevent execution; argument failures affect
+/// only the selected field and participate in normal output null propagation.
+///
+/// Built-in failures are described by an [`InputErrorKind`]; application input
+/// failures use [`Self::invalid`] with their own code. Read the stable code with
+/// [`Self::code`] and the nested input path with [`Self::path`].
+#[derive(Clone, Debug)]
+pub struct InputError {
+    kind: InputErrorKind,
     path: Vec<PathSegment>,
     variable_type: Option<String>,
 }
 
-/// Input failure. Variable failures prevent execution; argument failures affect
-/// only the selected field and participate in normal output null propagation.
-/// Each variant describes a failure; only conversion and type mismatch failures
-/// have underlying causes. Use [`Self::code`] and [`Self::path`] for metadata.
-#[derive(Clone, Debug, Snafu)]
-pub enum InputError {
+/// The reason an input value was rejected.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum InputErrorKind {
     /// A required input value is missing.
-    #[snafu(display("{}", context.describe("was not provided")))]
-    Required {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    Required,
     /// A non-null input cannot accept null.
-    #[snafu(display("{}", context.describe("must not be null")))]
-    NonNull {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    NonNull,
     /// The value does not name a member of the input enum.
-    #[snafu(display("{}", context.describe("has an unknown enum value")))]
-    EnumValue {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    EnumValue,
     /// GraphQL Int values must be 32-bit signed integers.
-    #[snafu(display("{}", context.describe("must be a 32-bit signed integer")))]
-    IntRange {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    IntRange,
     /// The input object does not declare this field.
-    #[snafu(display("{}", context.describe("contains an unknown field")))]
-    UnknownField {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    UnknownField,
     /// Input object fields must be unique.
-    #[snafu(display("{}", context.describe("contains a duplicate field")))]
-    DuplicateField {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    DuplicateField,
     /// A one-of input requires exactly one non-null field.
-    #[snafu(display("{}", context.describe("must provide exactly one non-null field")))]
-    OneOf {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    OneOf,
     /// The operation does not declare this variable.
-    #[snafu(display("{}", context.describe("was not declared by the operation")))]
-    UnknownVariable {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    UnknownVariable,
     /// Variables must be provided as an object.
-    #[snafu(display("Variables must be provided as an object."))]
-    VariablesObject {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    VariablesObject,
     /// Input must be valid JSON.
-    #[snafu(display("Input must be valid JSON."))]
-    InvalidJson {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    InvalidJson,
     /// The input default value is missing.
-    #[snafu(display("{}", context.describe("is missing its default value")))]
-    MissingDefault {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    MissingDefault,
     /// The value is outside the scalar's supported range.
-    #[snafu(display("{}", context.describe("is outside the scalar's supported range")))]
-    ScalarRange {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    ScalarRange,
+    /// The value has the wrong kind for a scalar.
+    ScalarType,
     /// The operation plan does not match this schema.
-    #[snafu(display("The operation plan does not match this schema."))]
-    SchemaMismatch {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    SchemaMismatch,
     /// The operation directive is not supported.
-    #[snafu(display("The operation directive is not supported."))]
-    UnsupportedOperationDirective {
-        /// Input path and declared variable type.
-        context: InputContext,
-    },
+    UnsupportedOperationDirective,
     /// The value has the wrong input type, without further type information.
-    #[snafu(display("{}", context.describe("has an invalid value")))]
-    Type {
-        /// Input path and declared variable type.
-        context: InputContext,
-        /// Stable diagnostic code (`input_type` or `scalar_type`).
-        code: &'static str,
-    },
+    Type,
     /// A known expected type does not accept the received value kind.
-    #[snafu(display("{}", context.describe("has an invalid value")))]
-    TypeMismatch {
-        /// Input path and declared variable type.
-        context: InputContext,
-        /// Expected GraphQL type and actual input kind.
-        source: Box<InputTypeMismatch>,
-    },
+    TypeMismatch(Box<InputTypeMismatch>),
     /// A codec or input binding failed, retaining its original cause.
-    #[snafu(display("{}", context.describe("has an invalid value")))]
     Conversion {
-        /// Input path and declared variable type.
-        context: InputContext,
         /// Stable diagnostic code supplied by the conversion.
         code: &'static str,
         /// Public conversion explanation and private original cause.
         source: crate::ResolverError,
     },
     /// An application-defined input failure.
-    #[snafu(display("{}", context.describe("is invalid")))]
     Invalid {
-        /// Input path and declared variable type.
-        context: InputContext,
         /// Application diagnostic code.
         code: &'static str,
     },
@@ -149,114 +81,132 @@ pub struct InputTypeMismatch {
     pub actual: &'static str,
 }
 
-impl InputError {
-    /// Construct a failure without a path or underlying conversion cause.
+impl InputErrorKind {
+    /// Stable public diagnostic code.
     #[must_use]
-    pub fn new(code: &'static str) -> Self {
-        let context = InputContext::default();
-        match code {
-            "input_required" => Self::Required { context },
-            "input_non_null" => Self::NonNull { context },
-            "input_enum_value" => Self::EnumValue { context },
-            "input_int_range" => Self::IntRange { context },
-            "input_unknown_field" => Self::UnknownField { context },
-            "input_duplicate_field" => Self::DuplicateField { context },
-            "input_one_of" => Self::OneOf { context },
-            "input_unknown_variable" => Self::UnknownVariable { context },
-            "variables_object" => Self::VariablesObject { context },
-            "invalid_json" => Self::InvalidJson { context },
-            "input_missing_default" => Self::MissingDefault { context },
-            "scalar_range" => Self::ScalarRange { context },
-            "schema_mismatch" => Self::SchemaMismatch { context },
-            "unsupported_operation_directive" => Self::UnsupportedOperationDirective { context },
-            "input_type" | "scalar_type" => Self::Type { context, code },
-            _ => Self::Invalid { context, code },
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Required => "input_required",
+            Self::NonNull => "input_non_null",
+            Self::EnumValue => "input_enum_value",
+            Self::IntRange => "input_int_range",
+            Self::UnknownField => "input_unknown_field",
+            Self::DuplicateField => "input_duplicate_field",
+            Self::OneOf => "input_one_of",
+            Self::UnknownVariable => "input_unknown_variable",
+            Self::VariablesObject => "variables_object",
+            Self::InvalidJson => "invalid_json",
+            Self::MissingDefault => "input_missing_default",
+            Self::ScalarRange => "scalar_range",
+            Self::ScalarType => "scalar_type",
+            Self::SchemaMismatch => "schema_mismatch",
+            Self::UnsupportedOperationDirective => "unsupported_operation_directive",
+            Self::Type | Self::TypeMismatch(_) => "input_type",
+            Self::Conversion { code, .. } | Self::Invalid { code } => code,
         }
+    }
+
+    /// Contextual reason, or a complete message for failures without a path.
+    const fn reason(&self) -> Reason {
+        match self {
+            Self::Required => Reason::Contextual("was not provided"),
+            Self::NonNull => Reason::Contextual("must not be null"),
+            Self::EnumValue => Reason::Contextual("has an unknown enum value"),
+            Self::IntRange => Reason::Contextual("must be a 32-bit signed integer"),
+            Self::UnknownField => Reason::Contextual("contains an unknown field"),
+            Self::DuplicateField => Reason::Contextual("contains a duplicate field"),
+            Self::OneOf => Reason::Contextual("must provide exactly one non-null field"),
+            Self::UnknownVariable => Reason::Contextual("was not declared by the operation"),
+            Self::VariablesObject => Reason::Complete("Variables must be provided as an object."),
+            Self::InvalidJson => Reason::Complete("Input must be valid JSON."),
+            Self::MissingDefault => Reason::Contextual("is missing its default value"),
+            Self::ScalarRange => Reason::Contextual("is outside the scalar's supported range"),
+            Self::SchemaMismatch => {
+                Reason::Complete("The operation plan does not match this schema.")
+            }
+            Self::UnsupportedOperationDirective => {
+                Reason::Complete("The operation directive is not supported.")
+            }
+            Self::Type | Self::ScalarType | Self::TypeMismatch(_) | Self::Conversion { .. } => {
+                Reason::Contextual("has an invalid value")
+            }
+            Self::Invalid { .. } => Reason::Contextual("is invalid"),
+        }
+    }
+
+    /// Public explanation used when an argument failure becomes a field error.
+    const fn public_reason(&self) -> &'static str {
+        match self {
+            Self::Required => "A required input value is missing.",
+            Self::NonNull => "A non-null input cannot accept null.",
+            Self::EnumValue => "The value does not name a member of the input enum.",
+            Self::IntRange => "GraphQL Int values must be 32-bit signed integers.",
+            Self::UnknownField => "The input object does not declare this field.",
+            Self::DuplicateField => "Input object fields must be unique.",
+            Self::OneOf => "A one-of input requires exactly one non-null field.",
+            Self::UnknownVariable => "The operation does not declare this variable.",
+            Self::VariablesObject => "Variables must be provided as an object.",
+            Self::InvalidJson => "Input must be valid JSON.",
+            Self::MissingDefault => "The input default value is missing.",
+            Self::ScalarRange => "The value is outside the scalar's supported range.",
+            Self::SchemaMismatch => "The operation plan does not match this schema.",
+            Self::UnsupportedOperationDirective => "The operation directive is not supported.",
+            Self::Type | Self::ScalarType | Self::TypeMismatch(_) | Self::Conversion { .. } => {
+                "The value does not match the expected input type."
+            }
+            Self::Invalid { .. } => "The input value is invalid.",
+        }
+    }
+}
+
+enum Reason {
+    Contextual(&'static str),
+    Complete(&'static str),
+}
+
+impl From<InputErrorKind> for InputError {
+    fn from(kind: InputErrorKind) -> Self {
+        Self::new(kind)
+    }
+}
+
+impl InputError {
+    /// Construct a built-in failure without a path.
+    #[must_use]
+    pub const fn new(kind: InputErrorKind) -> Self {
+        Self {
+            kind,
+            path: Vec::new(),
+            variable_type: None,
+        }
+    }
+
+    /// Construct an application-defined failure with its own stable code.
+    #[must_use]
+    pub const fn invalid(code: &'static str) -> Self {
+        Self::new(InputErrorKind::Invalid { code })
+    }
+
+    /// The reason this input was rejected.
+    #[must_use]
+    pub const fn kind(&self) -> &InputErrorKind {
+        &self.kind
     }
 
     /// Stable public diagnostic code.
     #[must_use]
     pub const fn code(&self) -> &'static str {
-        match self {
-            Self::Required { .. } => "input_required",
-            Self::NonNull { .. } => "input_non_null",
-            Self::EnumValue { .. } => "input_enum_value",
-            Self::IntRange { .. } => "input_int_range",
-            Self::UnknownField { .. } => "input_unknown_field",
-            Self::DuplicateField { .. } => "input_duplicate_field",
-            Self::OneOf { .. } => "input_one_of",
-            Self::UnknownVariable { .. } => "input_unknown_variable",
-            Self::VariablesObject { .. } => "variables_object",
-            Self::InvalidJson { .. } => "invalid_json",
-            Self::MissingDefault { .. } => "input_missing_default",
-            Self::ScalarRange { .. } => "scalar_range",
-            Self::SchemaMismatch { .. } => "schema_mismatch",
-            Self::UnsupportedOperationDirective { .. } => "unsupported_operation_directive",
-            Self::TypeMismatch { .. } => "input_type",
-            Self::Type { code, .. }
-            | Self::Conversion { code, .. }
-            | Self::Invalid { code, .. } => code,
-        }
+        self.kind.code()
     }
 
     /// Variable or argument name followed by nested fields and list indices.
     #[must_use]
     pub fn path(&self) -> &[PathSegment] {
-        &self.context().path
+        &self.path
     }
 
-    fn context(&self) -> &InputContext {
-        match self {
-            Self::Required { context, .. }
-            | Self::NonNull { context, .. }
-            | Self::EnumValue { context, .. }
-            | Self::IntRange { context, .. }
-            | Self::UnknownField { context, .. }
-            | Self::DuplicateField { context, .. }
-            | Self::OneOf { context, .. }
-            | Self::UnknownVariable { context, .. }
-            | Self::VariablesObject { context, .. }
-            | Self::InvalidJson { context, .. }
-            | Self::MissingDefault { context, .. }
-            | Self::ScalarRange { context, .. }
-            | Self::SchemaMismatch { context, .. }
-            | Self::UnsupportedOperationDirective { context, .. }
-            | Self::Type { context, .. }
-            | Self::TypeMismatch { context, .. }
-            | Self::Conversion { context, .. }
-            | Self::Invalid { context, .. } => context,
-        }
-    }
-
-    fn context_mut(&mut self) -> &mut InputContext {
-        match self {
-            Self::Required { context, .. }
-            | Self::NonNull { context, .. }
-            | Self::EnumValue { context, .. }
-            | Self::IntRange { context, .. }
-            | Self::UnknownField { context, .. }
-            | Self::DuplicateField { context, .. }
-            | Self::OneOf { context, .. }
-            | Self::UnknownVariable { context, .. }
-            | Self::VariablesObject { context, .. }
-            | Self::InvalidJson { context, .. }
-            | Self::MissingDefault { context, .. }
-            | Self::ScalarRange { context, .. }
-            | Self::SchemaMismatch { context, .. }
-            | Self::UnsupportedOperationDirective { context, .. }
-            | Self::Type { context, .. }
-            | Self::TypeMismatch { context, .. }
-            | Self::Conversion { context, .. }
-            | Self::Invalid { context, .. } => context,
-        }
-    }
-
-    pub(crate) fn from_resolver(code: &'static str, source: crate::ResolverError) -> Self {
-        Self::Conversion {
-            context: InputContext::default(),
-            code,
-            source,
-        }
+    pub(crate) const fn from_resolver(code: &'static str, source: crate::ResolverError) -> Self {
+        Self::new(InputErrorKind::Conversion { code, source })
     }
 
     /// Retain a custom scalar conversion failure and its input path.
@@ -271,7 +221,7 @@ impl InputError {
                 .source(error)
                 .build(),
         );
-        failure.context_mut().path = path;
+        failure.path = path;
         failure
     }
 
@@ -292,44 +242,41 @@ impl InputError {
             Value::Invalid => "an invalid input value",
             Value::Cached(_) => "a scalar value",
         };
-        Self::TypeMismatch {
-            context: InputContext::default(),
-            source: Box::new(InputTypeMismatch {
-                expected: crate::wiring::input::TypeDisplay(ty).to_string(),
-                actual,
-            }),
-        }
+        Self::new(InputErrorKind::TypeMismatch(Box::new(InputTypeMismatch {
+            expected: crate::wiring::input::TypeDisplay(ty).to_string(),
+            actual,
+        })))
     }
 
     pub(crate) fn with_expected_type(mut self, ty: &dyn crate::wiring::input::TypeShape) -> Self {
         // Nullable coercion delegates to the inner type. Keep its nullability
         // at this level, without replacing a nested field's type.
-        if self.path().is_empty()
-            && let Self::TypeMismatch { source, .. } = &mut self
+        if self.path.is_empty()
+            && let InputErrorKind::TypeMismatch(mismatch) = &mut self.kind
         {
-            source.expected = crate::wiring::input::TypeDisplay(ty).to_string();
+            mismatch.expected = crate::wiring::input::TypeDisplay(ty).to_string();
         }
         self
     }
 
     pub(crate) fn for_variable(mut self, ty: &dyn crate::wiring::input::TypeShape) -> Self {
-        self.context_mut().variable_type = Some(crate::wiring::input::TypeDisplay(ty).to_string());
+        self.variable_type = Some(crate::wiring::input::TypeDisplay(ty).to_string());
         self
     }
 
     /// Prepend an input field name or list index while retaining the cause.
     #[must_use]
     pub fn under(mut self, segment: PathSegment) -> Self {
-        self.context_mut().path.insert(0, segment);
+        self.path.insert(0, segment);
         self
     }
 
     /// Public codec explanation, or the input diagnostic with type mismatch details.
     #[must_use]
     pub fn message(&self) -> Cow<'_, str> {
-        match self {
-            Self::Conversion { source, .. } => Cow::Borrowed(source.message()),
-            Self::TypeMismatch { source, .. } => Cow::Owned(format!("{self} {source}")),
+        match &self.kind {
+            InputErrorKind::Conversion { source, .. } => Cow::Borrowed(source.message()),
+            InputErrorKind::TypeMismatch(mismatch) => Cow::Owned(format!("{self} {mismatch}")),
             _ => Cow::Owned(self.to_string()),
         }
     }
@@ -338,75 +285,63 @@ impl InputError {
     /// Scalar conversion failures retain their shared payload and cause.
     #[must_use]
     pub fn resolver_error(&self) -> crate::ResolverError {
-        if let Self::Conversion { source, .. } = self {
-            return source.clone();
+        match &self.kind {
+            InputErrorKind::Conversion { source, .. } => source.clone(),
+            InputErrorKind::TypeMismatch(mismatch) => {
+                crate::ResolverError::new(mismatch.to_string(), self.code())
+            }
+            kind => crate::ResolverError::new(kind.public_reason(), self.code()),
         }
-        let reason = match self {
-            Self::Required { .. } => "A required input value is missing.",
-            Self::NonNull { .. } => "A non-null input cannot accept null.",
-            Self::EnumValue { .. } => "The value does not name a member of the input enum.",
-            Self::IntRange { .. } => "GraphQL Int values must be 32-bit signed integers.",
-            Self::UnknownField { .. } => "The input object does not declare this field.",
-            Self::DuplicateField { .. } => "Input object fields must be unique.",
-            Self::OneOf { .. } => "A one-of input requires exactly one non-null field.",
-            Self::UnknownVariable { .. } => "The operation does not declare this variable.",
-            Self::VariablesObject { .. } => "Variables must be provided as an object.",
-            Self::InvalidJson { .. } => "Input must be valid JSON.",
-            Self::MissingDefault { .. } => "The input default value is missing.",
-            Self::ScalarRange { .. } => "The value is outside the scalar's supported range.",
-            Self::SchemaMismatch { .. } => "The operation plan does not match this schema.",
-            Self::UnsupportedOperationDirective { .. } => {
-                "The operation directive is not supported."
-            }
-            Self::Type { .. } => "The value does not match the expected input type.",
-            Self::Invalid { .. } => "The input value is invalid.",
-            Self::TypeMismatch { source, .. } => {
-                return crate::ResolverError::new(source.to_string(), self.code());
-            }
-            Self::Conversion { .. } => {
-                unreachable!("conversion errors return their retained resolver error")
-            }
-        };
-        crate::ResolverError::new(reason, self.code())
     }
 }
 
-impl InputContext {
-    fn describe(&self, reason: &str) -> String {
-        let mut message = String::new();
+impl std::fmt::Display for InputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let reason = match self.kind.reason() {
+            Reason::Complete(message) => return f.write_str(message),
+            Reason::Contextual(reason) => reason,
+        };
         let mut path = self.path.as_slice();
         if let (Some(ty), [name, rest @ ..]) = (&self.variable_type, path) {
             match name {
-                PathSegment::Index(index) => write!(message, "Variable at index {index}"),
+                PathSegment::Index(index) => write!(f, "Variable at index {index}")?,
                 field => write!(
-                    message,
+                    f,
                     "Variable ${}",
                     field.field_name().expect("field segment")
-                ),
+                )?,
             }
-            .unwrap();
-            write!(message, " of type {ty}").unwrap();
+            write!(f, " of type {ty}")?;
             path = rest;
         } else {
-            message.push_str("Input");
+            f.write_str("Input")?;
         }
-        write!(message, " {reason}").unwrap();
+        write!(f, " {reason}")?;
         if !path.is_empty() {
-            message.push_str(" at ");
+            f.write_str(" at ")?;
             for (index, segment) in path.iter().enumerate() {
                 match segment {
-                    PathSegment::Index(index) => write!(message, "[{index}]").unwrap(),
+                    PathSegment::Index(index) => write!(f, "[{index}]")?,
                     field => {
                         if index != 0 {
-                            message.push('.');
+                            f.write_char('.')?;
                         }
-                        message.push_str(field.field_name().expect("field segment"));
+                        f.write_str(field.field_name().expect("field segment"))?;
                     }
                 }
             }
         }
-        message.push('.');
-        message
+        f.write_char('.')
+    }
+}
+
+impl std::error::Error for InputError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.kind {
+            InputErrorKind::TypeMismatch(mismatch) => Some(mismatch.as_ref()),
+            InputErrorKind::Conversion { source, .. } => Some(source),
+            _ => None,
+        }
     }
 }
 

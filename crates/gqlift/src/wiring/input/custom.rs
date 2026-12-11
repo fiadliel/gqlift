@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, marker::PhantomData};
 
-use super::{Input, InputError, ScalarCache, Value};
+use super::{Input, InputError, InputErrorKind, ScalarCache, Value};
 use crate::{PathSegment, scalar};
 
 /// A named custom scalar's shared coercion callback.
@@ -21,9 +21,11 @@ fn scalar_value<'a>(
         Value::Null => scalar::Value::Null,
         Value::Text(value) | Value::StringLiteral(value) => scalar::Value::String(value),
         Value::Int(value) => scalar::Value::Integer(value),
-        Value::IntegerText(value) => {
-            scalar::Value::Integer(value.parse().map_err(|_| InputError::new("scalar_range"))?)
-        }
+        Value::IntegerText(value) => scalar::Value::Integer(
+            value
+                .parse()
+                .map_err(|_| InputError::new(InputErrorKind::ScalarRange))?,
+        ),
         Value::Float(value) | Value::FloatLiteral(value) => {
             if !value.is_finite() {
                 return Err(InputError::from_scalar(scalar::Error::NonfiniteFloat));
@@ -55,7 +57,7 @@ fn scalar_value<'a>(
             }
             scalar::Value::Object(values)
         }
-        _ => return Err(InputError::new("scalar_type")),
+        _ => return Err(InputError::new(InputErrorKind::ScalarType)),
     })
 }
 
@@ -157,7 +159,10 @@ fn wire(value: scalar::Value<'_>) -> Result<Value<'_>, InputError> {
 fn prepare(value: &mut Value<'_>) -> Result<(), InputError> {
     match value {
         Value::IntegerText(text) => {
-            *value = Value::Int(text.parse().map_err(|_| InputError::new("scalar_range"))?);
+            *value = Value::Int(
+                text.parse()
+                    .map_err(|_| InputError::new(InputErrorKind::ScalarRange))?,
+            );
         }
         Value::List(values) => {
             for (index, value) in values.iter_mut().enumerate() {
@@ -268,7 +273,7 @@ impl<'a, C: Codec<'a>> Codec<'a> for List<C> {
     }
     fn decode(value: Value<'a>) -> Result<Self::Coerced, InputError> {
         let Value::List(values) = value else {
-            return Err(InputError::new("input_type"));
+            return Err(InputError::new(InputErrorKind::Type));
         };
         let mut decoded = Vec::with_capacity(values.len());
         for (index, value) in values.into_iter().enumerate() {
@@ -343,7 +348,7 @@ pub fn required_with<'a, C: Codec<'a>>(
 ) -> Result<C::Coerced, InputError> {
     match decode_with::<C>(name, value)? {
         Input::Value(value) => Ok(value),
-        _ => Err(InputError::new("input_required").under(PathSegment::Field(name))),
+        _ => Err(InputError::new(InputErrorKind::Required).under(PathSegment::Field(name))),
     }
 }
 
@@ -356,7 +361,7 @@ pub fn defaulted_with<'a, C: Codec<'a>>(
         Input::Value(value) => Ok(Some(value)),
         Input::Null => Ok(None),
         Input::Missing => {
-            Err(InputError::new("input_missing_default").under(PathSegment::Field(name)))
+            Err(InputError::new(InputErrorKind::MissingDefault).under(PathSegment::Field(name)))
         }
     }
 }

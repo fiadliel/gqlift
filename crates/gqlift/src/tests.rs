@@ -262,10 +262,10 @@ fn structured_output_normalization_encodes_objects_and_rejects_invalid_leaves() 
 fn null_input_errors_end_at_the_contextual_message() {
     use std::error::Error as _;
 
-    let error = input::InputError::new("input_non_null")
+    let error = input::InputError::new(input::InputErrorKind::NonNull)
         .under(PathSegment::Field("name"))
         .for_variable(&input::Type::Scalar(input::Scalar::String));
-    assert_matches!(error, input::InputError::NonNull { .. });
+    assert_matches!(error.kind(), input::InputErrorKind::NonNull);
     assert_eq!(error.code(), "input_non_null");
     assert_eq!(
         error.to_string(),
@@ -284,14 +284,19 @@ fn null_input_errors_end_at_the_contextual_message() {
 fn input_failures_add_readable_reasons_and_preserve_codes() {
     use std::error::Error as _;
 
-    for (code, message) in [
+    for (kind, code, message) in [
         (
+            input::InputErrorKind::Type,
             "input_type",
             "The value does not match the expected input type.",
         ),
-        ("input_required", "A required input value is missing."),
+        (
+            input::InputErrorKind::Required,
+            "input_required",
+            "A required input value is missing.",
+        ),
     ] {
-        let error = input::InputError::new(code)
+        let error = input::InputError::new(kind)
             .under(PathSegment::Field("name"))
             .for_variable(&input::Type::Scalar(input::Scalar::String));
         assert_eq!(error.code(), code);

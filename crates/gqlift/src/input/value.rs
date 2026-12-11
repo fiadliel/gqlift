@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::{Input, InputError};
+use super::{Input, InputError, InputErrorKind};
 
 /// A parser-independent view of supplied JSON variables.
 /// Implementations validate the outer object and materialize only requested values.
@@ -80,14 +80,14 @@ impl VariableValues for serde_json::Value {
     fn validate(&self) -> Result<(), InputError> {
         self.is_object()
             .then_some(())
-            .ok_or_else(|| InputError::new("variables_object"))
+            .ok_or_else(|| InputError::new(InputErrorKind::VariablesObject))
     }
     fn visit_names(
         &self,
         visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         self.as_object()
-            .ok_or_else(|| InputError::new("variables_object"))?
+            .ok_or_else(|| InputError::new(InputErrorKind::VariablesObject))?
             .keys()
             .try_for_each(|name| visit(name))
     }

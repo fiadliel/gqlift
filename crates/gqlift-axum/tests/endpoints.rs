@@ -21,7 +21,7 @@ use gqlift::{
     CachePolicy, ResolverContext,
     contract::{Execute, ExecutionError, Operation, OperationType, ResponseFields},
     execution::{ExecutionBudget, ExecutionLimits},
-    input::{InputError, VariableValues},
+    input::{InputError, InputErrorKind, VariableValues},
 };
 use gqlift_axum::{
     EndpointError, EndpointErrorDetails, EndpointErrorFormat, EndpointErrorKind,
@@ -1272,7 +1272,7 @@ async fn default_execution_errors_hide_private_diagnostics() {
     for (error, expected) in [
         (
             ExecutionError::Input {
-                source: InputError::new("secret_input"),
+                source: InputError::invalid("secret_input"),
             },
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
@@ -1457,7 +1457,7 @@ async fn default_error_metadata_matches_the_actual_responses() {
     for error in [
         EndpointErrorKind::QueryEncoding,
         EndpointErrorKind::Execution(ExecutionError::Input {
-            source: InputError::new("input_required"),
+            source: InputError::new(InputErrorKind::Required),
         }),
         EndpointErrorKind::Execution(ExecutionError::Request {
             source: gqlift::ResolverError::from_code("forbidden"),
@@ -1727,7 +1727,7 @@ async fn resolver_policy_shares_runtime_statuses_and_response_schemas() {
         ),
         (
             EndpointErrorKind::Execution(ExecutionError::Input {
-                source: InputError::new("missing_record"),
+                source: InputError::invalid("missing_record"),
             }),
             StatusCode::UNPROCESSABLE_ENTITY,
         ),

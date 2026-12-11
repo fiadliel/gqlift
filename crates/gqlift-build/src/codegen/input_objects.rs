@@ -339,7 +339,7 @@ pub(super) fn generate(schema: &Schema, emit_reborrow: bool) -> Result<TokenStre
             impl<'a> ::gqlift::wiring::input::CachedDecode<'a, super::super::__gqlift_scalar_inputs::Store<'a>> for #codec {
                 fn decode_cached(value: ::gqlift::input::Value<'a>, scalar_cache: &super::super::__gqlift_scalar_inputs::Store<'a>) -> ::std::result::Result<Self::Coerced, ::gqlift::input::InputError> {
                     let ::gqlift::input::Value::Object(fields) = value else {
-                        return ::std::result::Result::Err(::gqlift::input::InputError::new("input_type"));
+                        return ::std::result::Result::Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::Type));
                     };
                     debug_assert_eq!(fields.len(), #field_count, "validated input object field count");
                     let mut fields = fields.into_iter();

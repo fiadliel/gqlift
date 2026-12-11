@@ -1,8 +1,8 @@
 //! Binding compiled variables and arguments through the shared coercion policy.
 
 use super::{
-    Argument, Expr, Input, InputError, ScalarCache, Type, Value, Variable, VariableValues, cache,
-    coerce_input_cached, expression,
+    Argument, Expr, Input, InputError, InputErrorKind, ScalarCache, Type, Value, Variable,
+    VariableValues, cache, coerce_input_cached, expression,
 };
 
 fn bind<'a>(
@@ -65,10 +65,8 @@ pub fn validate_endpoint_variables(
         Ok(())
     })?;
     match unknown {
-        Some(name) => {
-            Err(InputError::new("input_unknown_variable")
-                .under(crate::PathSegment::OwnedField(name)))
-        }
+        Some(name) => Err(InputError::new(InputErrorKind::UnknownVariable)
+            .under(crate::PathSegment::OwnedField(name))),
         None => Ok(()),
     }
 }

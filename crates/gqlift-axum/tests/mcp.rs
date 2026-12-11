@@ -22,7 +22,7 @@ use gqlift::{
         Documentation, EncodedEndpoint, Execute, ExecutionError, Field, Operation, OperationType,
         ResponseFields, Type, Variant,
     },
-    input::{InputError, VariableValues},
+    input::{InputError, InputErrorKind, VariableValues},
     operation::Kind,
     wiring::input::{Expr, Scalar as InputScalar, Type as InputType, Variable},
 };
@@ -106,8 +106,8 @@ impl OperationType for GreetOp {
         variables.validate()?;
         match variables.get("name")? {
             gqlift::input::Input::Value(gqlift::input::Value::Text(text)) => Ok(text.into_owned()),
-            gqlift::input::Input::Missing => Err(InputError::new("input_required")),
-            _ => Err(InputError::new("input_type")),
+            gqlift::input::Input::Missing => Err(InputError::new(InputErrorKind::Required)),
+            _ => Err(InputError::new(InputErrorKind::Type)),
         }
     }
 }

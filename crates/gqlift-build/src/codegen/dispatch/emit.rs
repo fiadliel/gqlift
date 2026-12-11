@@ -329,7 +329,7 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
         /// Panics if generated argument dispatch is inconsistent with its schema metadata.
         pub fn decode<'a>(plan: &'a ::gqlift::dynamic::Plan, variables: &'a (impl ::gqlift::input::VariableValues + ?Sized)) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             if !::std::ptr::eq(plan.schema(), &raw const METADATA) {
-                return ::std::result::Result::Err(::gqlift::input::InputError::new("schema_mismatch"));
+                return ::std::result::Result::Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::SchemaMismatch));
             }
             let mut scalar_cache = __gqlift_scalar_inputs::Store::default();
             let variables = plan.decode_variables_cached(variables, &mut scalar_cache)?;

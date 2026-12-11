@@ -157,7 +157,7 @@ pub(super) fn generate(
             pub fn __gqlift_reborrow<'a>(&'a self) -> OperationDirective<'a> { match self { #(#reborrows)* } }
         }
         #[doc(hidden)] pub fn decode_operation<'a>(name: &str, values: Vec<::gqlift::input::Input<::gqlift::input::Value<'a>>>, scalar_cache: &mut super::__gqlift_scalar_inputs::Store<'a>) -> Result<OperationDirective<'a>, ::gqlift::input::InputError> {
-            match name { #(#decoders)* _ => Err(::gqlift::input::InputError::new("unsupported_operation_directive")) }
+            match name { #(#decoders)* _ => Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::UnsupportedOperationDirective)) }
         }
         #[doc(hidden)]
         pub fn reborrow_operation<'a>(applications: &'a [ExecutableApplication<'_>]) -> Vec<ExecutableApplication<'a>> {

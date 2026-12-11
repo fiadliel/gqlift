@@ -104,7 +104,7 @@ impl input::VariableValues for SonicVariables<'_> {
                 input::Value::Null => input::Input::Null,
                 value => input::Input::Value(value),
             })
-            .map_err(|_| input::InputError::new("invalid_json"))
+            .map_err(|_| input::InputError::new(input::InputErrorKind::InvalidJson))
     }
 }
 

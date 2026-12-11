@@ -71,8 +71,8 @@ fn terminal_errors_preserve_public_extensions_and_hide_private_causes() {
             }]})
         );
     }
-    let error =
-        gqlift::input::InputError::new("input_non_null").under(gqlift::PathSegment::Field("id"));
+    let error = gqlift::input::InputError::new(gqlift::input::InputErrorKind::NonNull)
+        .under(gqlift::PathSegment::Field("id"));
     let body = sse::subscription_error(&gqlift::subscription::Error::Input { source: error });
     let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(

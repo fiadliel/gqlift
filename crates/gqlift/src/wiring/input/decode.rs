@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::{Input, InputError, Value};
+use super::{Input, InputError, InputErrorKind, Value};
 use crate::PathSegment;
 
 /// Conversion of generated native variable fields to shared input values.
@@ -124,7 +124,7 @@ pub fn defaulted<'a, T: Decode<'a>>(
         Input::Value(value) => Ok(Some(T::decode(value))),
         Input::Null => Ok(None),
         Input::Missing => {
-            Err(InputError::new("input_missing_default").under(PathSegment::Field(name)))
+            Err(InputError::new(InputErrorKind::MissingDefault).under(PathSegment::Field(name)))
         }
     }
 }
