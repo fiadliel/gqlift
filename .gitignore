@@ -2,6 +2,9 @@
 /bench/http/servers/node/node_modules/
 __pycache__/
 /tests/codegen/tests/smith.proptest-regressions
+/tests/codegen/tests/numeric_inputs.proptest-regressions
+/tests/codegen/tests/support/nested_inputs.proptest-regressions
+/tests/codegen/tests/support/hybrid_fuzz.proptest-regressions
 
 /tests/openapi/node_modules/
 /tests/openapi/.generated/

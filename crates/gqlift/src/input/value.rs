@@ -126,16 +126,14 @@ pub enum Value<'a> {
     Int(i128),
     /// Integer token digits retained before schema-specific parsing.
     IntegerText(Cow<'a, str>),
-    /// JSON integer outside i64/u64. Custom scalars can inspect the exact
-    /// integer, while numeric ID inputs remain limited to the 64-bit ranges.
-    LargeJsonInteger(Cow<'a, str>),
+    /// Complete numeric token from a JSON parser. Retain the decimal digits
+    /// until binding can distinguish integer, float and custom scalar inputs.
+    JsonNumber(Cow<'a, str>),
     /// A transport number. Integral values can coerce to Int within its range
     /// or to ID when their absolute value is less than 2^53.
     Float(f64),
-    /// A nonintegral JSON number rounded to an integral f64. Only floating
-    /// point coercion may use the rounded value.
-    RoundedFraction(f64),
-    /// A GraphQL float literal, retaining its syntax for custom scalar parsing.
+    /// An explicitly floating-point value. GraphQL float literals and JSON
+    /// fractions rounded to whole numbers cannot coerce to integers.
     FloatLiteral(f64),
     /// A boolean value.
     Boolean(bool),
@@ -173,21 +171,26 @@ fn is_decimal_integer(text: &str) -> bool {
     }
 }
 
-// Shared by the borrowed wire decoder and the JSON DOM provider after the
-// ordinary signed and unsigned 64-bit integer paths.
-pub(super) fn json_number(text: Cow<'_, str>) -> Value<'_> {
-    if text == "-0" {
-        return Value::Int(0);
-    }
-    if !text.contains(['.', 'e', 'E']) {
-        return Value::LargeJsonInteger(text);
-    }
-    match text.parse::<f64>() {
-        Ok(number) if number.fract() == 0.0 && !is_decimal_integer(&text) => {
-            Value::RoundedFraction(number)
+impl Value<'_> {
+    /// Resolve a JSON token at a scalar boundary. Oversized integer tokens stay
+    /// textual for Float and custom codecs, outside the numeric ID domain.
+    pub(crate) fn resolve_number(self) -> Self {
+        let Self::JsonNumber(text) = self else {
+            return self;
+        };
+        if !text.contains(['.', 'e', 'E']) {
+            return match text.parse::<i128>() {
+                Ok(n) if (i128::from(i64::MIN)..=i128::from(u64::MAX)).contains(&n) => Self::Int(n),
+                _ => Self::JsonNumber(text),
+            };
         }
-        Ok(number) if number.is_finite() => Value::Float(number),
-        _ => Value::Invalid,
+        match text.parse::<f64>() {
+            Ok(number) if number.fract() == 0.0 && !is_decimal_integer(&text) => {
+                Self::FloatLiteral(number)
+            }
+            Ok(number) if number.is_finite() => Self::Float(number),
+            _ => Self::Invalid,
+        }
     }
 }
 
@@ -197,15 +200,7 @@ pub fn from_json(value: &serde_json::Value) -> Value<'_> {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::String(value) => Value::Text(Cow::Borrowed(value)),
         serde_json::Value::Bool(value) => Value::Boolean(*value),
-        serde_json::Value::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                Value::Int(value.into())
-            } else if let Some(value) = value.as_u64() {
-                Value::Int(value.into())
-            } else {
-                json_number(Cow::Borrowed(value.as_str()))
-            }
-        }
+        serde_json::Value::Number(value) => Value::JsonNumber(Cow::Borrowed(value.as_str())),
         serde_json::Value::Array(values) => Value::List(values.iter().map(from_json).collect()),
         serde_json::Value::Object(fields) => Value::Object(
             fields

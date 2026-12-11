@@ -1,11 +1,12 @@
 //! Exercise omission, null and supplied values independently at each level.
 
+#[path = "providers.rs"]
+mod providers;
+
 use std::sync::{LazyLock, atomic::Ordering};
 
 use futures::executor::block_on;
-use gqlift::{
-    ResolverContext, input::VariableValues, schema::Executable, wiring::IntoResolverContext,
-};
+use gqlift::{ResolverContext, schema::Executable, wiring::IntoResolverContext};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -48,8 +49,7 @@ fn presence() -> impl Strategy<Value = Presence> {
 
 fn check(variables: &Value) {
     let text = variables.to_string();
-    let raw: gqlift_server::JsonVariables = serde_json::from_str(&text).unwrap();
-    for provider in [&raw as &dyn VariableValues, variables] {
+    for provider in providers::Providers::parse(&text).all() {
         for dynamic in [false, true] {
             let state = State::default();
             let context = ResolverContext::new(&state, &());
@@ -134,6 +134,8 @@ fn check(variables: &Value) {
 }
 
 proptest! {
+    #![proptest_config(providers::property_config())]
+
     #[test]
     fn nested_presence_and_defaults(
         root in prop_oneof![1 => Just(Presence::Missing), 1 => Just(Presence::Null), 8 => Just(Presence::Supplied)],

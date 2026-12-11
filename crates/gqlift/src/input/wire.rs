@@ -105,7 +105,7 @@ impl<'de> Deserialize<'de> for Value<'de> {
                 let mut indices: Option<HashMap<Cow<'de, str>, usize>> = None;
                 while let Some(key) = map.next_key::<Key<'de>>()? {
                     let Key::Field(key) = key else {
-                        return Ok(super::value::json_number(Cow::Owned(map.next_value()?)));
+                        return Ok(Value::JsonNumber(Cow::Owned(map.next_value()?)));
                     };
                     let value = map.next_value::<Value<'de>>()?;
                     // Match the existing JSON API's last-value-wins behavior without
@@ -152,10 +152,9 @@ impl Value<'_> {
             Self::StringLiteral(text) => Value::StringLiteral(Cow::Owned(text.into_owned())),
             Self::Enum(text) => Value::Enum(Cow::Owned(text.into_owned())),
             Self::IntegerText(text) => Value::IntegerText(Cow::Owned(text.into_owned())),
-            Self::LargeJsonInteger(text) => Value::LargeJsonInteger(Cow::Owned(text.into_owned())),
+            Self::JsonNumber(text) => Value::JsonNumber(Cow::Owned(text.into_owned())),
             Self::Int(value) => Value::Int(value),
             Self::Float(value) => Value::Float(value),
-            Self::RoundedFraction(value) => Value::RoundedFraction(value),
             Self::FloatLiteral(value) => Value::FloatLiteral(value),
             Self::Boolean(value) => Value::Boolean(value),
             Self::List(values) => Value::List(values.into_iter().map(Value::into_owned).collect()),

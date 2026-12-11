@@ -5,6 +5,9 @@
     reason = "Exercise generated asynchronous resolver contracts."
 )]
 
+#[path = "support/providers.rs"]
+mod providers;
+
 use std::{
     assert_matches,
     borrow::Cow,
@@ -447,9 +450,7 @@ fn numeric_literals_and_variables_keep_distinct_coercion_rules() {
         ("18446744073709551616", Err("scalar_range")),
     ] {
         let body = format!(r#"{{"percentage":0,"signed":0,"huge":{token}}}"#);
-        let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
-        let dom: Value = serde_json::from_str(&body).unwrap();
-        for variables in [&raw as &dyn gqlift::input::VariableValues, &dom] {
+        for variables in providers::Providers::parse(&body).all() {
             for dynamic in [false, true] {
                 let result = block_on(execution::run::<schema::Definition, _>(
                     &Api,

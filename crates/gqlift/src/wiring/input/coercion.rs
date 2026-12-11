@@ -159,11 +159,7 @@ fn coerce<'a, const GRAPHQL: bool>(
 // implementation in one place, while allowing inlining into hot binding paths.
 #[inline]
 fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, InputError> {
-    // Built-ins already had literal kinds checked by the GraphQL compiler.
-    let value = match value {
-        Value::FloatLiteral(value) => Value::Float(value),
-        value => value,
-    };
+    let value = value.resolve_number();
     match (ty.kind(), value) {
         (TypeKind::Enum(definition), Value::Enum(value) | Value::Text(value)) => {
             if definition.values.contains(&value.as_ref()) {
@@ -178,17 +174,14 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
         )
         | (TypeKind::Scalar(Scalar::Id), Value::IntegerText(value)) => Ok(Value::Text(value)),
         (TypeKind::Scalar(Scalar::Boolean), value @ Value::Boolean(_)) => Ok(value),
-        (TypeKind::Scalar(Scalar::Int), Value::LargeJsonInteger(_)) => {
+        (TypeKind::Scalar(Scalar::Int), Value::JsonNumber(_)) => {
             Err(InputError::new(InputErrorKind::IntRange))
         }
         (TypeKind::Scalar(Scalar::Int), Value::IntegerText(value)) => value
             .parse::<i32>()
             .map(|value| Value::Int(value.into()))
             .map_err(|_| InputError::new(InputErrorKind::IntRange)),
-        (
-            TypeKind::Scalar(Scalar::Float),
-            Value::IntegerText(value) | Value::LargeJsonInteger(value),
-        ) => {
+        (TypeKind::Scalar(Scalar::Float), Value::IntegerText(value) | Value::JsonNumber(value)) => {
             let value = value
                 .parse::<f64>()
                 .map_err(|_| InputError::new(InputErrorKind::Type))?;
@@ -232,7 +225,7 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
             let value = value as f64;
             Ok(Value::Float(value))
         }
-        (TypeKind::Scalar(Scalar::Float), Value::Float(value) | Value::RoundedFraction(value))
+        (TypeKind::Scalar(Scalar::Float), Value::Float(value) | Value::FloatLiteral(value))
             if value.is_finite() =>
         {
             Ok(Value::Float(value))
