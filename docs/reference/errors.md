@@ -12,11 +12,14 @@ Reference for Gqlift's error types and built-in `extensions.code` values.
 | `LoadError<E>` | `gqlift-loader` | Loader outcome error: `Backend(Arc<E>)`, `MissingRecord`, `Cancelled`, or `Misuse`. Converted to `ResolverError` via `IntoResolverError` or `ResolverError::from_load_error`. |
 | `ExtensionValue` | `gqlift` | Format-neutral extension payload (`Null`, `String`, `Int`, `Float`, `Boolean`, `List`, `Map`). |
 
-`InputError` variants describe failures such as `Required`, `NonNull`, and
-`TypeMismatch`. Read the stable code with `code()` and the nested input path
-with `path()`. `NonNull` and other validation failures end at their contextual
-message. `TypeMismatch` retains the expected type and received kind as a cause;
-`Conversion` retains a codec or binding failure's original cause.
+`InputError::kind()` returns an `InputErrorKind` describing built-in failures
+such as `Required`, `NonNull`, and `TypeMismatch`. Construct one with
+`InputError::new(InputErrorKind::NonNull)`; use `InputError::invalid(code)` for
+an application-defined failure with its own stable code. Read the code with
+`code()` and the nested input path with `path()`. `NonNull` and other
+validation failures end at their contextual message. `TypeMismatch` retains the
+expected type and received kind as a cause; `Conversion` retains a codec or
+binding failure's original cause.
 
 Build-time and runtime validation reports list field/type failures before
 unused-variable and unused-fragment reports. All diagnostics are retained.
