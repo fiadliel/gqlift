@@ -22,6 +22,8 @@ query Literals {
 }
 query InvalidLiteral { optional(value: 0) echo(value: 1) }
 query FloatLiteral { optional(value: 1.0) }
+query ExactHugeLiteral { huge(value: 9007199254740993) }
+query OverflowHugeLiteral { huge(value: 18446744073709551616) }
 query BadOutput { bad badList }
 query RequiredOutput { badRequired echo(value: 1) }
 query Introspection { __type(name: "Percentage") { kind name specifiedByURL } }

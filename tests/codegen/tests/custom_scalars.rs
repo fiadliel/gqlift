@@ -426,6 +426,54 @@ fn exact_boundaries_and_literals_round_trip_on_both_paths() {
 }
 
 #[test]
+fn numeric_literals_and_variables_keep_distinct_coercion_rules() {
+    assert_eq!(
+        both("ExactHugeLiteral", &json!({})),
+        json!({"data":{"huge":9_007_199_254_740_993_u64}})
+    );
+    let overflow = both("OverflowHugeLiteral", &json!({}));
+    assert_eq!(overflow["errors"][0]["extensions"]["code"], "scalar_range");
+    assert_eq!(overflow["errors"][0]["path"], json!(["huge"]));
+    assert_eq!(overflow["data"], Value::Null);
+
+    for (token, expected) in [
+        ("9007199254740991.0", Ok(9_007_199_254_740_991_u64)),
+        ("9007199254740993", Ok(9_007_199_254_740_993)),
+        ("9007199254740993.0", Err("scalar_type")),
+        ("9007199254740993e0", Err("scalar_type")),
+        ("18446744073709551615", Ok(u64::MAX)),
+        ("18446744073709551616", Err("scalar_range")),
+    ] {
+        let body = format!(r#"{{"percentage":0,"signed":0,"huge":{token}}}"#);
+        let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
+        let dom: Value = serde_json::from_str(&body).unwrap();
+        for variables in [&raw as &dyn gqlift::input::VariableValues, &dom] {
+            for dynamic in [false, true] {
+                let result = block_on(execution::run::<schema::Definition, _>(
+                    &Api,
+                    ResolverContext::new(&AtomicUsize::new(0), &()),
+                    dynamic,
+                    OPERATIONS,
+                    "Bounds",
+                    variables,
+                ));
+                match expected {
+                    Ok(value) => {
+                        let response: Value = serde_json::from_slice(&result.unwrap()).unwrap();
+                        assert_eq!(response["data"]["huge"].as_u64(), Some(value), "{token}");
+                    }
+                    Err(code) => {
+                        let error = result.unwrap_err();
+                        assert_eq!(error.code(), code, "{token}");
+                        assert_eq!(serde_json::to_value(error.path()).unwrap(), json!(["huge"]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
     let calls = AtomicUsize::new(0);
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
