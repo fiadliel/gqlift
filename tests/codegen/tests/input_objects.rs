@@ -20,6 +20,9 @@ use gqlift::{
 #[path = "support/execution.rs"]
 mod execution;
 
+#[path = "support/nested_inputs.rs"]
+mod nested_inputs;
+
 #[path = "support/response.rs"]
 mod response;
 use response::encode;
@@ -94,6 +97,7 @@ impl schema::objects::Query for Api {
             "ids": patch_ids(input), "name": presence(&input.name), "status": input.status.map(Status::as_str),
             "addressPresence": presence(&input.address), "address": address.into_option(),
             "tags": input.tags, "requiredDefault": input.required_default,
+            "relatedDefaults": input.related.as_ref().into_option().map(|items| items.iter().map(|item| item.required_default).collect::<Vec<_>>()),
             "home": input.home.as_ref().map(|home| serde_json::json!({"postcode":home.postcode,"country":home.country})),
             "flag": flag.into_option(),
             "fallback": cx.args.fallback.map(|address| address.postcode.as_ref()),

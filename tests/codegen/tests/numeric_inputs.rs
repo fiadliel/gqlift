@@ -75,8 +75,8 @@ fn check_integer(n: i128) {
     }
 }
 
-fn check_integral_float(n: i128, suffix: &str) {
-    let body = format!(r#"{{"n":{n}{suffix}}}"#);
+fn check_integral_float(n: i128, token: &str) {
+    let body = format!(r#"{{"n":{token}}}"#);
     let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
     let dom: Json = serde_json::from_str(&body).unwrap();
     for provider in [&raw as &dyn VariableValues, &dom] {
@@ -100,14 +100,72 @@ fn check_integral_float(n: i128, suffix: &str) {
 
 const BOUNDARIES: [i128; 5] = [0, 1 << 31, 1 << 53, 1 << 63, 1 << 64];
 
+fn check_fraction(token: &str) {
+    let body = format!(r#"{{"n":{token}}}"#);
+    let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
+    let dom: Json = serde_json::from_str(&body).unwrap();
+    for provider in [&raw as &dyn VariableValues, &dom] {
+        let input = provider.get("n").unwrap();
+        let coerce =
+            |scalar| coerce_input("n", &Type::Scalar(scalar), input.clone(), || Input::Missing);
+        for scalar in [Scalar::Int, Scalar::Id] {
+            assert_eq!(coerce(scalar).unwrap_err().code(), "input_type", "{token}");
+        }
+        let expected = token.parse::<f64>().unwrap();
+        assert!(
+            matches!(coerce(Scalar::Float), Ok(Input::Value(Value::Float(f))) if f.to_bits() == expected.to_bits())
+        );
+        let Input::Value(value) = input else {
+            panic!("{token}")
+        };
+        assert_eq!(
+            parse_custom_cached::<Signed>(value.clone(), &NoCache)
+                .unwrap_err()
+                .code(),
+            "scalar_type"
+        );
+        assert_eq!(
+            parse_custom_cached::<Unsigned>(value.clone(), &NoCache)
+                .unwrap_err()
+                .code(),
+            "scalar_type"
+        );
+        let json = parse_custom_cached::<Json>(value, &NoCache).unwrap();
+        assert_eq!(json.as_f64().unwrap().to_bits(), expected.to_bits());
+    }
+}
+
+#[test]
+fn fractional_tokens_that_round_to_integers() {
+    for token in [
+        "2147483647.00000001",
+        "-2147483648.00000001",
+        "9007199254740990.9",
+        "0.99999999999999999",
+        "100000000000000001e-17",
+        "1.00000000000000001e+2",
+        "1e-400",
+    ] {
+        check_fraction(token);
+    }
+}
+
 #[test]
 fn numeric_boundary_neighbors() {
+    for (n, token) in [
+        (0, "-0.0e-400"),
+        (1, "10.00e-1"),
+        (-12, "-1.20e+1"),
+        (5, "0.00500e3"),
+    ] {
+        check_integral_float(n, token);
+    }
     for boundary in BOUNDARIES {
         for offset in -1..=1 {
             for n in [boundary + offset, -boundary + offset] {
                 check_integer(n);
-                check_integral_float(n, ".0");
-                check_integral_float(n, "e0");
+                check_integral_float(n, &format!("{n}.0"));
+                check_integral_float(n, &format!("{n}e0"));
             }
         }
     }
@@ -115,13 +173,29 @@ fn numeric_boundary_neighbors() {
 
 proptest! {
     #[test]
+    fn fractional_boundary_neighbors(
+        boundary in prop::sample::select(BOUNDARIES.to_vec()),
+        offset in -4_i128..=4,
+        negative in any::<bool>(),
+        zeros in 0_usize..=24,
+        digit in 1_u8..=9,
+    ) {
+        let whole = (boundary + offset).abs();
+        let sign = if negative { "-" } else { "" };
+        let fraction = format!("{}{digit}", "0".repeat(zeros));
+        check_fraction(&format!("{sign}{whole}.{fraction}"));
+        let digits = format!("{whole}{fraction}");
+        check_fraction(&format!("{sign}{}e-{}", digits.trim_start_matches('0'), zeros + 1));
+    }
+
+    #[test]
     fn numeric_integer_tokens(n in prop_oneof![
         any::<i128>(),
         (prop::sample::select(BOUNDARIES.to_vec()), -2048_i128..=2048, any::<bool>())
             .prop_map(|(boundary, offset, negative)| if negative { -boundary + offset } else { boundary + offset }),
     ]) {
         check_integer(n);
-        check_integral_float(n, ".0");
-        check_integral_float(n, "e0");
+        check_integral_float(n, &format!("{n}.0"));
+        check_integral_float(n, &format!("{n}e0"));
     }
 }

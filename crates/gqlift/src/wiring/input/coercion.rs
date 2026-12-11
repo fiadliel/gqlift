@@ -232,7 +232,9 @@ fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, In
             let value = value as f64;
             Ok(Value::Float(value))
         }
-        (TypeKind::Scalar(Scalar::Float), Value::Float(value)) if value.is_finite() => {
+        (TypeKind::Scalar(Scalar::Float), Value::Float(value) | Value::RoundedFraction(value))
+            if value.is_finite() =>
+        {
             Ok(Value::Float(value))
         }
         (_, value) => Err(InputError::type_mismatch(ty, &value)),

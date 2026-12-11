@@ -63,7 +63,9 @@ prevent rounding two different IDs to the same value.
 The same floating-point limit applies to Gqlift's bounded integer scalars.
 The JSON and JSON object scalars reject integer tokens outside the signed
 and unsigned 64-bit ranges, including in nested arrays and objects. Decimal
-and exponent tokens use floating-point semantics.
+and exponent tokens use floating-point semantics for JSON and Float. Integer
+and ID coercion reject fractional tokens even when floating-point rounding
+would produce a whole number.
 
 ### GET and HEAD
 

@@ -441,6 +441,8 @@ fn numeric_literals_and_variables_keep_distinct_coercion_rules() {
         ("9007199254740993", Ok(9_007_199_254_740_993)),
         ("9007199254740993.0", Err("scalar_type")),
         ("9007199254740993e0", Err("scalar_type")),
+        ("1.00000000000000001", Err("scalar_type")),
+        ("10.0e-1", Ok(1)),
         ("18446744073709551615", Ok(u64::MAX)),
         ("18446744073709551616", Err("scalar_range")),
     ] {

@@ -155,6 +155,7 @@ impl Value<'_> {
             Self::LargeJsonInteger(text) => Value::LargeJsonInteger(Cow::Owned(text.into_owned())),
             Self::Int(value) => Value::Int(value),
             Self::Float(value) => Value::Float(value),
+            Self::RoundedFraction(value) => Value::RoundedFraction(value),
             Self::FloatLiteral(value) => Value::FloatLiteral(value),
             Self::Boolean(value) => Value::Boolean(value),
             Self::List(values) => Value::List(values.into_iter().map(Value::into_owned).collect()),

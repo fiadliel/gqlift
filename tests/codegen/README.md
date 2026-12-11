@@ -107,12 +107,17 @@ Enums, input objects, custom scalars, and mutations remain outside this Smith
 fixture; their dedicated integration suites cover those matrices.
 
 The separate numeric input suite constructs raw JSON integer, decimal and
-exponent tokens from exact Rust integers. It checks both variable providers
-against the expected values and failures around 2³¹, 2⁵³, 2⁶³ and 2⁶⁴.
+exponent tokens. It checks both variable providers against exact integers
+and fractions around 2³¹, 2⁵³, 2⁶³ and 2⁶⁴, including fractions that round
+to whole numbers in binary floating point.
 The custom scalar fixture also checks literals and variables through both
 registered and interpreted execution.
 
-    cargo test -p gqlift-codegen-tests --test numeric_inputs --test custom_scalars numeric_
+The input object property varies omitted, null and supplied values at the
+variable, field and nested list item levels. It checks values observed by the
+resolver and the paths of errors that prevent execution.
+
+    cargo test -p gqlift-codegen-tests --test numeric_inputs --test custom_scalars --test input_objects -- numeric_ fractional_ nested_presence
 
 Run the Smith property test with its default 256 cases, or select a larger reproducible
 run using Proptest's environment variables:

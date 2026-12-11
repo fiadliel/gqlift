@@ -132,6 +132,9 @@ pub enum Value<'a> {
     /// A transport number. Integral values can coerce to Int within its range
     /// or to ID when their absolute value is less than 2^53.
     Float(f64),
+    /// A nonintegral JSON number rounded to an integral f64. Only floating
+    /// point coercion may use the rounded value.
+    RoundedFraction(f64),
     /// A GraphQL float literal, retaining its syntax for custom scalar parsing.
     FloatLiteral(f64),
     /// A boolean value.
@@ -147,6 +150,29 @@ pub enum Value<'a> {
     Cached(crate::wiring::input::ScalarRef),
 }
 
+// Called only for valid JSON numbers that rounded to integral f64s. Moving
+// the decimal point by the exponent must leave no nonzero fractional digits.
+fn is_decimal_integer(text: &str) -> bool {
+    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let mantissa = mantissa.trim_start_matches('-');
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let fraction = fraction.trim_end_matches('0');
+    let whole_digits = whole.trim_end_matches('0');
+    if fraction.is_empty() && whole_digits.is_empty() {
+        return true;
+    }
+    if let Some(negative) = exponent.strip_prefix('-') {
+        fraction.is_empty()
+            && negative
+                .parse::<usize>()
+                .is_ok_and(|places| places <= whole.len() - whole_digits.len())
+    } else {
+        exponent
+            .parse::<usize>()
+            .is_ok_and(|places| places >= fraction.len())
+    }
+}
+
 // Shared by the borrowed wire decoder and the JSON DOM provider after the
 // ordinary signed and unsigned 64-bit integer paths.
 pub(super) fn json_number(text: Cow<'_, str>) -> Value<'_> {
@@ -157,6 +183,9 @@ pub(super) fn json_number(text: Cow<'_, str>) -> Value<'_> {
         return Value::LargeJsonInteger(text);
     }
     match text.parse::<f64>() {
+        Ok(number) if number.fract() == 0.0 && !is_decimal_integer(&text) => {
+            Value::RoundedFraction(number)
+        }
         Ok(number) if number.is_finite() => Value::Float(number),
         _ => Value::Invalid,
     }

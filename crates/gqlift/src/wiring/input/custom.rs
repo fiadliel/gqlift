@@ -26,7 +26,7 @@ fn scalar_value<'a>(
                 .parse()
                 .map_err(|_| InputError::new(InputErrorKind::ScalarRange))?,
         ),
-        Value::Float(value) | Value::FloatLiteral(value) => {
+        Value::Float(value) | Value::RoundedFraction(value) | Value::FloatLiteral(value) => {
             if !value.is_finite() {
                 return Err(InputError::from_scalar(scalar::Error::NonfiniteFloat));
             }
@@ -193,6 +193,7 @@ fn borrowed<'a>(value: &'a Value<'_>) -> Value<'a> {
         Value::LargeJsonInteger(text) => Value::LargeJsonInteger(Cow::Borrowed(text)),
         Value::Int(value) => Value::Int(*value),
         Value::Float(value) => Value::Float(*value),
+        Value::RoundedFraction(value) => Value::RoundedFraction(*value),
         Value::FloatLiteral(value) => Value::FloatLiteral(*value),
         Value::Boolean(value) => Value::Boolean(*value),
         Value::List(values) => Value::List(values.iter().map(borrowed).collect()),
