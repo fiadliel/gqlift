@@ -12,8 +12,8 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 
 | Method | Type | Default | Behavior |
 | --- | --- | --- | --- |
-| `.schema(path)` | `PathBuf` | Required | Path to the GraphQL SDL file. Tracked with `cargo:rerun-if-changed`. |
-| `.operations(path)` | `Option<PathBuf>` | `None` | Path to named operations compiled into `schema::operations::*`. |
+| `.schema(path)` or `.schemas(paths)` | Path or iterable of paths | Required | One or more SDL files forming the schema. |
+| `.operations(path)` or `.operation_files(paths)` | Path or iterable of paths | None | Named operations and shared fragments compiled into `schema::operations::*`. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
@@ -61,6 +61,41 @@ pub mod schema {
     gqlift::include_schema!();
 }
 ```
+
+### Split inputs by domain
+
+Use an ordered list of paths for either input or both. Choose one setter per
+input. For example, a project can keep root fields and operations alongside
+the code that implements each domain.
+
+```rust,no_run
+fn main() {
+    gqlift_build::Compiler::builder()
+        .schemas(["schema.graphql", "people/schema.graphql", "projects/schema.graphql"])
+        .operation_files([
+            "people/operations.graphql",
+            "projects/operations.graphql",
+            "shared/fragments.graphql",
+        ])
+        .build()
+        .compile_or_exit();
+}
+```
+
+Define `type Query` once. Other files can add root fields with
+`extend type Query` and reference types defined in any schema file. Supply
+at least one schema file. When using `.schema_module(...)`, keep the same
+schema files in the same order across crates so their fingerprints agree.
+
+All operation files form one executable document. A query may use a fragment
+declared in a later file. Operation names and fragment names must each be
+unique across files. An empty list, empty files, and comment-only files are
+valid for operation registration.
+
+Cargo tracks every listed file, including empty ones. Diagnostics refer to
+the original paths and line numbers. Input layout is independent of
+[`.split_files(true)`](../how-to/speed-up-builds.md#choose-a-generated-source-layout),
+which controls generated Rust files.
 
 ## Cargo feature flags
 

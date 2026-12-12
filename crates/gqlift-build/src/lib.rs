@@ -28,7 +28,7 @@
 //! - **Custom scalars, guards, lookahead, and telemetry**: Register custom
 //!   scalar codecs, field authorization hooks, lookahead coordinates, and
 //!   resolver instrumentation coordinates on [`Compiler`].
-//! - **Incremental publication**: Writes single or split output files
+//! - **Incremental publication**: Writes generated output files
 //!   atomically and preserves timestamps when generated source is unchanged.
 
 #![expect(
@@ -40,15 +40,16 @@ mod codegen;
 mod diagnostics;
 pub mod endpoints;
 mod files;
+mod sources;
 
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-use apollo_compiler::{ExecutableDocument, Schema};
 use bon::Builder;
 use snafu::{ResultExt, Snafu};
+use sources::Sources;
 
 pub use diagnostics::Diagnostics;
 
@@ -168,6 +169,11 @@ pub enum SemanticNonNullReason {
 #[derive(Debug, Snafu)]
 #[non_exhaustive]
 pub enum ConfigError {
+    /// The schema file list was empty.
+    #[snafu(display(
+        "Provide at least one GraphQL schema file with .schema(path) or .schemas(paths)."
+    ))]
+    MissingSchema,
     /// A lookahead coordinate must identify a concrete object type and an existing
     /// application field returning an object, interface, or union (including lists).
     /// Scalar and enum fields, subscription sources, and introspection are unsupported.
@@ -506,6 +512,7 @@ impl ConfigError {
         match self {
             Self::Lookahead { .. } => "invalid_lookahead_coordinate",
             Self::Instrumentation { .. } => "invalid_instrumentation_coordinate",
+            Self::MissingSchema => "missing_schema",
             Self::MissingOutDir => "missing_out_dir",
             Self::MissingOperation { .. } => "registered_operation_missing",
             Self::ScalarBinding { .. } => "scalar_binding",
@@ -584,15 +591,19 @@ pub struct Compiler {
     lookahead_fields: Vec<String>,
     #[builder(field)]
     scalars: Vec<(String, String)>,
-    /// The SDL input file.
-    #[builder(into)]
-    schema: PathBuf,
-    /// The optional registered-operation input file.
+    /// SDL files forming one schema, in declaration order. Provide at least one.
     ///
-    /// Omit this for runtime-only services. Empty and comment-only files also
-    /// register no operations.
-    #[builder(into)]
-    operations: Option<PathBuf>,
+    /// Definitions and extensions can reference other files. Use the same order
+    /// in a shared schema crate and every operation shard.
+    #[builder(setters(name = schemas), with = |paths: impl IntoIterator<Item = impl Into<PathBuf>>| paths.into_iter().map(Into::into).collect())]
+    schema: Vec<PathBuf>,
+    /// Files forming one executable document. Operations can share fragments
+    /// across files. Operation names and fragment names must each be unique.
+    ///
+    /// Omit this for runtime-only services. Empty and comment-only files are
+    /// tracked but contribute no definitions.
+    #[builder(setters(name = operation_files), with = |paths: impl IntoIterator<Item = impl Into<PathBuf>>| paths.into_iter().map(Into::into).collect())]
+    operations: Option<Vec<PathBuf>>,
     /// The generated Rust output file (default: `schema.rs`).
     ///
     /// Relative paths are resolved inside Cargo's `OUT_DIR`. Use a distinct
@@ -672,6 +683,36 @@ pub struct Compiler {
 }
 
 impl<S: compiler_builder::State> CompilerBuilder<S> {
+    /// Read one SDL file. For multiple files use [`Self::schemas`].
+    pub fn schema(self, path: impl Into<PathBuf>) -> CompilerBuilder<compiler_builder::SetSchema<S>>
+    where
+        S::Schema: compiler_builder::IsUnset,
+    {
+        self.schemas([path])
+    }
+
+    /// Read one registered operation file. For multiple files use [`Self::operation_files`].
+    pub fn operations(
+        self,
+        path: impl Into<PathBuf>,
+    ) -> CompilerBuilder<compiler_builder::SetOperations<S>>
+    where
+        S::Operations: compiler_builder::IsUnset,
+    {
+        self.operation_files([path])
+    }
+
+    /// Read a registered operation file if supplied.
+    pub fn maybe_operations(
+        self,
+        path: Option<impl Into<PathBuf>>,
+    ) -> CompilerBuilder<compiler_builder::SetOperations<S>>
+    where
+        S::Operations: compiler_builder::IsUnset,
+    {
+        self.maybe_operation_files(path.map(|path| [path]))
+    }
+
     /// Expose borrowed lookahead on one concrete application resolver context.
     ///
     /// The field must return an object, interface, or union, including lists of
@@ -741,27 +782,16 @@ impl Compiler {
     /// or a relative output path when `OUT_DIR` is not set.
     pub fn compile(&self) -> Result<(), Error> {
         let output = output_path(&self.output, std::env::var_os("OUT_DIR"))?;
-        println!("cargo:rerun-if-changed={}", self.schema.display());
-        let schema = fs::read_to_string(&self.schema).with_context(|_| IoSnafu {
-            path: std::path::absolute(&self.schema).unwrap_or_else(|_| self.schema.clone()),
-        })?;
-        let operations = if let Some(path) = &self.operations {
+        if self.schema.is_empty() {
+            return Err(ConfigError::MissingSchema.into());
+        }
+        let operations = self.operations.as_deref().unwrap_or_default();
+        for path in self.schema.iter().chain(operations) {
             println!("cargo:rerun-if-changed={}", path.display());
-            fs::read_to_string(path).with_context(|_| IoSnafu {
-                path: std::path::absolute(path).unwrap_or_else(|_| path.clone()),
-            })?
-        } else {
-            String::new()
-        };
+        }
         let file = generate_file_options()
-            .schema(&schema)
-            .schema_path(&self.schema)
-            .operations(&operations)
-            .operations_path(
-                self.operations
-                    .as_deref()
-                    .unwrap_or(Path::new("<operations>")),
-            )
+            .schema(sources::read(&self.schema)?)
+            .operations(sources::read(operations)?)
             .runtime_dispatch(self.runtime_dispatch)
             .operation_directives(self.operation_directives)
             .operation_contracts(self.operation_contracts)
@@ -874,10 +904,8 @@ fn generate_options(
     schema_module: Option<&str>,
 ) -> Result<String, Error> {
     let file = generate_file_options()
-        .schema(schema)
-        .schema_path(schema_path)
-        .operations(operations)
-        .operations_path(operations_path)
+        .schema(vec![(schema_path.as_ref(), schema.to_owned())])
+        .operations(vec![(operations_path.as_ref(), operations.to_owned())])
         .runtime_dispatch(runtime_dispatch)
         .operation_directives(operation_directives)
         .operation_contracts(operation_contracts)
@@ -895,10 +923,8 @@ fn generate_options(
 
 #[bon::builder]
 fn generate_file_options(
-    schema: &str,
-    schema_path: impl AsRef<Path>,
-    operations: &str,
-    operations_path: impl AsRef<Path>,
+    schema: Sources<'_>,
+    operations: Sources<'_>,
     #[builder(default)] runtime_dispatch: bool,
     #[builder(default)] operation_directives: bool,
     #[builder(default)] operation_contracts: bool,
@@ -921,18 +947,8 @@ fn generate_file_options(
             })
         })
         .transpose()?;
-    let schema = Schema::parse_and_validate(schema, schema_path)
-        .map_err(|error| Diagnostics::new(error.errors, &error.partial))
-        .context(ValidationSnafu)?;
-    // A GraphQL document requires at least one definition. At build time, an
-    // empty registration list is useful independently of executable documents.
-    let document = if operations_are_empty(operations) {
-        ExecutableDocument::new().validate(&schema)
-    } else {
-        ExecutableDocument::parse_and_validate(&schema, operations, operations_path)
-    }
-    .map_err(|error| Diagnostics::new(error.errors, &schema))
-    .context(ValidationSnafu)?;
+    let schema = sources::schema(schema)?;
+    let document = sources::operations(&schema, operations)?;
     let root = schema
         .schema_definition
         .query
@@ -956,15 +972,6 @@ fn generate_file_options(
             schema_module: schema_module.as_ref(),
         },
     )
-}
-
-fn operations_are_empty(source: &str) -> bool {
-    source.split(['\r', '\n']).all(|line| {
-        let before_comment = line.split_once('#').map_or(line, |(before, _)| before);
-        before_comment
-            .chars()
-            .all(|c| matches!(c, ' ' | '\t' | ',' | '\u{feff}'))
-    })
 }
 
 #[cfg(test)]

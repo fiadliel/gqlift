@@ -677,7 +677,9 @@ fn on_error() -> Result<(), Box<dyn std::error::Error>> {
 fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR")?);
     let schema_path = out.join("sharded-schema.graphql");
+    let roots_path = out.join("sharded-roots.graphql");
     let ops_path = out.join("sharded-ops.graphql");
+    let fragments_path = out.join("sharded-fragments.graphql");
     let sdl = r#"
         directive @tag(label: String!) on OBJECT | FIELD_DEFINITION
         scalar Score
@@ -695,6 +697,8 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
             id: ID!
             body: String!
         }
+    "#;
+    let roots = r"
         type Query {
             items(filter: Filter): [Item!]!
             pick(choice: Choice!): SearchResult!
@@ -705,15 +709,15 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         type Subscription {
             ticks(min: Score): Int!
         }
-    "#;
+    ";
     let ops = r#"
         query ListItems($filter: Filter) {
-            items(filter: $filter) { id title score __typename }
+            items(filter: $filter) { ...ItemFields __typename }
         }
         query PickResult($choice: Choice!) {
             pick(choice: $choice) {
                 __typename
-                ... on Item { id title score }
+                ...ItemFields
                 ... on Note { id body }
             }
         }
@@ -728,10 +732,16 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         }
     "#;
     gqlift_build::write_if_changed(&schema_path, sdl)?;
+    gqlift_build::write_if_changed(&roots_path, roots)?;
     gqlift_build::write_if_changed(&ops_path, ops)?;
+    gqlift_build::write_if_changed(
+        &fragments_path,
+        "fragment ItemFields on Item { id title score }",
+    )?;
+    let schemas = [&schema_path, &roots_path];
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
+        .schemas(schemas)
         .output("sharded-core.rs")
         .authorize_field(true)
         .lookahead("Query.items")
@@ -740,7 +750,7 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
+        .schemas(schemas)
         .output("sharded-local-fields.rs")
         .schema_module("super::core_schema")
         .authorize_field(true)
@@ -749,7 +759,7 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
+        .schemas(schemas)
         .output("sharded-cross-crate-fields.rs")
         .schema_module("::schema_core::schema")
         .authorize_field(true)
@@ -758,8 +768,8 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
-        .operations(&ops_path)
+        .schemas(schemas)
+        .operation_files([&ops_path, &fragments_path])
         .output("sharded-shard-a.rs")
         .schema_module("super::core_schema")
         .authorize_field(true)
@@ -770,8 +780,8 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
-        .operations(&ops_path)
+        .schemas(schemas)
+        .operation_files([&ops_path, &fragments_path])
         .output("sharded-cross-crate-shard.rs")
         .schema_module("::schema_core::schema")
         .authorize_field(true)
@@ -782,7 +792,7 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
+        .schemas(schemas)
         .output("sharded-dynamic.rs")
         .schema_module("super::core_schema")
         .runtime_dispatch(true)
@@ -792,7 +802,7 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
+        .schemas(schemas)
         .output("sharded-cross-crate-dynamic.rs")
         .schema_module("::schema_core::schema")
         .runtime_dispatch(true)
@@ -802,8 +812,8 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
 
     gqlift_build::Compiler::builder()
-        .schema(&schema_path)
-        .operations(&ops_path)
+        .schemas(schemas)
+        .operation_files([&ops_path, &fragments_path])
         .output("sharded-cross-crate-mismatch.rs")
         .schema_module("::schema_core::schema")
         .authorize_field(false)

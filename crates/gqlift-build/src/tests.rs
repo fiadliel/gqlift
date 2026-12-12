@@ -633,10 +633,8 @@ fn guards_reuse_the_existing_annotation_table_unchanged() {
     for runtime_dispatch in [false, true] {
         let annotation_module = |enabled| {
             let file = generate_file_options()
-                .schema(schema)
-                .schema_path("schema")
-                .operations(operations)
-                .operations_path("operations")
+                .schema(vec![(Path::new("schema"), schema.to_owned())])
+                .operations(vec![(Path::new("operations"), operations.to_owned())])
                 .runtime_dispatch(runtime_dispatch)
                 .authorize_field(enabled)
                 .call()

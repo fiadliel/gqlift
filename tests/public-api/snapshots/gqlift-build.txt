@@ -114,6 +114,7 @@ pub gqlift_build::ConfigError::Lookahead::reason: gqlift_build::CoordinateReason
 pub gqlift_build::ConfigError::MissingOperation
 pub gqlift_build::ConfigError::MissingOperation::name: alloc::string::String
 pub gqlift_build::ConfigError::MissingOutDir
+pub gqlift_build::ConfigError::MissingSchema
 pub gqlift_build::ConfigError::ScalarBinding
 pub gqlift_build::ConfigError::ScalarBinding::reason: gqlift_build::ScalarBindingReason
 pub gqlift_build::ConfigError::ScalarBinding::scalar: alloc::string::String
@@ -290,7 +291,10 @@ pub struct gqlift_build::CompilerBuilder<S: gqlift_build::compiler_builder::Stat
 impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
 pub fn gqlift_build::CompilerBuilder<S>::instrument_resolver(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::lookahead(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::CompilerBuilder<S>::maybe_operations(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::operations(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::scalar(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::CompilerBuilder<S>::schema(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchema<S>> where <S as gqlift_build::compiler_builder::State>::Schema: bon::builder_state::IsUnset
 impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
 pub fn gqlift_build::CompilerBuilder<S>::authorize_field(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetAuthorizeField<S>> where <S as gqlift_build::compiler_builder::State>::AuthorizeField: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::build(self) -> gqlift_build::Compiler where S: gqlift_build::compiler_builder::IsComplete
@@ -303,18 +307,18 @@ pub fn gqlift_build::CompilerBuilder<S>::maybe_endpoints(self, core::option::Opt
 pub fn gqlift_build::CompilerBuilder<S>::maybe_introspection(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetIntrospection<S>> where <S as gqlift_build::compiler_builder::State>::Introspection: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_contracts(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationContracts<S>> where <S as gqlift_build::compiler_builder::State>::OperationContracts: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_directives(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationDirectives<S>> where <S as gqlift_build::compiler_builder::State>::OperationDirectives: bon::builder_state::IsUnset
-pub fn gqlift_build::CompilerBuilder<S>::maybe_operations(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_files(self, core::option::Option<impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<std::path::PathBuf>>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_output(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOutput<S>> where <S as gqlift_build::compiler_builder::State>::Output: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_runtime_dispatch(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetRuntimeDispatch<S>> where <S as gqlift_build::compiler_builder::State>::RuntimeDispatch: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_schema_module(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchemaModule<S>> where <S as gqlift_build::compiler_builder::State>::SchemaModule: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_split_files(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSplitFiles<S>> where <S as gqlift_build::compiler_builder::State>::SplitFiles: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::operation_contracts(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationContracts<S>> where <S as gqlift_build::compiler_builder::State>::OperationContracts: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::operation_directives(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationDirectives<S>> where <S as gqlift_build::compiler_builder::State>::OperationDirectives: bon::builder_state::IsUnset
-pub fn gqlift_build::CompilerBuilder<S>::operations(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::operation_files(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::output(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOutput<S>> where <S as gqlift_build::compiler_builder::State>::Output: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::runtime_dispatch(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetRuntimeDispatch<S>> where <S as gqlift_build::compiler_builder::State>::RuntimeDispatch: bon::builder_state::IsUnset
-pub fn gqlift_build::CompilerBuilder<S>::schema(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchema<S>> where <S as gqlift_build::compiler_builder::State>::Schema: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::schema_module(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchemaModule<S>> where <S as gqlift_build::compiler_builder::State>::SchemaModule: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::schemas(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchema<S>> where <S as gqlift_build::compiler_builder::State>::Schema: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::split_files(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSplitFiles<S>> where <S as gqlift_build::compiler_builder::State>::SplitFiles: bon::builder_state::IsUnset
 pub struct gqlift_build::Diagnostics
 impl core::error::Error for gqlift_build::Diagnostics

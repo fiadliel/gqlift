@@ -112,10 +112,8 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
         fixture(root.path());
         compile(root.path(), runtime);
         let original = generate_file_options()
-            .schema(SCHEMA)
-            .schema_path("schema")
-            .operations(OPERATIONS)
-            .operations_path("operations")
+            .schema(vec![(Path::new("schema"), SCHEMA.to_owned())])
+            .operations(vec![(Path::new("operations"), OPERATIONS.to_owned())])
             .runtime_dispatch(runtime)
             .call()
             .unwrap();
@@ -416,10 +414,14 @@ fn symlinks_in_output_and_parts_are_rejected_before_publication() {
 fn render_keeps_keywords_and_multiple_outputs_independent() {
     let root = tempfile::tempdir().unwrap();
     let file = generate_file_options()
-        .schema("type Query { type: String } ")
-        .schema_path("schema")
-        .operations("query Type { type }")
-        .operations_path("operations")
+        .schema(vec![(
+            Path::new("schema"),
+            "type Query { type: String } ".to_owned(),
+        )])
+        .operations(vec![(
+            Path::new("operations"),
+            "query Type { type }".to_owned(),
+        )])
         .call()
         .unwrap();
     for name in ["one", "two"] {
