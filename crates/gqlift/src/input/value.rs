@@ -82,6 +82,15 @@ pub trait VariableValues: Sync {
     /// Value decoding errors start their path with the requested name,
     /// followed by any nested fields and list indices.
     fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError>;
+
+    /// Read by name with a declaration index hint for ordered providers.
+    /// Must give the same result as [`Self::get`], even if the hint is stale.
+    ///
+    /// # Errors
+    /// Returns the same decoding errors as [`Self::get`].
+    fn get_at(&self, _index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
+        self.get(name)
+    }
 }
 
 impl VariableValues for serde_json::Value {

@@ -12,6 +12,7 @@ operation-directives = ["gqlift/operation-directives", "gqlift-server/operation-
 gqlift-http-contract = { path = "../gqlift-http-contract" }
 bon.workspace = true
 snafu.workspace = true
+compact_str = "0.10"
 gqlift = { path = "../gqlift" }
 serde_json = "1"
 http = "1"

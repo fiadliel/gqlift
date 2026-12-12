@@ -175,3 +175,47 @@ pub(super) fn cases() -> [(&'static str, String); 3] {
         ("nested", format!(r#"{{"data":[{rows}]}}"#)),
     ]
 }
+
+pub(super) fn parameters_app(api: &Arc<Api>) -> Router {
+    use gqlift_openapi::Binding;
+    let handler = EndpointHandler::new(
+        |api: &Arc<Api>| api.as_ref(),
+        |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
+    );
+    let mut routes = EndpointRouter::builder()
+        .document(Document::new("Parameters", "1"))
+        .build()
+        .unwrap();
+    let endpoint = Endpoint::<Op>::new(
+        "/inspect/{number}",
+        &[
+            Binding::Query {
+                variable: "ids",
+                name: "id",
+            },
+            Binding::Query {
+                variable: "weight",
+                name: "weight",
+            },
+            Binding::QueryJson {
+                variable: "data",
+                name: "data",
+            },
+        ],
+    )
+    .unwrap()
+    .with_method(Method::Get)
+    .unwrap();
+    routes.route_with(endpoint, &handler).call().unwrap();
+    routes.into_router().unwrap().with_state(api.clone())
+}
+
+pub(super) const PARAMETER_CASES: [(usize, &str); 3] = [
+    (1, "/inspect/42"),
+    (4, "/inspect/42?id=a&weight=2&data=null"),
+    (8, "/inspect/42?id=a&weight=2&id=b&data=null&id=c&id=d&id=e"),
+];
+
+pub(super) fn parameters_request(uri: &str) -> Request<Body> {
+    Request::get(uri).body(Body::empty()).unwrap()
+}

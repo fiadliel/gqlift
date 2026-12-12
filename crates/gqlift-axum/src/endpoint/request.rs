@@ -4,6 +4,7 @@ use axum::{
     extract::{FromRequest, FromRequestParts, Path, Request},
     http::{header, request::Parts},
 };
+use compact_str::CompactString;
 use gqlift::input::VariableValues;
 use gqlift_server::IndexedJson;
 
@@ -27,8 +28,8 @@ use crate::{BufferError, RouteOptions, buffer_limited};
 #[derive(Debug)]
 pub struct EndpointRequest {
     pub(super) parts: Parts,
-    pub(super) path: Vec<(String, String)>,
-    pub(super) query: Vec<(String, String)>,
+    pub(super) path: Vec<(CompactString, CompactString)>,
+    pub(super) query: Vec<(CompactString, CompactString)>,
     body: Option<IndexedJson>,
 }
 
@@ -61,9 +62,10 @@ impl EndpointRequest {
             return Err(EndpointErrorKind::PathEncoding);
         }
         let (mut parts, body) = request.into_parts();
-        let Path(path) = Path::<Vec<(String, String)>>::from_request_parts(&mut parts, state)
-            .await
-            .map_err(EndpointErrorKind::Path)?;
+        let Path(path) =
+            Path::<Vec<(CompactString, CompactString)>>::from_request_parts(&mut parts, state)
+                .await
+                .map_err(EndpointErrorKind::Path)?;
         let (parts, bytes) = buffer_limited(Request::from_parts(parts, body))
             .await
             .map_err(|error| match error {
@@ -113,7 +115,7 @@ fn valid_percent_escapes(value: &str) -> bool {
     true
 }
 
-fn decode_query(query: &str) -> Result<Vec<(String, String)>, EndpointErrorKind> {
+fn decode_query(query: &str) -> Result<Vec<(CompactString, CompactString)>, EndpointErrorKind> {
     fn hex(byte: u8) -> Option<u8> {
         match byte {
             b'0'..=b'9' => Some(byte - b'0'),
@@ -122,7 +124,10 @@ fn decode_query(query: &str) -> Result<Vec<(String, String)>, EndpointErrorKind>
             _ => None,
         }
     }
-    fn decode(component: &str) -> Result<String, EndpointErrorKind> {
+    fn decode(component: &str) -> Result<CompactString, EndpointErrorKind> {
+        if !component.contains(['%', '+']) {
+            return Ok(component.into());
+        }
         let mut bytes = component.bytes();
         let mut decoded = Vec::with_capacity(component.len());
         while let Some(byte) = bytes.next() {
@@ -142,7 +147,9 @@ fn decode_query(query: &str) -> Result<Vec<(String, String)>, EndpointErrorKind>
                 byte => byte,
             });
         }
-        String::from_utf8(decoded).map_err(|_| EndpointErrorKind::QueryEncoding)
+        String::from_utf8(decoded)
+            .map(CompactString::from)
+            .map_err(|_| EndpointErrorKind::QueryEncoding)
     }
     query
         .split('&')
@@ -163,13 +170,13 @@ impl EndpointRequest {
 
     /// URL-decoded path values, retained for custom execution pipelines.
     #[must_use]
-    pub fn path(&self) -> &[(String, String)] {
+    pub fn path(&self) -> &[(CompactString, CompactString)] {
         &self.path
     }
 
     /// URL-decoded query values, preserving repeated keys and order.
     #[must_use]
-    pub fn query(&self) -> &[(String, String)] {
+    pub fn query(&self) -> &[(CompactString, CompactString)] {
         &self.query
     }
 

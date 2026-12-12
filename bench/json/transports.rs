@@ -80,5 +80,34 @@ fn measure(c: &mut Criterion) {
 
 mod rest_scaling;
 mod rest_width;
-criterion_group!(benches, measure, rest_scaling::measure, rest_width::measure);
+criterion_group!(
+    benches,
+    measure,
+    parameters,
+    rest_scaling::measure,
+    rest_width::measure
+);
 criterion_main!(benches);
+
+fn parameters(c: &mut Criterion) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let api = Arc::new(Api::default());
+    let router = transport::parameters_app(&api);
+    for (count, uri) in transport::PARAMETER_CASES {
+        let (status, body) = runtime.block_on(send(&router, transport::parameters_request(uri)));
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        c.bench_function(&format!("rest-parameters/{count}"), |b| {
+            b.iter_batched(
+                || {
+                    api.0.lock().unwrap().clear();
+                    transport::parameters_request(uri)
+                },
+                |request| runtime.block_on(send(&router, request)),
+                BatchSize::PerIteration,
+            );
+        });
+    }
+}

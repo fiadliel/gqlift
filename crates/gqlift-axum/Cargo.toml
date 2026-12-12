@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 
 [features]
 operation-directives = ["gqlift/operation-directives", "gqlift-server/operation-directives", "gqlift-openapi?/operation-directives", "gqlift-mcp?/operation-directives"]
-openapi = ["dep:gqlift-openapi", "dep:serde_json", "dep:tracing"]
+openapi = ["dep:gqlift-openapi", "dep:compact_str", "dep:serde_json", "dep:tracing"]
 mcp = ["dep:gqlift-mcp", "dep:serde_json"]
 interpreter = ["gqlift-server/interpreter"]
 ws = ["axum/ws", "dep:futures-util", "dep:serde_json", "tokio/sync", "tokio/macros"]
@@ -17,6 +17,7 @@ sse = ["axum/tokio", "dep:futures-channel", "dep:futures-util"]
 [dependencies]
 axum = { version = "0.8", default-features = false }
 bon.workspace = true
+compact_str = { version = "0.10", features = ["serde"], optional = true }
 snafu.workspace = true
 gqlift = { path = "../gqlift" }
 gqlift-server = { path = "../gqlift-server" }

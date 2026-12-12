@@ -881,3 +881,89 @@ fn endpoint_runner_discards_partial_serialization() {
         assert_eq!(output, b"prefix:");
     }
 }
+
+#[test]
+#[ignore = "Run alone because allocation counts are process-wide"]
+fn repeated_scalar_allocations() {
+    let endpoint = endpoint();
+    let path = [("person", "1")];
+    let mut duplicate = None;
+    for count in [1, 2, 4096] {
+        let query = vec![("pageSize", "3"); count];
+        let region = stats_alloc::Region::new(super::ALLOCATOR);
+        let result = endpoint.bind(&path, &query, None);
+        let stats = region.change();
+        println!("{count} scalar pairs: {stats:?}");
+        if count == 1 {
+            assert!(result.is_ok());
+        } else {
+            assert_eq!(result.err().unwrap().code(), "input_duplicate_parameter");
+            assert_eq!(stats, *duplicate.get_or_insert(stats));
+        }
+    }
+}
+
+#[test]
+fn duplicate_errors_keep_binding_precedence() {
+    let endpoint = endpoint();
+    let path = [("person", "a"), ("person", "b"), ("person", "")];
+    let query = [("pageSize", "3"), ("pageSize", "4")];
+    let error = |path: &[(&str, &str)], query: &[(&str, &str)], body: &Value| {
+        endpoint.bind(path, query, Some(body)).err().unwrap()
+    };
+    diagnostic(
+        &error(&path, &query, &json!({})),
+        "input_type",
+        &json!(["id"]),
+    );
+    diagnostic(
+        &error(&path[..2], &query, &json!({})),
+        "input_duplicate_parameter",
+        &json!(["id"]),
+    );
+    diagnostic(
+        &error(&path, &query, &json!({"extra": 1})),
+        "input_unknown_parameter",
+        &json!(["body", "extra"]),
+    );
+    diagnostic(
+        &error(
+            &path,
+            &[("where", "{}"), ("where", "{}"), ("zzz", ""), ("aaa", "")],
+            &json!({}),
+        ),
+        "input_unknown_parameter",
+        &json!(["query", "aaa"]),
+    );
+}
+
+#[test]
+fn parameter_index_is_only_a_hint() {
+    use gqlift::{
+        contract::OperationType,
+        input::{Input, VariableValues},
+    };
+
+    struct Reordered;
+    impl OperationType for Reordered {
+        const CONTRACT: &'static gqlift::contract::Operation =
+            &schema::operations::transport::CONTRACT;
+        type Inputs<'a> = ();
+        fn decode(values: &(impl VariableValues + ?Sized)) -> Result<(), InputError> {
+            for index in [1, usize::MAX] {
+                assert!(
+                    matches!(values.get_at(index, "id")?, Input::Value(gqlift::input::Value::Text(v)) if v == "007")
+                );
+            }
+            assert!(matches!(values.get_at(0, "unknown")?, Input::Missing));
+            Ok(())
+        }
+    }
+
+    let endpoint = Endpoint::<Reordered>::new("/people/{id}", &[]).unwrap();
+    endpoint
+        .bind(&[("id", "007")], &[], None)
+        .unwrap()
+        .decode()
+        .unwrap();
+}

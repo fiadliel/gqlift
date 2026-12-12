@@ -92,8 +92,13 @@ fn decode_variables_with_policy<'a, const GRAPHQL: bool>(
     }
     definitions
         .iter()
-        .map(|definition| {
-            let value = variables.get(definition.name)?;
+        .enumerate()
+        .map(|(index, definition)| {
+            let value = if GRAPHQL {
+                variables.get(definition.name)?
+            } else {
+                variables.get_at(index, definition.name)?
+            };
             super::coercion::coerce_input_with_policy::<GRAPHQL>(
                 definition.name,
                 &definition.ty,

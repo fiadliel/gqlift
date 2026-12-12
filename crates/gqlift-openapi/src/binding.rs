@@ -3,6 +3,7 @@
 mod decode;
 mod describe;
 mod errors;
+mod pairs;
 mod register;
 
 pub use decode::{Decoded, Variables};
@@ -12,6 +13,7 @@ use gqlift::{
     wiring::input::{Type, Variable},
 };
 use gqlift_http_contract::Source;
+pub use pairs::ParameterPairs;
 use serde_json::{Map, Value as Json};
 
 use super::{Error, Method};

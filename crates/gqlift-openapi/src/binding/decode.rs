@@ -10,7 +10,7 @@ use gqlift::{
 };
 use gqlift_http_contract::Source;
 
-use super::{Endpoint, Parameter, non_null};
+use super::{Endpoint, Parameter, ParameterPairs, non_null};
 
 // Tiny endpoints use a linear scan without allocating registration tables.
 #[derive(Default)]
@@ -40,13 +40,39 @@ impl Index {
     }
 }
 
-type Values<'a> = Cow<'a, [&'a str]>;
+#[derive(Default)]
+enum Slot<'a> {
+    #[default]
+    Missing,
+    One(&'a str),
+    List(Vec<&'a str>),
+    Duplicate,
+    EmptyPath,
+}
+
+impl<'a> Slot<'a> {
+    fn repeat(&mut self, parameter: &Parameter, value: &'a str) {
+        match self {
+            Self::Missing => unreachable!("first value handled during collection"),
+            Self::One(first)
+                if parameter.source == Source::Query
+                    && matches!(non_null(parameter.variable.ty), Type::List(_)) =>
+            {
+                *self = Self::List(vec![*first, value])
+            }
+            Self::One(_) => *self = Self::Duplicate,
+            Self::List(items) => items.push(value),
+            Self::Duplicate | Self::EmptyPath => {}
+        }
+    }
+}
 
 impl<O: OperationType> Endpoint<O> {
     /// Borrow decoded request inputs without constructing an intermediate JSON object.
     ///
     /// Path/query strings must already be URL-decoded by the HTTP framework. Keep
-    /// repeated query keys as separate pairs; do not collect them into a map.
+    /// repeated query keys as separate pairs. Both borrowed string pairs and
+    /// extractor-owned pairs are accepted through [`ParameterPairs`].
     /// Call `decode` on the result to obtain operation-typed inputs.
     /// An absent body supplies no properties, allowing GraphQL defaults to apply.
     /// The body can be a borrowed [`gqlift_server::JsonVariables`] or an
@@ -57,21 +83,24 @@ impl<O: OperationType> Endpoint<O> {
     /// and absent path parameters. Type errors are returned by `decode_endpoint`.
     pub fn bind<'a>(
         &'a self,
-        path: &'a [(&'a str, &'a str)],
-        query: &'a [(&'a str, &'a str)],
+        path: impl Into<ParameterPairs<'a>>,
+        query: impl Into<ParameterPairs<'a>>,
         body: Option<&'a dyn VariableValues>,
     ) -> Result<Variables<'a, O>, InputError> {
         if let Some(body) = body {
             body.validate()
                 .map_err(|error| error.under(PathSegment::OwnedField("body".into())))?;
         }
-        let mut values = if path.is_empty() && query.is_empty() {
+        let (path, query) = (path.into(), query.into());
+        let values = if path.is_empty() && query.is_empty() {
             Vec::new()
         } else {
-            vec![Values::Borrowed(&[]); self.parameters.len()]
+            let mut values = Vec::with_capacity(self.parameters.len());
+            values.resize_with(self.parameters.len(), Slot::default);
+            self.collect_pairs(Source::Path, path, &mut values)?;
+            self.collect_pairs(Source::Query, query, &mut values)?;
+            values
         };
-        self.collect_pairs(Source::Path, path, &mut values)?;
-        self.collect_pairs(Source::Query, query, &mut values)?;
         if let Some(body) = body {
             // Providers can enumerate names in any order. Keep the same
             // deterministic first unknown field as path and query binding.
@@ -90,22 +119,19 @@ impl<O: OperationType> Endpoint<O> {
             }
         }
         for (i, parameter) in self.parameters.iter().enumerate() {
-            let supplied = values.get(i).map_or(&[][..], AsRef::as_ref);
-            if parameter.source == Source::Path {
-                if supplied.is_empty() {
-                    return Err(error(InputErrorKind::Required, parameter.variable.name));
+            let name = parameter.variable.name;
+            match values.get(i) {
+                None | Some(Slot::Missing) if parameter.source == Source::Path => {
+                    return Err(error(InputErrorKind::Required, name));
                 }
-                if supplied.contains(&"") {
-                    return Err(error(InputErrorKind::Type, parameter.variable.name));
+                Some(Slot::EmptyPath) => return Err(error(InputErrorKind::Type, name)),
+                Some(Slot::Duplicate) => {
+                    return Err(error(
+                        InputError::invalid("input_duplicate_parameter"),
+                        name,
+                    ));
                 }
-            }
-            let repeated = parameter.source == Source::Query
-                && matches!(non_null(parameter.variable.ty), Type::List(_));
-            if supplied.len() > 1 && !repeated {
-                return Err(error(
-                    InputError::invalid("input_duplicate_parameter"),
-                    parameter.variable.name,
-                ));
+                _ => {}
             }
         }
         Ok(Variables {
@@ -140,25 +166,27 @@ impl<O: OperationType> Endpoint<O> {
     fn collect_pairs<'a>(
         &self,
         source: Source,
-        pairs: &'a [(&'a str, &'a str)],
-        values: &mut [Values<'a>],
+        pairs: ParameterPairs<'a>,
+        values: &mut [Slot<'a>],
     ) -> Result<(), InputError> {
         let location = source.location();
         let mut unknown = None;
-        for (name, value) in pairs {
-            let Some(i) = self.external(source, name) else {
-                if unknown.is_none_or(|old| *name < old) {
-                    unknown = Some(*name);
+        pairs.for_each(|name, value| {
+            if let Some(i) = self.external(source, name) {
+                // Record errors for the declaration-order check after unknown
+                // names. An empty path segment wins even after a duplicate.
+                let slot = &mut values[i];
+                if source == Source::Path && value.is_empty() {
+                    *slot = Slot::EmptyPath;
+                } else if matches!(slot, Slot::Missing) {
+                    *slot = Slot::One(value);
+                } else {
+                    slot.repeat(&self.parameters[i], value);
                 }
-                continue;
-            };
-            // Borrow singletons directly. Only repeated keys need their own list.
-            if values[i].is_empty() {
-                values[i] = Cow::Borrowed(std::slice::from_ref(value));
-            } else {
-                values[i].to_mut().push(*value);
+            } else if unknown.is_none_or(|old| name < old) {
+                unknown = Some(name);
             }
-        }
+        });
         match unknown {
             Some(name) => Err(error(InputError::invalid("input_unknown_parameter"), name)
                 .under(PathSegment::OwnedField(location.into()))),
@@ -206,7 +234,7 @@ impl<O: OperationType> std::fmt::Debug for Decoded<'_, O> {
 
 pub(crate) struct Provider<'a, O: OperationType> {
     endpoint: &'a Endpoint<O>,
-    values: Vec<Values<'a>>,
+    values: Vec<Slot<'a>>,
     body: Option<&'a dyn VariableValues>,
 }
 
@@ -232,7 +260,7 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
             })?;
         }
         for (parameter, values) in self.endpoint.parameters.iter().zip(&self.values) {
-            if !values.is_empty() {
+            if !matches!(values, Slot::Missing) {
                 visit(parameter.variable.name)?;
             }
         }
@@ -251,19 +279,33 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
         let Some(i) = index else {
             return Ok(Input::Missing);
         };
-        let parameter = &self.endpoint.parameters[i];
+        self.read(i, &self.endpoint.parameters[i])
+    }
+
+    fn get_at(&self, index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
+        match self.endpoint.parameters.get(index) {
+            Some(parameter) if parameter.variable.name == name => self.read(index, parameter),
+            _ => self.get(name),
+        }
+    }
+}
+
+impl<O: OperationType> Provider<'_, O> {
+    fn read(&self, i: usize, parameter: &Parameter) -> Result<Input<Value<'_>>, InputError> {
+        let name = parameter.variable.name;
         if parameter.source == Source::Body {
             return self
                 .body
                 .map_or(Ok(Input::Missing), |body| body.get(&parameter.name))
                 .map_err(|error| error.rebind_variable(&parameter.name, parameter.variable.name));
         }
-        let Some(values) = self.values.get(i) else {
-            return Ok(Input::Missing);
+        let values = match self.values.get(i) {
+            Some(Slot::One(value)) => std::slice::from_ref(value),
+            Some(Slot::List(items)) => items.as_slice(),
+            None | Some(Slot::Missing) => return Ok(Input::Missing),
+            Some(Slot::Duplicate | Slot::EmptyPath) => unreachable!("checked during binding"),
         };
-        let Some(&first) = values.first() else {
-            return Ok(Input::Missing);
-        };
+        let first = values[0];
         let result = if parameter.source == Source::QueryJson {
             serde_json::from_str(first).map_err(|_| InputError::new(InputErrorKind::InvalidJson))
         } else if let Type::List(item) = non_null(parameter.variable.ty) {

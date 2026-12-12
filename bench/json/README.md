@@ -379,3 +379,25 @@ rounds limited to `rest-scale/ids-.*/request$` with 0.25 s warm-up, 0.95 s
 measurement and 50 samples. Median time went from 212.49 to 212.51 µs
 for 125 brackets and from 243.03 to 212.75 µs for 126. Both comparisons
 show that crossing the old threshold no longer adds a full validation pass.
+
+### REST path and query allocations
+
+The `rest-parameters/` cases send an in-process Axum GET with one path
+parameter and zero, three or seven query pairs. The largest case includes
+interleaved list entries. Timing starts after request construction and ends
+after collecting the response body. Run the allocation probes separately
+from other tests because the allocator counts are process-wide.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.15 --measurement-time 0.6 --sample-size 30 --noplot 'rest-parameters/'
+cargo test --workspace --profile release --features gqlift-axum/ws --locked \
+  --test contracts --test transport_inputs -- --ignored --nocapture --test-threads=1 \
+  rest_parameter_allocations repeated_scalar_allocations
+```
+
+The duplicate probe measures binding of already extracted pairs. It checks
+that increasing the number of copies of an invalid scalar from 2 to 4,096
+does not increase storage. Axum extraction still retains all decoded pairs
+for custom handlers. Repeated list values retain their original order.

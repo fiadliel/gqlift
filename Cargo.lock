@@ -678,6 +678,7 @@ dependencies = [
  "castaway",
  "cfg-if",
  "itoa",
+ "serde",
  "static_assertions",
  "zmij",
 ]
@@ -1668,6 +1669,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bon",
+ "compact_str",
  "futures-channel",
  "futures-util",
  "gqlift",
@@ -1895,6 +1897,7 @@ name = "gqlift-openapi"
 version = "0.1.0"
 dependencies = [
  "bon",
+ "compact_str",
  "gqlift",
  "gqlift-http-contract",
  "gqlift-server",

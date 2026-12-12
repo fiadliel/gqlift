@@ -84,15 +84,15 @@ impl EndpointRequest {
         let options = RouteOptions::from_extensions(&self.parts.extensions);
         validate_endpoint(self, endpoint, &options)?;
         let budget = options.limits.map(ExecutionBudget::new);
-        let path = borrowed_pairs(&self.path);
-        let query = borrowed_pairs(&self.query);
+        let path = self.path();
+        let query = self.query();
         let body = self.variables();
         let output = options
             .run_with_timeout(
                 endpoint
                     .run_with_context(api, context)
-                    .path(&path)
-                    .query(&query)
+                    .path(path)
+                    .query(query)
                     .maybe_body(body)
                     .maybe_budget(budget.as_ref())
                     .call(),
@@ -263,15 +263,15 @@ where
 {
     validate_endpoint(request, endpoint, &options)?;
     let context = context.into_resolver_context();
-    let path = borrowed_pairs(&request.path);
-    let query = borrowed_pairs(&request.query);
+    let path = request.path();
+    let query = request.query();
     let body = request.variables();
     let output = options
         .run_with_timeout(
             endpoint
                 .run(api, &context)
-                .path(&path)
-                .query(&query)
+                .path(path)
+                .query(query)
                 .maybe_body(body)
                 .maybe_budget(budget)
                 .call(),
@@ -320,13 +320,6 @@ fn finish_output(
     output.cache_policy = execution.cache_policy;
     output.vary = execution.vary;
     output
-}
-
-fn borrowed_pairs(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
-    pairs
-        .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
-        .collect()
 }
 
 /// A selected fixed-endpoint HTTP response with validated required headers.

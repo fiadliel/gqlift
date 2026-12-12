@@ -101,16 +101,6 @@ impl EndpointRequest {
         let timeout = options.timeout;
         let (mut outgoing, incoming) = mpsc::channel(0);
         let operation = async move {
-            let path: Vec<_> = self
-                .path
-                .iter()
-                .map(|(key, value)| (key.as_str(), value.as_str()))
-                .collect();
-            let query: Vec<_> = self
-                .query
-                .iter()
-                .map(|(key, value)| (key.as_str(), value.as_str()))
-                .collect();
             let send = |event| {
                 let mut outgoing = outgoing.clone();
                 async move {
@@ -128,8 +118,8 @@ impl EndpointRequest {
             let body = self.variables();
             let result = endpoint
                 .stream(&*api, resources, send)
-                .path(&path)
-                .query(&query)
+                .path(self.path())
+                .query(self.query())
                 .maybe_body(body)
                 .maybe_limits(options.limits)
                 .maybe_timeout(options.subscription_timeout())
@@ -213,18 +203,8 @@ impl EndpointRequest {
         endpoint: &Endpoint<O>,
         policy: &gqlift_openapi::EndpointErrorPolicy,
     ) -> Result<(), EndpointError> {
-        let path: Vec<_> = self
-            .path
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
-            .collect();
-        let query: Vec<_> = self
-            .query
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
-            .collect();
         endpoint
-            .bind(&path, &query, self.variables())
+            .bind(self.path(), self.query(), self.variables())
             .and_then(|variables| variables.decode().map(|_| ()))
             .map_err(|source| {
                 EndpointError::from_endpoint(

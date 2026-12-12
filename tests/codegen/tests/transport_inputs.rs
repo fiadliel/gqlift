@@ -255,3 +255,25 @@ async fn transport_allocations() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "Run alone because allocation counts are process-wide"]
+async fn rest_parameter_allocations() {
+    let api = Arc::new(Api::default());
+    let router = transport::parameters_app(&api);
+    for (count, uri) in transport::PARAMETER_CASES {
+        for pass in 0..2 {
+            let request = transport::parameters_request(uri);
+            let region = stats_alloc::Region::new(ALLOCATOR);
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let stats = region.change();
+            assert!(!body.is_empty());
+            api.0.lock().unwrap().clear();
+            if pass == 1 {
+                println!("{count} pairs: {stats:?}");
+            }
+        }
+    }
+}

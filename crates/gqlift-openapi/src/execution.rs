@@ -8,7 +8,7 @@ use gqlift::{
     wiring::IntoResolverContext,
 };
 
-use crate::{Endpoint, ExecutionError};
+use crate::{Endpoint, ExecutionError, ParameterPairs};
 
 /// Failure configuring, establishing, or executing a fixed subscription.
 #[derive(Debug, snafu::Snafu)]
@@ -95,8 +95,8 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] api: &A,
         #[builder(start_fn)] resources: F,
         #[builder(start_fn)] send: S,
-        #[builder(default)] path: &[(&str, &str)],
-        #[builder(default)] query: &[(&str, &str)],
+        #[builder(default, into)] path: ParameterPairs<'_>,
+        #[builder(default, into)] query: ParameterPairs<'_>,
         body: Option<&dyn VariableValues>,
         limits: Option<gqlift::execution::ExecutionLimits>,
         timeout: Option<gqlift::subscription::Timeout>,
@@ -156,8 +156,8 @@ impl<O: OperationType> Endpoint<O> {
         &'a self,
         #[builder(start_fn)] api: &'a A,
         #[builder(start_fn)] context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
-        #[builder(default)] path: &'a [(&'a str, &'a str)],
-        #[builder(default)] query: &'a [(&'a str, &'a str)],
+        #[builder(default, into)] path: ParameterPairs<'a>,
+        #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
     ) -> impl Future<Output = Result<EndpointOutput, ExecutionError>> + Send + 'a
@@ -201,8 +201,8 @@ impl<O: OperationType> Endpoint<O> {
         &'a self,
         #[builder(start_fn)] api: &'a A,
         #[builder(start_fn)] context: F,
-        #[builder(default)] path: &'a [(&'a str, &'a str)],
-        #[builder(default)] query: &'a [(&'a str, &'a str)],
+        #[builder(default, into)] path: ParameterPairs<'a>,
+        #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
     ) -> Result<EndpointOutput, ExecutionError>
@@ -260,8 +260,8 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] api: &'a A,
         #[builder(start_fn)] context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
         #[builder(start_fn)] output: &'a mut Vec<u8>,
-        #[builder(default)] path: &'a [(&'a str, &'a str)],
-        #[builder(default)] query: &'a [(&'a str, &'a str)],
+        #[builder(default, into)] path: ParameterPairs<'a>,
+        #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
         fields: Option<&'a mut gqlift::contract::ResponseFieldValues>,
