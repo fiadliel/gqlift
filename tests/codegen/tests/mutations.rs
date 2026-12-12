@@ -21,6 +21,9 @@ use gqlift_loader::{self as loading, Loaded, Loader, Progress, Serve, Source, So
 #[path = "support/execution.rs"]
 mod execution;
 
+#[path = "support/mutation_fuzz.rs"]
+mod mutation_fuzz;
+
 #[path = "support/response.rs"]
 mod response;
 use response::encode;
@@ -36,6 +39,7 @@ struct Person {
 struct State {
     database: Mutex<Person>,
     writes: Mutex<Vec<String>>,
+    calls: Mutex<Vec<&'static str>>,
     fail_root: bool,
     fail_name: bool,
     fail_label: bool,
@@ -50,6 +54,7 @@ impl Default for State {
                 name: "Original".into(),
             }),
             writes: Mutex::default(),
+            calls: Mutex::default(),
             fail_root: false,
             fail_name: false,
             fail_label: false,
@@ -165,6 +170,7 @@ impl schema::objects::Mutation for Api {
         &'a self,
         cx: schema::objects::mutation::RenamePerson<'a, Self>,
     ) -> gqlift::Result<Option<Loaded<Person>>> {
+        cx.request.calls.lock().unwrap().push("renamePerson");
         rename(cx.args.id, cx.args.name, cx.request, cx.loaders)
             .await
             .map(Some)
@@ -173,18 +179,34 @@ impl schema::objects::Mutation for Api {
         &'a self,
         cx: schema::objects::mutation::RenameRequired<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
+        cx.request.calls.lock().unwrap().push("renameRequired");
         rename(cx.args.id, cx.args.name, cx.request, cx.loaders).await
+    }
+    async fn resolve_set_numbers<'a>(
+        &'a self,
+        cx: schema::objects::mutation::SetNumbers<'a, Self>,
+    ) -> gqlift::Result<Option<Vec<i32>>> {
+        cx.request.calls.lock().unwrap().push("setNumbers");
+        let count = cx.args.count;
+        cx.request
+            .writes
+            .lock()
+            .unwrap()
+            .push(format!("numbers:{count}"));
+        Ok(Some((0..count).collect()))
     }
     async fn resolve_set_number<'a>(
         &'a self,
         cx: schema::objects::mutation::SetNumber<'a, Self>,
     ) -> gqlift::Result<f64> {
+        cx.request.calls.lock().unwrap().push("setNumber");
         Ok(number(cx.args.value, cx.request))
     }
     async fn resolve_set_maybe_number<'a>(
         &'a self,
         cx: schema::objects::mutation::SetMaybeNumber<'a, Self>,
     ) -> gqlift::Result<Option<f64>> {
+        cx.request.calls.lock().unwrap().push("setMaybeNumber");
         Ok(Some(number(cx.args.value, cx.request)))
     }
 }
@@ -194,6 +216,7 @@ impl schema::objects::Person for Api {
         &'a self,
         cx: schema::objects::person::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
+        cx.request.calls.lock().unwrap().push("name");
         let _guard = DropGuard::new(&cx.request.name_drops, |count| {
             count.fetch_add(1, Ordering::Relaxed);
         });
@@ -219,6 +242,7 @@ impl schema::objects::Person for Api {
         &'a self,
         cx: schema::objects::person::Label<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
+        cx.request.calls.lock().unwrap().push("label");
         cx.loaders
             .permissions
             .load(format!("{}:label", cx.parent.name))

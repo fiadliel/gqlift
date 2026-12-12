@@ -20,3 +20,20 @@ mutation ArgumentFailure($value: Int) {
 }
 mutation RootName { __typename }
 query Read { person(id: "1") { id name } }
+
+mutation WriteSequence(
+  $lead: Boolean!, $value: Int!, $batch: Boolean!, $count: Int!,
+  $required: Boolean!, $label: Boolean!, $commit: Boolean!, $tail: Boolean!
+) {
+  lead: setMaybeNumber(value: $value) @include(if: $lead)
+  batch: setNumbers(count: $count) @include(if: $batch)
+  soft: renamePerson(id: "1", name: "Ada") @skip(if: $required) { ...WriteResult }
+  hard: renameRequired(id: "1", name: "Ada") @include(if: $required) { ...WriteResult }
+  commit: setNumber(value: 2) @include(if: $commit)
+  tail: renamePerson(id: "1", name: "Grace") @include(if: $tail) { saved: name }
+}
+
+fragment WriteResult on Person {
+  saved: name @skip(if: $label)
+  display: label @include(if: $label)
+}

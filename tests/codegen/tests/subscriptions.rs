@@ -358,3 +358,9 @@ mod dynamic;
 
 #[path = "subscriptions/timeouts.rs"]
 mod timeouts;
+
+#[path = "subscriptions/lifecycle_fuzz.rs"]
+mod lifecycle_fuzz;
+
+#[path = "support/response.rs"]
+mod response;

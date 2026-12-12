@@ -54,3 +54,17 @@ fn without_locations(response: &[u8]) -> Vec<u8> {
     normalized.extend_from_slice(&response[cursor..]);
     normalized
 }
+
+#[allow(dead_code, reason = "Only budget tests inspect execution limits.")]
+pub fn assert_limit(bytes: &[u8], resource: &str, limit: usize) {
+    use serde_json::Value;
+    let body: Value = serde_json::from_slice(bytes).unwrap();
+    assert_eq!(body.get("data"), Some(&Value::Null), "{body}");
+    let errors = body["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].get("path").is_none());
+    let extensions = &errors[0]["extensions"];
+    assert_eq!(extensions["code"], "execution_limit");
+    assert_eq!(extensions["resource"], resource);
+    assert_eq!(extensions["limit"], limit.to_string());
+}

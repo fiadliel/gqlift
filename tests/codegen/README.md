@@ -106,6 +106,22 @@ name and limit; it isn't discarded.
 Enums, input objects, custom scalars, and mutations remain outside this Smith
 fixture; their dedicated integration suites cover those matrices.
 
+The [mutation property](tests/support/mutation_fuzz.rs) runs `WriteSequence`
+through both registered and interpreted execution. A serial model predicts
+resolver order, writes, final database state, loader batches, budget usage,
+response data and error paths. The two responses must also match byte for
+byte after removing interpreted error locations. Cancellation cases drop
+execution while a child resolver is waiting and check that earlier writes
+persist, later writes never start and no response bytes escape. Completed
+mutations run again with the exact encoded size and one byte less to verify
+that encoding overflow preserves the writes and discards partial output.
+
+The default test samples cases and shrinks failures. To check all 115,200
+combinations of flags, list lengths, failure modes and limits for this operation,
+run the exhaustive test.
+
+    cargo test -p gqlift-codegen-tests --profile release --test mutations all_serial_writes -- --ignored
+
 The separate numeric input suite constructs raw JSON integer, decimal and
 exponent tokens. It checks the [production decoder, owned DOM and legacy oracle](../../bench/json/README.md#token-preserving-variable-providers)
 against exact integers and fractions around 2³¹, 2⁵³, 2⁶³ and 2⁶⁴, including fractions that round
@@ -238,3 +254,15 @@ wrapper, and interpreted decoding; avoid repeating that matrix in separate tests
 Its modules under `tests/subscriptions/` separate low-level execution, the event
 runner, dynamic dispatch, fixed-endpoint streaming, and timeouts. They remain one
 Cargo test target, so the generated schema is compiled once for these scenarios.
+
+The [subscription lifecycle property](tests/subscriptions/lifecycle_fuzz.rs)
+replays the same cancellation schedule through registered and interpreted
+`Events` subscriptions. It checks that retries use fresh resources without
+polling the source again, compares encoded events and error paths, and checks
+cleanup after exhaustion, context rejection or terminal source failure.
+It varies resolver limits and replays schedules at each engine's exact byte
+boundary for a selected event and one byte below it. A separate `Matrix`
+test covers list limits below, at and above the event length.
+To replay a larger run, use the following command.
+
+    PROPTEST_CASES=100000 PROPTEST_RNG_SEED=52 cargo test -p gqlift-codegen-tests --profile release --test subscriptions lifecycle_fuzz
