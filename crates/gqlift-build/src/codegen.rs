@@ -30,6 +30,7 @@ mod response;
 mod scalars;
 mod selection;
 mod semantic_non_null;
+mod snapshot;
 mod subscriptions;
 mod subtrees;
 mod types;
@@ -822,6 +823,7 @@ pub(super) fn generate(
     schema: &Schema,
     document: &ExecutableDocument,
     root: &str,
+    snapshot: Option<&mut String>,
     options: Options<'_>,
 ) -> Result<syn::File, Error> {
     semantic_non_null::validate(schema)?;
@@ -918,6 +920,9 @@ pub(super) fn generate(
         syn::parse2(quote!(#feature_check #tokens)).context(GeneratedSyntaxSnafu)?;
     for item in &mut file.items {
         names::allow_generated_lints(item);
+    }
+    if let Some(text) = snapshot {
+        *text = snapshot::render(schema, &prepared_operations);
     }
     Ok(file)
 }

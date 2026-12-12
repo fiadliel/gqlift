@@ -1,6 +1,7 @@
 //! Stable source units without changing the generated module tree.
 
 mod publish;
+pub(super) mod snapshot;
 #[cfg(test)]
 mod tests;
 

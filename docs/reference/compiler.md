@@ -15,6 +15,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.schema(path)` or `.schemas(paths)` | Path or iterable of paths | Required | One or more SDL files forming the schema. |
 | `.schema_group(name, path)` | Rust trait name and SDL path | Repeatable | Append a schema file and [group its root resolvers](#group-root-resolvers-by-domain). |
 | `.operations(path)` or `.operation_files(paths)` | Path or iterable of paths | None | Named operations and shared fragments compiled into `schema::operations::*`. |
+| `.operation_snapshot(path)` | `PathBuf` | None | [Check registered operation shapes](#check-registered-operation-shapes) against a version-controlled snapshot. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
 | `.fields_path(path)` | Crate-relative Rust module path | `schema` in scope | Bind the short form of [`fields!`](#fields-macro) to the local module containing the generated output. |
@@ -29,6 +30,38 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.scalar(name, codec)` | `(String, String)` | None | Bind a custom SDL scalar to a Rust `gqlift::scalar::Scalar` path (repeatable). |
 | `.lookahead(coord)` | `String` | None | Expose `cx.lookahead` on a concrete `Object.field` returning an object/interface/union (repeatable). |
 | `.instrument_resolver(coord)` | `String` | None | Allowlist a concrete `Object.field` for optional `telemetry-resolvers` spans (repeatable). |
+
+## Check registered operation shapes
+
+Add `.operation_snapshot("operations.snapshot")` to the compiler builder in
+`build.rs`. The path is relative to the package directory when Cargo runs the
+build script. Use a distinct snapshot for each compiler invocation.
+
+Create the baseline with `GQLIFT_UPDATE_SNAPSHOTS=1 cargo build`. Review the
+file and commit it alongside the operations. Ordinary builds fail if the
+snapshot is missing or differs. For example, changing a selected field from
+one person to a list can leave the operation valid while changing its result.
+
+```diff
+- query Portfolio data.projects.lead: Person!
++ query Portfolio data.projects.lead: [Person!]!
+```
+
+For intentional changes, rerun the update command and review the diff.
+Keep the variable unset in CI. The
+[portfolio example](../../examples/portfolio/operations.snapshot) includes
+a snapshot covering multiple operation files.
+
+Each operation records its kind, variables, reachable input types, defaults,
+enum values and selected response paths. Paths use response aliases.
+`<Person>` identifies a concrete branch of an abstract type. A conditional
+field can be absent even when its value is non-null. Changes to field order,
+fragment names, descriptions and unselected fields leave the snapshot alone.
+
+Snapshots run at build time without enabling `.operation_contracts(true)`.
+They flag shape changes for review without judging compatibility. Keep
+behavioral tests for argument values, resolver logic, authorization and
+custom scalar encoding.
 
 ## Compile bindings from `build.rs`
 

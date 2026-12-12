@@ -24,7 +24,7 @@ pub(super) fn error(path: &Path, message: &str) -> Error {
     }
 }
 
-fn regular(path: &Path) -> Result<(), Error> {
+pub(super) fn regular(path: &Path) -> Result<(), Error> {
     match fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_symlink() => {
             Err(error(path, "generated output must not be a symlink"))
@@ -147,7 +147,11 @@ impl Pending {
     }
 }
 
-fn atomic_write(path: &Path, bytes: &[u8], modified: Option<SystemTime>) -> Result<(), Error> {
+pub(super) fn atomic_write(
+    path: &Path,
+    bytes: &[u8],
+    modified: Option<SystemTime>,
+) -> Result<(), Error> {
     let mut next =
         tempfile::NamedTempFile::new_in(path.parent().unwrap()).context(IoSnafu { path })?;
     next.write_all(bytes).context(IoSnafu { path })?;

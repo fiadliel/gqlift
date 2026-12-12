@@ -1,0 +1,33 @@
+# gqlift operation snapshot v1
+query Portfolio
+  data.projects: [Project!]!
+  data.projects.id: ID!
+  data.projects.lead: Person!
+  data.projects.lead.id: ID!
+  data.projects.lead.name: String!
+  data.projects.lead.team: Team!
+  data.projects.lead.team.name: String!
+  data.projects.title: String!
+mutation RenameProject
+  $id: ID!
+  $title: String!
+  data.renameProject: Project!
+  data.renameProject.id: ID!
+  data.renameProject.lead: Person!
+  data.renameProject.lead.id: ID!
+  data.renameProject.lead.name: String!
+  data.renameProject.lead.team: Team!
+  data.renameProject.lead.team.name: String!
+  data.renameProject.title: String!
+query Staff
+  $ids: [ID!]!
+  data.people: [Person!]!
+  data.people.id: ID!
+  data.people.name: String!
+  data.people.team: Team!
+  data.people.team.name: String!
+query TeamById
+  $id: ID!
+  data.team: Team!
+  data.team.id: ID!
+  data.team.name: String!

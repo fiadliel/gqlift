@@ -464,6 +464,14 @@ pub enum FileError {
         /// The underlying I/O error.
         source: std::io::Error,
     },
+    /// A registered operation snapshot is missing or has changed.
+    #[snafu(display("Operation snapshot {} needs review. Run with GQLIFT_UPDATE_SNAPSHOTS=1 to accept changes.\n{changes}", path.display()))]
+    OperationSnapshot {
+        /// The checked-in snapshot file.
+        path: PathBuf,
+        /// Removed and added contract lines.
+        changes: String,
+    },
     /// Publishing output failed and previous files or publication state could not all be restored.
     #[snafu(display("Cannot restore generated output after a publication failure: {rollback} Recovery files are in {}.", recovery.display()))]
     OutputRollback {
@@ -561,6 +569,7 @@ impl FileError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::Io { .. } => "file_access",
+            Self::OperationSnapshot { .. } => "operation_snapshot",
             Self::OutputRollback { .. } => "output_rollback",
         }
     }
@@ -623,6 +632,14 @@ pub struct Compiler {
     /// tracked but contribute no definitions.
     #[builder(setters(name = operation_files), with = |paths: impl IntoIterator<Item = impl Into<PathBuf>>| paths.into_iter().map(Into::into).collect())]
     operations: Option<Vec<PathBuf>>,
+    /// Check registered operation shapes against a version-controlled text file.
+    ///
+    /// Relative paths resolve from the working directory, like schema inputs.
+    /// Run with `GQLIFT_UPDATE_SNAPSHOTS=1` to create or update the file.
+    /// Covers variables, reachable inputs and selected outputs independently
+    /// of transport contracts. Argument values and resolver behavior are excluded.
+    #[builder(into)]
+    operation_snapshot: Option<PathBuf>,
     /// The generated Rust output file (default: `schema.rs`).
     ///
     /// Relative paths are resolved inside Cargo's `OUT_DIR`. Use a distinct
@@ -830,7 +847,9 @@ impl Compiler {
         for path in paths.clone().chain(operations) {
             println!("cargo:rerun-if-changed={}", path.display());
         }
+        let mut snapshot = self.operation_snapshot.as_ref().map(|_| String::new());
         let file = generate_file_options()
+            .maybe_snapshot(snapshot.as_mut())
             .schema(sources::read(paths)?)
             .schema_groups(&self.schema_groups)
             .operations(sources::read(operations)?)
@@ -847,6 +866,12 @@ impl Compiler {
             .maybe_fields_path(self.fields_path.as_deref())
             .maybe_schema_module(self.schema_module.as_deref())
             .call()?;
+        if let (Some(path), Some(text)) = (&self.operation_snapshot, snapshot) {
+            println!("cargo:rerun-if-changed={}", path.display());
+            println!("cargo:rerun-if-env-changed=GQLIFT_UPDATE_SNAPSHOTS");
+            let update = std::env::var_os("GQLIFT_UPDATE_SNAPSHOTS").is_some_and(|v| v == "1");
+            files::snapshot::check(path, &text, update)?;
+        }
         files::write(&output, file, self.split_files)
     }
 }
@@ -990,6 +1015,7 @@ fn helpers_path(path: &str) -> Result<syn::Path, Error> {
 
 #[bon::builder]
 fn generate_file_options(
+    snapshot: Option<&mut String>,
     #[builder(default)] schema_groups: &[(String, PathBuf)],
     schema: Sources<'_>,
     operations: Sources<'_>,
@@ -1031,6 +1057,7 @@ fn generate_file_options(
         &schema,
         &document,
         root.as_str(),
+        snapshot,
         codegen::Options {
             schema_groups,
             runtime_dispatch,

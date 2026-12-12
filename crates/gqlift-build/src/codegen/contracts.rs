@@ -144,7 +144,7 @@ fn optional(text: Option<&str>) -> TokenStream {
 
 // `Field::conditional` selects storage for the entire operation. Occurrence
 // guards also include ancestors: requiredness is relative to reaching the parent.
-fn conditional(field: &Field, fields: &[Field]) -> bool {
+pub(super) fn conditional(field: &Field, fields: &[Field]) -> bool {
     let covered = |parent_tests: &[gqlift_frontend::collect::Test]| {
         field.occurrences.iter().any(|occurrence| {
             !occurrence.guard.never

@@ -15,6 +15,7 @@ fn compile_in_child() {
     gqlift_build::Compiler::builder()
         .schema("schema.graphql")
         .operations("operations.graphql")
+        .maybe_operation_snapshot(std::env::var_os("GQLIFT_BUILD_REPORT_SNAPSHOT"))
         .endpoints(std::env::var("GQLIFT_BUILD_REPORT_LOCATION").map_or_else(
             |_| vec![],
             |field| {
@@ -200,4 +201,62 @@ fn io_failures_print_the_error_chain_and_exit() {
     assert!(!stderr.contains("File {"), "{stderr}");
     assert!(!stderr.contains("Io {"), "{stderr}");
     assert!(!directory.path().join("bindings.rs").exists());
+}
+
+#[test]
+fn operation_snapshot_reports_drift_before_publishing_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = dir.path().join("schema.graphql");
+    let bindings = dir.path().join("bindings.rs");
+    fs::write(
+        &schema,
+        "type Query { lead: Person! } type Person { id: ID! }",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("operations.graphql"),
+        "query Read { lead { id } }",
+    )
+    .unwrap();
+    let checked = || {
+        let mut cmd = command(dir.path());
+        cmd.env("GQLIFT_BUILD_REPORT_SNAPSHOT", "operations.snapshot")
+            .env_remove("GQLIFT_UPDATE_SNAPSHOTS");
+        cmd
+    };
+    assert!(run(dir.path()).status.success());
+    let original = fs::read(&bindings).unwrap();
+    assert!(
+        checked()
+            .env("GQLIFT_UPDATE_SNAPSHOTS", "1")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(&bindings).unwrap(), original);
+    let output = checked().output().unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("cargo:rerun-if-changed=operations.snapshot"));
+    assert!(stdout.contains("cargo:rerun-if-env-changed=GQLIFT_UPDATE_SNAPSHOTS"));
+
+    fs::write(
+        schema,
+        "type Query { lead: [Person!]! } type Person { id: ID! }",
+    )
+    .unwrap();
+    let output = checked().output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("- query Read data.lead: Person!"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("+ query Read data.lead: [Person!]!"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("data.lead.id"));
+    assert_eq!(fs::read(bindings).unwrap(), original);
 }
