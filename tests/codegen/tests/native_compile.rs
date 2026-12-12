@@ -550,7 +550,7 @@ fn field_helpers_distinguish_typos_and_invalid_entries() {
     clippy::unnecessary_debug_formatting,
     reason = "The include path must be a quoted Rust string literal."
 )]
-fn field_member_mismatches_name_the_graphql_field() {
+fn field_member_mismatches_name_the_graphql_field_and_highlight_the_member() {
     let directory = tempfile::tempdir().unwrap();
     for (name, members, entry, field, hint) in [
         (
@@ -564,6 +564,13 @@ fn field_member_mismatches_name_the_graphql_field() {
             "renamed_numeric_text",
             "id: u64",
             "display_name = id",
+            "Person.displayName",
+            "Text fields require",
+        ),
+        (
+            "renamed_raw_identifier",
+            "r#type: i32",
+            "display_name = r#type",
             "Person.displayName",
             "Text fields require",
         ),
@@ -624,6 +631,7 @@ fn field_member_mismatches_name_the_graphql_field() {
             .filter(|span| span["is_primary"] == true)
             .filter_map(|span| span["label"].as_str())
             .collect();
+        assert_field_span(&output.errors[0], entry.rsplit(" = ").next().unwrap());
         let expected_label = format!("incompatible member for GraphQL field `{field}`");
         assert_eq!(labels, [expected_label.as_str()], "{}", output.diagnostics);
         assert!(output.diagnostics.contains(hint), "{}", output.diagnostics);

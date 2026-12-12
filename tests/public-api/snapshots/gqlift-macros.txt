@@ -1,2 +1,3 @@
 pub mod gqlift_macros
 pub proc macro gqlift_macros::error_at!()
+pub proc macro gqlift_macros::member_ref!()

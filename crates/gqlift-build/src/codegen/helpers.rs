@@ -33,14 +33,13 @@ fn member_rule(schema: &Schema, ty: &OutputType) -> TokenStream {
     }
 }
 
-fn member_helper(
+fn member_trait(
     schema: &Schema,
     owner: &str,
     name: &str,
     field: &FieldDefinition,
     ty: &OutputType,
 ) -> (Ident, TokenStream) {
-    let helper = format_ident!("__gqlift_member_{}", method(name));
     let bound = format_ident!("__GqliftMember{}", names::field_context(name));
     let output = rust_type(schema, ty, quote!(Self), &quote!(super::super::));
     let rule = member_rule(schema, ty);
@@ -55,7 +54,7 @@ fn member_helper(
         "The member must match the field's scalar type and list shape. Use a fields! expression for an explicit conversion."
     };
     (
-        helper.clone(),
+        bound.clone(),
         quote! {
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
@@ -71,13 +70,6 @@ fn member_helper(
                 fn project(&'a self) -> #output {
                     <T as ::gqlift::wiring::output::__member::Project<'a, #rule, Mode>>::project(self)
                 }
-            }
-            #[doc(hidden)]
-            pub(crate) fn #helper<'a, T: ?Sized, Mode>(value: &'a T) -> #output
-            where
-                T: #bound<'a, Mode>,
-            {
-                <T as #bound<'a, Mode>>::project(value)
             }
         },
     )
@@ -148,9 +140,13 @@ fn field_arms(
         return Some((quote!(#typo #error), TokenStream::new()));
     }
     let (default, helper) = if is_leaf(schema, ty.named()) {
-        let (helper, definition) = member_helper(schema, owner, name, field, &ty);
+        let (bound, definition) = member_trait(schema, owner, name, field, &ty);
         let module = &resolver.module;
-        let value = quote!($($schema)::+::objects::#module::#helper(&cx.parent.$source));
+        let value = quote! {
+            $($schema)::+::objects::#module::#bound::project(
+                ::gqlift::wiring::member_ref!($source cx.parent.$source)
+            )
+        };
         (resolver.arm(&quote!(), &value), definition)
     } else {
         let message = format!(

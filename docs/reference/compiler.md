@@ -302,6 +302,10 @@ Entries can be mixed, and a trailing comma is allowed. A field with arguments
 requires a handwritten resolver, even if every argument has a default. Root
 object modules do not provide `fields!`.
 
+For a mapping such as `display_name = name`, an unknown GraphQL field
+highlights `display_name`. A type mismatch highlights the Rust member
+`name` and identifies the GraphQL field and its expected type.
+
 The macros are crate-local. When contracts live in a separate schema crate,
 generate a local copy with `.schema_module(...)` in the resolver crate; no
 operations or runtime dispatch are needed. See

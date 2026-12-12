@@ -471,6 +471,44 @@ pub trait Schema: ::std::marker::Sync {
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
 pub mod objects {
+    #[allow(unused_macros)]
+    macro_rules! __gqlift_parse_fields {
+        (@ entry $helper:path, $schema:tt $field:ident = $member:ident) => {
+            $helper ! (@ field $schema $field [$field $member] []);
+        };
+        (@ entry $helper:path, $schema:tt $field:ident) => {
+            $helper ! (@ field $schema $field [$field $field] []);
+        };
+        (
+            @ entry $helper:path, $schema:tt $field:ident = | $parent:ident | $value:expr
+        ) => {
+            $helper ! (@ field $schema $field [$field $field] [@ expr $parent, $value]);
+        };
+        (@ entry $helper:path, $schema:tt $invalid:tt $($rest:tt)*) => {
+            ::gqlift::wiring::error_at!($invalid
+            "Invalid fields! entry; expected field, field = member, or field = |parent| expression");
+        };
+        (
+            @ fields $parser:path, $helper:path, $schema:tt; $($field:ident $(=
+            $($member:ident)? $(| $parent:ident | $value:expr)?)?),* $(,)?
+        ) => {
+            $($parser ! (@ entry $helper, $schema $field $(= $($member)? $(| $parent |
+            $value)?)?);)*
+        };
+        (
+            @ fields $parser:path, $helper:path, $schema:tt; $field:ident $(=
+            $($member:ident)? $(| $parent:ident | $value:expr)?)?, $($rest:tt)+
+        ) => {
+            $parser ! (@ entry $helper, $schema $field $(= $($member)? $(| $parent |
+            $value)?)?); $parser ! (@ fields $parser, $helper, $schema; $($rest)+);
+        };
+        (@ fields $parser:path, $helper:path, $schema:tt; $invalid:tt $($rest:tt)*) => {
+            ::gqlift::wiring::error_at!($invalid
+            "Invalid fields! entry; expected field, field = member, or field = |parent| expression");
+        };
+    }
+    #[allow(unused_imports)]
+    pub(crate) use __gqlift_parse_fields;
     ///Resolvers for the GraphQL object `Item`.
     #[diagnostic::on_unimplemented(
         message = "`{Self}` does not implement resolvers for GraphQL object `Item`",
@@ -671,15 +709,6 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         #[doc(hidden)]
-        pub(crate) fn __gqlift_member_resolve_id<'a, T: ?Sized, Mode>(
-            value: &'a T,
-        ) -> ::std::borrow::Cow<'a, str>
-        where
-            T: __GqliftMemberId<'a, Mode>,
-        {
-            <T as __GqliftMemberId<'a, Mode>>::project(value)
-        }
-        #[doc(hidden)]
         #[allow(non_camel_case_types)]
         #[diagnostic::on_unimplemented(
             message = "fields! cannot resolve GraphQL field `Item.name` (String) from model member `{Self}`",
@@ -708,28 +737,20 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         #[doc(hidden)]
-        pub(crate) fn __gqlift_member_resolve_name<'a, T: ?Sized, Mode>(
-            value: &'a T,
-        ) -> ::std::option::Option<::std::borrow::Cow<'a, str>>
-        where
-            T: __GqliftMemberName<'a, Mode>,
-        {
-            <T as __GqliftMemberName<'a, Mode>>::project(value)
-        }
-        #[doc(hidden)]
         macro_rules! __gqlift_fields {
-            (@ field[$($schema:ident)::+] id[$source:ident] []) => {
+            (@ field[$($schema:ident)::+] id[$field:ident $source:ident] []) => {
                 fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
                 'a, Self >) -> impl ::std::future::Future < Output =
                 ::std::result::Result < ::std::borrow::Cow < 'a, str >,
                 ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
                 ::std::borrow::Cow < 'a, str > = $($schema)::+
-                ::objects::item::__gqlift_member_resolve_id(& cx.parent. $source);
+                ::objects::item::__GqliftMemberId::project(::gqlift::wiring::member_ref!($source
+                cx.parent. $source));
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
-                @ field[$($schema:ident)::+] id[$source:ident] [@ expr $parent:ident,
-                $value:expr]
+                @ field[$($schema:ident)::+] id[$field:ident $source:ident] [@ expr
+                $parent:ident, $value:expr]
             ) => {
                 fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
                 'a, Self >) -> impl ::std::future::Future < Output =
@@ -738,19 +759,31 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::borrow::Cow < 'a, str > = { let $parent = cx.parent; $value };
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
-            (@ field[$($schema:ident)::+] name[$source:ident] []) => {
+            (
+                @ field[$($schema:ident)::+] id[$field:ident $source:ident] [@ typo
+                $message:literal]
+            ) => {
+                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
+                'a, Self >) -> impl ::std::future::Future < Output =
+                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
+                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
+                ::std::borrow::Cow < 'a, str > = ::gqlift::wiring::error_at!($field
+                $message); ::std::future::ready(::std::result::Result::Ok(value)) }
+            };
+            (@ field[$($schema:ident)::+] name[$field:ident $source:ident] []) => {
                 fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
                 ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
                 Output = ::std::result::Result < ::std::option::Option <
                 ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
                 ::std::marker::Send + 'a { let value : ::std::option::Option <
                 ::std::borrow::Cow < 'a, str > > = $($schema)::+
-                ::objects::item::__gqlift_member_resolve_name(& cx.parent. $source);
+                ::objects::item::__GqliftMemberName::project(::gqlift::wiring::member_ref!($source
+                cx.parent. $source));
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
-                @ field[$($schema:ident)::+] name[$source:ident] [@ expr $parent:ident,
-                $value:expr]
+                @ field[$($schema:ident)::+] name[$field:ident $source:ident] [@ expr
+                $parent:ident, $value:expr]
             ) => {
                 fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
                 ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
@@ -760,138 +793,78 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::borrow::Cow < 'a, str > > = { let $parent = cx.parent; $value };
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
-            (@ field[$($schema:ident)::+] ame[$source:ident] [$($rest:tt)*]) => {
+            (
+                @ field[$($schema:ident)::+] name[$field:ident $source:ident] [@ typo
+                $message:literal]
+            ) => {
                 fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
                 ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
                 Output = ::std::result::Result < ::std::option::Option <
                 ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
                 ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(ame)`: `Item` has no field `ame`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+                ::std::borrow::Cow < 'a, str > > = ::gqlift::wiring::error_at!($field
+                $message); ::std::future::ready(::std::result::Result::Ok(value)) }
             };
-            (@ field[$($schema:ident)::+] anme[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(anme)`: `Item` has no field `anme`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] ame[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(ame)`: `Item` has no field `ame`. Did you mean `name`?"]);
             };
-            (@ field[$($schema:ident)::+] d[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("`fields!(d)`: `Item` has no field `d`. Did you mean `id`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] anme[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(anme)`: `Item` has no field `anme`. Did you mean `name`?"]);
             };
-            (@ field[$($schema:ident)::+] di[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("`fields!(di)`: `Item` has no field `di`. Did you mean `id`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] d[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
+                $source] [@ typo
+                "`fields!(d)`: `Item` has no field `d`. Did you mean `id`?"]);
             };
-            (@ field[$($schema:ident)::+] i[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > =
-                ::core::compile_error!("`fields!(i)`: `Item` has no field `i`. Did you mean `id`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] di[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
+                $source] [@ typo
+                "`fields!(di)`: `Item` has no field `di`. Did you mean `id`?"]);
             };
-            (@ field[$($schema:ident)::+] nae[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(nae)`: `Item` has no field `nae`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] i[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
+                $source] [@ typo
+                "`fields!(i)`: `Item` has no field `i`. Did you mean `id`?"]);
             };
-            (@ field[$($schema:ident)::+] naem[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(naem)`: `Item` has no field `naem`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] nae[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(nae)`: `Item` has no field `nae`. Did you mean `name`?"]);
             };
-            (@ field[$($schema:ident)::+] nam[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(nam)`: `Item` has no field `nam`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] naem[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(naem)`: `Item` has no field `naem`. Did you mean `name`?"]);
             };
-            (@ field[$($schema:ident)::+] nmae[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(nmae)`: `Item` has no field `nmae`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] nam[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(nam)`: `Item` has no field `nam`. Did you mean `name`?"]);
             };
-            (@ field[$($schema:ident)::+] nme[$source:ident] [$($rest:tt)*]) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > =
-                ::core::compile_error!("`fields!(nme)`: `Item` has no field `nme`. Did you mean `name`?");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] nmae[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(nmae)`: `Item` has no field `nmae`. Did you mean `name`?"]);
+            };
+            (@ field[$($schema:ident)::+] nme[$field:ident $source:ident] $mode:tt) => {
+                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
+                $source] [@ typo
+                "`fields!(nme)`: `Item` has no field `nme`. Did you mean `name`?"]);
             };
             (@ field[$($schema:ident)::+] $field:ident $($rest:tt)*) => {
-                ::core::compile_error!(concat!("`fields!(", stringify!($field), ")`: `",
-                "Item", "` has no field `", stringify!($field),
+                ::gqlift::wiring::error_at!($field ::core::concat!("`fields!(",
+                ::core::stringify!($field), ")`: `", "Item", "` has no field `",
+                ::core::stringify!($field),
                 "`. Use the snake-case GraphQL field name."));
             };
-            (@ entry[$($schema:ident)::+] $field:ident = $member:ident) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
-                [$member] []);
-            };
-            (@ entry[$($schema:ident)::+] $field:ident) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
-                [$field] []);
-            };
-            (
-                @ entry[$($schema:ident)::+] $field:ident = | $parent:ident | $value:expr
-            ) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] $field
-                [$field] [@ expr $parent, $value]);
-            };
-            (@ entry[$($schema:ident)::+] $($invalid:tt)*) => {
-                ::core::compile_error!("Invalid fields! entry; expected field, field = member, or field = |parent| expression");
-            };
-            (
-                @ fields $helper:path, $schema:tt; $($field:ident $(= $($member:ident)?
-                $(| $parent:ident | $value:expr)?)?),* $(,)?
-            ) => {
-                $($helper ! (@ entry $schema $field $(= $($member)? $(| $parent |
-                $value)?)?);)*
-            };
-            (@ fields $helper:path, $schema:tt; $($invalid:tt)*) => {
-                ::core::compile_error!("Invalid fields! entry; expected field, field = member, or field = |parent| expression");
-            };
             (in $($schema:ident)::+; $($fields:tt)*) => {
-                $($schema)::+ ::objects::item::fields!(@ fields $($schema)::+
-                ::objects::item::fields, [$($schema)::+]; $($fields)*);
+                $($schema)::+ ::objects::__gqlift_parse_fields!(@ fields $($schema)::+
+                ::objects::__gqlift_parse_fields, $($schema)::+ ::objects::item::fields,
+                [$($schema)::+]; $($fields)*);
             };
             ($($fields:tt)*) => {
                 schema::objects::item::fields!(in schema; $($fields)*);
@@ -917,8 +890,8 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// limited to references. Use handwritten resolvers for arguments,
         /// asynchronous work, fallible operations, or access to resolver context.
         ///
-        /// Available within the crate including this schema. Import the generated
-        /// module as `schema` at the invocation site, or pass its path explicitly:
+        /// Available within the crate including this schema. The short form uses
+        /// the configured `fields_path` or looks up `schema` in scope. To override it:
         /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
         #[doc(inline)]
         pub(crate) use __gqlift_fields as fields;
