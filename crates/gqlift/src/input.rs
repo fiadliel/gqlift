@@ -13,3 +13,4 @@ mod wire;
 pub use error::{EnumParseError, InputError, InputErrorKind, InputTypeMismatch};
 pub use presence::Input;
 pub use value::{Value, VariableValues, from_json};
+pub use wire::parse_json;

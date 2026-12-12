@@ -42,6 +42,11 @@ results include `"resultType": "complete"`. `server/discover` and `tools/list`
 advertise `"cacheScope": "public"` and `"ttlMs"` (default `3600000`; configure
 with `McpServer::with_cache_ttl`).
 
+The dispatcher validates the full JSON-RPC document and borrows tool arguments
+from the request bytes. For direct calls, `McpServer::call_tool` accepts a
+`VariableValues` provider, including `gqlift_server::JsonVariables` and
+`serde_json::Value`. Both paths apply the same endpoint input rules.
+
 ## Required headers and `_meta`
 
 For HTTP requests handled through `gqlift-axum`'s `McpRequest`:

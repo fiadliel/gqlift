@@ -1,12 +1,11 @@
-//! Decode one variable from the validated slice captured by `JsonVariables`.
+//! Decode one variable from a validated JSON token.
 use std::borrow::Cow;
 
 use gqlift::input::{Input, Value};
 use indexmap::IndexMap;
-use serde_json::value::RawValue;
 
-pub(super) fn decode(raw: &RawValue) -> Result<Value<'_>, ()> {
-    let mut cursor = Cursor(raw.get());
+pub(super) fn decode(raw: &str) -> Result<Value<'_>, ()> {
+    let mut cursor = Cursor(raw);
     let value = cursor.value(0)?;
     if !cursor.0.is_empty() {
         return Err(());
@@ -14,7 +13,7 @@ pub(super) fn decode(raw: &RawValue) -> Result<Value<'_>, ()> {
     Ok(value)
 }
 
-// Input is always a validated RawValue. Only advance at ASCII boundaries.
+// The caller has already checked token boundaries. Only advance at ASCII boundaries.
 // Keep the nesting limit of serde_json's default recursive value decoder.
 struct Cursor<'a>(&'a str);
 
@@ -33,7 +32,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn string(&mut self) -> Result<Cow<'a, str>, ()> {
-        // RawValue already checked the syntax. A quote before any escape
+        // The parser already checked the syntax. A quote before any escape
         // closes a string that can be borrowed verbatim, including UTF-8.
         let body = self.0.strip_prefix('"').ok_or(())?;
         let end = memchr::memchr2(b'"', b'\\', body.as_bytes()).ok_or(())?;
@@ -48,7 +47,7 @@ impl<'a> Cursor<'a> {
 
     fn value(&mut self, depth: usize) -> Result<Value<'a>, ()> {
         match self.0.as_bytes().first().ok_or(())? {
-            b'[' | b'{' if depth >= 127 => Err(()),
+            b'[' | b'{' if depth >= usize::from(super::validate::MAX_DEPTH) => Err(()),
             b'[' => {
                 self.advance(1);
                 let mut values = Vec::new();
@@ -119,7 +118,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
-// RawValue has checked escape syntax. Decode directly into the returned
+// The parser has checked escape syntax. Decode directly into the returned
 // string so each field owns its text without a temporary parser buffer.
 fn unescape(body: &str, first: usize) -> Result<(String, usize), ()> {
     let mut text = String::new();

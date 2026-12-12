@@ -1,4 +1,6 @@
 mod decode;
+mod indexed;
+mod validate;
 
 use std::{borrow::Cow, collections::HashMap, fmt};
 
@@ -9,11 +11,22 @@ use serde::{
 };
 use serde_json::value::RawValue;
 
+pub use indexed::IndexedJson;
+pub use validate::validate_json;
+
 /// A borrowed variable object. Values remain raw JSON until binding requests them.
 /// Unescaped strings and number tokens borrow the request body. Numeric
 /// conversion happens during binding, once the destination type is known.
 #[derive(Debug, Default)]
 pub struct JsonVariables<'a>(HashMap<Cow<'a, str>, &'a RawValue>);
+
+impl<'a> JsonVariables<'a> {
+    /// Borrow a field's JSON spelling for protocol envelopes with nested objects.
+    #[must_use]
+    pub fn raw(&self, name: &str) -> Option<&'a RawValue> {
+        self.0.get(name).copied()
+    }
+}
 
 struct Key<'a>(Cow<'a, str>);
 
@@ -75,19 +88,24 @@ impl VariableValues for JsonVariables<'_> {
         self.0.keys().try_for_each(|name| visit(name))
     }
     fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        let Some(raw) = self.0.get(name) else {
+        let Some(raw) = self.raw(name) else {
             return Ok(Input::Missing);
         };
-        decode::decode(raw)
-            .map(|value| match value {
-                Value::Null => Input::Null,
-                value => Input::Value(value),
-            })
-            .map_err(|()| {
-                InputError::new(InputErrorKind::InvalidJson)
-                    .under(gqlift::PathSegment::OwnedField(name.to_owned()))
-            })
+        decode_field(name, raw.get())
     }
+}
+
+// Both providers pass a single syntactically valid token with no surrounding whitespace.
+fn decode_field<'a>(name: &str, raw: &'a str) -> Result<Input<Value<'a>>, InputError> {
+    decode::decode(raw)
+        .map(|value| match value {
+            Value::Null => Input::Null,
+            value => Input::Value(value),
+        })
+        .map_err(|()| {
+            InputError::new(InputErrorKind::InvalidJson)
+                .under(gqlift::PathSegment::OwnedField(name.to_owned()))
+        })
 }
 
 #[cfg(test)]

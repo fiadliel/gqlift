@@ -33,6 +33,11 @@ path = "../../bench/json/requests.rs"
 harness = false
 
 [[bench]]
+name = "transport-requests"
+path = "../../bench/json/transports.rs"
+harness = false
+
+[[bench]]
 name = "json-tokens"
 path = "../../bench/json/tokens.rs"
 harness = false

@@ -1,0 +1,4 @@
+scalar JSON
+type Query {
+  inspect(ids: [ID!]!, number: Int!, weight: Float!, data: JSON): String!
+}

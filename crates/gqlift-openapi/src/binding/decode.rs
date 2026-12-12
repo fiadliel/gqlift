@@ -9,7 +9,6 @@ use gqlift::{
     wiring::input::{Scalar, Type},
 };
 use gqlift_http_contract::Source;
-use serde_json::Value as Json;
 
 use super::{Endpoint, Parameter, non_null};
 
@@ -20,6 +19,8 @@ impl<O: OperationType> Endpoint<O> {
     /// repeated query keys as separate pairs; do not collect them into a map.
     /// Call `decode` on the result to obtain operation-typed inputs.
     /// An absent body supplies no properties, allowing GraphQL defaults to apply.
+    /// The body can be a borrowed [`gqlift_server::JsonVariables`] or an
+    /// application-owned [`serde_json::Value`].
     ///
     /// # Errors
     /// Rejects non-object bodies, unexpected names, duplicate scalar parameters,
@@ -28,15 +29,30 @@ impl<O: OperationType> Endpoint<O> {
         &'a self,
         path: &'a [(&'a str, &'a str)],
         query: &'a [(&'a str, &'a str)],
-        body: Option<&'a Json>,
+        body: Option<&'a dyn VariableValues>,
     ) -> Result<Variables<'a, O>, InputError> {
-        if body.is_some_and(|body| !body.is_object()) {
-            return Err(error(InputErrorKind::VariablesObject, "body"));
+        if let Some(body) = body {
+            body.validate()
+                .map_err(|error| error.under(PathSegment::OwnedField("body".into())))?;
         }
         self.validate_names("path", path.iter().map(|(name, _)| *name))?;
         self.validate_names("query", query.iter().map(|(name, _)| *name))?;
-        if let Some(Json::Object(body)) = body {
-            self.validate_names("body", body.keys().map(String::as_str))?;
+        if let Some(body) = body {
+            // Providers can enumerate names in any order. Keep the same
+            // deterministic first unknown field as path and query binding.
+            let mut unknown: Option<String> = None;
+            body.visit_names(&mut |name| {
+                if self.body_parameter(name).is_none()
+                    && unknown.as_deref().is_none_or(|old| name < old)
+                {
+                    unknown = Some(name.to_owned());
+                }
+                Ok(())
+            })?;
+            if let Some(name) = unknown {
+                return Err(error(InputError::invalid("input_unknown_parameter"), &name)
+                    .under(PathSegment::OwnedField("body".into())));
+            }
         }
         for parameter in &self.parameters {
             let pairs = match parameter.source {
@@ -75,6 +91,12 @@ impl<O: OperationType> Endpoint<O> {
                 body,
             },
         })
+    }
+
+    fn body_parameter(&self, name: &str) -> Option<&Parameter> {
+        self.parameters
+            .iter()
+            .find(|p| p.source == Source::Body && p.name == name)
     }
 
     fn validate_names<'a>(
@@ -139,7 +161,7 @@ pub(crate) struct Provider<'a, O: OperationType> {
     endpoint: &'a Endpoint<O>,
     path: &'a [(&'a str, &'a str)],
     query: &'a [(&'a str, &'a str)],
-    body: Option<&'a Json>,
+    body: Option<&'a dyn VariableValues>,
 }
 
 impl<O: OperationType> VariableValues for Provider<'_, O> {
@@ -151,11 +173,17 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
         &self,
         visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
+        if let Some(body) = self.body {
+            body.visit_names(&mut |name| {
+                if let Some(parameter) = self.endpoint.body_parameter(name) {
+                    visit(parameter.variable.name)?;
+                }
+                Ok(())
+            })?;
+        }
         for parameter in &self.endpoint.parameters {
             let present = match parameter.source {
-                Source::Body => self
-                    .body
-                    .is_some_and(|body| body.get(&parameter.name).is_some()),
+                Source::Body => continue,
                 Source::Path => self.path.iter().any(|(name, _)| *name == parameter.name),
                 Source::Query | Source::QueryJson => {
                     self.query.iter().any(|(name, _)| *name == parameter.name)
@@ -178,11 +206,9 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
             return Ok(Input::Missing);
         };
         if parameter.source == Source::Body {
-            return Ok(match self.body.and_then(|body| body.get(&parameter.name)) {
-                None => Input::Missing,
-                Some(Json::Null) => Input::Null,
-                Some(value) => Input::Value(gqlift::input::from_json(value)),
-            });
+            return self
+                .body
+                .map_or(Ok(Input::Missing), |body| body.get(&parameter.name));
         }
         let pairs = if parameter.source == Source::Path {
             self.path

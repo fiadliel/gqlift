@@ -125,11 +125,18 @@ impl EndpointRequest {
                     }
                 }
             };
+            let body = match self.variables(&endpoint, &options.endpoint_errors) {
+                Ok(body) => body,
+                Err(error) => {
+                    let _ = outgoing.send(Message::Error(error)).await;
+                    return;
+                }
+            };
             let result = endpoint
                 .stream(&*api, resources, send)
                 .path(&path)
                 .query(&query)
-                .maybe_body(self.body.as_ref())
+                .maybe_body(body)
                 .maybe_limits(options.limits)
                 .maybe_timeout(options.subscription_timeout())
                 .call()
@@ -223,7 +230,7 @@ impl EndpointRequest {
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
         endpoint
-            .bind(&path, &query, self.body.as_ref())
+            .bind(&path, &query, self.variables(endpoint, policy)?)
             .and_then(|variables| variables.decode().map(|_| ()))
             .map_err(|source| {
                 EndpointError::from_endpoint(

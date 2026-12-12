@@ -4,16 +4,16 @@
 use std::borrow::Cow;
 
 use gqlift::{
-    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, wiring::Serve,
+    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, input::parse_json,
+    wiring::Serve,
 };
-use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::{
     CallError, McpServer, ToolOutput,
     jsonrpc::{
-        INTERNAL_ERROR, INVALID_PARAMS, JsonRpcOutcome, METHOD_NOT_FOUND_ERROR, ParsedEnvelope,
-        ok_response, parse_envelope, protocol_error, response_error,
+        INTERNAL_ERROR, INVALID_PARAMS, JsonRpcOutcome, METHOD_NOT_FOUND_ERROR, Params,
+        ParsedEnvelope, field, ok_response, parse_envelope, protocol_error, response_error,
     },
 };
 
@@ -51,13 +51,6 @@ pub struct RequestMetadata<'a> {
     pub method: Option<&'a str>,
     /// `Mcp-Name` header value, if supplied (may use `=?base64?...?=` encoding).
     pub name: Option<&'a str>,
-}
-
-#[derive(Deserialize)]
-struct CallToolParams {
-    name: String,
-    #[serde(default)]
-    arguments: Option<Value>,
 }
 
 /// Construct a standard `-32022` unsupported-protocol-version JSON-RPC error
@@ -154,7 +147,7 @@ fn capabilities() -> Value {
 
 fn format_tool_success(output: &ToolOutput) -> Result<Value, serde_json::Error> {
     let text = String::from_utf8_lossy(&output.body).into_owned();
-    let parsed: Value = serde_json::from_slice(&output.body)?;
+    let parsed = parse_json(&output.body)?;
     Ok(json!({
         "resultType": "complete",
         "content": [{
@@ -174,7 +167,7 @@ fn format_execution_error(error: &ExecutionError) -> Value {
         ExecutionError::Request { source } => {
             let mut bytes = Vec::new();
             source.encode_into(&mut bytes);
-            serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| {
+            parse_json(&bytes).unwrap_or_else(|_| {
                 json!({
                     "error": "request_rejected",
                     "message": source.message(),
@@ -187,7 +180,7 @@ fn format_execution_error(error: &ExecutionError) -> Value {
                 .map(|field_error| {
                     let mut bytes = Vec::new();
                     field_error.error.encode_into(&mut bytes);
-                    let mut obj = serde_json::from_slice::<Value>(&bytes)
+                    let mut obj = parse_json(&bytes)
                         .unwrap_or_else(|_| json!({ "message": field_error.message() }));
                     if let Value::Object(map) = &mut obj
                         && !field_error.path.is_empty()
@@ -255,12 +248,12 @@ fn validate_routing_headers(
     }
 }
 
-fn validate_request_metadata(
+fn validate_request_metadata<'a>(
     id: &Value,
     method: &str,
-    params: &Value,
+    params: Option<Params<'a>>,
     metadata: &RequestMetadata<'_>,
-) -> Result<(), JsonRpcOutcome> {
+) -> Result<Params<'a>, JsonRpcOutcome> {
     validate_routing_headers(id, method, metadata)?;
 
     if method != "tools/call" && metadata.name.is_some() {
@@ -273,21 +266,21 @@ fn validate_request_metadata(
 
     // Require `_meta` with `protocolVersion` and `clientCapabilities` on every
     // MCP `2026-07-28` request (including `server/discover`).
-    let Value::Object(params_map) = params else {
+    let Some(params) = params else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
             "Invalid params: expected a JSON object with _meta",
         ));
     };
-    let Some(Value::Object(meta)) = params_map.get("_meta") else {
+    let Some(meta) = &params.meta else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
             "Invalid params: missing required _meta object",
         ));
     };
-    let Some(meta_version) = meta.get(META_PROTOCOL_VERSION).and_then(Value::as_str) else {
+    let Some(meta_version) = field::<String>(meta, META_PROTOCOL_VERSION) else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
@@ -295,8 +288,8 @@ fn validate_request_metadata(
         ));
     };
     if !meta
-        .get(META_CLIENT_CAPABILITIES)
-        .is_some_and(Value::is_object)
+        .raw(META_CLIENT_CAPABILITIES)
+        .is_some_and(|v| v.get().starts_with('{'))
     {
         return Err(protocol_error(
             id,
@@ -313,18 +306,29 @@ fn validate_request_metadata(
             "MCP-Protocol-Version header does not match _meta protocolVersion",
         ));
     }
-    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version) {
+    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version.as_str()) {
         return Err(JsonRpcOutcome::ProtocolError(
-            unsupported_version_error_body(id, meta_version),
+            unsupported_version_error_body(id, &meta_version),
         ));
     }
-    Ok(())
+    Ok(params)
+}
+
+fn tool_name(raw: &str) -> serde_json::Result<Cow<'_, str>> {
+    #[derive(serde::Deserialize)]
+    struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
+
+    if raw.starts_with('"') {
+        return serde_json::from_str::<Name>(raw).map(|name| name.0);
+    }
+    // Preserve the marker-safe type diagnostic for non-string names.
+    serde_json::from_value::<String>(parse_json(raw.as_bytes())?).map(Cow::Owned)
 }
 
 async fn handle_call_tool<A, C, L>(
     server: &McpServer<A, C, L>,
     id: &Value,
-    params: Value,
+    params: Params<'_>,
     metadata: &RequestMetadata<'_>,
     api: &A,
     context: &ResolverContext<C, L>,
@@ -335,15 +339,18 @@ where
     C: Send + Sync + 'static,
     L: Serve<C> + Send + Sync + 'static,
 {
-    let params: CallToolParams = match serde_json::from_value(params) {
-        Ok(params) => params,
+    let Some(raw_name) = params.name else {
+        return response_error(id, INVALID_PARAMS, "Invalid params: missing field `name`");
+    };
+    let name = match tool_name(raw_name.get()) {
+        Ok(name) => name,
         Err(error) => {
             return response_error(id, INVALID_PARAMS, format!("Invalid params: {error}"));
         }
     };
     match metadata.name {
         Some(raw_name) => match decode_header_value(raw_name) {
-            Ok(decoded) if decoded == params.name => {}
+            Ok(decoded) if decoded == name => {}
             Ok(_) => {
                 return protocol_error(
                     id,
@@ -368,19 +375,15 @@ where
         }
         None => {}
     }
-    let arguments = match params.arguments {
-        None | Some(Value::Null) => Value::Object(Map::new()),
-        Some(value @ Value::Object(_)) => value,
-        Some(_) => {
-            return response_error(
-                id,
-                INVALID_PARAMS,
-                "Invalid params: arguments must be a JSON object",
-            );
-        }
+    let Some(arguments) = params.arguments else {
+        return response_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: arguments must be a JSON object",
+        );
     };
     match server
-        .call_tool(&params.name, &arguments, api, context, budget)
+        .call_tool(&name, &arguments, api, context, budget)
         .await
     {
         Ok(output) => match format_tool_success(&output) {
@@ -440,17 +443,18 @@ where
     // detect `2026-07-28` support automatically.
     if method == "initialize" {
         let requested = params
-            .get("protocolVersion")
-            .and_then(Value::as_str)
+            .as_ref()
+            .and_then(|params| params.protocol_version.as_deref())
             .unwrap_or("pre-2026");
         return JsonRpcOutcome::ProtocolError(unsupported_version_error_body(&id, requested));
     }
 
-    if let Err(outcome) = validate_request_metadata(&id, &method, &params, metadata) {
-        return outcome;
-    }
+    let params = match validate_request_metadata(&id, &method, params, metadata) {
+        Ok(params) => params,
+        Err(outcome) => return outcome,
+    };
 
-    match method.as_str() {
+    match method.as_ref() {
         "server/discover" => {
             let mut result = json!({
                 "resultType": "complete",
@@ -486,5 +490,29 @@ where
             METHOD_NOT_FOUND_ERROR,
             format!("Method not found: {other}"),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn structured_tool_results_preserve_marker_objects() {
+        let text =
+            r#"[{"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"}]"#;
+        let output = ToolOutput {
+            body: text.as_bytes().to_vec(),
+            cache_policy: gqlift::CachePolicy::Unspecified,
+            typename: None,
+            is_null: false,
+        };
+        let result = format_tool_success(&output).unwrap();
+        let response = ok_response(&json!(1), &result);
+        let JsonRpcOutcome::Response(body) = response else {
+            panic!("expected response")
+        };
+        assert_eq!(body["result"]["content"][0]["text"], text);
+        assert_eq!(body["result"]["structuredContent"].to_string(), text);
     }
 }

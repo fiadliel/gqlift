@@ -389,9 +389,13 @@ middleware error responses. Policy-owned responses cannot be overridden.
 ### Endpoint extraction and response selection
 
 `EndpointRequest` decodes paths and query parameters, preserves repeated query
-keys, parses JSON bodies, and honors `DefaultBodyLimit`. Execution handles
-strict binding, storage, projection, and encoding. Successful output has no
-GraphQL envelope.
+keys, validates JSON bodies, and honors `DefaultBodyLimit`. Its `body()` accessor
+returns the original validated bytes as `Option<&[u8]>`. An empty body gives
+`None`. During extraction, `gqlift_server::IndexedJson` records the byte range
+of each top-level field. Duplicate names use the last value, and validation
+still covers every occurrence. Execution decodes requested fields from the
+original bytes. Valid non-object JSON fails at binding. Successful output
+has no GraphQL envelope.
 
 For method compatibility, see [HTTP methods](openapi.md#http-methods-and-parameter-bindings).
 Your application owns update semantics, including idempotence for PUT and DELETE.

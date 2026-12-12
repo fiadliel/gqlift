@@ -86,13 +86,14 @@ impl EndpointRequest {
         let budget = options.limits.map(ExecutionBudget::new);
         let path = borrowed_pairs(&self.path);
         let query = borrowed_pairs(&self.query);
+        let body = self.variables(endpoint, &options.endpoint_errors)?;
         let output = options
             .run_with_timeout(
                 endpoint
                     .run_with_context(api, context)
                     .path(&path)
                     .query(&query)
-                    .maybe_body(self.body.as_ref())
+                    .maybe_body(body)
                     .maybe_budget(budget.as_ref())
                     .call(),
             )
@@ -264,13 +265,14 @@ where
     let context = context.into_resolver_context();
     let path = borrowed_pairs(&request.path);
     let query = borrowed_pairs(&request.query);
+    let body = request.variables(endpoint, &options.endpoint_errors)?;
     let output = options
         .run_with_timeout(
             endpoint
                 .run(api, &context)
                 .path(&path)
                 .query(&query)
-                .maybe_body(request.body.as_ref())
+                .maybe_body(body)
                 .maybe_budget(budget)
                 .call(),
         )

@@ -1,0 +1,3 @@
+query Inspect($ids: [ID!]! = [], $number: Int! = 0, $weight: Float! = 1, $data: JSON) {
+  inspect(ids: $ids, number: $number, weight: $weight, data: $data)
+}

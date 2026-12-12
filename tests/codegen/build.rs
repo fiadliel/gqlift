@@ -568,6 +568,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("objects", "object-operations", &[]),
         ("inputs", "input-operations", &[]),
         ("json-requests", "json-request-operations", &[]),
+        (
+            "transport-inputs",
+            "transport-input-operations",
+            &[("JSON", "::gqlift::scalars::serde_json::Json")],
+        ),
         ("abstracts", "abstract-operations", &[]),
         ("empty-abstracts", "empty-abstract-operations", &[]),
         ("mutations", "mutation-operations", &[]),
@@ -612,7 +617,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ] {
         let mut compiler = gqlift_build::Compiler::builder()
             .runtime_dispatch(true)
-            .operation_contracts(schema == "operation-directives")
+            .operation_contracts(matches!(
+                schema,
+                "operation-directives" | "transport-inputs"
+            ))
             .operation_directives(schema == "operation-directives")
             .schema(format!("{schema}.graphql"))
             .operations(format!("{operations}.graphql"))

@@ -36,7 +36,8 @@ async fn inspect(request: EndpointRequest) -> Response {
     (
         [(header::CONTENT_TYPE, "application/json")],
         json!({
-            "path": request.path(), "query": request.query(), "body": request.body(),
+            "path": request.path(), "query": request.query(),
+            "body": request.body().map(|bytes| gqlift::input::parse_json(bytes).unwrap()),
             "method": request.parts().method.as_str(),
         })
         .to_string(),

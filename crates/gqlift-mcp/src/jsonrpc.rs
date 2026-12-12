@@ -1,7 +1,14 @@
 //! JSON-RPC 2.0 envelope parsing, strict ID validation, and response builders
 //! for MCP's single-object JSON-RPC profile.
 
-use serde_json::{Value, json};
+use std::{borrow::Cow, fmt};
+
+use gqlift_server::{JsonVariables, validate_json};
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
+use serde_json::{Value, json, value::RawValue};
 
 pub(crate) const PARSE_ERROR: i64 = -32700;
 pub(crate) const INVALID_REQUEST: i64 = -32600;
@@ -26,7 +33,7 @@ pub enum JsonRpcOutcome {
     Accepted,
 }
 
-pub(crate) enum ParsedEnvelope {
+pub(crate) enum ParsedEnvelope<'a> {
     /// A client JSON-RPC response (`id` + `result`/`error`).
     ClientResponse,
     /// A JSON-RPC notification (no `id`, string `method`).
@@ -34,9 +41,83 @@ pub(crate) enum ParsedEnvelope {
     /// A JSON-RPC request with a valid string or integer `id`.
     Request {
         id: Value,
-        method: String,
-        params: Value,
+        method: Cow<'a, str>,
+        params: Option<Params<'a>>,
     },
+}
+
+// The common request shape can borrow arguments directly while walking the
+// envelope. Keep the ID raw so object-shaped serde_json markers cannot become IDs.
+#[derive(Deserialize)]
+struct Request<'a> {
+    #[serde(borrow)]
+    jsonrpc: Cow<'a, str>,
+    id: &'a RawValue,
+    #[serde(borrow)]
+    method: Cow<'a, str>,
+    #[serde(borrow, deserialize_with = "object")]
+    params: Params<'a>,
+}
+
+// Serde also accepts positional arrays for structs. Both levels of an MCP
+// request must be objects, even when an array happens to match the field order.
+fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(de: D) -> Result<T, D::Error> {
+    struct Object<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a JSON object")
+        }
+        fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    de.deserialize_map(Object(std::marker::PhantomData))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Params<'a> {
+    #[serde(borrow, rename = "_meta")]
+    pub meta: Option<JsonVariables<'a>>,
+    #[serde(rename = "protocolVersion")]
+    pub protocol_version: Option<String>,
+    // Keep explicit null distinct from a missing name for tool error messages.
+    #[serde(default, borrow, deserialize_with = "present")]
+    pub name: Option<&'a RawValue>,
+    // Missing and null both mean empty arguments. Only the general parser
+    // produces None, for an invalid shape reported after routing checks.
+    #[serde(default = "empty_arguments", borrow, deserialize_with = "arguments")]
+    pub arguments: Option<JsonVariables<'a>>,
+}
+
+fn present<'de, D: Deserializer<'de>>(de: D) -> Result<Option<&'de RawValue>, D::Error> {
+    <&RawValue>::deserialize(de).map(Some)
+}
+
+fn empty_arguments<'a>() -> Option<JsonVariables<'a>> {
+    Some(JsonVariables::default())
+}
+
+fn arguments<'de, D: Deserializer<'de>>(de: D) -> Result<Option<JsonVariables<'de>>, D::Error> {
+    Ok(Some(
+        Option::<JsonVariables>::deserialize(de)?.unwrap_or_default(),
+    ))
+}
+
+impl<'a> From<JsonVariables<'a>> for Params<'a> {
+    fn from(map: JsonVariables<'a>) -> Self {
+        Self {
+            meta: field(&map, "_meta"),
+            protocol_version: field(&map, "protocolVersion"),
+            name: map.raw("name"),
+            arguments: match map.raw("arguments") {
+                None => empty_arguments(),
+                Some(raw) => serde_json::from_str::<Option<JsonVariables>>(raw.get())
+                    .ok()
+                    .map(Option::unwrap_or_default),
+            },
+        }
+    }
 }
 
 fn is_valid_request_id(value: &Value) -> bool {
@@ -47,6 +128,28 @@ fn is_valid_request_id(value: &Value) -> bool {
     }
 }
 
+// Read protocol fields by type without materializing unrelated subtrees.
+pub(crate) fn field<'a, T: serde::Deserialize<'a>>(
+    map: &JsonVariables<'a>,
+    name: &str,
+) -> Option<T> {
+    serde_json::from_str(map.raw(name)?.get()).ok()
+}
+
+fn id_field(map: &JsonVariables<'_>) -> Option<Value> {
+    parse_id(map.raw("id")?)
+}
+
+fn parse_id(raw: &RawValue) -> Option<Value> {
+    let raw = raw.get();
+    // Reject containers before serde_json can interpret private marker keys.
+    if raw.starts_with(['{', '[']) {
+        return None;
+    }
+    let id = serde_json::from_str(raw).ok()?;
+    is_valid_request_id(&id).then_some(id)
+}
+
 /// Extract a valid MCP JSON-RPC request ID (string or integer) from a raw body.
 ///
 /// Returns `None` for notifications (missing `id`), malformed JSON, or invalid
@@ -54,11 +157,8 @@ fn is_valid_request_id(value: &Value) -> bool {
 /// preserving request correlation on transport-level timeouts.
 #[must_use]
 pub fn request_id(body: &[u8]) -> Option<Value> {
-    let Value::Object(map) = serde_json::from_slice::<Value>(body).ok()? else {
-        return None;
-    };
-    let id = map.get("id")?;
-    is_valid_request_id(id).then(|| id.clone())
+    validate_json(body).ok()?;
+    id_field(&serde_json::from_slice(body).ok()?)
 }
 
 pub(crate) fn error_body(id: &Value, code: i64, message: impl Into<String>) -> Value {
@@ -88,11 +188,24 @@ pub(crate) fn ok_response(id: &Value, result: &Value) -> JsonRpcOutcome {
     }))
 }
 
-pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope, JsonRpcOutcome> {
-    let raw: Value = serde_json::from_slice(body).map_err(|error| {
+pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcOutcome> {
+    validate_json(body).map_err(|error| {
         protocol_error(&Value::Null, PARSE_ERROR, format!("Parse error: {error}"))
     })?;
-    let Value::Object(mut map) = raw else {
+    // Validation covers trailing data, ignored values and overwritten keys.
+    // Fall back to last-key-wins maps for duplicate fields, non-requests and
+    // unexpected shapes so protocol errors retain their original precedence.
+    if let Ok(request) = object::<_, Request>(&mut serde_json::Deserializer::from_slice(body))
+        && request.jsonrpc == "2.0"
+        && let Some(id) = parse_id(request.id)
+    {
+        return Ok(ParsedEnvelope::Request {
+            id,
+            method: request.method,
+            params: Some(request.params),
+        });
+    }
+    let Ok(map) = serde_json::from_slice::<JsonVariables>(body) else {
         return Err(protocol_error(
             &Value::Null,
             INVALID_REQUEST,
@@ -100,12 +213,8 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope, JsonRpcOutco
         ));
     };
 
-    if map.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
-        let error_id = map
-            .get("id")
-            .filter(|value| is_valid_request_id(value))
-            .cloned()
-            .unwrap_or(Value::Null);
+    if field::<String>(&map, "jsonrpc").as_deref() != Some("2.0") {
+        let error_id = id_field(&map).unwrap_or(Value::Null);
         return Err(protocol_error(
             &error_id,
             INVALID_REQUEST,
@@ -115,12 +224,9 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope, JsonRpcOutco
 
     // Client JSON-RPC responses (`id` + `result` or `error`, with no `method`)
     // are acknowledged with HTTP 202 Accepted. Error responses may carry `null`.
-    if !map.contains_key("method") && (map.contains_key("result") || map.contains_key("error")) {
-        let valid_response_id = match map.get("id") {
-            Some(value) if is_valid_request_id(value) => true,
-            Some(Value::Null) => map.contains_key("error"),
-            _ => false,
-        };
+    if map.raw("method").is_none() && (map.raw("result").is_some() || map.raw("error").is_some()) {
+        let valid_response_id = id_field(&map).is_some()
+            || (map.raw("id").is_some_and(|id| id.get() == "null") && map.raw("error").is_some());
         if valid_response_id {
             return Ok(ParsedEnvelope::ClientResponse);
         }
@@ -128,8 +234,8 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope, JsonRpcOutco
 
     // Notifications omit `id`, carry a string `method`, and never receive a
     // JSON-RPC result body (though HTTP routing headers are still checked).
-    if !map.contains_key("id") {
-        if let Some(Value::String(method)) = map.remove("method") {
+    if map.raw("id").is_none() {
+        if let Some(method) = field(&map, "method") {
             return Ok(ParsedEnvelope::Notification { method });
         }
         return Err(protocol_error(
@@ -141,25 +247,64 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope, JsonRpcOutco
 
     // Reject explicit invalid IDs (including `null`, booleans, floats, arrays,
     // or objects) before dispatch so malformed calls cannot execute.
-    let id = match map.remove("id") {
-        Some(value) if is_valid_request_id(&value) => value,
-        _ => {
-            return Err(protocol_error(
-                &Value::Null,
-                INVALID_REQUEST,
-                "Invalid Request: id must be a string or integer",
-            ));
-        }
+    let Some(id) = id_field(&map) else {
+        return Err(protocol_error(
+            &Value::Null,
+            INVALID_REQUEST,
+            "Invalid Request: id must be a string or integer",
+        ));
     };
 
-    let Some(Value::String(method)) = map.remove("method") else {
+    let Some(method) = field(&map, "method") else {
         return Err(protocol_error(
             &id,
             INVALID_REQUEST,
             "Invalid Request: method must be a string",
         ));
     };
-    let params = map.remove("params").unwrap_or(Value::Null);
+    let params = field::<JsonVariables>(&map, "params").map(Params::from);
 
     Ok(ParsedEnvelope::Request { id, method, params })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_and_null_arguments_are_empty_even_with_duplicate_fields() {
+        for fields in [
+            "",
+            r#""arguments":null,"#,
+            r#""arguments":[],"arguments":null,"#,
+        ] {
+            let body = format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{{fields}"name":null}}}}"#
+            );
+            let Ok(ParsedEnvelope::Request {
+                params: Some(params),
+                ..
+            }) = parse_envelope(body.as_bytes())
+            else {
+                panic!("expected request for {fields}");
+            };
+            assert_eq!(params.name.unwrap().get(), "null");
+            assert!(params.arguments.is_some());
+        }
+    }
+
+    #[test]
+    fn marker_objects_are_invalid_request_ids_even_for_timeouts() {
+        for marker in ["Number", "RawValue"] {
+            let body = format!(
+                r#"{{"jsonrpc":"2.0","id":{{"$serde_json::private::{marker}":"42"}},"method":"ping"}}"#
+            );
+            assert_eq!(request_id(body.as_bytes()), None);
+            let Err(JsonRpcOutcome::ProtocolError(error)) = parse_envelope(body.as_bytes()) else {
+                panic!("expected invalid request ID");
+            };
+            assert!(error["id"].is_null());
+            assert_eq!(error["error"]["code"], INVALID_REQUEST);
+        }
+    }
 }

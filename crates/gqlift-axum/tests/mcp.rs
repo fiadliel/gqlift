@@ -734,6 +734,93 @@ async fn requires_meta_and_sep2243_routing_headers() {
 }
 
 #[tokio::test]
+async fn raw_calls_preserve_duplicate_keys_and_error_precedence() {
+    let (app, api) = build_app_with_api(Duration::ZERO, RouteOptions::default());
+    let send = |body: String| {
+        let request = Request::post("/mcp")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("mcp-protocol-version", "2026-07-28")
+            .header("mcp-method", "tools/call")
+            .header("mcp-name", "greet")
+            .header("x-test-tenant", "acme")
+            .body(Body::from(body))
+            .unwrap();
+        app.clone().oneshot(request)
+    };
+    let meta = meta_2026();
+    let params = format!(r#"{{"name":"greet","arguments":{{"name":"Ada"}},"_meta":{meta}}}"#);
+    let prefix = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":"#;
+    // Exercise duplicate params independently of duplicate envelope fields.
+    for body in [
+        format!(
+            r#"{{"id":null,"method":"ping","params":[],"jsonrpc":"2.0","i\u0064":7,"method":"tools/call","params":{params}}}"#
+        ),
+        format!(
+            r#"{prefix}{{"name":null,"name":"greet","_meta":[],"_meta":{meta},"arguments":false,"argumen\u0074s":{{"name":"Ada"}}}}}}"#
+        ),
+    ] {
+        let response = send(body).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["id"], 7);
+        assert_eq!(
+            reply["result"]["structuredContent"]["greeting"],
+            "Hello, Ada!"
+        );
+    }
+    assert_eq!(api.calls.load(Ordering::Relaxed), 2);
+
+    let bad = StatusCode::BAD_REQUEST;
+    for (body, status, code, id) in [
+        (
+            format!(r#"["2.0",7,"tools/call",{params}]"#),
+            bad,
+            -32600,
+            Value::Null,
+        ),
+        (
+            format!(r#"{prefix}[{meta},null,"greet",{{"name":"Ada"}}]}}"#),
+            bad,
+            -32602,
+            json!(7),
+        ),
+        (
+            format!(r#"{prefix}{{"name":"greet","arguments":[],"_meta":{meta}}}}}"#),
+            StatusCode::OK,
+            -32602,
+            json!(7),
+        ),
+        (
+            format!(r#"{prefix}{{"name":"wrong","arguments":[],"_meta":{meta}}}}}"#),
+            bad,
+            -32020,
+            json!(7),
+        ),
+        (
+            format!(r#"{prefix}{{"unused":"\uD800"}},"params":{params}}}"#),
+            bad,
+            -32700,
+            Value::Null,
+        ),
+        (
+            format!(r#"{prefix}{params},"unused":"\uDC00"}}"#),
+            bad,
+            -32700,
+            Value::Null,
+        ),
+    ] {
+        let response = send(body).await.unwrap();
+        assert_eq!(response.status(), status);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["error"]["code"], code);
+    }
+    assert_eq!(api.calls.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
 async fn rejects_invalid_ids_and_junk_envelopes() {
     let (app, api) = build_app_with_api(Duration::ZERO, RouteOptions::default());
 

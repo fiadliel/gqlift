@@ -15,6 +15,7 @@
 //! - [`streaming`]: Public error encoding shared by SSE and WebSocket adapters.
 //! - [`JsonVariables`]: Borrowed JSON variable provider for decoded request
 //!   envelopes.
+//! - [`IndexedJson`]: Validated request bytes with lazy field decoding.
 //! - `interpreter` feature: Enables runtime document parsing, formatting-variant
 //!   matching against registered operations, dynamic plan caching, and opt-in
 //!   runtime subscriptions.
@@ -41,7 +42,7 @@ use gqlift::{
 };
 use sha2::{Digest, Sha256};
 use snafu::Snafu;
-pub use variables::JsonVariables;
+pub use variables::{IndexedJson, JsonVariables, validate_json};
 
 /// The ways a caller can identify an operation, independently of HTTP.
 #[derive(Clone, Copy, Debug)]

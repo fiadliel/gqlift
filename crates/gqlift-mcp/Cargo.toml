@@ -11,9 +11,10 @@ operation-directives = ["gqlift/operation-directives", "gqlift-openapi/operation
 
 [dependencies]
 gqlift = { path = "../gqlift" }
+gqlift-server = { path = "../gqlift-server" }
 gqlift-openapi = { path = "../gqlift-openapi" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 snafu.workspace = true
 
 [dev-dependencies]

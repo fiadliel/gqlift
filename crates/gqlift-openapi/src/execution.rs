@@ -4,9 +4,9 @@ use gqlift::{
     CachePolicy,
     contract::{EncodedEndpoint, Execute, OperationType},
     execution::ExecutionBudget,
+    input::VariableValues,
     wiring::IntoResolverContext,
 };
-use serde_json::Value;
 
 use crate::{Endpoint, ExecutionError};
 
@@ -97,7 +97,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] send: S,
         #[builder(default)] path: &[(&str, &str)],
         #[builder(default)] query: &[(&str, &str)],
-        body: Option<&Value>,
+        body: Option<&dyn VariableValues>,
         limits: Option<gqlift::execution::ExecutionLimits>,
         timeout: Option<gqlift::subscription::Timeout>,
     ) -> Result<(), StreamError>
@@ -158,7 +158,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
         #[builder(default)] path: &'a [(&'a str, &'a str)],
         #[builder(default)] query: &'a [(&'a str, &'a str)],
-        body: Option<&'a Value>,
+        body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
     ) -> impl Future<Output = Result<EndpointOutput, ExecutionError>> + Send + 'a
     where
@@ -203,7 +203,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] context: F,
         #[builder(default)] path: &'a [(&'a str, &'a str)],
         #[builder(default)] query: &'a [(&'a str, &'a str)],
-        body: Option<&'a Value>,
+        body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
     ) -> Result<EndpointOutput, ExecutionError>
     where
@@ -262,7 +262,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] output: &'a mut Vec<u8>,
         #[builder(default)] path: &'a [(&'a str, &'a str)],
         #[builder(default)] query: &'a [(&'a str, &'a str)],
-        body: Option<&'a Value>,
+        body: Option<&'a dyn VariableValues>,
         budget: Option<&'a ExecutionBudget>,
         fields: Option<&'a mut gqlift::contract::ResponseFieldValues>,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a

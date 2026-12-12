@@ -1883,6 +1883,7 @@ version = "0.1.0"
 dependencies = [
  "gqlift",
  "gqlift-openapi",
+ "gqlift-server",
  "serde",
  "serde_json",
  "snafu",
@@ -1922,6 +1923,7 @@ name = "gqlift-server"
 version = "0.1.0"
 dependencies = [
  "bon",
+ "bytes",
  "criterion",
  "gqlift",
  "http",

@@ -133,6 +133,62 @@ Run the input regression matrix with the following command.
 
     cargo test -p gqlift-codegen-tests --test numeric_inputs --test custom_scalars --test input_objects -- numeric_ fractional_ nested_presence hybrid_
 
+The [transport input matrix](tests/transport_inputs.rs) sends the same raw JSON
+through GraphQL POST, a REST JSON body and MCP `tools/call` over Axum.
+It checks resolver calls and responses for one generated operation. GraphQL
+allows singleton lists, numeric IDs and unused variables. REST and MCP require
+arrays and string IDs and reject unknown arguments.
+
+The marker cases check that keys matching serde_json's private number and
+raw-value markers remain ordinary object fields, even inside arrays. All
+three transports must preserve these objects in JSON scalars and reject
+them as integer inputs before execution.
+
+    cargo test -p gqlift-codegen-tests --test transport_inputs
+
+The [REST differential tests](tests/support/rest_fuzz.rs) compare indexed
+bodies with whole-document validation followed by `JsonVariables` capture.
+They check parse diagnostics, object shape, names, and decoded values for
+generated objects and mutated byte strings. Fixed tests cover the nesting
+limit, including overwritten values.
+
+    PROPTEST_CASES=100000 PROPTEST_RNG_SEED=42 cargo test -p gqlift-codegen-tests --profile release --test transport_inputs rest_fuzz
+
+The [MCP differential test](tests/support/mcp_fuzz.rs) sends each generated
+request twice. It changes an ignored key into a duplicate of a later
+protocol field, keeping the key length and JSON error positions unchanged.
+For well-formed requests the duplicate forces the last-key-wins map parser.
+The test compares the dispatch outcome, full JSON body (including ID and
+error details), and recorded resolver calls with and without routing headers.
+Malformed inputs can take the same rejection path on both sides.
+
+    PROPTEST_CASES=100000 PROPTEST_RNG_SEED=43 cargo test -p gqlift-codegen-tests --profile release --test transport_inputs mcp_fuzz
+
+Run the allocation probe alone because it uses process-wide counters.
+
+    cargo test --release -p gqlift-codegen-tests --test transport_inputs transport_allocations -- --ignored --exact --nocapture
+
+The probe measures one warmed request per case from Axum dispatch through
+response collection. Request construction is excluded. The resolver records
+and echoes its arguments, so the counts include that work. These are allocation
+calls, with reallocations reported separately by the probe. The comparison
+uses the owned JSON decoder and then indexed REST bodies and borrowed
+MCP arguments with the same release build configuration.
+
+| Input | GraphQL | REST before → after | MCP before → after |
+|---|---:|---:|---:|
+| One integer | 31 | 47 → 46 | 90 → 75 |
+| 100 string IDs | 35 | 149 → 48 | 193 → 78 |
+| 16 nested JSON objects | 388 | 577 → 448 | 621 → 479 |
+
+The REST index owns field names. Compared with the first borrowed version,
+the integer and ID cases each cost one extra allocation.
+Combining MCP envelope and parameter parsing and borrowing tool names
+saved eight allocations per request over the first borrowed implementation.
+GraphQL already used borrowed variables. REST and MCP still validate the
+entire JSON document before binding, including fields that the resolver
+never reads. The probe measures allocation counts only.
+
 Run the Smith property test with its default 256 cases, or select a larger reproducible
 run using Proptest's environment variables:
 

@@ -1,4 +1,4 @@
-//! Deserialize directly into the coercion vocabulary without an intermediate DOM.
+//! Decode borrowed inputs and owned transport JSON with the same object key rules.
 
 use std::{borrow::Cow, collections::HashMap, fmt};
 
@@ -8,6 +8,77 @@ use serde::{
 };
 
 use super::{Input, Value};
+
+/// Parse owned JSON for transports that need to inspect or retain a whole message.
+///
+/// Unlike direct deserialization into [`serde_json::Value`], this preserves
+/// objects whose keys coincide with Serde's private number or raw JSON markers.
+/// Numeric precision is retained for subsequent schema coercion.
+///
+/// # Errors
+/// Returns a JSON error for malformed input or excessive nesting.
+pub fn parse_json(bytes: &[u8]) -> Result<serde_json::Value, serde_json::Error> {
+    serde_json::from_slice::<OwnedJson>(bytes).map(|value| value.0)
+}
+
+// Build the DOM directly. Every child must use our key visitor, including
+// nested arrays and objects inside otherwise ordinary protocol envelopes.
+struct OwnedJson(serde_json::Value);
+
+impl<'de> Deserialize<'de> for OwnedJson {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde_json::Value as Json;
+
+        struct JsonVisitor;
+        impl<'de> Visitor<'de> for JsonVisitor {
+            type Value = OwnedJson;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON value")
+            }
+
+            fn visit_unit<E>(self) -> Result<OwnedJson, E> {
+                Ok(OwnedJson(Json::Null))
+            }
+            fn visit_bool<E>(self, value: bool) -> Result<OwnedJson, E> {
+                Ok(OwnedJson(value.into()))
+            }
+            fn visit_i64<E>(self, value: i64) -> Result<OwnedJson, E> {
+                Ok(OwnedJson(value.into()))
+            }
+            fn visit_u64<E>(self, value: u64) -> Result<OwnedJson, E> {
+                Ok(OwnedJson(value.into()))
+            }
+            fn visit_str<E>(self, value: &str) -> Result<OwnedJson, E> {
+                Ok(OwnedJson(value.into()))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<OwnedJson, A::Error> {
+                let mut values = Vec::new();
+                while let Some(OwnedJson(value)) = seq.next_element()? {
+                    values.push(value);
+                }
+                Ok(OwnedJson(Json::Array(values)))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<OwnedJson, A::Error> {
+                let mut fields = serde_json::Map::new();
+                while let Some(key) = map.next_key::<Key<'de>>()? {
+                    match key {
+                        Key::Field(name) => {
+                            fields.insert(name.into_owned(), map.next_value::<OwnedJson>()?.0);
+                        }
+                        Key::Number => {
+                            let token: String = map.next_value()?;
+                            let number = token.parse().map_err(serde::de::Error::custom)?;
+                            return Ok(OwnedJson(Json::Number(number)));
+                        }
+                    }
+                }
+                Ok(OwnedJson(Json::Object(fields)))
+            }
+        }
+        deserializer.deserialize_any(JsonVisitor)
+    }
+}
 
 // A local wrapper makes map keys borrow unescaped input, just like string values.
 enum Key<'a> {
@@ -177,6 +248,18 @@ mod tests {
     use std::fmt::Write;
 
     use super::*;
+
+    #[test]
+    fn owned_json_preserves_numbers_and_duplicate_key_semantics() {
+        let bytes = br#"{"x":true,"\u0078":[null,false,-0,-1,18446744073709551615,18446744073709551616,1.00000000000000000001,1e999]}"#;
+        assert_eq!(
+            parse_json(bytes).unwrap(),
+            serde_json::from_slice::<serde_json::Value>(bytes).unwrap()
+        );
+        for invalid in [r#"{"a":1} false"#, r#"["\ud800"]"#, "1e+"] {
+            assert!(parse_json(invalid.as_bytes()).is_err());
+        }
+    }
 
     #[test]
     fn number_marker_in_a_real_object_is_a_field() {

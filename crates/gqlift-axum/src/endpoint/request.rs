@@ -4,12 +4,13 @@ use axum::{
     extract::{FromRequest, FromRequestParts, Path, Request},
     http::{header, request::Parts},
 };
-use serde_json::Value;
+use gqlift::input::VariableValues;
+use gqlift_server::IndexedJson;
 
 use super::{EndpointError, EndpointErrorKind, routing::permits_method};
 use crate::{BufferError, RouteOptions, buffer_limited};
 
-/// URL-decoded path/query pairs and an optional parsed JSON body.
+/// URL-decoded path/query pairs and an optional validated JSON body.
 ///
 /// Put this body-consuming extractor last in a handler. It preserves repeated
 /// query keys and honors Axum's `DefaultBodyLimit`. Empty bodies are absent;
@@ -28,7 +29,7 @@ pub struct EndpointRequest {
     pub(super) parts: Parts,
     pub(super) path: Vec<(String, String)>,
     pub(super) query: Vec<(String, String)>,
-    pub(super) body: Option<Value>,
+    body: Option<IndexedJson>,
 }
 
 impl<S: Send + Sync> FromRequest<S> for EndpointRequest {
@@ -87,7 +88,7 @@ impl EndpointRequest {
             {
                 return Err(EndpointErrorKind::UnsupportedMediaType);
             }
-            Some(serde_json::from_slice(&bytes).map_err(EndpointErrorKind::Json)?)
+            Some(IndexedJson::parse(bytes).map_err(EndpointErrorKind::Json)?)
         };
         let query = decode_query(parts.uri.query().unwrap_or(""))?;
         Ok(Self {
@@ -172,9 +173,30 @@ impl EndpointRequest {
         &self.query
     }
 
-    /// Parsed JSON body, or absence for an empty request body.
+    /// Validated JSON bytes, or absence for an empty request body.
     #[must_use]
-    pub fn body(&self) -> Option<&Value> {
-        self.body.as_ref()
+    pub fn body(&self) -> Option<&[u8]> {
+        self.body.as_ref().map(IndexedJson::as_bytes)
+    }
+
+    // Borrow after extraction so the request can move into a subscription.
+    // Syntax was checked during extraction. A non-object is a binding error.
+    pub(super) fn variables<O: gqlift::contract::OperationType>(
+        &self,
+        endpoint: &gqlift_openapi::Endpoint<O>,
+        policy: &gqlift_openapi::EndpointErrorPolicy,
+    ) -> Result<Option<&dyn VariableValues>, EndpointError> {
+        let Some(body) = &self.body else {
+            return Ok(None);
+        };
+        body.validate().map_err(|error| {
+            let source = error.under(gqlift::PathSegment::OwnedField("body".into()));
+            EndpointError::from_endpoint(
+                policy,
+                endpoint,
+                EndpointErrorKind::Execution(gqlift::contract::ExecutionError::Input { source }),
+            )
+        })?;
+        Ok(Some(body))
     }
 }

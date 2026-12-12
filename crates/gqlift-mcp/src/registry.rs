@@ -4,9 +4,9 @@ use gqlift::{
     ResolverContext,
     contract::{Execute, ExecutionError, Projection},
     execution::ExecutionBudget,
+    input::VariableValues,
     wiring::Serve,
 };
-use serde_json::Value;
 use snafu::Snafu;
 
 use crate::{Error, JsonRpcOutcome, RequestMetadata, Tool, ToolDefinition, ToolOutput, protocol};
@@ -17,7 +17,7 @@ type ErasedCallFn<A, C, L> = Box<
             Option<&'a Projection>,
             &'a A,
             &'a ResolverContext<C, L>,
-            &'a Value,
+            &'a dyn VariableValues,
             Option<&'a ExecutionBudget>,
         )
             -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
@@ -30,7 +30,7 @@ type ErasedCallFn<A, C, L> = for<'a> fn(
     Option<&'a Projection>,
     &'a A,
     &'a ResolverContext<C, L>,
-    &'a Value,
+    &'a dyn VariableValues,
     Option<&'a ExecutionBudget>,
 ) -> Pin<
     Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>,
@@ -126,7 +126,7 @@ where
             projection: Option<&'a Projection>,
             api: &'a A,
             context: &'a ResolverContext<C, L>,
-            arguments: &'a Value,
+            arguments: &'a dyn VariableValues,
             budget: Option<&'a ExecutionBudget>,
         ) -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
         where
@@ -279,14 +279,15 @@ where
 
     /// Execute a registered tool directly without JSON-RPC framing.
     ///
-    /// Useful for tests, custom transports, or adapting into another MCP SDK.
+    /// Pass a borrowed [`gqlift_server::JsonVariables`] or an application-owned
+    /// [`serde_json::Value`]. The operation applies endpoint input rules to both.
     ///
     /// # Errors
     /// Returns unknown-tool, invalid-arguments, or execution diagnostics.
     pub async fn call_tool(
         &self,
         name: &str,
-        arguments: &Value,
+        arguments: &dyn VariableValues,
         api: &A,
         context: &ResolverContext<C, L>,
         budget: Option<&ExecutionBudget>,
@@ -296,7 +297,7 @@ where
                 name: name.to_owned(),
             });
         };
-        if !arguments.is_object() {
+        if arguments.validate().is_err() {
             return Err(CallError::InvalidArguments);
         }
         let output = (tool.call)(tool.projection.as_ref(), api, context, arguments, budget).await?;

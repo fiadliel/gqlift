@@ -218,3 +218,150 @@ especially for decimals. Excluding the first pair leaves the same conclusions.
 The numeric arrays and nested inputs improved in every pair. Treat the
 roughly 1% or smaller differences as inconclusive. The unused array still
 undergoes structural validation in both builds. Neither binds its elements.
+
+## REST and MCP request latency
+
+[transport-requests](transports.rs) shares the [transport fixture](../../tests/codegen/tests/support/transport.rs)
+with the [allocation probe](../../tests/codegen/README.md). It uses the normal
+allocator and a single-threaded Tokio runtime. Each timed iteration dispatches
+one in-process Axum POST and collects the response body. The resolver records
+and echoes its arguments. Request construction, clearing the previous
+observation, network I/O and client-side JSON parsing are outside the timer.
+Before timing, the benchmark checks the status and the echoed value against
+the resolver observation and the other transports.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.35 --measurement-time 1.25 --sample-size 50 --nresamples 10000 --noplot
+```
+
+The baseline used the marker-safe owned JSON decoder for REST and MCP.
+The first borrowed build read MCP envelope fields in separate passes. GraphQL used
+the same borrowed decoder in both builds. To compare revisions, build an
+executable for each with the same benchmark and fixture, using separate
+target directories for separate checkouts. Run the executables with
+`--bench` and the Criterion options above.
+
+### Apple M6, macOS arm64, release
+
+Each entry is the median of four Criterion time estimates, in microseconds
+per request. The owned build ran first in pairs 1 and 4, the borrowed build
+first in pairs 2 and 3. Positive changes mean more time per request.
+
+| Transport | Input | Baseline µs | First borrowed build µs | Time change |
+|---|---|---:|---:|---:|
+| REST | One integer | 1.645 | 1.656 | +0.7% |
+| REST | 100 string IDs | 7.639 | 8.147 | +6.7% |
+| REST | 16 nested objects | 13.049 | 12.365 | −5.2% |
+| MCP | One integer | 2.407 | 2.866 | +19.1% |
+| MCP | 100 string IDs | 11.906 | 14.276 | +19.9% |
+| MCP | 16 nested objects | 15.964 | 16.830 | +5.4% |
+| GraphQL | One integer | 1.376 | 1.377 | +0.04% |
+| GraphQL | 100 string IDs | 7.704 | 7.692 | −0.2% |
+| GraphQL | 16 nested objects | 11.439 | 11.297 | −1.2% |
+
+MCP took longer in every pair despite fewer allocations. The nested MCP
+increase varied from 4.5% to 16.6%. REST consistently took less time on
+nested objects and more on the ID list. The small REST difference changed
+sign between runs. The benchmark does not isolate parser costs or measure
+tail latency under load.
+
+### Combined MCP parsing
+
+The dispatcher now reads the envelope, parameters, and argument map
+together after validating the full document. A separate comparison used
+the same settings with the filter `transport/(small|ids|nested)/Mcp$`.
+The separate-pass build ran first in pairs 1 and 4. Each column reports
+the median of four estimates from this comparison.
+
+| Input | Separate passes µs | Combined µs | Time change |
+|---|---:|---:|---:|
+| One integer | 2.797 | 2.437 | −12.9% |
+| 100 string IDs | 14.213 | 12.416 | −12.6% |
+| 16 nested objects | 16.464 | 15.022 | −8.8% |
+
+All three inputs took less time in every pair. These requests use ordinary
+tool names and unique envelope and parameter keys. Duplicate protocol
+fields and unexpected shapes can require a second parse to preserve the
+last value and the order of protocol errors. That path was not timed.
+
+### Indexed REST bodies
+
+The REST extractor records field offsets during validation. Binding uses
+these ranges to decode each requested argument. This first index used a
+delimiter count to decide when to recheck the full document. The scaling
+comparison below measures the subsequent switch to depth tracking.
+
+The table gives median times in microseconds across six rounds on the
+same machine. Each version ran first twice. The owned decoder was only
+measured on the three original fixtures. The change column compares the
+indexed version with the previous borrowed version.
+
+| Input | Owned µs | Borrowed µs | Indexed µs | Time change |
+|---|---:|---:|---:|---:|
+| One integer | 1.672 | 1.699 | 1.674 | −1.5% |
+| 100 string IDs | 7.598 | 8.207 | 7.410 | −9.7% |
+| 16 nested objects | 13.062 | 12.460 | 11.792 | −5.4% |
+| Four small fields | — | 2.461 | 2.387 | −3.0% |
+| Four fields including 100 IDs | — | 8.519 | 7.731 | −9.3% |
+| 100 escaped IDs | — | 11.885 | 10.487 | −11.8% |
+
+The ID list took 8.1% to 10.7% less time in every round. The integer
+case was noisy, with one round taking 11.1% more time. The benchmark
+uses valid bodies and excludes the cost of diagnosing malformed input.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.25 --measurement-time 0.95 --sample-size 50 \
+  --nresamples 10000 --noplot 'transport/.*/Rest$'
+```
+
+### REST scaling and the nesting guard
+
+[REST scaling](rest_scaling.rs) measures validation plus raw field capture
+(`previous`), validation plus indexing (`index`), and the complete in-process
+Axum POST (`request`). Only the POST includes argument decoding and echoing
+the result. The first two measurements exclude HTTP dispatch. The index
+measurement includes cloning the reference-counted byte buffer.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.13 --measurement-time 0.44 --sample-size 30 \
+  --nresamples 10000 --noplot 'rest-scale/'
+```
+
+The old index counted opening delimiters, including those inside strings.
+The root object, an array and 126 flat objects reached its threshold of
+128 and triggered another validation pass. The current index tracks maximum
+container depth during validation, including overwritten fields. It still
+checks the entire document on errors and at the nesting boundary, where
+Serde may expose arbitrary-precision numbers as maps.
+
+The ID and text pairs replace one letter with `[` inside a string, keeping
+byte length and nesting constant. The text fixture has only the root object
+outside the string. The table shows median times in microseconds across
+four paired rounds, with each build running first twice. Both versions use
+indexed bodies. The old columns use delimiter counting, and the new columns
+use depth tracking. The separate `previous` benchmark measures the earlier
+extractor without indexing.
+
+| Fixture | Old index | New index | Old POST | New POST | POST change |
+|---|---:|---:|---:|---:|---:|
+| 125 objects | 4.72 | 4.10 | 48.79 | 47.62 | −2.4% |
+| 126 objects | 8.65 | 4.12 | 52.68 | 47.96 | −8.9% |
+| 200 objects | 13.38 | 6.56 | 81.27 | 74.23 | −8.7% |
+| 1,000 objects | 64.45 | 32.52 | 392.15 | 358.13 | −8.7% |
+| 10,000 objects | 642.27 | 325.27 | 3919.95 | 3587.55 | −8.5% |
+| 4,096 IDs, 125 brackets | 31.35 | 30.88 | 212.95 | 225.95 | +6.1% |
+| 4,096 IDs, 126 brackets | 61.61 | 30.84 | 243.58 | 225.71 | −7.3% |
+| 256 KiB text, 126 brackets | 18.32 | 15.17 | 101.42 | 99.44 | −1.9% |
+| 256 KiB text, 127 brackets | 30.51 | 15.08 | 115.09 | 98.55 | −14.4% |
+
+The 125-bracket POST slowdown did not repeat in four additional paired
+rounds limited to `rest-scale/ids-.*/request$` with 0.25 s warm-up, 0.95 s
+measurement and 50 samples. Median time went from 212.49 to 212.51 µs
+for 125 brackets and from 243.03 to 212.75 µs for 126. Both comparisons
+show that crossing the old threshold no longer adds a full validation pass.
