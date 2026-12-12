@@ -51,14 +51,14 @@ fn main() {
     use schema::operations::people as op;
     let iterations: usize = std::env::args().nth(1).unwrap().parse().unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let variables = json!({"details":true});
     let mut storage = op::Storage::default();
     let mut output = Vec::with_capacity(1024);
     let mut execute = || {
         output.clear();
         let inputs = op::decode(&variables).unwrap();
-        let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
         response.encode_into(&mut output).unwrap();
         std::hint::black_box(&output);
     };

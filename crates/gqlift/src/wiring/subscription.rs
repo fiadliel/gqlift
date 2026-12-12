@@ -151,7 +151,7 @@ where
                 let budget = self.limits.map(crate::execution::ExecutionBudget::new);
                 executor
                     .execute(
-                        crate::ResolverContext::new(&request, &loaders)
+                        crate::ResolverContext::borrowed(&request, &loaders)
                             .with_on_error(self.on_error),
                         self.pending.as_ref().expect("received event"),
                         budget.as_ref(),

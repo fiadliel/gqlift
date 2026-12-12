@@ -175,7 +175,7 @@ fn benchmark_registered(api: &Api, audit: &Request, request: &Request, rows: usi
             let mut storage = schema::operations::$operation::Storage::default();
             {
                 let response = futures::executor::block_on(schema::operations::$operation::execute(
-                    api, &gqlift::ResolverContext::new(audit, &()), &mut storage));
+                    api, gqlift::ResolverContext::borrowed(audit, &()), &mut storage));
                 assert!(response.errors().is_empty());
                 let mut output = Vec::new();
                 response.encode_into(&mut output).unwrap();
@@ -184,7 +184,7 @@ fn benchmark_registered(api: &Api, audit: &Request, request: &Request, rows: usi
             api.check(selected, rows);
             measure(warmup, sample, expected, |output| {
                 let response = futures::executor::block_on(schema::operations::$operation::execute(
-                    black_box(api), &gqlift::ResolverContext::new(black_box(request), &()), &mut storage));
+                    black_box(api), gqlift::ResolverContext::borrowed(black_box(request), &()), &mut storage));
                 assert!(response.errors().is_empty());
                 output.clear();
                 response.encode_into(output).unwrap();
@@ -209,7 +209,7 @@ fn benchmark_interpreted(api: &Api, audit: &Request, request: &Request, rows: us
         let mut storage = schema::dynamic::Storage::default();
         {
             let response = futures::executor::block_on(schema::dynamic::execute(
-                api, &gqlift::ResolverContext::new(audit, &()), &inputs, &mut storage));
+                api, gqlift::ResolverContext::borrowed(audit, &()), &inputs, &mut storage));
             assert!(response.errors().is_empty());
             let mut output = Vec::new();
             response.encode_into(&mut output).unwrap();
@@ -218,7 +218,7 @@ fn benchmark_interpreted(api: &Api, audit: &Request, request: &Request, rows: us
         api.check(selected, rows);
         measure(warmup, sample, expected, |output| {
             let response = futures::executor::block_on(schema::dynamic::execute(
-                black_box(api), &gqlift::ResolverContext::new(black_box(request), &()), &inputs, &mut storage));
+                black_box(api), gqlift::ResolverContext::borrowed(black_box(request), &()), &inputs, &mut storage));
             assert!(response.errors().is_empty());
             output.clear();
             response.encode_into(output).unwrap();

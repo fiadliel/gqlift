@@ -227,7 +227,7 @@ fn run(
         ..State::default()
     };
     let loads = Loads::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let budget = ExecutionBudget::new(
         ExecutionLimits::builder()
             .max_resolver_calls(case.calls)

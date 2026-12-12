@@ -265,11 +265,11 @@ fn run_into_handles_argument_free_operations_and_releases_models() {
     let api = Api::default();
     let state = State::default();
     let loads = Loads::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let mut output = b"prefix:".to_vec();
     let variables = serde_json::json!({});
     let future =
-        schema::operations::direct_objects::run_into(&api, &context, &variables, &mut output);
+        schema::operations::direct_objects::run_into(&api, context, &variables, &mut output);
     assert_send(&future);
     block_on(future).unwrap();
     assert_eq!(
@@ -282,7 +282,7 @@ fn run_into_handles_argument_free_operations_and_releases_models() {
         let before = output.clone();
         let error = block_on(schema::operations::direct_objects::run_into(
             &api,
-            &context,
+            context,
             &variables,
             &mut output,
         ))
@@ -304,9 +304,9 @@ fn owned_run_releases_models_and_preserves_field_errors() {
             ..State::default()
         };
         let loads = Loads::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let variables = serde_json::json!({});
-        let future = schema::operations::direct_objects::run(&api, &context, &variables);
+        let future = schema::operations::direct_objects::run(&api, context, &variables);
         assert_send(&future);
         block_on(future).unwrap()
     };
@@ -327,7 +327,7 @@ fn generated_lists_flatten_each_level_and_preserve_sparse_parent_links() {
     let api = Api::default();
     let state = State::default();
     let loads = Loads::default();
-    let execution_context = ResolverContext::new(&state, &loads);
+    let execution_context = ResolverContext::borrowed(&state, &loads);
     let mut storage = schema::operations::tree::Storage::<Api>::default();
     let future = schema::operations::tree::execute(&api, &execution_context, &mut storage);
     assert_send(&future);
@@ -374,10 +374,10 @@ fn failed_list_items_keep_their_full_path_and_do_not_shift_later_children() {
     };
     let loads = Loads::default();
     let mut storage = schema::operations::tree::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::tree::execute(
         &api,
-        &context,
+        context,
         &mut storage,
     ));
     let body = json(&response);
@@ -408,10 +408,10 @@ fn shared_nested_groups_preserve_bytes_and_error_paths_at_different_column_offse
             ($operation:ident) => {{
                 let loads = Loads::default();
                 let mut storage = schema::operations::$operation::Storage::<Api>::default();
-                let context = ResolverContext::new(&state, &loads);
+                let context = ResolverContext::borrowed(&state, &loads);
                 let response = block_on(schema::operations::$operation::execute(
                     &api,
-                    &context,
+                    context,
                     &mut storage,
                 ));
                 let mut bytes = Vec::new();
@@ -439,7 +439,7 @@ fn object_failure_preserves_selected_sibling_errors() {
     let mut storage = schema::operations::tree::Storage::<Api>::default();
     let body = json(&block_on(schema::operations::tree::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert!(body["data"]["viewers"][0].is_null());
@@ -465,7 +465,7 @@ fn nested_lists_and_scalar_nullability_use_the_same_shape_rules() {
     let mut storage = schema::operations::matrix::Storage::<Api>::default();
     let body = json(&block_on(schema::operations::matrix::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert_eq!(
@@ -479,7 +479,7 @@ fn nested_lists_and_scalar_nullability_use_the_same_shape_rules() {
     let mut storage = schema::operations::scalars::Storage::<Api>::default();
     let body = json(&block_on(schema::operations::scalars::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert_eq!(
@@ -493,7 +493,7 @@ fn nested_lists_and_scalar_nullability_use_the_same_shape_rules() {
     };
     let body = json(&block_on(schema::operations::scalars::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert!(body["data"].is_null());
@@ -511,19 +511,19 @@ fn generated_execution_is_lazy_and_reuses_model_columns() {
     let mut storage = schema::operations::tree::Storage::<Api>::default();
     drop(schema::operations::tree::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     ));
     assert_eq!(api.calls.load(Ordering::Relaxed), 0);
     drop(block_on(schema::operations::tree::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     let original = std::mem::take(&mut *state.visits.lock().unwrap());
     drop(block_on(schema::operations::tree::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert_eq!(*state.visits.lock().unwrap(), original);
@@ -548,7 +548,7 @@ fn interpreted_storage_routes_aliases_and_releases_models_when_plan_shape_change
     let api = Api::default();
     let state = State::default();
     let loads = Loads::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let mut storage = schema::dynamic::Storage::default();
     let expected_tree = serde_json::json!({"data": {
         "first": {"name": "person 1", "friends": [{"name": "person 11"}, null, {"name": "person 12"}]},
@@ -593,7 +593,7 @@ fn interpreted_storage_routes_aliases_and_releases_models_when_plan_shape_change
         let inputs = schema::dynamic::decode(plan, &variables).unwrap();
         let response = block_on(schema::dynamic::execute(
             &api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -615,7 +615,7 @@ fn aliases_share_application_loader_cache_and_empty_selections_resolve_nothing()
     let mut storage = schema::operations::aliases::Storage::<Api>::default();
     let body = json(&block_on(schema::operations::aliases::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert_eq!(body["data"]["first"], body["data"]["second"]);
@@ -627,7 +627,7 @@ fn aliases_share_application_loader_cache_and_empty_selections_resolve_nothing()
     let calls = api.calls.load(Ordering::Relaxed);
     let body = json(&block_on(schema::operations::empty::execute(
         &api,
-        &ResolverContext::new(&state, &loads),
+        ResolverContext::borrowed(&state, &loads),
         &mut storage,
     )));
     assert_eq!(body, serde_json::json!({"data":{}}));
@@ -650,10 +650,10 @@ fn direct_object_fields_apply_nullable_and_required_root_boundaries() {
         };
         let loads = Loads::default();
         let mut storage = schema::operations::direct_objects::Storage::<Api>::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let response = block_on(schema::operations::direct_objects::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         let body = json(&response);
@@ -684,7 +684,7 @@ fn descendants_progress_while_unrelated_scalar_and_object_fields_are_pending() {
         state.block_name.store(true, Ordering::Relaxed);
         state.block_required_viewer.store(true, Ordering::Relaxed);
         let loads = Loads::default();
-        let execution_context = ResolverContext::new(&state, &loads);
+        let execution_context = ResolverContext::borrowed(&state, &loads);
         let mut storage = schema::operations::independent::Storage::default();
         {
             let mut operation = pin!(schema::operations::independent::execute(
@@ -733,7 +733,7 @@ fn staggered_subtrees_batch_ready_keys_and_reuse_shared_keys() {
             ..State::default()
         };
         let loads = Loads::default();
-        let execution_context = ResolverContext::new(&state, &loads);
+        let execution_context = ResolverContext::borrowed(&state, &loads);
         let mut storage = schema::operations::aliases::Storage::<Api>::default();
         let operation =
             schema::operations::aliases::execute(&api, &execution_context, &mut storage);
@@ -783,11 +783,11 @@ fn deep_child_error_under_clean_roots_matches_static_and_dynamic() {
             ..State::default()
         };
         let loads = Loads::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let mut reg_storage = schema::operations::independent::Storage::default();
         let reg = block_on(schema::operations::independent::execute(
             &api,
-            &context,
+            context,
             &mut reg_storage,
         ));
         let reg_json = json(&reg);
@@ -796,7 +796,7 @@ fn deep_child_error_under_clean_roots_matches_static_and_dynamic() {
         let mut dyn_storage = schema::dynamic::Storage::default();
         let dyn_resp = block_on(schema::dynamic::execute(
             &api,
-            &context,
+            context,
             &inputs,
             &mut dyn_storage,
         ));

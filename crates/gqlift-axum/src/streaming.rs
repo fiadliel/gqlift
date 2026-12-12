@@ -28,7 +28,7 @@ where
                 )
             })?;
             let mut body = Vec::new();
-            let resources = ResolverContext::new(&context, &loaders);
+            let resources = ResolverContext::borrowed(&context, &loaders);
             let budget = limits.map(gqlift::execution::ExecutionBudget::new);
             let context = resources.with_options(gqlift::execution::ExecutionOptions {
                 budget: budget.as_ref(),

@@ -304,9 +304,9 @@ impl GraphqlRequest {
                 };
                 let kind = operation.kind();
                 let mut fallback = None;
-                let mut context =
-                    options.apply_limits(context.into_resolver_context(), &mut fallback);
-                context.options.on_error = request.on_error;
+                let context = options
+                    .apply_limits(context.into_resolver_context(), &mut fallback)
+                    .with_on_error(request.on_error);
                 let mut output = Vec::new();
                 let result = operation
                     .run_into(api, context, &request.variables, &mut output)

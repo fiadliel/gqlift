@@ -175,9 +175,9 @@ fn projection_encodes_the_same_subtree_with_conditional_children() {
         let variables = json!({"details": details});
         let inputs = op::decode(&variables).unwrap();
         let state = AtomicUsize::new(0);
-        let context = ResolverContext::new(&state, &());
+        let context = ResolverContext::borrowed(&state, &());
         let mut storage = op::Storage::default();
-        let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
         let projection = Projection::field(&op::CONTRACT, "result").unwrap();
         let mut bytes = Vec::with_capacity(1024);
         response
@@ -205,9 +205,9 @@ fn projection_encodes_the_same_subtree_with_conditional_children() {
 fn null_and_errors_remain_distinct_and_wrong_operations_do_not_write() {
     use schema::operations::{failed, null};
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = null::Storage::default();
-    let response = block_on(null::execute(&Api, &context, &mut storage));
+    let response = block_on(null::execute(&Api, context, &mut storage));
     let projection = Projection::field(&null::CONTRACT, "missing").unwrap();
     let mut bytes = Vec::new();
     response
@@ -222,7 +222,7 @@ fn null_and_errors_remain_distinct_and_wrong_operations_do_not_write() {
     );
     assert_eq!(bytes, b"");
     let mut storage = failed::Storage::default();
-    let response = block_on(failed::execute(&Api, &context, &mut storage));
+    let response = block_on(failed::execute(&Api, context, &mut storage));
     std::assert_matches!(
         response.encode_projected_into(&other, &mut bytes),
         Err(ProjectionError::Execution)
@@ -262,9 +262,9 @@ fn null_and_errors_remain_distinct_and_wrong_operations_do_not_write() {
 fn mutation_projection_preserves_other_root_side_effects() {
     use schema::operations::{conditional_update, update};
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = update::Storage::default();
-    let response = block_on(update::execute(&Api, &context, &mut storage));
+    let response = block_on(update::execute(&Api, context, &mut storage));
     let projection = Projection::field(&update::CONTRACT, "result").unwrap();
     let mut bytes = Vec::new();
     response
@@ -280,7 +280,7 @@ fn mutation_projection_preserves_other_root_side_effects() {
     let mut storage = conditional_update::Storage::default();
     let response = block_on(conditional_update::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -300,12 +300,12 @@ fn mutation_projection_preserves_other_root_side_effects() {
 fn abstract_and_custom_scalar_values_encode_directly() {
     use schema::operations::scalar as op;
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut bytes = Vec::new();
     {
         use schema::operations::r#abstract as op;
         let mut storage = op::Storage::default();
-        let response = block_on(op::execute(&Api, &context, &mut storage));
+        let response = block_on(op::execute(&Api, context, &mut storage));
         response
             .encode_projected_into(
                 &Projection::field(&op::CONTRACT, "node").unwrap(),
@@ -319,7 +319,7 @@ fn abstract_and_custom_scalar_values_encode_directly() {
     }
     bytes.clear();
     let mut storage = op::Storage::default();
-    let response = block_on(op::execute(&Api, &context, &mut storage));
+    let response = block_on(op::execute(&Api, context, &mut storage));
     response
         .encode_projected_into(
             &Projection::field(&op::CONTRACT, "score").unwrap(),
@@ -427,8 +427,8 @@ fn location_templates_use_completed_fields_without_decoding_the_body() {
         .unwrap();
     assert!(endpoint.has_automatic_response());
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
-    let mut output = block_on(endpoint.run(&Api, &context).call()).unwrap();
+    let context = ResolverContext::borrowed(&state, &());
+    let mut output = block_on(endpoint.run(&Api, context).call()).unwrap();
     assert_eq!(output.fields["id"].as_deref(), Some("1"));
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&output.body).unwrap(),
@@ -458,7 +458,7 @@ fn location_capture_respects_response_size_limits() {
         .with_responses(vec![Response::json(201).location("/people/{id}")])
         .unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(4).build());
     let mut fields = ResponseFieldValues::from_iter([("id".into(), None)]);
     let mut bytes = b"prefix:".to_vec();
@@ -480,7 +480,7 @@ fn location_templates_support_response_aliases_and_abstract_branches() {
     use gqlift_openapi::{Endpoint, Response};
     use schema::operations::{create_person, named_branch};
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let endpoint = Endpoint::<named_branch::Op>::new("/person", &[])
         .unwrap()
         .project("node")
@@ -488,7 +488,7 @@ fn location_templates_support_response_aliases_and_abstract_branches() {
         .with_responses(vec![Response::json(200).location("/people/{label}")])
         .unwrap();
     endpoint.validate_http().unwrap();
-    let output = block_on(endpoint.run(&Api, &context).call()).unwrap();
+    let output = block_on(endpoint.run(&Api, context).call()).unwrap();
     assert_eq!(
         endpoint.respond(output).call().unwrap().headers()["location"],
         "/people/Ada"
@@ -507,7 +507,7 @@ fn location_templates_support_response_aliases_and_abstract_branches() {
     assert!(endpoint.has_automatic_response());
     for (name, status, location) in [("Ada", 201, Some("/people/2")), ("exists", 409, None)] {
         let body = json!({"name":name});
-        let output = block_on(endpoint.run(&Api, &context).body(&body).call()).unwrap();
+        let output = block_on(endpoint.run(&Api, context).body(&body).call()).unwrap();
         let response = endpoint.respond(output).call().unwrap();
         assert_eq!(response.status().as_u16(), status);
         assert_eq!(
@@ -819,9 +819,9 @@ fn children_are_required_relative_to_each_parent_occurrence() {
         let variables = json!({"skip":skip});
         let inputs = skip_parent::decode(&variables).unwrap();
         let state = AtomicUsize::new(0);
-        let context = ResolverContext::new(&state, &());
+        let context = ResolverContext::borrowed(&state, &());
         let mut storage = skip_parent::Storage::default();
-        let response = block_on(skip_parent::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(skip_parent::execute(&Api, context, &inputs, &mut storage));
         let mut output = Vec::new();
         response.encode_success_into(&mut output).unwrap();
         assert_eq!(
@@ -859,9 +859,9 @@ fn large_integer_float_defaults_match_runtime_coercion() {
     let variables = json!({});
     let inputs = op::decode(&variables).unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = op::Storage::default();
-    let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+    let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
     response.encode_success_into(&mut Vec::new()).unwrap();
     let schema = OperationSchema::new(&op::CONTRACT).unwrap();
     let properties = &schema.variables["properties"];
@@ -1050,9 +1050,9 @@ fn explicit_endpoint_ids_allow_shared_operations_and_colliding_schema_names() {
     let variables = json!({});
     let inputs = people::decode(&variables).unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = people::Storage::default();
-    let response = block_on(people::execute(&Api, &context, &inputs, &mut storage));
+    let response = block_on(people::execute(&Api, context, &inputs, &mut storage));
     let mut output = Vec::new();
     response
         .encode_projected_into(&projection, &mut output)
@@ -1448,11 +1448,11 @@ fn openapi_composition_relocates_recursive_references() {
 fn projection_encoding_allocates_nothing_with_a_reusable_buffer() {
     use schema::operations::people as op;
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let variables = json!({"details":true});
     let inputs = op::decode(&variables).unwrap();
     let mut storage = op::Storage::default();
-    let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+    let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
     let mut output = Vec::with_capacity(1024);
     let region = stats_alloc::Region::new(ALLOCATOR);
     let projection = Projection::field(&op::CONTRACT, "result").unwrap();

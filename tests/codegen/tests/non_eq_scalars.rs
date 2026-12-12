@@ -77,7 +77,7 @@ impl schema::objects::Query for Api {
 fn run(name: &str, variables: &Value, interpreted: bool) -> Value {
     let bytes = block_on(execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         interpreted,
         include_str!("../non-eq-scalar-operations.graphql"),
         name,
@@ -129,7 +129,7 @@ fn native_binding_and_completion_accept_non_eq_values() {
     let mut bytes = Vec::new();
     block_on(direct::execute(
         &Api,
-        &ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         &inputs,
         &mut storage,
     ))
@@ -158,7 +158,7 @@ fn native_binding_and_completion_accept_non_eq_values() {
     bytes.clear();
     block_on(nested::execute(
         &Api,
-        &ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         &inputs,
         &mut storage,
     ))

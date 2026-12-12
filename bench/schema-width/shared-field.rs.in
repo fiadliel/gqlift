@@ -180,7 +180,7 @@ fn benchmark(
         ($operation:ident) => {{
             let inputs = schema::operations::$operation::decode(&variables).unwrap();
             let mut storage = schema::operations::$operation::Storage::default();
-            let context = gqlift::ResolverContext::new(audit, &());
+            let context = gqlift::ResolverContext::borrowed(audit, &());
             {
                 let response = futures::executor::block_on(
                     schema::operations::$operation::execute(api, &context, &inputs, &mut storage),
@@ -191,7 +191,7 @@ fn benchmark(
                 assert_eq!(bytes, expected);
             }
             api.check(query);
-            let context = gqlift::ResolverContext::new(request, &());
+            let context = gqlift::ResolverContext::borrowed(request, &());
             measure(warmup, sample, expected, |bytes| {
                 let response =
                     futures::executor::block_on(schema::operations::$operation::execute(

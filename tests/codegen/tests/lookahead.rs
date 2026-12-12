@@ -5,7 +5,7 @@ use std::{borrow::Cow, sync::Mutex};
 
 use futures::{executor::block_on, stream};
 use gqlift::{
-    IntoResolverContext, ResolverContext,
+    ResolverContext,
     execution::{ExecutionBudget, ExecutionLimits},
     lookahead::Lookahead,
     operation::Registered,
@@ -162,7 +162,7 @@ fn execute(
 ) -> (Value, Vec<(String, Value)>) {
     let api = Api::default();
     let operation = schema::registered::Operation::by_name(name).unwrap();
-    let context = ResolverContext::new(&deny, &());
+    let context = ResolverContext::borrowed(&deny, &());
     let budget = ExecutionBudget::new(ExecutionLimits::default());
     let mut bytes = Vec::new();
     if dynamic {
@@ -171,7 +171,6 @@ fn execute(
         let plan = interpreter
             .prepare(operation.document(), Some(name))
             .unwrap();
-        let context = (&context).into_resolver_context();
         if budgeted {
             block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                 &api,
@@ -191,7 +190,7 @@ fn execute(
         block_on(operation.run_into(&api, context.with_budget(&budget), variables, &mut bytes))
             .unwrap();
     } else {
-        block_on(operation.run_into(&api, &context, variables, &mut bytes)).unwrap();
+        block_on(operation.run_into(&api, context, variables, &mut bytes)).unwrap();
     }
     let mut seen = api.seen.into_inner().unwrap();
     seen.sort_by_key(|entry| entry.0.clone());
@@ -307,13 +306,13 @@ fn lookahead_does_not_promise_that_authorization_will_admit_children() {
 #[test]
 fn supplied_subscription_events_expose_child_lookahead() {
     let api = Api::default();
-    let context = ResolverContext::new(&false, &());
+    let context = ResolverContext::borrowed(&false, &());
     let mut storage = schema::operations::watch::Storage::default();
     let inputs =
         schema::operations::watch::bind(schema::operations::watch::Variables::default()).unwrap();
     let response = block_on(schema::operations::watch::execute_event(
         &api,
-        &context,
+        context,
         &inputs,
         Ok(()),
         &mut storage,

@@ -66,20 +66,20 @@ impl schema::objects::Container for Api {
 }
 
 fn registered_empty_abstracts(variables: &serde_json::Value) -> serde_json::Value {
-    let context = ResolverContext::new(&(), &());
+    let context = ResolverContext::borrowed(&(), &());
     let mut bytes = Vec::new();
     block_on(schema::operations::empty_abstracts::run_into(
-        &Api, &context, variables, &mut bytes,
+        &Api, context, variables, &mut bytes,
     ))
     .unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }
 
 fn registered_required_empty_abstract(variables: &serde_json::Value) -> serde_json::Value {
-    let context = ResolverContext::new(&(), &());
+    let context = ResolverContext::borrowed(&(), &());
     let mut bytes = Vec::new();
     block_on(schema::operations::required_empty_abstract::run_into(
-        &Api, &context, variables, &mut bytes,
+        &Api, context, variables, &mut bytes,
     ))
     .unwrap();
     serde_json::from_slice(&bytes).unwrap()
@@ -95,10 +95,10 @@ fn interpreted(operation: &str, variables: &serde_json::Value) -> serde_json::Va
         .unwrap();
     let inputs = schema::dynamic::decode(&plan, variables).unwrap();
     let mut storage = schema::dynamic::Storage::<Api>::default();
-    let context = ResolverContext::new(&(), &());
+    let context = ResolverContext::borrowed(&(), &());
     let response = block_on(schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));

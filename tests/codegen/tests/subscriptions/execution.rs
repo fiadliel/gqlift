@@ -18,9 +18,9 @@ fn events_bind_once_batch_children_and_refresh_caches() {
             *request.value.lock().unwrap() = value.into();
             let loaders = Loader::new(Records);
             let event = next_event(&mut source).await;
-            let context = ResolverContext::new(&request, &loaders);
+            let context = ResolverContext::borrowed(&request, &loaders);
             let result =
-                json(events::execute_event(&api, &context, &inputs, event, &mut storage).await);
+                json(events::execute_event(&api, context, &inputs, event, &mut storage).await);
             if label == "error" {
                 assert!(result["data"].is_null());
                 assert_eq!(result["errors"][0]["path"], serde_json::json!(["changed"]));
@@ -49,7 +49,7 @@ fn low_level_events_apply_fresh_call_and_list_budgets() {
         };
         let request = Request::default();
         let loaders = Loader::new(Records);
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let mut tick_storage = ticks::Storage::default();
         for maximum in [0, 1] {
             let budget = ExecutionBudget::new(
@@ -145,9 +145,9 @@ fn nullable_root_contains_child_error_and_accepts_null_events() {
             .unwrap();
         let mut storage = optional::Storage::default();
         let loaders = Loader::new(Records);
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let result = json(
-            optional::execute_event(&api, &context, next_event(&mut source).await, &mut storage)
+            optional::execute_event(&api, context, next_event(&mut source).await, &mut storage)
                 .await,
         );
         assert_eq!(result["data"], serde_json::json!({"optional":null}));
@@ -160,7 +160,7 @@ fn nullable_root_contains_child_error_and_accepts_null_events() {
             json(
                 optional::execute_event(
                     &api,
-                    &ResolverContext::new(&request, &loaders),
+                    ResolverContext::borrowed(&request, &loaders),
                     next_event(&mut source).await,
                     &mut storage
                 )
@@ -189,7 +189,7 @@ fn scalar_events_borrow_source_data_and_lists_publish_models() {
             json(
                 ticks::execute_event(
                     &api,
-                    &ResolverContext::new(&request, &loaders),
+                    ResolverContext::borrowed(&request, &loaders),
                     next_event(&mut source).await,
                     &mut storage
                 )
@@ -208,7 +208,7 @@ fn scalar_events_borrow_source_data_and_lists_publish_models() {
             json(
                 matrix::execute_event(
                     &api,
-                    &ResolverContext::new(&request, &loaders),
+                    ResolverContext::borrowed(&request, &loaders),
                     &inputs,
                     next_event(&mut source).await,
                     &mut storage
@@ -233,11 +233,11 @@ fn wide_events_use_flat_execution_without_resubscribing() {
             .unwrap();
         let loaders = Loader::new(Records);
         let mut storage = wide::Storage::default();
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let result = json(
             wide::execute_event(
                 &api,
-                &context,
+                context,
                 &inputs,
                 next_event(&mut source).await,
                 &mut storage,
@@ -450,7 +450,7 @@ fn dropping_an_event_cancels_its_children_and_preserves_the_source() {
         let (sender, receiver) = oneshot::channel();
         *request.gate.lock().unwrap() = Some(receiver);
         let loaders = Loader::new(Records);
-        let execution_context = ResolverContext::new(&request, &loaders);
+        let execution_context = ResolverContext::borrowed(&request, &loaders);
         let mut execution = Box::pin(events::execute_event(
             &api,
             &execution_context,
@@ -464,11 +464,11 @@ fn dropping_an_event_cancels_its_children_and_preserves_the_source() {
         assert!(sender.send(()).is_err());
         assert!(next_event(&mut source).await.is_err());
         let loaders = Loader::new(Records);
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let result = json(
             events::execute_event(
                 &api,
-                &context,
+                context,
                 &inputs,
                 next_event(&mut source).await,
                 &mut storage,

@@ -86,7 +86,7 @@ async fn operation(
             let mut body = Vec::new();
             rename_person::run_into(
                 &*api,
-                &ResolverContext::new(&request, &loaders),
+                ResolverContext::borrowed(&request, &loaders),
                 &variables,
                 &mut body,
             )

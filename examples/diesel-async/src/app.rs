@@ -235,17 +235,17 @@ pub(crate) async fn execute(
 ) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
     // Create a new cache per operation: team IDs alone are only unique within a tenant.
     let loaders = Loader::new(api.database.clone());
-    let context = ResolverContext::new(&request, &loaders);
+    let context = ResolverContext::borrowed(&request, &loaders);
     let mut output = Vec::new();
     let operation = schema::registered::Operation::by_name(operation_name)
         .ok_or("Unknown registered operation")?;
     if interpreted {
         let compiler = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)?;
         let plan = compiler.prepare(operation.document(), Some(operation_name))?;
-        schema::dynamic::run_into(api, &context, &plan, variables, &mut output).await?;
+        schema::dynamic::run_into(api, context, &plan, variables, &mut output).await?;
     } else {
         operation
-            .run_into(api, &context, variables, &mut output)
+            .run_into(api, context, variables, &mut output)
             .await?;
     }
     Ok(output)

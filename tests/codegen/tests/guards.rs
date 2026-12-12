@@ -240,11 +240,9 @@ fn execute(
     budgeted: bool,
     variables: &Value,
 ) -> Value {
-    use gqlift::{
-        IntoResolverContext, interpreter::Interpreter, operation::Registered, schema::Executable,
-    };
+    use gqlift::{interpreter::Interpreter, operation::Registered, schema::Executable};
     let operation = schema::registered::Operation::by_name(name).unwrap();
-    let context = ResolverContext::new(request, &());
+    let context = ResolverContext::borrowed(request, &());
     let mut output = Vec::new();
     let budget = ExecutionBudget::new(ExecutionLimits::default());
     if dynamic {
@@ -264,7 +262,7 @@ fn execute(
         } else {
             block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                 api,
-                (&context).into_resolver_context(),
+                context,
                 &plan,
                 variables,
                 &mut output,
@@ -275,7 +273,7 @@ fn execute(
         block_on(operation.run_into(api, context.with_budget(&budget), variables, &mut output))
             .unwrap();
     } else {
-        block_on(operation.run_into(api, &context, variables, &mut output)).unwrap();
+        block_on(operation.run_into(api, context, variables, &mut output)).unwrap();
     }
     serde_json::from_slice(&output).unwrap()
 }
@@ -417,11 +415,11 @@ fn argument_failure_does_not_call_guard_or_resolver() {
             assert!(schema::dynamic::decode(&plan, &variables).is_err());
         } else {
             let request = Request::default();
-            let context = ResolverContext::new(&request, &());
+            let context = ResolverContext::borrowed(&request, &());
             assert!(
                 block_on(schema::operations::arguments::run_into(
                     &api,
-                    &context,
+                    context,
                     &variables,
                     &mut Vec::new()
                 ))
@@ -483,7 +481,7 @@ fn subscriptions_guard_setup_and_events_using_fresh_request() {
     };
     let denied = Request::default();
     let mut storage = events::Storage::default();
-    let cx = ResolverContext::new(&denied, &());
+    let cx = ResolverContext::borrowed(&denied, &());
     let response = block_on(events::execute_event(&api, &cx, event, &mut storage));
     let mut bytes = Vec::new();
     response.encode_into(&mut bytes).unwrap();
@@ -501,7 +499,7 @@ fn subscriptions_guard_setup_and_events_using_fresh_request() {
 
     api.guards.lock().unwrap().clear();
     let budget = ExecutionBudget::new(ExecutionLimits::default());
-    let cx = ResolverContext::new(&admin, &());
+    let cx = ResolverContext::borrowed(&admin, &());
     let output = block_on(events::execute_event(
         &api,
         cx.with_budget(&budget),
@@ -535,7 +533,7 @@ fn budget_admission_precedes_guard_and_parent_denial_prevents_children() {
         assert!(!api.checked().iter().any(|name| name.starts_with("Person.")));
         api.guards.lock().unwrap().clear();
         let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let mut output = Vec::new();
         if dynamic {
             use gqlift::schema::Executable;
@@ -612,9 +610,9 @@ fn full_introspection_with_guards_uses_the_default_stack() {
     };
     let api = Api::default();
     let operation = schema::registered::Operation::by_name("IntrospectionQuery").unwrap();
-    let context = ResolverContext::new(&request, &());
+    let context = ResolverContext::borrowed(&request, &());
     let mut plain = Vec::new();
-    block_on(operation.run_into(&api, &context, &json!({}), &mut plain)).unwrap();
+    block_on(operation.run_into(&api, context, &json!({}), &mut plain)).unwrap();
     let value: Value = serde_json::from_slice(&plain).unwrap();
     assert!(value.get("errors").is_none());
     assert!(value["data"]["__schema"]["types"].as_array().unwrap().len() > 10);
@@ -655,7 +653,7 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
                     admin: allowed,
                     ..Request::default()
                 };
-                let context = ResolverContext::new(&request, &());
+                let context = ResolverContext::borrowed(&request, &());
                 let budget = ExecutionBudget::new(ExecutionLimits::default());
                 let mut output = Vec::new();
                 if dynamic {
@@ -671,7 +669,7 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
                     } else {
                         block_on(schema::dynamic::execute(
                             &api,
-                            &context,
+                            context,
                             &inputs,
                             &mut dynamic_storage,
                         ))
@@ -689,7 +687,7 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
                 } else {
                     block_on(schema::operations::aliases::execute(
                         &api,
-                        &context,
+                        context,
                         &mut compiled_storage,
                     ))
                     .encode_into(&mut output)
@@ -748,7 +746,7 @@ fn selection_guards_keep_row_budgets_and_check_completed_lists_once() {
         ] {
             let api = Api::default();
             let request = Request::default();
-            let context = ResolverContext::new(&request, &());
+            let context = ResolverContext::borrowed(&request, &());
             let budget = ExecutionBudget::new(
                 ExecutionLimits::builder()
                     .max_resolver_calls(call_limit)
@@ -819,7 +817,7 @@ fn denied_flat_lists_charge_the_same_budget_in_both_executors() {
         for dynamic in [false, true] {
             let api = Api::default();
             let request = Request::default();
-            let context = ResolverContext::new(&request, &());
+            let context = ResolverContext::borrowed(&request, &());
             let budget =
                 ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(limit).build());
             let mut bytes = Vec::new();
@@ -882,7 +880,7 @@ fn flat_selection_guards_reserve_the_first_row_once() {
             admin: allowed,
             ..Request::default()
         };
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let budget =
             ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(67).build());
         let mut storage = schema::operations::flat_rows::Storage::default();
@@ -965,7 +963,7 @@ fn shared_dynamic_event_executor_uses_the_selected_sources_guard() {
 
 #[test]
 fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
-    use gqlift::{IntoResolverContext, schema::Executable};
+    use gqlift::schema::Executable;
     let document = "query Cache { public }";
     let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some("Cache")).unwrap();
@@ -1006,7 +1004,7 @@ fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
                 (true, false) => {
                     block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                         &api,
-                        (&context).into_resolver_context(),
+                        context.as_borrowed(),
                         &plan,
                         &variables,
                         &mut output,

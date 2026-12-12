@@ -57,7 +57,7 @@ fn main() {{
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
     let response = futures::executor::block_on(schema::dynamic::execute(
-        &Api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage));
+        &Api, gqlift::ResolverContext::borrowed(&(), &()), &inputs, &mut storage));
     assert!(response.errors().is_empty());
     let mut bytes = Vec::new();
     response.encode_into(&mut bytes).unwrap();

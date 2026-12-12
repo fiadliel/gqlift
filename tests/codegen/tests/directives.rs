@@ -195,7 +195,7 @@ async fn run(
     let loaders = Loader::new(Directory);
     execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(state, &loaders),
+        ResolverContext::borrowed(state, &loaders),
         interpreted,
         include_str!("../directive-operations.graphql"),
         name,
@@ -646,7 +646,7 @@ fn native_directive_variables_and_reused_model_storage_do_not_retain_old_selecti
         .unwrap();
         let bytes = encode(&block_on(children::execute(
             &Api,
-            &ResolverContext::new(&state, &loaders),
+            ResolverContext::borrowed(&state, &loaders),
             &inputs,
             &mut storage,
         )));
@@ -701,7 +701,7 @@ fn interpreted_merged_error_locations_preserve_unicode_columns() {
     let mut storage = schema::dynamic::Storage::default();
     let bytes = encode(&block_on(schema::dynamic::execute(
         &Api,
-        &ResolverContext::new(&state, &loaders),
+        ResolverContext::borrowed(&state, &loaders),
         &inputs,
         &mut storage,
     )));

@@ -67,7 +67,7 @@ fn compiled_only_guards_precede_construction_and_follow_budget_admission() {
     for allowed in [false, true] {
         for budgeted in [false, true] {
             let api = Api::default();
-            let context = ResolverContext::new(&allowed, &());
+            let context = ResolverContext::borrowed(&allowed, &());
             let budget = ExecutionBudget::new(ExecutionLimits::default());
             let mut output = Vec::new();
             if budgeted {
@@ -81,7 +81,7 @@ fn compiled_only_guards_precede_construction_and_follow_budget_admission() {
             } else {
                 block_on(schema::operations::secret::run_into(
                     &api,
-                    &context,
+                    context,
                     &json!({}),
                     &mut output,
                 ))
@@ -103,7 +103,7 @@ fn compiled_only_guards_precede_construction_and_follow_budget_admission() {
         }
     }
     let api = Api::default();
-    let context = ResolverContext::new(&true, &());
+    let context = ResolverContext::borrowed(&true, &());
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
     let mut output = Vec::new();
     block_on(schema::operations::secret::run_into(

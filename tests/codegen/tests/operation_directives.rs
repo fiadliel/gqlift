@@ -184,7 +184,7 @@ fn registered_and_interpreted_directives_share_defaults_variables_and_order() {
             let request = AtomicUsize::new(0);
             let output = block_on(execution::run::<schema::Definition, _>(
                 &Api,
-                ResolverContext::new(&request, &()),
+                ResolverContext::borrowed(&request, &()),
                 interpreted,
                 include_str!("../operation-directive-operations.graphql"),
                 name,
@@ -212,7 +212,7 @@ fn directive_errors_reject_the_request_before_resolvers() {
             let request = AtomicUsize::new(0);
             let result = block_on(execution::run::<schema::Definition, _>(
                 &Api,
-                ResolverContext::new(&request, &()),
+                ResolverContext::borrowed(&request, &()),
                 interpreted,
                 include_str!("../operation-directive-operations.graphql"),
                 name,
@@ -464,7 +464,7 @@ fn nested_resolvers_and_subscription_events_retain_operation_directives() {
         let request = AtomicUsize::new(0);
         let output = block_on(execution::run::<schema::Definition, _>(
             &Api,
-            ResolverContext::new(&request, &()),
+            ResolverContext::borrowed(&request, &()),
             interpreted,
             include_str!("../operation-directive-operations.graphql"),
             "Nested",

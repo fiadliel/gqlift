@@ -98,7 +98,7 @@ fn numeric_and_underscore_names_match_on_registered_and_runtime_paths() {
     let mut registered = Vec::new();
     block_on(schema::operations::_1_query::run_into(
         &Api,
-        &ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         &variables,
         &mut registered,
     ))
@@ -113,7 +113,7 @@ fn numeric_and_underscore_names_match_on_registered_and_runtime_paths() {
     let mut runtime = Vec::new();
     block_on(schema::dynamic::execute(
         &Api,
-        &ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         &inputs,
         &mut storage,
     ))
@@ -144,7 +144,7 @@ fn native_builders_preserve_escaped_fields_and_wire_names() {
     let mut output = Vec::new();
     block_on(schema::operations::_1_query::execute(
         &Api,
-        &ResolverContext::new(&(), &()),
+        ResolverContext::borrowed(&(), &()),
         &inputs,
         &mut storage,
     ))
@@ -163,7 +163,7 @@ fn underscore_only_operation_names_remain_distinct() {
         assert_eq!(operation.name(), name);
         let mut output = Vec::new();
         let variables = json!({});
-        let cx = ResolverContext::new(&(), &());
+        let cx = ResolverContext::borrowed(&(), &());
         match run {
             0 => block_on(schema::operations::__::run_into(
                 &Api,
@@ -268,7 +268,7 @@ mod runtime_only {
         let mut output = Vec::new();
         block_on(schema::dynamic::execute(
             &Api,
-            &ResolverContext::new(&(), &()),
+            ResolverContext::borrowed(&(), &()),
             &inputs,
             &mut storage,
         ))

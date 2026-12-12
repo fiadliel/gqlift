@@ -1,7 +1,7 @@
 //! Run fixture operations through the generated execution bridges.
 
 use gqlift::{
-    IntoResolverContext, ResolverContext,
+    BorrowedResolverContext,
     input::{InputError, VariableValues},
     operation::{Error, Registered},
     schema::Executable,
@@ -9,13 +9,12 @@ use gqlift::{
 
 pub async fn run<D: Executable<A>, A>(
     api: &A,
-    context: ResolverContext<&D::Request, &D::Loaders>,
+    context: BorrowedResolverContext<'_, D::Request, D::Loaders>,
     interpreted: bool,
     document: &str,
     name: &str,
     variables: &(impl VariableValues + ?Sized),
 ) -> Result<Vec<u8>, InputError> {
-    let context = (&context).into_resolver_context();
     let mut output = Vec::new();
     let result = if interpreted {
         let schema = gqlift::interpreter::Interpreter::new(D::RUNTIME_SCHEMA.unwrap()).unwrap();

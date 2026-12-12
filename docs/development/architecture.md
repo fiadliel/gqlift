@@ -94,8 +94,8 @@ Every resolver receives an explicit, copyable field context
   transaction, deadline, or optional request allocator.
 - **`cx.loaders` (`Schema::Loaders`):** Per-request batched read caches.
 
-`ResolverContext<C, L>` bundles request state and loaders in one owner (or
-borrows them via `ResolverContext<&C, &L>`). Execution borrows `&context` and
+`ResolverContext<C, L>` owns request state and loaders. Execution accepts
+`&context` or a view from `ResolverContext::borrowed(&request, &loaders)` and
 passes a small `Copy` view into each field context without cloning request
 state or caches. `ResolverContext` implements `Default` only when both `C` and
 `L` implement `Default`, without imposing `Default` on schema contracts.

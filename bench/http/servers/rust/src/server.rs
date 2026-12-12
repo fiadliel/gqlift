@@ -107,7 +107,7 @@ async fn graphql(State(application): State<Application>, request: GraphqlRequest
         .execute(
             &application.resolver,
             &application.api,
-            &ResolverContext::new(&context, &loaders),
+            ResolverContext::borrowed(&context, &loaders),
         )
         .await;
     response(with_stats(result.into_inner(), stats))
@@ -276,7 +276,7 @@ mod tests {
                 .execute(
                     &application.resolver,
                     &application.api,
-                    &ResolverContext::new(&context, &loaders),
+                    ResolverContext::borrowed(&context, &loaders),
                 )
                 .await
         }

@@ -6,7 +6,7 @@ mod providers;
 use std::sync::{LazyLock, atomic::Ordering};
 
 use futures::executor::block_on;
-use gqlift::{IntoResolverContext, ResolverContext, schema::Executable};
+use gqlift::{ResolverContext, schema::Executable};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -52,12 +52,12 @@ fn check(variables: &Value) {
     for provider in providers::Providers::parse(&text).all() {
         for dynamic in [false, true] {
             let state = State::default();
-            let context = ResolverContext::new(&state, &());
+            let context = ResolverContext::borrowed(&state, &());
             let mut output = Vec::new();
             let result = if dynamic {
                 block_on(schema::Definition::run_dynamic_into(
                     &Api,
-                    (&context).into_resolver_context(),
+                    context,
                     &PLAN,
                     provider,
                     &mut output,
@@ -66,7 +66,7 @@ fn check(variables: &Value) {
                 block_on(schema::Definition::run_registered_into(
                     schema::registered::Operation::by_name("Inspect").unwrap(),
                     &Api,
-                    (&context).into_resolver_context(),
+                    context,
                     provider,
                     &mut output,
                 ))

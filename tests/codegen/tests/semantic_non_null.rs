@@ -316,9 +316,9 @@ impl schema::objects::Missing for Api {
 fn run_overview(api: &Api) -> Value {
     block_on(async {
         let request = Request::default();
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let mut storage = schema::operations::overview::Storage::default();
-        let response = schema::operations::overview::execute(api, &context, &mut storage).await;
+        let response = schema::operations::overview::execute(api, context, &mut storage).await;
         let mut bytes = Vec::new();
         response.encode_into(&mut bytes).unwrap();
         serde_json::from_slice(&bytes).unwrap()
@@ -331,9 +331,9 @@ fn run_interpreted(api: &Api, query: &str, variables: &Value) -> Value {
         let plan = validator.prepare(query, None).unwrap();
         let inputs = schema::dynamic::decode(&plan, variables).unwrap();
         let request = Request::default();
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let mut storage = schema::dynamic::Storage::default();
-        let response = schema::dynamic::execute(api, &context, &inputs, &mut storage).await;
+        let response = schema::dynamic::execute(api, context, &inputs, &mut storage).await;
         let mut bytes = Vec::new();
         response.encode_into(&mut bytes).unwrap();
         serde_json::from_slice(&bytes).unwrap()
@@ -423,11 +423,10 @@ fn mutation_root_semantic_non_null_does_not_bubble_or_abort_later_roots() {
             let variables = json!({ "fail": fail });
             let inputs = schema::operations::update_item::decode(&variables).unwrap();
             let request = Request::default();
-            let context = ResolverContext::new(&request, &());
+            let context = ResolverContext::borrowed(&request, &());
             let mut storage = schema::operations::update_item::Storage::default();
             let response =
-                schema::operations::update_item::execute(api, &context, &inputs, &mut storage)
-                    .await;
+                schema::operations::update_item::execute(api, context, &inputs, &mut storage).await;
             let mut bytes = Vec::new();
             response.encode_into(&mut bytes).unwrap();
             serde_json::from_slice(&bytes).unwrap()
@@ -633,12 +632,12 @@ fn introspection_preserves_nullable_wire_types() {
     let api = Api::default();
     let body: Value = block_on(async {
         let request = Request::default();
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let variables = json!({});
         let inputs = schema::operations::wire_introspection::decode(&variables).unwrap();
         let mut storage = schema::operations::wire_introspection::Storage::default();
         let response =
-            schema::operations::wire_introspection::execute(&api, &context, &inputs, &mut storage)
+            schema::operations::wire_introspection::execute(&api, context, &inputs, &mut storage)
                 .await;
         let mut bytes = Vec::new();
         response.encode_into(&mut bytes).unwrap();
@@ -777,9 +776,9 @@ fn openapi_branches_accept_semantic_non_null_unions_without_on_null() {
     // Runtime branch selection on semantically non-null union + error rejection.
     block_on(async {
         let request = Request::default();
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let found_output = lookup_endpoint
-            .run(&Api::default(), &context)
+            .run(&Api::default(), context)
             .path(&[("id", "1")])
             .call()
             .await
@@ -799,7 +798,7 @@ fn openapi_branches_accept_semantic_non_null_unions_without_on_null() {
                     lookup: LookupMode::Missing,
                     ..Api::default()
                 },
-                &context,
+                context,
             )
             .path(&[("id", "2")])
             .call()
@@ -817,7 +816,7 @@ fn openapi_branches_accept_semantic_non_null_unions_without_on_null() {
                     lookup: LookupMode::Fail,
                     ..Api::default()
                 },
-                &context,
+                context,
             )
             .path(&[("id", "3")])
             .call()
@@ -836,9 +835,9 @@ fn guard_denial_on_semantic_non_null_turns_field_null_without_bubbling() {
 
     // Registered execution: denied @semanticNonNull fields become null without bubbling.
     let registered: Value = block_on(async {
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let mut storage = schema::operations::overview::Storage::default();
-        let response = schema::operations::overview::execute(&api, &context, &mut storage).await;
+        let response = schema::operations::overview::execute(&api, context, &mut storage).await;
         let mut bytes = Vec::new();
         response.encode_into(&mut bytes).unwrap();
         serde_json::from_slice(&bytes).unwrap()
@@ -850,9 +849,9 @@ fn guard_denial_on_semantic_non_null_turns_field_null_without_bubbling() {
         let plan = validator.prepare(OVERVIEW_QUERY, None).unwrap();
         let variables = json!({});
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
-        let context = ResolverContext::new(&request, &());
+        let context = ResolverContext::borrowed(&request, &());
         let mut storage = schema::dynamic::Storage::default();
-        let response = schema::dynamic::execute(&api, &context, &inputs, &mut storage).await;
+        let response = schema::dynamic::execute(&api, context, &inputs, &mut storage).await;
         let mut bytes = Vec::new();
         response.encode_into(&mut bytes).unwrap();
         serde_json::from_slice(&bytes).unwrap()
@@ -890,9 +889,9 @@ fn guard_denial_on_semantic_non_null_turns_field_null_without_bubbling() {
         deny: &["Query.lookup"],
     };
     block_on(async {
-        let context = ResolverContext::new(&deny_lookup, &());
+        let context = ResolverContext::borrowed(&deny_lookup, &());
         let failed = lookup_endpoint
-            .run(&api, &context)
+            .run(&api, context)
             .path(&[("id", "1")])
             .call()
             .await

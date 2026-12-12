@@ -48,7 +48,7 @@ fn throughput() {
     let sample_ms = args[6].parse().unwrap();
     assert!(warmup_ms > 0 && sample_ms > 0);
     let api = Api::new();
-    let context = gqlift::ResolverContext::new(&(), &());
+    let context = gqlift::ResolverContext::empty();
     let (text, expected, selected): (_, &[u8], &[usize]) = match query {
         "one" => (ONE, ONE_RESPONSE, &[0]),
         "few" => (FEW, FEW_RESPONSE, &[0, FIELD_COUNT / 2, FIELD_COUNT - 1]),

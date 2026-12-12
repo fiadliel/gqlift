@@ -18,10 +18,10 @@ fn complete_generated_endpoint_preserves_method_bindings_and_projection() {
     assert_eq!(endpoint.path(), "/people/{person}");
     let body = json!({"strength":7});
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let response = block_on(
         endpoint
-            .run(&Api, &context)
+            .run(&Api, context)
             .path(&[("person", "007")])
             .body(&body)
             .call(),
@@ -47,7 +47,7 @@ fn complete_generated_endpoint_preserves_method_bindings_and_projection() {
     let mutation = schema::operations::update::endpoints::patch().unwrap();
     assert_eq!(mutation.method(), Some(Method::Patch));
     assert_eq!(mutation.responses()[0].status, 202);
-    let response = block_on(mutation.run(&Api, &context).call()).unwrap();
+    let response = block_on(mutation.run(&Api, context).call()).unwrap();
     let response = mutation.respond(response).call().unwrap();
     assert_eq!(response.status().as_u16(), 202);
     assert_eq!(
@@ -128,9 +128,9 @@ fn http_bindings_decode_and_execute_with_borrowed_inputs() {
     let variables = endpoint.bind(&path, &query, Some(&body)).unwrap();
     let inputs = variables.decode().unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = op::Storage::default();
-    let response = block_on(endpoint.execute(&Api, &context, &inputs, &mut storage));
+    let response = block_on(endpoint.execute(&Api, context, &inputs, &mut storage));
     let mut output = Vec::new();
     endpoint.encode(&response, &mut output).unwrap();
     assert_eq!(
@@ -361,10 +361,10 @@ fn inferred_path_bindings_decode_and_describe_the_same_parameter() {
     let variables = endpoint.bind(&[("id", "007")], &[], Some(&body)).unwrap();
     variables.decode().unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let response = block_on(
         endpoint
-            .run(&Api, &context)
+            .run(&Api, context)
             .path(&[("id", "007")])
             .body(&body)
             .call(),
@@ -592,9 +592,9 @@ fn typed_endpoint_owns_projection_for_execution_and_documentation() {
     let request = endpoint.bind(&path, &[], Some(&body)).unwrap();
     let inputs = request.decode().unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = op::Storage::default();
-    let response = block_on(endpoint.execute(&Api, &context, &inputs, &mut storage));
+    let response = block_on(endpoint.execute(&Api, context, &inputs, &mut storage));
     let mut output = Vec::new();
     endpoint.encode(&response, &mut output).unwrap();
     assert_eq!(
@@ -652,7 +652,7 @@ fn endpoint_runner_owns_generic_execution_and_projection() {
 
     let endpoint = endpoint();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let path = [("person", "007")];
     let query = [("tag", "1"), ("tag", "2"), ("details", "false")];
     let mut output = b"prefix:".to_vec();
@@ -681,13 +681,13 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
     use gqlift_openapi::ExecutionError;
     use schema::operations::{endpoint_lists, failed, null, update};
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let endpoint = Endpoint::<endpoint_lists::Op>::new("/ids", &[]).unwrap();
     let mut output = b"prefix:".to_vec();
     for body in [json!({"ids": 1}), json!({"ids": ["1"], "unknown": 2})] {
         let error = block_on(
             endpoint
-                .run_into(&Api, &context, &mut output)
+                .run_into(&Api, context, &mut output)
                 .body(&body)
                 .call(),
         )
@@ -702,7 +702,7 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
         .project("missing")
         .unwrap();
     assert_eq!(
-        block_on(endpoint.run(&Api, &context).call()).unwrap().body,
+        block_on(endpoint.run(&Api, context).call()).unwrap().body,
         b"null"
     );
     let error = {
@@ -710,7 +710,7 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
             .unwrap()
             .project("count")
             .unwrap();
-        block_on(endpoint.run_into(&Api, &context, &mut output).call()).unwrap_err()
+        block_on(endpoint.run_into(&Api, context, &mut output).call()).unwrap_err()
     };
     let ExecutionError::Fields { errors } = error else {
         panic!("{error:?}")
@@ -728,7 +728,7 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
         .unwrap()
         .project("result")
         .unwrap();
-    let response = block_on(endpoint.run(&Api, &context).call()).unwrap();
+    let response = block_on(endpoint.run(&Api, context).call()).unwrap();
     assert_eq!(state.load(std::sync::atomic::Ordering::Relaxed), 2);
     assert_eq!(response.cache_policy, gqlift::CachePolicy::NoStore);
 }
@@ -741,7 +741,7 @@ fn endpoint_runner_applies_operation_budgets_before_projecting() {
     };
     use schema::operations::update;
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let endpoint = Endpoint::<update::Op>::new("/update", &[])
         .unwrap()
         .project("result")

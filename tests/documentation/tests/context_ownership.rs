@@ -167,20 +167,43 @@ fn defaults_own_non_clone_resources_through_static_and_dynamic_encoding() {
 }
 
 #[test]
+fn borrowed_views_share_loader_identity_and_compose_options_in_either_order() {
+    use gqlift::execution::{ErrorBehavior, ExecutionBudget, ExecutionLimits, ExecutionOptions};
+    let owner = Context::<Request, Loaders>::default();
+    let view = Context::borrowed(&owner.request, &owner.loaders);
+    let budget = ExecutionBudget::new(ExecutionLimits::default());
+    let configured = view.with_budget(&budget).with_on_error(ErrorBehavior::Null);
+    let reversed = owner
+        .with_on_error(ErrorBehavior::Null)
+        .with_budget(&budget);
+    for context in [
+        configured,
+        reversed,
+        owner.as_borrowed().with_options(configured.options),
+    ] {
+        assert!(std::ptr::eq(context.request, &owner.request));
+        assert!(std::ptr::eq(context.loaders, &owner.loaders));
+        assert!(std::ptr::eq(context.options.budget.unwrap(), &budget));
+        assert_eq!(context.options.on_error, ErrorBehavior::Null);
+    }
+    for context in [view, configured.with_options(ExecutionOptions::default())] {
+        assert!(context.options.budget.is_none());
+        assert_eq!(context.options.on_error, ErrorBehavior::default());
+    }
+}
+
+#[test]
 fn references_preserve_external_ownership_without_default_bounds() {
     let mut request = Request::default();
     "external request".clone_into(&mut request.label);
     let loaders = Loaders::default();
     let drops = Arc::clone(&request.drops);
     {
-        let context = Context {
-            request: &request,
-            loaders: &loaders,
-        };
+        let context = Context::borrowed(&request, &loaders);
         let variables = serde_json::json!({});
         let inputs = greet::decode(&variables).unwrap();
         let mut storage = greet::Storage::default();
-        let response = block_on(greet::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(greet::execute(&Api, context, &inputs, &mut storage));
         assert_eq!(
             encode(&response),
             serde_json::json!({"data":{"greeting":"external request"}})

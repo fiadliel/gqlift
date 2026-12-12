@@ -141,7 +141,7 @@ async fn run(
 ) -> Result<Vec<u8>, InputError> {
     execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(state, &()),
+        ResolverContext::borrowed(state, &()),
         interpreted,
         include_str!("../input-object-operations.graphql"),
         name,
@@ -235,7 +235,7 @@ fn native_input_objects_apply_defaults_and_can_be_recursive_without_text() {
     let mut storage = inspect::Storage::default();
     let native = encode(&block_on(inspect::execute(
         &Api,
-        &ResolverContext::new(&state, &()),
+        ResolverContext::borrowed(&state, &()),
         &inputs,
         &mut storage,
     )));
@@ -432,7 +432,7 @@ fn native_builders_and_arguments_share_unprefixed_keyword_and_snake_case_names()
     let mut storage = keyword_inputs::Storage::default();
     let native = encode(&block_on(keyword_inputs::execute(
         &Api,
-        &ResolverContext::new(&state, &()),
+        ResolverContext::borrowed(&state, &()),
         &inputs,
         &mut storage,
     )));

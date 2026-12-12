@@ -324,8 +324,8 @@ fn wire_and_native_variables_share_defaults_borrowed_arguments_and_loader_batche
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::operations::people::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
-    let future = schema::operations::people::execute(&Api, &context, &inputs, &mut storage);
+    let context = ResolverContext::borrowed(&state, &loads);
+    let future = schema::operations::people::execute(&Api, context, &inputs, &mut storage);
     assert_send(&future);
     let response = block_on(future);
     let body = json(&response);
@@ -362,10 +362,10 @@ fn wire_and_native_variables_share_defaults_borrowed_arguments_and_loader_batche
             .build(),
     )
     .unwrap();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::people::execute(
         &Api,
-        &context,
+        context,
         &native,
         &mut storage,
     ));
@@ -386,24 +386,24 @@ fn one_call_run_matches_explicit_execution_and_registry_dispatch() {
                 ..State::default()
             };
             let loads = Loads::default();
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let mut output = b"prefix:".to_vec();
             let status = match path {
                 0 => {
                     let inputs = people::decode(variables).unwrap();
                     let mut storage = people::Storage::default();
-                    let response = block_on(people::execute(&Api, &context, &inputs, &mut storage));
+                    let response = block_on(people::execute(&Api, context, &inputs, &mut storage));
                     response.encode_into(&mut output).unwrap()
                 }
                 1 => {
-                    let future = people::run_into(&Api, &context, variables, &mut output);
+                    let future = people::run_into(&Api, context, variables, &mut output);
                     assert_send(&future);
                     block_on(future).unwrap()
                 }
                 _ => block_on(
                     schema::registered::Operation::by_name("People")
                         .unwrap()
-                        .run_into(&Api, &context, variables, &mut output),
+                        .run_into(&Api, context, variables, &mut output),
                 )
                 .unwrap(),
             };
@@ -450,14 +450,14 @@ fn defaulted_nullable_lists_and_null_defaults_use_options_in_both_execution_path
         for interpreted in [false, true] {
             let state = State::default();
             let loads = Loads::default();
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let mut bytes = Vec::new();
             if interpreted {
                 let inputs = schema::dynamic::decode(&plan, &wire).unwrap();
                 let mut storage = schema::dynamic::Storage::default();
                 let response = block_on(schema::dynamic::execute(
                     &Api,
-                    &context,
+                    context,
                     &inputs,
                     &mut storage,
                 ));
@@ -467,7 +467,7 @@ fn defaulted_nullable_lists_and_null_defaults_use_options_in_both_execution_path
                 let mut storage = schema::operations::defaulted_lists::Storage::default();
                 let response = block_on(schema::operations::defaulted_lists::execute(
                     &Api,
-                    &context,
+                    context,
                     &inputs,
                     &mut storage,
                 ));
@@ -514,10 +514,10 @@ fn omission_null_and_variable_and_argument_defaults_remain_distinct() {
         let state = State::default();
         let loads = Loads::default();
         let mut storage = schema::operations::defaults::Storage::<Api>::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let response = block_on(schema::operations::defaults::execute(
             &Api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -551,7 +551,7 @@ fn omission_null_and_variable_and_argument_defaults_remain_distinct() {
     assert!(
         json(&block_on(schema::operations::null_default::execute(
             &Api,
-            &ResolverContext::new(&state, &loads),
+            ResolverContext::borrowed(&state, &loads),
             &inputs,
             &mut storage
         )))["data"]["echo"]
@@ -581,9 +581,9 @@ fn invalid_variables_match_direct_registered_and_interpreted_entry_points(
         .unwrap();
     let state = State::default();
     let loads = Loads::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let mut output = b"existing".to_vec();
-    let error = block_on(people::run_into(&Api, &context, &variables, &mut output)).unwrap_err();
+    let error = block_on(people::run_into(&Api, context, &variables, &mut output)).unwrap_err();
     let gqlift::operation::Error::Input { source: bridged } = error else {
         panic!("expected input error: {error}");
     };
@@ -666,10 +666,10 @@ fn nested_list_singletons_and_builtin_scalar_rules_are_shared() {
         let state = State::default();
         let loads = Loads::default();
         let mut storage = schema::operations::lists::Storage::<Api>::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let response = block_on(schema::operations::lists::execute(
             &Api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -721,10 +721,10 @@ fn null_variables_in_required_literal_list_items_fail_only_the_field() {
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::operations::embedded::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::embedded::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -738,10 +738,10 @@ fn null_variables_in_required_literal_list_items_fail_only_the_field() {
         ..Default::default()
     })
     .unwrap();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::embedded::execute(
         &Api,
-        &context,
+        context,
         &native,
         &mut storage,
     ));
@@ -760,7 +760,7 @@ fn required_variable_defaults_and_literal_only_inputs_use_the_same_binding() {
     assert_eq!(
         json(&block_on(schema::operations::required_default::execute(
             &Api,
-            &ResolverContext::new(&state, &loads),
+            ResolverContext::borrowed(&state, &loads),
             &inputs,
             &mut storage
         )))["data"]["require"],
@@ -773,10 +773,10 @@ fn required_variable_defaults_and_literal_only_inputs_use_the_same_binding() {
         schema::operations::literal::bind(schema::operations::literal::Variables::default())
             .unwrap();
     let mut storage = schema::operations::literal::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::literal::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -797,10 +797,10 @@ fn missing_variables_inside_nullable_literal_lists_become_null_items() {
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::operations::embedded_lists::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::embedded_lists::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -821,10 +821,10 @@ fn argument_errors_repeat_at_each_parent_path_and_preserve_sibling_data() {
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::operations::child_argument::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::child_argument::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -853,10 +853,10 @@ fn operation_list_defaults_and_integer_ids_are_coerced_before_arguments() {
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::operations::default_list::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::operations::default_list::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -879,10 +879,10 @@ fn wire_numeric_boundaries_and_unknown_keys_follow_scalar_rules() {
             let state = State::default();
             let loads = Loads::default();
             let mut storage = schema::operations::lists::Storage::<Api>::default();
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let response = block_on(schema::operations::lists::execute(
                 &Api,
-                &context,
+                context,
                 &inputs,
                 &mut storage,
             ));
@@ -928,17 +928,17 @@ fn interpreted_and_registered_paths_match_bytes_errors_order_and_batches() {
             let bytes = if interpreted {
                 let inputs = schema::dynamic::decode(&plan, &wire).unwrap();
                 let mut storage = schema::dynamic::Storage::<Api>::default();
-                let context = ResolverContext::new(&state, &loads);
-                let future = schema::dynamic::execute(&Api, &context, &inputs, &mut storage);
+                let context = ResolverContext::borrowed(&state, &loads);
+                let future = schema::dynamic::execute(&Api, context, &inputs, &mut storage);
                 assert_send(&future);
                 let (response, ()) = block_on(futures::future::join(future, release));
                 encoded(&response)
             } else {
                 let inputs = schema::operations::parity::decode(&wire).unwrap();
                 let mut storage = schema::operations::parity::Storage::<Api>::default();
-                let context = ResolverContext::new(&state, &loads);
+                let context = ResolverContext::borrowed(&state, &loads);
                 let (response, ()) = block_on(futures::future::join(
-                    schema::operations::parity::execute(&Api, &context, &inputs, &mut storage),
+                    schema::operations::parity::execute(&Api, context, &inputs, &mut storage),
                     release,
                 ));
                 encoded(&response)
@@ -985,10 +985,10 @@ fn runtime_only_names_variables_and_column_counts_need_no_registered_operation()
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
         let state = State::default();
         let loads = Loads::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let response = block_on(schema::dynamic::execute(
             &Api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -1116,14 +1116,14 @@ fn shared_loader_failure_keeps_one_payload_and_distinct_field_paths_and_location
             ..State::default()
         };
         let loads = Loads::default();
-        let context = ResolverContext::new(&state, &loads);
+        let context = ResolverContext::borrowed(&state, &loads);
         let mut bytes = Vec::new();
         if dynamic {
             let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
             let mut storage = schema::dynamic::Storage::<Api>::default();
             let response = block_on(schema::dynamic::execute(
                 &Api,
-                &context,
+                context,
                 &inputs,
                 &mut storage,
             ));
@@ -1134,7 +1134,7 @@ fn shared_loader_failure_keeps_one_payload_and_distinct_field_paths_and_location
             let mut storage = schema::operations::shared_failure::Storage::<Api>::default();
             let response = block_on(schema::operations::shared_failure::execute(
                 &Api,
-                &context,
+                context,
                 &inputs,
                 &mut storage,
             ));
@@ -1190,10 +1190,10 @@ fn interpreted_locations_count_unicode_scalars_before_the_failed_field() {
     let state = State::default();
     let loads = Loads::default();
     let mut storage = schema::dynamic::Storage::<Api>::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let response = block_on(schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));

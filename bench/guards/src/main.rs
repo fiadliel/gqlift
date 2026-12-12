@@ -202,10 +202,10 @@ fn benchmark(
         ($operation:ident) => {{
             let inputs = schema::operations::$operation::decode(&variables).unwrap();
             let mut storage = schema::operations::$operation::Storage::default();
-            let context = gqlift::ResolverContext::new(audit, &());
+            let context = gqlift::ResolverContext::borrowed(audit, &());
             {
                 let response = futures::executor::block_on(
-                    schema::operations::$operation::execute(api, &context, &inputs, &mut storage),
+                    schema::operations::$operation::execute(api, context, &inputs, &mut storage),
                 );
                 assert!(response.errors().is_empty());
                 let mut bytes = Vec::new();
@@ -213,12 +213,12 @@ fn benchmark(
                 assert_eq!(bytes, expected);
             }
             api.check(query);
-            let context = gqlift::ResolverContext::new(request, &());
+            let context = gqlift::ResolverContext::borrowed(request, &());
             measure(warmup, sample, expected, |bytes| {
                 let response =
                     futures::executor::block_on(schema::operations::$operation::execute(
                         black_box(api),
-                        black_box(&context),
+                        black_box(context),
                         &inputs,
                         &mut storage,
                     ));
@@ -316,11 +316,11 @@ fn benchmark_dynamic(
     let variables = json!({"text":"borrowed", "even":true, "odd":false});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
-    let context = gqlift::ResolverContext::new(audit, &());
+    let context = gqlift::ResolverContext::borrowed(audit, &());
     let mut bytes = Vec::new();
     futures::executor::block_on(schema::dynamic::execute(
         api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ))
@@ -328,11 +328,11 @@ fn benchmark_dynamic(
     .unwrap();
     assert_eq!(bytes, expected);
     api.check(query);
-    let context = gqlift::ResolverContext::new(request, &());
+    let context = gqlift::ResolverContext::borrowed(request, &());
     measure(warmup, sample, expected, |bytes| {
         let response = futures::executor::block_on(schema::dynamic::execute(
             black_box(api),
-            black_box(&context),
+            black_box(context),
             &inputs,
             &mut storage,
         ));
@@ -357,7 +357,7 @@ fn benchmark_budgeted(
         ($operation:ident) => {{
             let inputs = schema::operations::$operation::decode(&variables).unwrap();
             let mut storage = schema::operations::$operation::Storage::default();
-            let context = gqlift::ResolverContext::new(audit, &());
+            let context = gqlift::ResolverContext::borrowed(audit, &());
             let budget = gqlift::execution::ExecutionBudget::new(Default::default());
             {
                 let response =
@@ -373,7 +373,7 @@ fn benchmark_budgeted(
                 assert_eq!(bytes, expected);
             }
             api.check(query);
-            let context = gqlift::ResolverContext::new(request, &());
+            let context = gqlift::ResolverContext::borrowed(request, &());
             measure(warmup, sample, expected, |bytes| {
                 let budget = gqlift::execution::ExecutionBudget::new(Default::default());
                 let response =
@@ -424,7 +424,7 @@ fn benchmark_dynamic_budgeted(
     let variables = json!({"text":"borrowed", "even":true, "odd":false});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
-    let context = gqlift::ResolverContext::new(audit, &());
+    let context = gqlift::ResolverContext::borrowed(audit, &());
     let budget = gqlift::execution::ExecutionBudget::new(Default::default());
     let mut bytes = Vec::new();
     futures::executor::block_on(schema::dynamic::execute(
@@ -437,7 +437,7 @@ fn benchmark_dynamic_budgeted(
     .unwrap();
     assert_eq!(bytes, expected);
     api.check(query);
-    let context = gqlift::ResolverContext::new(request, &());
+    let context = gqlift::ResolverContext::borrowed(request, &());
     measure(warmup, sample, expected, |bytes| {
         let budget = gqlift::execution::ExecutionBudget::new(Default::default());
         let response = futures::executor::block_on(schema::dynamic::execute(

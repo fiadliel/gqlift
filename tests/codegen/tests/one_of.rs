@@ -95,7 +95,7 @@ fn run(
 ) -> Result<Value, InputError> {
     let bytes = block_on(execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(calls, &()),
+        ResolverContext::borrowed(calls, &()),
         interpreted,
         include_str!("../one-of-operations.graphql"),
         name,
@@ -174,8 +174,8 @@ fn one_of_native_enum_binding_matches_wire_decoding() {
     .unwrap();
     let calls = AtomicUsize::new(0);
     let mut storage = choose::Storage::default();
-    let context = ResolverContext::new(&calls, &());
-    let response = block_on(choose::execute(&Api, &context, &inputs, &mut storage));
+    let context = ResolverContext::borrowed(&calls, &());
+    let response = block_on(choose::execute(&Api, context, &inputs, &mut storage));
     let mut output = Vec::new();
     response.encode_into(&mut output).unwrap();
     let output: Value = serde_json::from_slice(&output).unwrap();

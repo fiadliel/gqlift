@@ -14,7 +14,7 @@ DYNAMIC_MAIN = '''fn main() {
     let variables = serde_json::json!({});
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
-    let context = gqlift::ResolverContext::new(&(), &());
+    let context = gqlift::ResolverContext::empty();
     let response = futures::executor::block_on(schema::dynamic::execute(
         &Api, &context, &inputs, &mut storage));
     assert!(response.errors().is_empty(), "{:?}", response.errors());

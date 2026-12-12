@@ -42,9 +42,8 @@ use crate::execution::{ErrorBehavior, ExecutionBudget, ExecutionOptions};
 /// assert_eq!(context.request, "demo");
 /// ```
 ///
-/// Fields may also hold references to resources owned elsewhere. Such borrowed
-/// contexts are also passed as `&context`; their resources retain external
-/// ownership.
+/// When the request and loaders already have owners, use
+/// [`ResolverContext::borrowed`] to pass a view directly to execution.
 #[derive(Debug, Default)]
 pub struct ResolverContext<C = (), L = ()> {
     /// Application request data, exposed to field resolvers as `cx.request`.
@@ -57,64 +56,73 @@ impl ResolverContext<(), ()> {
     /// Construct a context with no request data or loaders.
     #[must_use]
     pub const fn empty() -> Self {
-        Self {
-            request: (),
-            loaders: (),
-        }
+        Self::new((), ())
     }
 }
 
 impl<C, L> ResolverContext<C, L> {
-    /// Construct a context holding request data and loaders.
-    ///
-    /// Values become owned fields. References retain external ownership:
-    /// `ResolverContext::new(&request, &loaders)` holds two borrowed resources.
-    pub fn new(request: C, loaders: L) -> Self {
+    /// Take ownership of the supplied request and loaders.
+    #[must_use]
+    pub const fn new(request: C, loaders: L) -> Self {
         Self { request, loaders }
     }
 
-    /// Borrow these resources with options for one execution.
-    pub fn with_options<'a, R: Sync + 'a, S: Sync + 'a>(
-        &'a self,
-        options: ExecutionOptions<'a>,
-    ) -> BorrowedResolverContext<'a, R, S>
-    where
-        &'a Self: IntoResolverContext<'a, R, S>,
-    {
+    /// Borrow externally owned resources directly for execution and encoding.
+    ///
+    /// The view is `Copy` even for non-cloneable loaders. Pass it by value.
+    ///
+    /// ```
+    /// use gqlift::ResolverContext;
+    /// let request = String::from("demo");
+    /// let loaders = ();
+    /// let context = ResolverContext::borrowed(&request, &loaders);
+    /// assert!(std::ptr::eq(context.request, &request));
+    /// ```
+    #[must_use]
+    pub fn borrowed<'a>(request: &'a C, loaders: &'a L) -> BorrowedResolverContext<'a, C, L> {
         BorrowedResolverContext {
-            options,
-            ..self.into_resolver_context()
+            request,
+            loaders,
+            options: ExecutionOptions::default(),
         }
     }
 
+    /// Borrow this context's resources with default execution settings.
+    #[must_use]
+    pub fn as_borrowed(&self) -> BorrowedResolverContext<'_, C, L> {
+        Self::borrowed(&self.request, &self.loaders)
+    }
+
+    /// Borrow these resources with options for one execution.
+    #[must_use]
+    pub fn with_options<'a>(
+        &'a self,
+        options: ExecutionOptions<'a>,
+    ) -> BorrowedResolverContext<'a, C, L> {
+        self.as_borrowed().with_options(options)
+    }
+
     /// Borrow these resources with a fresh operation budget through encoding.
-    pub fn with_budget<'a, R: Sync + 'a, S: Sync + 'a>(
+    #[must_use]
+    pub fn with_budget<'a>(
         &'a self,
         budget: &'a ExecutionBudget,
-    ) -> BorrowedResolverContext<'a, R, S>
-    where
-        &'a Self: IntoResolverContext<'a, R, S>,
-    {
-        self.with_options(ExecutionOptions::builder().budget(budget).build())
+    ) -> BorrowedResolverContext<'a, C, L> {
+        self.as_borrowed().with_budget(budget)
     }
 
     /// Borrow these resources with explicit GraphQL error behavior.
-    pub fn with_on_error<'a, R: Sync + 'a, S: Sync + 'a>(
-        &'a self,
-        on_error: ErrorBehavior,
-    ) -> BorrowedResolverContext<'a, R, S>
-    where
-        &'a Self: IntoResolverContext<'a, R, S>,
-    {
-        self.with_options(ExecutionOptions::builder().on_error(on_error).build())
+    #[must_use]
+    pub fn with_on_error(&self, on_error: ErrorBehavior) -> BorrowedResolverContext<'_, C, L> {
+        self.as_borrowed().with_on_error(on_error)
     }
 }
 
-/// Borrowed request resources and error behavior for a single execution.
+/// Borrowed request resources and options for a single execution.
 ///
-/// Use [`ResolverContext::with_on_error`] to override the default behavior.
+/// Create a view with [`ResolverContext::borrowed`] or [`ResolverContext::as_borrowed`].
 /// Schema adapters accept this view by value.
-pub struct BorrowedResolverContext<'a, C, L> {
+pub struct BorrowedResolverContext<'a, C = (), L = ()> {
     /// Borrowed application request data.
     pub request: &'a C,
     /// Borrowed application loaders.
@@ -132,7 +140,7 @@ impl<C, L> Clone for BorrowedResolverContext<'_, C, L> {
 
 /// Convert application resources into the borrowed view used by schema adapters.
 ///
-/// Both owning and reference-valued contexts are borrowed by execution.
+/// Pass a reference to owned resources or a borrowed view.
 pub trait IntoResolverContext<'a, C: Sync + 'a, L: Sync + 'a>: Send {
     /// Borrow request resources for execution and response encoding.
     fn into_resolver_context(self) -> BorrowedResolverContext<'a, C, L>;
@@ -140,23 +148,7 @@ pub trait IntoResolverContext<'a, C: Sync + 'a, L: Sync + 'a>: Send {
 
 impl<'a, C: Sync + 'a, L: Sync + 'a> IntoResolverContext<'a, C, L> for &'a ResolverContext<C, L> {
     fn into_resolver_context(self) -> BorrowedResolverContext<'a, C, L> {
-        BorrowedResolverContext {
-            request: &self.request,
-            loaders: &self.loaders,
-            options: ExecutionOptions::default(),
-        }
-    }
-}
-
-impl<'a, C: Sync + 'a, L: Sync + 'a> IntoResolverContext<'a, C, L>
-    for &'a ResolverContext<&'a C, &'a L>
-{
-    fn into_resolver_context(self) -> BorrowedResolverContext<'a, C, L> {
-        BorrowedResolverContext {
-            request: self.request,
-            loaders: self.loaders,
-            options: ExecutionOptions::default(),
-        }
+        self.as_borrowed()
     }
 }
 
@@ -212,6 +204,20 @@ impl<'a, C, L, O> ExecutionContext<'a, C, L, O> {
 }
 
 impl<'a, C, L> BorrowedResolverContext<'a, C, L> {
+    /// Replace all options for this execution.
+    #[must_use]
+    pub fn with_options(mut self, options: ExecutionOptions<'a>) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// Change GraphQL error behavior while preserving the execution budget.
+    #[must_use]
+    pub fn with_on_error(mut self, on_error: ErrorBehavior) -> Self {
+        self.options.on_error = on_error;
+        self
+    }
+
     /// Add a budget while preserving this execution's error behavior.
     #[must_use]
     pub fn with_budget(mut self, budget: &'a ExecutionBudget) -> Self {

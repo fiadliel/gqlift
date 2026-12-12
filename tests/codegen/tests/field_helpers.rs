@@ -218,10 +218,10 @@ fn helpers_coexist_with_custom_resolvers() {
 fn helpers_execute_with_normalized_names_keywords_and_scalar_outputs() {
     let api = Api(person());
     let mut storage = generated::operations::fields::Storage::default();
-    let context = ResolverContext::new(&(), &());
+    let context = ResolverContext::borrowed(&(), &());
     let response = block_on(generated::operations::fields::execute(
         &api,
-        &context,
+        context,
         &mut storage,
     ));
     let mut bytes = Vec::new();

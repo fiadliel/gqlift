@@ -240,14 +240,14 @@ fn direct_dynamic_execution_rejects_subscription_plans_without_panicking() {
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
         let request = Request::default();
         let loaders = Loader::new(Records);
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let mut storage = schema::dynamic::Storage::default();
         let expected = serde_json::json!({"errors": [{
             "message": "Subscriptions require a streaming transport.",
             "extensions": {"code": "subscription_requires_stream"}
         }]});
         {
-            let response = schema::dynamic::execute(&api, &context, &inputs, &mut storage).await;
+            let response = schema::dynamic::execute(&api, context, &inputs, &mut storage).await;
             assert!(response.request_error().is_some());
             let mut body = Vec::new();
             assert_eq!(

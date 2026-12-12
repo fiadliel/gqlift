@@ -298,7 +298,7 @@ fn execute(
     let operation = schema::registered::Operation::by_name(name).unwrap();
     let request = ();
     let loaders = api.loaders();
-    let context = ResolverContext::new(&request, &loaders);
+    let context = ResolverContext::borrowed(&request, &loaders);
     let mut output = Vec::new();
     let status = if dynamic {
         let interpreter =

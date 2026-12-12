@@ -28,7 +28,7 @@ def main_source(has_inputs):
     #[cfg(schema_edited)]
     let future = schema::operations::q0::execute(&Api, &context, &inputs, &mut storage);'''
     return '''fn main() {
-    let context = gqlift::ResolverContext::new(&(), &());
+    let context = gqlift::ResolverContext::empty();
     let mut storage = schema::operations::q0::Storage::default();
     EXECUTE
     let response = futures::executor::block_on(future);

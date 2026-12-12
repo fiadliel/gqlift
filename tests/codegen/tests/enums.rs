@@ -144,7 +144,7 @@ async fn run(
 ) -> Result<Vec<u8>, InputError> {
     execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(state, &()),
+        ResolverContext::borrowed(state, &()),
         interpreted,
         include_str!("../enum-operations.graphql"),
         name,
@@ -253,7 +253,7 @@ fn native_enum_variables_and_direct_argument_construction_use_the_generated_type
     let mut storage = native_enum::Storage::default();
     let bytes = encode(&block_on(native_enum::execute(
         &Api,
-        &ResolverContext::new(&state, &()),
+        ResolverContext::borrowed(&state, &()),
         &inputs,
         &mut storage,
     )));
@@ -282,7 +282,7 @@ fn native_enum_variables_and_direct_argument_construction_use_the_generated_type
     assert_eq!(
         encode(&block_on(input_only::execute(
             &Api,
-            &ResolverContext::new(&state, &()),
+            ResolverContext::borrowed(&state, &()),
             &inputs,
             &mut storage
         ))),

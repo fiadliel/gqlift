@@ -131,14 +131,14 @@ mod context_contract {
     /// futures::executor::block_on(greet::run(&Api, context, &variables)).unwrap();
     /// ```
     ///
-    /// Reference-valued contexts use the same calling convention.
+    /// Borrowed views can be passed by value.
     ///
-    /// ```compile_fail,E0277
+    /// ```
     /// use gqlift::ResolverContext;
     /// use hello_api::{Api, schema::operations::greet};
-    /// let context = ResolverContext::new(&(), &());
+    /// let context = ResolverContext::borrowed(&(), &());
     /// let variables = serde_json::json!({});
     /// futures::executor::block_on(greet::run(&Api, context, &variables)).unwrap();
     /// ```
-    fn execution_requires_a_context_reference() {}
+    fn execution_context_ownership() {}
 }

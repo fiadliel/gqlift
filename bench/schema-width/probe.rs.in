@@ -126,12 +126,12 @@ fn dynamic(api: &Api, interpreter: &gqlift::interpreter::Schema, query: &str, ex
     let mut storage = schema::dynamic::Storage::default();
     let mut bytes = Vec::new();
     api.reset();
-    let cold = measure(schema::dynamic::execute(api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage), &mut bytes, expected);
+    let cold = measure(schema::dynamic::execute(api, gqlift::ResolverContext::borrowed(&(), &()), &inputs, &mut storage), &mut bytes, expected);
     api.check(selected);
     let mut warm = Vec::with_capacity(32);
     for _ in 0..32 {
         api.reset();
-        warm.push(measure(schema::dynamic::execute(api, gqlift::ResolverContext::new(&(), &()), &inputs, &mut storage), &mut bytes, expected));
+        warm.push(measure(schema::dynamic::execute(api, gqlift::ResolverContext::borrowed(&(), &()), &inputs, &mut storage), &mut bytes, expected));
         api.check(selected);
     }
     steady(&warm);
@@ -156,12 +156,12 @@ fn main() {
             let mut storage=schema::operations::$operation::Storage::default();
             let mut bytes=Vec::new();
             api.reset();
-            let cold=measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::new(&(),&()),&mut storage),&mut bytes,$expected);
+            let cold=measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::borrowed(&(),&()),&mut storage),&mut bytes,$expected);
             api.check($selected);
             let mut warm=Vec::with_capacity(32);
             for _ in 0..32 {
                 api.reset();
-                warm.push(measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::new(&(),&()),&mut storage),&mut bytes,$expected));
+                warm.push(measure(schema::operations::$operation::execute(&api,gqlift::ResolverContext::borrowed(&(),&()),&mut storage),&mut bytes,$expected));
                 api.check($selected);
             }
             steady(&warm);

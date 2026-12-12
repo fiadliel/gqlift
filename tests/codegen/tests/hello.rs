@@ -102,17 +102,17 @@ mod tests {
 
         let api = LazyApi(std::sync::atomic::AtomicUsize::new(0));
         let mut storage = schema::operations::hello::Storage::default();
-        let context = ResolverContext::new(&(), &());
+        let context = ResolverContext::borrowed(&(), &());
         drop(schema::operations::hello::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         assert_eq!(api.0.load(std::sync::atomic::Ordering::Relaxed), 0);
-        let context = ResolverContext::new(&(), &());
+        let context = ResolverContext::borrowed(&(), &());
         let response = futures::executor::block_on(schema::operations::hello::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         assert!(response.errors().is_empty());
@@ -126,10 +126,10 @@ mod tests {
             fail_greeting: true,
         };
         let mut storage = schema::operations::empty::Storage::default();
-        let context = ResolverContext::new(&(), &());
+        let context = ResolverContext::borrowed(&(), &());
         let response = futures::executor::block_on(schema::operations::empty::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         assert!(response.errors().is_empty());
@@ -145,10 +145,10 @@ mod tests {
             fail_greeting: false,
         };
         let mut storage = schema::operations::hello::Storage::default();
-        let context = ResolverContext::new(&(), &());
+        let context = ResolverContext::borrowed(&(), &());
         let response = futures::executor::block_on(schema::operations::hello::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         let mut output = Vec::new();
@@ -170,10 +170,10 @@ mod tests {
             fail_greeting: true,
         };
         let mut storage = schema::operations::hello::Storage::default();
-        let context = ResolverContext::new(&(), &());
+        let context = ResolverContext::borrowed(&(), &());
         let response = futures::executor::block_on(schema::operations::hello::execute(
             &api,
-            &context,
+            context,
             &mut storage,
         ));
         assert_eq!(response.errors().len(), 2);
@@ -224,8 +224,8 @@ mod tests {
         let variables = serde_json::json!({});
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
         let mut storage = schema::dynamic::Storage::default();
-        let context = ResolverContext::new(&(), &());
-        let future = schema::dynamic::execute(&api, &context, &inputs, &mut storage);
+        let context = ResolverContext::borrowed(&(), &());
+        let future = schema::dynamic::execute(&api, context, &inputs, &mut storage);
         assert_send(&future);
         let response = futures::executor::block_on(future);
         let mut output = Vec::new();

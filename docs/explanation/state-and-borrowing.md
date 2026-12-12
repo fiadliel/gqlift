@@ -27,7 +27,7 @@ Loaders have their own slot because execution must drive their queues while
 resolvers wait. A loader stored only in request data won't be registered with
 that driver. See [why loaders have a dedicated slot](batching-and-mutations.md#why-loaders-have-a-dedicated-api-slot).
 
-### Owning vs. reference-valued `ResolverContext`
+### Owning and borrowing request resources
 
 `ResolverContext` bundles request data and loaders. It can own them:
 
@@ -46,14 +46,14 @@ use gqlift::ResolverContext;
 
 let request = String::from("demo");
 let loaders = ();
-let context = ResolverContext {
-    request: &request,
-    loaders: &loaders,
-};
+let context = ResolverContext::borrowed(&request, &loaders);
 ```
 
-Either way, execution borrows `&context`. Keep it alive until response encoding
-finishes. Execution doesn't clone your request state or loader caches.
+Pass an owning context as `&context`. Pass a borrowed view by value. Keep the
+resources alive until response encoding finishes. Copying a view shares the
+same request and loader caches. Use `context.as_borrowed()` to obtain a view
+from an owner. Both forms support `.with_budget(&budget)` and
+`.with_on_error(behavior)` in either order. The original context stays unchanged.
 
 Response cache policy lives in execution storage and resets on each run.
 Reusing a context doesn't carry response headers into the next execution.

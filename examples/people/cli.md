@@ -235,7 +235,7 @@ let inputs = people::decode(&variables)?;
 let mut storage = people::Storage::default();
 let response = people::execute(
     &api,
-    &ResolverContext::new(&request, &loaders),
+    ResolverContext::borrowed(&request, &loaders),
     &inputs,
     &mut storage,
 ).await;

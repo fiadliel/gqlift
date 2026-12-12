@@ -172,8 +172,8 @@ fn json_vars(source: &str) -> gqlift_server::JsonVariables<'_> {
 fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
     futures::executor::block_on(async {
         let api = Api;
-        let allow = ResolverContext::new(&true, &());
-        let deny = ResolverContext::new(&false, &());
+        let allow = ResolverContext::borrowed(&true, &());
+        let deny = ResolverContext::borrowed(&false, &());
 
         // Query with custom scalar input object, lookahead, and passing guard
         let vars = r#"{"filter": {"min": 50}}"#;

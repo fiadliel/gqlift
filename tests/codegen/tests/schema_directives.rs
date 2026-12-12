@@ -387,7 +387,7 @@ fn invalid_custom_scalar_annotations_return_cached_errors_with_paths() {
 
 fn run(interpreted: bool, name: &str, role: Role) -> Value {
     let mut output = Vec::new();
-    let context = ResolverContext::new(&role, &());
+    let context = ResolverContext::borrowed(&role, &());
     let variables = json!({});
     if interpreted {
         let validator = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
@@ -401,7 +401,7 @@ fn run(interpreted: bool, name: &str, role: Role) -> Value {
         let mut storage = schema::dynamic::Storage::default();
         block_on(schema::dynamic::execute(
             &Api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ))
@@ -411,7 +411,7 @@ fn run(interpreted: bool, name: &str, role: Role) -> Value {
         block_on(
             schema::registered::Operation::by_name(name)
                 .unwrap()
-                .run_into(&Api, &context, &variables, &mut output),
+                .run_into(&Api, context, &variables, &mut output),
         )
         .unwrap();
     }

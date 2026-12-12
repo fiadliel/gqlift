@@ -320,19 +320,19 @@ fn render(
         directory: Directory::demo(),
     };
     let loaders = Loader::new(api.directory.clone());
-    let context = ResolverContext::new(&request, &loaders);
+    let context = ResolverContext::borrowed(&request, &loaders);
     let mut output = Vec::new();
     futures::executor::block_on(async {
         match operation {
-            Operation::People => people::run_into(&api, &context, variables, &mut output).await,
+            Operation::People => people::run_into(&api, context, variables, &mut output).await,
             Operation::RenamePerson => {
-                rename_person::run_into(&api, &context, variables, &mut output).await
+                rename_person::run_into(&api, context, variables, &mut output).await
             }
             Operation::UpdatePerson => {
-                update_person::run_into(&api, &context, variables, &mut output).await
+                update_person::run_into(&api, context, variables, &mut output).await
             }
             Operation::SetPersonStatus => {
-                set_person_status::run_into(&api, &context, variables, &mut output).await
+                set_person_status::run_into(&api, context, variables, &mut output).await
             }
         }
     })?;
@@ -403,13 +403,13 @@ mod tests {
             directory: Directory::demo(),
         };
         let loaders = Loader::new(api.directory.clone());
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let before_variables = serde_json::json!({"ids":["1"],"prefix":""});
         let before_inputs = people::decode(&before_variables).unwrap();
         let mut before_storage = people::Storage::default();
         let before = futures::executor::block_on(people::execute(
             &api,
-            &context,
+            context,
             &before_inputs,
             &mut before_storage,
         ));
@@ -418,7 +418,7 @@ mod tests {
         let mut storage = rename_person::Storage::default();
         let after = futures::executor::block_on(rename_person::execute(
             &api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -499,9 +499,9 @@ mod tests {
         let variables = serde_json::json!({"ids":["1"]});
         let inputs = people::decode(&variables).unwrap();
         let mut storage = people::Storage::default();
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let response =
-            futures::executor::block_on(people::execute(&api, &context, &inputs, &mut storage));
+            futures::executor::block_on(people::execute(&api, context, &inputs, &mut storage));
         assert_eq!(
             response.errors()[0].error.code(),
             Some("status_unavailable")
@@ -526,7 +526,7 @@ mod tests {
         };
         let loaders = Loader::new(api.directory.clone());
         let mut storage = people::Storage::default();
-        let context = ResolverContext::new(&request, &loaders);
+        let context = ResolverContext::borrowed(&request, &loaders);
         let variables = serde_json::json!({"ids": ["2"], "prefix": "Hi, "});
         let mut outputs = Vec::new();
         for native in [false, true] {
@@ -541,7 +541,7 @@ mod tests {
             } else {
                 people::decode(&variables).unwrap()
             };
-            let future = people::execute(&api, &context, &inputs, &mut storage);
+            let future = people::execute(&api, context, &inputs, &mut storage);
             assert_send(&future);
             let response = futures::executor::block_on(future);
             let mut bytes = Vec::new();

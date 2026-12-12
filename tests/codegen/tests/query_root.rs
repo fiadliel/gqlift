@@ -220,7 +220,7 @@ macro_rules! registered {
                 .unwrap()
                 .run_into(
                     &Api,
-                    &ResolverContext::new($state, &Loader::new(Records)),
+                    ResolverContext::borrowed($state, &Loader::new(Records)),
                     $variables,
                     &mut output,
                 ),
@@ -240,10 +240,10 @@ macro_rules! interpreted {
         let inputs = $schema::dynamic::decode(&plan, variables).unwrap();
         let mut storage = $schema::dynamic::Storage::default();
         let loads = Loader::new(Records);
-        let context = ResolverContext::new(state, &loads);
+        let context = ResolverContext::borrowed(state, &loads);
         let result = block_on($schema::dynamic::execute(
             &Api,
-            &context,
+            context,
             &inputs,
             &mut storage,
         ));
@@ -521,10 +521,10 @@ fn subscription_introspection_checks_setup_and_each_events_request() {
     );
     assert!(block_on(runner.next()).unwrap().is_none());
     let mut storage = operation::Storage::default();
-    let context = ResolverContext::new(&denied, &loads);
+    let context = ResolverContext::borrowed(&denied, &loads);
     let response = block_on(operation::execute_event(
         &Api,
-        &context,
+        context,
         &inputs,
         Ok(()),
         &mut storage,
@@ -545,10 +545,10 @@ fn subscription_events_can_carry_direct_and_abstract_query_roots() {
             let state = State::default();
             let loads = Loader::new(Records);
             let mut storage = $operation::Storage::default();
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let result = block_on($operation::execute_event(
                 &Api,
-                &context,
+                context,
                 &inputs,
                 Ok($value),
                 &mut storage,

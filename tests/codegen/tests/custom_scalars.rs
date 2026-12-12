@@ -388,7 +388,7 @@ const OPERATIONS: &str = include_str!("../custom-scalar-operations.graphql");
 fn run(name: &str, variables: &Value, dynamic: bool, calls: &AtomicUsize) -> Vec<u8> {
     block_on(execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(calls, &()),
+        ResolverContext::borrowed(calls, &()),
         dynamic,
         OPERATIONS,
         name,
@@ -454,7 +454,7 @@ fn numeric_literals_and_variables_keep_distinct_coercion_rules() {
             for dynamic in [false, true] {
                 let result = block_on(execution::run::<schema::Definition, _>(
                     &Api,
-                    ResolverContext::new(&AtomicUsize::new(0), &()),
+                    ResolverContext::borrowed(&AtomicUsize::new(0), &()),
                     dynamic,
                     OPERATIONS,
                     "Bounds",
@@ -523,7 +523,7 @@ fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
                 .unwrap()
                 .run_into(
                     &Api,
-                    &ResolverContext::new(&calls, &()),
+                    ResolverContext::borrowed(&calls, &()),
                     &variables,
                     &mut output,
                 ),
@@ -598,7 +598,7 @@ fn native_values_and_borrowed_text_use_concrete_rust_types() {
     let mut output = Vec::new();
     block_on(schema::operations::echo::execute(
         &Api,
-        &ResolverContext::new(&calls, &()),
+        ResolverContext::borrowed(&calls, &()),
         &inputs,
         &mut storage,
     ))
@@ -627,7 +627,7 @@ fn native_values_and_borrowed_text_use_concrete_rust_types() {
     let mut output = Vec::new();
     block_on(schema::operations::text::execute(
         &Api,
-        &ResolverContext::new(&calls, &()),
+        ResolverContext::borrowed(&calls, &()),
         &inputs,
         &mut storage,
     ))
@@ -744,10 +744,10 @@ fn argument_failures_retain_codec_causes_through_both_execution_paths() {
     let variables = json!({});
     let inputs = schema::operations::invalid_literal::decode(&variables).unwrap();
     let mut storage = schema::operations::invalid_literal::Storage::<Api>::default();
-    let context = ResolverContext::new(&calls, &());
+    let context = ResolverContext::borrowed(&calls, &());
     let response = block_on(schema::operations::invalid_literal::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -758,10 +758,10 @@ fn argument_failures_retain_codec_causes_through_both_execution_paths() {
         .unwrap();
     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = schema::dynamic::Storage::<Api>::default();
-    let context = ResolverContext::new(&calls, &());
+    let context = ResolverContext::borrowed(&calls, &());
     let response = block_on(schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -878,7 +878,7 @@ fn structured_native_binding_preserves_borrows_and_relative_input_paths() {
     let mut bytes = Vec::new();
     block_on(schema::operations::object::execute(
         &Api,
-        &ResolverContext::new(&AtomicUsize::new(0), &()),
+        ResolverContext::borrowed(&AtomicUsize::new(0), &()),
         &inputs,
         &mut storage,
     ))
@@ -1014,7 +1014,7 @@ fn binding_parses_each_scalar_once_across_variable_reuse() {
     let calls = AtomicUsize::new(0);
     block_on(schema::operations::shared_object::execute(
         &Api,
-        &ResolverContext::new(&calls, &()),
+        ResolverContext::borrowed(&calls, &()),
         &inputs,
         &mut storage,
     ))

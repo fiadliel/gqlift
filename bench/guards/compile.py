@@ -92,8 +92,6 @@ def prepare(args):
         source = source.replace("use gqlift::serde_json", "use gqlift::wiring::serde_json")
         source = source.replace("type Context = ();", "type Request = ();" + GUARD)
         source = source.replace("application:&()", "request:&()")
-        source = source.replace("gqlift::ResolverContext::new(&(), &())", "&gqlift::ResolverContext::new(&(), &())")
-        source = source.replace("gqlift::ResolverContext::new(&(),&())", "&gqlift::ResolverContext::new(&(),&())")
         source += COLD
         source = source.replace("fn main() {", "fn main() {\n    let annotations = annotation_setup();", 1)
         source = source.replace('"declared_fields":FIELD_COUNT,', '"declared_fields":FIELD_COUNT,"annotations":annotations,', 1)

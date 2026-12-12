@@ -239,7 +239,7 @@ impl Application {
             posts: Loader::new(Posts(fixture)),
             titles: Loader::new(Titles(fixture)),
         };
-        let context = ResolverContext::new(fixture, &loaders);
+        let context = ResolverContext::borrowed(fixture, &loaders);
         let mut output = Vec::new();
         let variables = serde_json::json!({});
         if matches!(self.mode, Mode::Registered) {
@@ -249,7 +249,7 @@ impl Application {
             let operation =
                 schema::registered::Operation::by_name("Nested").expect("registered Nested");
             if let Err(error) = operation
-                .run_into(&api, &context, &variables, &mut output)
+                .run_into(&api, context, &variables, &mut output)
                 .await
             {
                 return Reply::Failed(error.to_string());
@@ -268,7 +268,7 @@ impl Application {
                 Err(error) => return Reply::Rejected(error.to_string()),
             };
             let mut storage = schema::dynamic::Storage::default();
-            let result = schema::dynamic::execute(&api, &context, &inputs, &mut storage).await;
+            let result = schema::dynamic::execute(&api, context, &inputs, &mut storage).await;
             if let Err(error) = result.encode_into(&mut output) {
                 return Reply::Failed(error.to_string());
             }

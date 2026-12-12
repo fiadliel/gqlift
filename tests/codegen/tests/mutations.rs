@@ -265,7 +265,7 @@ async fn run(
 ) -> Result<Vec<u8>, InputError> {
     execution::run::<schema::Definition, _>(
         &Api,
-        ResolverContext::new(state, loads),
+        ResolverContext::borrowed(state, loads),
         interpreted,
         include_str!("../mutation-operations.graphql"),
         name,
@@ -660,13 +660,13 @@ fn clean_and_dirty_serial_mutation_roots_match_static_and_dynamic() {
         ..State::default()
     };
     let loads = Loads::default();
-    let context = ResolverContext::new(&state, &loads);
+    let context = ResolverContext::borrowed(&state, &loads);
     let empty = serde_json::json!({});
     let inputs = schema::dynamic::decode(&plan, &empty).unwrap();
     let mut storage = schema::dynamic::Storage::default();
     let bytes = encode(&block_on(schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     )));

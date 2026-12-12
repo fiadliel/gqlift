@@ -58,9 +58,9 @@ fn endpoint_lists_preserve_nullability_scalar_rules_and_opaque_values() {
     ] {
         let inputs = op::decode_endpoint(&variables).unwrap();
         let state = AtomicUsize::new(0);
-        let context = ResolverContext::new(&state, &());
+        let context = ResolverContext::borrowed(&state, &());
         let mut storage = op::Storage::default();
-        let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
         let mut output = Vec::new();
         response.encode_success_into(&mut output).unwrap();
         let expected = if variables["ids"] == json!([]) {
@@ -121,9 +121,9 @@ fn endpoint_defaults_and_literals_keep_graphql_coercion() {
     ] {
         let inputs = op::decode_endpoint(&variables).unwrap();
         let state = AtomicUsize::new(0);
-        let context = ResolverContext::new(&state, &());
+        let context = ResolverContext::borrowed(&state, &());
         let mut storage = op::Storage::default();
-        let response = block_on(op::execute(&Api, &context, &inputs, &mut storage));
+        let response = block_on(op::execute(&Api, context, &inputs, &mut storage));
         let mut output = Vec::new();
         response.encode_success_into(&mut output).unwrap();
         assert_eq!(
@@ -138,11 +138,11 @@ fn endpoint_defaults_and_literals_keep_graphql_coercion() {
     let variables = json!({"filter":{}});
     let inputs = endpoint_field_defaults::decode_endpoint(&variables).unwrap();
     let state = AtomicUsize::new(0);
-    let context = ResolverContext::new(&state, &());
+    let context = ResolverContext::borrowed(&state, &());
     let mut storage = endpoint_field_defaults::Storage::default();
     let response = block_on(endpoint_field_defaults::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));

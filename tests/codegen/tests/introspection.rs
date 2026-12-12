@@ -111,7 +111,7 @@ fn request_policy_covers_registered_execution_and_registered_only_generation() {
                 .unwrap()
                 .run_into(
                     &Api,
-                    &ResolverContext::new(&request, &()),
+                    ResolverContext::borrowed(&request, &()),
                     &variables,
                     &mut output,
                 ),
@@ -126,10 +126,10 @@ fn request_policy_covers_registered_execution_and_registered_only_generation() {
     // The direct operation API must enforce the same policy without registry dispatch.
     let inputs = schema::operations::probe::decode(&variables).unwrap();
     let mut storage = schema::operations::probe::Storage::default();
-    let context = ResolverContext::new(&request, &());
+    let context = ResolverContext::borrowed(&request, &());
     let result = block_on(schema::operations::probe::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -174,10 +174,10 @@ fn request_policy_is_rechecked_when_reusing_dynamic_plans_inputs_and_storage() {
         let request = Request::default();
         for allowed in [true, false, true] {
             request.introspection.store(allowed, Ordering::Relaxed);
-            let context = ResolverContext::new(&request, &());
+            let context = ResolverContext::borrowed(&request, &());
             let response = block_on(schema::dynamic::execute(
                 &Api,
-                &context,
+                context,
                 &inputs,
                 &mut storage,
             ));
@@ -242,7 +242,7 @@ fn cached_registered_and_dynamic_operations_do_not_cache_request_permissions() {
             let mut output = Vec::new();
             let status = block_on(operation.run_into(
                 &Api,
-                &ResolverContext::new(&request, &()),
+                ResolverContext::borrowed(&request, &()),
                 &json!({}),
                 &mut output,
             ))
@@ -298,7 +298,7 @@ fn introspection_can_be_disabled_without_disabling_typename_or_application_field
             .unwrap()
             .run_into(
                 &Api,
-                &ResolverContext::new(&calls, &()),
+                ResolverContext::borrowed(&calls, &()),
                 &variables,
                 &mut registered,
             ),
@@ -309,10 +309,10 @@ fn introspection_can_be_disabled_without_disabling_typename_or_application_field
         .unwrap();
     let inputs = disabled_schema::dynamic::decode(&plan, &variables).unwrap();
     let mut storage = disabled_schema::dynamic::Storage::default();
-    let context = ResolverContext::new(&calls, &());
+    let context = ResolverContext::borrowed(&calls, &());
     let response = block_on(disabled_schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -349,7 +349,7 @@ fn registered(name: &str, variables: &Value, calls: &Request) -> Vec<u8> {
             .unwrap()
             .run_into(
                 &Api,
-                &ResolverContext::new(calls, &()),
+                ResolverContext::borrowed(calls, &()),
                 variables,
                 &mut output,
             ),
@@ -363,10 +363,10 @@ fn dynamic(document: &str, name: Option<&str>, variables: &Value, calls: &Reques
     let plan = interpreter.prepare(document, name).unwrap();
     let inputs = schema::dynamic::decode(&plan, variables).unwrap();
     let mut storage = schema::dynamic::Storage::default();
-    let context = ResolverContext::new(calls, &());
+    let context = ResolverContext::borrowed(calls, &());
     let result = block_on(schema::dynamic::execute(
         &Api,
-        &context,
+        context,
         &inputs,
         &mut storage,
     ));
@@ -391,7 +391,7 @@ fn introspection_full_schema_matches_apollo_and_registered_only_execution() {
             .unwrap()
             .run_into(
                 &Api,
-                &ResolverContext::new(&calls, &()),
+                ResolverContext::borrowed(&calls, &()),
                 &json!({}),
                 &mut registered_only,
             ),
@@ -411,7 +411,7 @@ fn introspection_full_schema_matches_apollo_and_registered_only_execution() {
             .unwrap()
             .run_into(
                 &Api,
-                ResolverContext::new(&calls, &()).with_budget(&budget),
+                ResolverContext::borrowed(&calls, &()).with_budget(&budget),
                 &json!({}),
                 &mut budgeted,
             ),
@@ -596,7 +596,7 @@ fn rejected_responses_retain_the_execution_budget() {
 
     let request = Request::default();
     request.introspection.store(false, Ordering::Relaxed);
-    let context = ResolverContext::new(&request, &());
+    let context = ResolverContext::borrowed(&request, &());
     let variables = json!({"name":"Root"});
     for interpreted in [false, true] {
         let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());

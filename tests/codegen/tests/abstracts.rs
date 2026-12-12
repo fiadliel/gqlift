@@ -257,11 +257,11 @@ fn mixed_union_and_interface_share_concrete_columns_tags_and_merged_fields() {
                     ..State::default()
                 };
                 let loads = Loader::new(Permissions::default());
-                let context = ResolverContext::new(&state, &loads);
+                let context = ResolverContext::borrowed(&state, &loads);
                 let bytes = if dynamic {
                     let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
                     let mut storage = schema::dynamic::Storage::<Api>::default();
-                    let future = schema::dynamic::execute(&Api, &context, &inputs, &mut storage);
+                    let future = schema::dynamic::execute(&Api, context, &inputs, &mut storage);
                     assert_send(&future);
                     let response = block_on(future);
                     encode(&response)
@@ -270,7 +270,7 @@ fn mixed_union_and_interface_share_concrete_columns_tags_and_merged_fields() {
                     let mut storage = schema::operations::mixed::Storage::<Api>::default();
                     let response = block_on(schema::operations::mixed::execute(
                         &Api,
-                        &context,
+                        context,
                         &inputs,
                         &mut storage,
                     ));
@@ -280,7 +280,7 @@ fn mixed_union_and_interface_share_concrete_columns_tags_and_merged_fields() {
                     let mut storage = schema::operations::interface::Storage::<Api>::default();
                     let response = block_on(schema::operations::interface::execute(
                         &Api,
-                        &context,
+                        context,
                         &inputs,
                         &mut storage,
                     ));
@@ -331,13 +331,13 @@ fn nested_abstract_destinations_merge_object_children_and_interface_fragments() 
                 ..State::default()
             };
             let loads = Loader::new(Permissions::default());
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let bytes = if dynamic {
                 let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
                 let mut storage = schema::dynamic::Storage::<Api>::default();
                 let response = block_on(schema::dynamic::execute(
                     &Api,
-                    &context,
+                    context,
                     &inputs,
                     &mut storage,
                 ));
@@ -347,7 +347,7 @@ fn nested_abstract_destinations_merge_object_children_and_interface_fragments() 
                 let mut storage = schema::operations::nested::Storage::<Api>::default();
                 let response = block_on(schema::operations::nested::execute(
                     &Api,
-                    &context,
+                    context,
                     &inputs,
                     &mut storage,
                 ));
@@ -434,18 +434,18 @@ fn object_traits_dispatch_the_same_field_name_with_different_arguments_and_outpu
                 ..State::default()
             };
             let loads = Loader::new(Permissions::default());
-            let context = ResolverContext::new(&state, &loads);
+            let context = ResolverContext::borrowed(&state, &loads);
             let bytes = if dynamic {
                 let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
                 let mut storage = schema::dynamic::Storage::<Api>::default();
-                let future = schema::dynamic::execute(&Api, &context, &inputs, &mut storage);
+                let future = schema::dynamic::execute(&Api, context, &inputs, &mut storage);
                 assert_send(&future);
                 encode(&block_on(future))
             } else {
                 let inputs = schema::operations::names::decode(&variables).unwrap();
                 let mut storage = schema::operations::names::Storage::<Api>::default();
                 let future =
-                    schema::operations::names::execute(&Api, &context, &inputs, &mut storage);
+                    schema::operations::names::execute(&Api, context, &inputs, &mut storage);
                 assert_send(&future);
                 encode(&block_on(future))
             };
