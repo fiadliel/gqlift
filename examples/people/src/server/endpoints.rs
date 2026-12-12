@@ -658,7 +658,7 @@ mod tests {
                 errors.len() == 2
                     && errors
                         .iter()
-                        .all(|error| error.error.code() == Some("status_unavailable"))
+                        .all(|error| error.error.code() == Some("enum_value"))
             })
             .build()
             .unwrap();
@@ -686,6 +686,17 @@ mod tests {
         .await;
         assert_eq!(status.as_u16(), 294);
         assert_eq!(graphql["errors"].as_array().unwrap().len(), 2);
+        for index in 0..2 {
+            let rest_error = &fixed["errors"][index];
+            let graphql_error = &graphql["errors"][index];
+            assert_eq!(rest_error["code"], "enum_value");
+            assert_eq!(graphql_error["extensions"]["code"], rest_error["code"]);
+            assert_eq!(graphql_error["path"], rest_error["path"]);
+            assert_eq!(rest_error["detail"], "Invalid value for enum PersonStatus.");
+            assert_eq!(graphql_error["message"], rest_error["detail"]);
+        }
+        assert!(!fixed.to_string().contains("BROKEN"));
+        assert!(!graphql.to_string().contains("BROKEN"));
         let (_, _, document) = response(&router, get("/openapi.json")).await;
         assert_eq!(
             document["components"]["schemas"]["EndpointError503"]["properties"]["type"]["const"],

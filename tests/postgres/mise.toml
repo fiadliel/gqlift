@@ -1,0 +1,13 @@
+[settings]
+experimental = true
+
+[daemons.postgres]
+version = "18"
+preset = "postgres"
+port = { auto = true, base = 15432 }
+options.database = "gqlift_test"
+
+[tasks.integration]
+description = "Run the Diesel example's PostgreSQL and HTTP integration tests"
+daemons = "postgres"
+run = 'GQLIFT_DIESEL_TEST_DATABASE_URL="$DATABASE_URL" cargo test --locked --profile release -p gqlift-example-diesel-async --features server -- --ignored'

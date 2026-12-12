@@ -104,10 +104,24 @@ command, not a versioned migration system.
 
 ## Run PostgreSQL checks
 
-With `DATABASE_URL` set, run the opt-in integration checks:
+From the repository root, run the opt-in tests with a dedicated
+[mise PostgreSQL daemon](https://mise.jdx.dev/daemons/presets.html#postgresql).
+The test task starts PostgreSQL on an automatically selected port and
+leaves it running for repeat runs.
 
 ```sh
-cargo test -p gqlift-example-diesel-async -- --ignored
+mise run test:diesel
+mise -C tests/postgres daemons stop postgres
+```
+
+### Using an existing database
+
+Set `GQLIFT_DIESEL_TEST_DATABASE_URL` to a dedicated test database.
+To use the example database configured above, run
+
+```sh
+GQLIFT_DIESEL_TEST_DATABASE_URL="$DATABASE_URL" \
+  cargo test -p gqlift-example-diesel-async --features server -- --ignored
 ```
 
 The tests create isolated schemas and use one-connection pools to exercise
