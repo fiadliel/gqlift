@@ -1851,17 +1851,17 @@ fn driver_wakers_drop_after_unlocking_on_replacement_and_teardown() {
 
     let waker = make_waker();
     progress.set_waker(&waker);
-    assert!(loader.bind(&progress, &waker));
+    assert!(loader.bind(&progress, &waker, true));
     drop(waker);
 
     progress.set_waker(Waker::noop());
     assert_unlocked_drops(&loader, 1);
-    assert!(loader.bind(&progress, Waker::noop()));
+    assert!(loader.bind(&progress, Waker::noop(), false));
     assert_unlocked_drops(&loader, 2);
 
     let waker = make_waker();
     progress.set_waker(&waker);
-    assert!(loader.bind(&progress, &waker));
+    assert!(loader.bind(&progress, &waker, false));
     drop(waker);
     let id = progress.id;
     drop(progress);
@@ -1914,10 +1914,10 @@ fn serving_wakers_drop_after_unlocking_on_replacement_notification_and_teardown(
         }))
     };
     let first = make_waker();
-    assert!(loader.bind(&progress, &first));
+    assert!(loader.bind(&progress, &first, true));
     drop(first);
     let second = make_waker();
-    assert!(loader.bind(&progress, &second));
+    assert!(loader.bind(&progress, &second, false));
     assert_unlocked_drops(&loader, 1);
     drop(second);
 
@@ -1927,7 +1927,7 @@ fn serving_wakers_drop_after_unlocking_on_replacement_notification_and_teardown(
     assert_unlocked_drops(&loader, 2);
 
     let third = make_waker();
-    assert!(loader.bind(&progress, &third));
+    assert!(loader.bind(&progress, &third, false));
     drop(third);
     loader.unbind(progress.id);
     assert_unlocked_drops(&loader, 3);
@@ -2333,45 +2333,135 @@ fn overlapping_drivers_fail_the_epoch_and_wake_all_consumers() {
 }
 
 #[test]
-fn duplicate_loader_references_report_misuse_when_fetches_overlap() {
-    let mut loader = loader(false);
-    let loaders = (&loader, &loader);
-    let mut task = Box::pin(drive(loader.load(1), &loaders, &7));
-    let mut cx = Context::from_waker(Waker::noop());
-    assert!(task.as_mut().poll(&mut cx).is_pending());
-    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+fn duplicate_loader_bindings_fail_before_fetch_and_reset_clears_misuse() {
+    for ready in [true, false] {
+        let mut loader = loader(ready);
+        let result = drive(loader.load(1), &(&loader, &loader), &7)
+            .now_or_never()
+            .unwrap();
+        std::assert_matches!(
+            result,
+            Err(LoadError::Misuse(
+                "a loader was served more than once by the same driver"
+            ))
+        );
+        assert_eq!(loader.source.calls.load(Ordering::Relaxed), 0);
+        assert_misuse(drive(loader.load(1), &loader, &8).now_or_never().unwrap());
+        loader.reset();
+        loader.source.ready.store(true, Ordering::Relaxed);
+        assert_eq!(
+            *drive(loader.load(1), &loader, &8)
+                .now_or_never()
+                .unwrap()
+                .unwrap(),
+            8
+        );
+    }
+}
 
-    // Queue another key while the first serving copy holds an in-flight batch.
-    // The second copy must fail the epoch rather than start a second fetch.
-    let count = Arc::new(WakeCount::default());
-    let waker = Waker::from(Arc::clone(&count));
-    let mut consumer_cx = Context::from_waker(&waker);
-    let mut consumer = Box::pin(loader.load(2));
-    assert!(consumer.as_mut().poll(&mut consumer_cx).is_pending());
-    let Poll::Ready(result) = task.as_mut().poll(&mut cx) else {
-        panic!("duplicate serving did not fail the operation");
-    };
-    let Err(error) = result else {
-        panic!("duplicate serving should fail");
-    };
-    std::assert_matches!(
-        error,
-        LoadError::Misuse("a loader was served more than once by the same driver")
+#[test]
+fn duplicate_mapped_loaders_fail_in_nested_sets_before_requeued_work() {
+    loaders! {
+        struct Mapped<'a> {
+            first: MapContext<&'a Loader<Backend>, (usize, usize), usize>,
+            nested: ((), MapContext<&'a Loader<Backend>, (usize, usize), usize>),
+        }
+    }
+    for reverse in [false, true] {
+        let loader = loader(false);
+        assert!(drive(loader.load(1), &loader, &7).now_or_never().is_none());
+        assert!(loader.has_pending());
+        loader.source.ready.store(true, Ordering::Relaxed);
+        let mut first = MapContext::new(&loader, |cx: &(usize, usize)| &cx.0);
+        let mut second = MapContext::new(&loader, |cx: &(usize, usize)| &cx.1);
+        if reverse {
+            std::mem::swap(&mut first, &mut second);
+        }
+        let set = Mapped {
+            first,
+            nested: ((), second),
+        };
+        let (a, b) = drive(
+            join(set.first.load(1), set.nested.1.load(1)),
+            &set,
+            &(11, 22),
+        )
+        .now_or_never()
+        .unwrap();
+        assert_misuse(a);
+        assert_misuse(b);
+        assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn unordered_serving_resumes_requeued_work_after_cancellation() {
+    let loaders = [loader(false)];
+    assert!(
+        drive(loaders[0].load(1), &loaders[0], &7)
+            .now_or_never()
+            .is_none()
     );
-    assert!(count.0.load(Ordering::Relaxed) > 0);
-    let Poll::Ready(result) = consumer.as_mut().poll(&mut consumer_cx) else {
-        panic!("foreign consumer was not woken by duplicate serving");
-    };
-    assert_misuse(result);
-    drop(consumer);
-    drop(task);
-    assert!(!loader.state.lock().unwrap().flushing);
-    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+    loaders[0].source.ready.store(true, Ordering::Relaxed);
+    let set = UnorderedLoaders(&loaders);
+    let result = drive(loaders[0].load(1), &set, &8)
+        .now_or_never()
+        .unwrap()
+        .unwrap();
+    assert_eq!(*result, 8);
+}
 
-    loader.reset();
-    loader.source.ready.store(true, Ordering::Relaxed);
+struct StopsServing {
+    immediately: bool,
+}
+
+impl Serve<usize> for StopsServing {
+    async fn serve(&self, _: &usize, _: &Progress) {
+        let mut ready = self.immediately;
+        poll_fn(|_| {
+            if std::mem::replace(&mut ready, true) {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+        .await
+    }
+}
+
+#[test]
+#[should_panic(expected = "sources serve until the operation ends")]
+fn pair_reports_immediate_completion_before_polling_operation() {
+    let set = (StopsServing { immediately: true }, ());
+    let _ = drive(async { 42 }, &set, &7).now_or_never();
+}
+
+#[test]
+fn nested_named_set_reports_late_completion_and_cancels_pending_sibling() {
+    loaders! {
+        struct Set {
+            active: Loader<Backend>,
+            nested: ((), StopsServing),
+        }
+    }
+    let set = Set {
+        active: loader(false),
+        nested: ((), StopsServing { immediately: false }),
+    };
+    let panic = catch_unwind(AssertUnwindSafe(|| {
+        let _ = drive(set.active.load(1), &set, &7).now_or_never();
+    }))
+    .unwrap_err();
+    assert!(
+        panic
+            .downcast_ref::<&str>()
+            .is_some_and(|s| s.contains("sources serve until the operation ends"))
+    );
+    assert_eq!(set.active.source.calls.load(Ordering::Relaxed), 1);
+    assert_cancelled(set.active.load(1).now_or_never().unwrap());
+    set.active.source.ready.store(true, Ordering::Relaxed);
     assert_eq!(
-        *drive(loader.load(1), &loader, &8)
+        *drive(set.active.load(1), &set.active, &8)
             .now_or_never()
             .unwrap()
             .unwrap(),

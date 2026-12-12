@@ -4,9 +4,10 @@ use std::{
     future::Future,
     hash::Hash,
     ops::{Deref, DerefMut},
+    pin::pin,
 };
 
-use futures_util::future::join;
+use futures_util::future::select;
 
 use crate::Progress;
 
@@ -42,7 +43,9 @@ pub trait Source: Sync {
 /// Custom combinators must initially poll each child's serving future to bind
 /// it to the driver. After that, they can rely on normal wakeups, including
 /// when using [`futures_util::stream::FuturesUnordered`]. A [`Loader`](crate::Loader) registers
-/// its serving waker so newly queued keys notify its combinator.
+/// its serving waker so newly queued keys notify its combinator. Each loader
+/// instance must appear only once, including through references or [`MapContext`].
+/// Propagate unexpected child completion immediately so the driver detects it.
 pub trait Serve<C: Sync>: Sync {
     /// Serve indefinitely until dropped by the driver. Publish progress after
     /// making outcomes available; implementations must not complete normally.
@@ -199,10 +202,10 @@ impl<C: Sync, T: Serve<C>> Serve<C> for &T {
 
 impl<C: Sync, L: Serve<C>, R: Serve<C>> Serve<C> for (L, R) {
     async fn serve(&self, context: &C, progress: &Progress) {
-        join(
-            self.0.serve(context, progress),
-            self.1.serve(context, progress),
-        )
-        .await;
+        // Propagate either child's unexpected completion to the driver.
+        // Waiting for both would hide it behind a healthy, pending sibling.
+        let left = pin!(self.0.serve(context, progress));
+        let right = pin!(self.1.serve(context, progress));
+        select(left, right).await;
     }
 }

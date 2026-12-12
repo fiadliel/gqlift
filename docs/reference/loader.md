@@ -111,10 +111,14 @@ to completion. A new load can read a cached outcome without an active driver.
 
 Dropping the driver drops its in-flight source futures. Cancellation does not
 roll back external effects already performed by a backend. Concurrent drivers
-fail the loader epoch with `Misuse`. Serving the same loader more than once
-within one driver also fails the epoch if a serving future attempts to fetch
-while another batch is in flight. Duplicate references can go undetected when
-fetches complete immediately.
+fail the loader epoch with `Misuse`. Register each loader instance once per
+driver. Duplicate bindings fail the epoch before fetching, including through
+nested sets or different `MapContext` projections. Use separate loader instances
+when projections can produce different results. Call `reset` to clear misuse.
+
+Serving futures must stay pending until dropped. If a child in a pair or named
+set returns, the driver panics and drops the remaining serving futures during
+unwinding.
 
 ### Named loader sets
 

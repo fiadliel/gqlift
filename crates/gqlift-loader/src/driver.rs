@@ -61,6 +61,10 @@ impl Progress {
     /// This updates the revision observed during a driver poll; it does not wake
     /// the driver. Implementations must arrange to be woken for new work.
     pub fn published(&self) {
+        self.request_repoll();
+    }
+
+    pub(crate) fn request_repoll(&self) {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -82,6 +86,9 @@ impl Progress {
 /// The returned future is the operation's driver: it polls the operation and
 /// serves its queued loads. The driver ends when the operation returns or the
 /// driver future is dropped.
+///
+/// # Panics
+/// Panics if the loader set or a child in a pair or named set stops serving.
 pub fn drive<C: Sync, L: Serve<C>, F: Future>(
     operation: F,
     loaders: &L,
@@ -106,12 +113,20 @@ pub async fn drive_with<C: Sync, L: Serve<C>, F: Future>(
     let mut started = false;
     poll_fn(|cx| {
         progress.set_waker(cx.waker());
-        if !started {
-            // Bind every participating loader before any consumer is polled.
+        let mut poll_sources = |cx: &mut std::task::Context<'_>| {
             assert!(
                 sources.as_mut().poll(cx).is_pending(),
                 "sources serve until the operation ends"
             );
+        };
+        if !started {
+            // Bind every participating loader before any consumer is polled.
+            poll_sources(cx);
+            // Resume cancelled batches after all bindings are checked, before
+            // new consumers can queue another generation of the same key.
+            if progress.revision() != 0 {
+                poll_sources(cx);
+            }
             started = true;
         }
         for _ in 0..32 {
@@ -119,10 +134,7 @@ pub async fn drive_with<C: Sync, L: Serve<C>, F: Future>(
                 return Poll::Ready(output);
             }
             let before = progress.revision();
-            assert!(
-                sources.as_mut().poll(cx).is_pending(),
-                "sources serve until the operation ends"
-            );
+            poll_sources(cx);
             if before == progress.revision() {
                 return Poll::Pending;
             }

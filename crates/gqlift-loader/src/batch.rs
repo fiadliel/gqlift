@@ -23,7 +23,12 @@ pub(crate) enum FlushResult {
 }
 
 impl<S: Source> Loader<S> {
-    pub(crate) fn bind(&self, progress: &Progress, serving_waker: &Waker) -> bool {
+    pub(crate) fn bind(
+        &self,
+        progress: &Progress,
+        serving_waker: &Waker,
+        first_poll: bool,
+    ) -> bool {
         // Driver polls are serialized, so this lock is uncontended. Failure to
         // acquire it also signals invalid serving rather than ordinary contention.
         let current = progress.waker.try_lock();
@@ -32,19 +37,18 @@ impl<S: Source> Loader<S> {
         if state.failure.is_some() {
             return false;
         }
-        if waker.is_none()
-            || state
-                .driver
-                .as_ref()
-                .is_some_and(|driver| driver.id != progress.id)
-        {
-            // Keep the epoch failed even if either driver ends first. A later
-            // poll must never fetch another request's keys using its own context.
-            let waiters = state.fail(if waker.is_none() {
-                "a loader was served outside an active driver poll"
-            } else {
-                "a loader was shared by multiple drivers"
-            });
+        // A serving future refreshes its waker on every poll. Only a new
+        // future competing with an existing binding is a duplicate.
+        let misuse = match &state.driver {
+            _ if waker.is_none() => Some("a loader was served outside an active driver poll"),
+            Some(driver) if driver.id != progress.id => {
+                Some("a loader was shared by multiple drivers")
+            }
+            Some(_) if first_poll => Some("a loader was served more than once by the same driver"),
+            _ => None,
+        };
+        if let Some(message) = misuse {
+            let waiters = state.fail(message);
             drop(state);
             drop(current);
             for waker in waiters {
@@ -214,7 +218,7 @@ impl<S: Source> Loader<S> {
 
 impl<S: Source> Serve<S::Context> for Loader<S> {
     async fn serve(&self, context: &S::Context, progress: &Progress) {
-        let _binding = DropGuard::new((self, progress.id), |(loader, id)| loader.unbind(id));
+        let mut binding = None;
         {
             let mut serving = pin!(async {
                 loop {
@@ -234,8 +238,24 @@ impl<S: Source> Serve<S::Context> for Loader<S> {
                 }
             });
             poll_fn(|cx| {
-                if !self.bind(progress, cx.waker()) {
+                if !self.bind(progress, cx.waker(), binding.is_none()) {
                     return Poll::Ready(());
+                }
+                if binding.is_none() {
+                    binding = Some(DropGuard::new(progress.id, |id| self.unbind(id)));
+                    // Let the entire set bind before fetching even keys left
+                    // queued by a cancelled driver. Wake nested combinators
+                    // that only poll children with a pending notification.
+                    if self.has_pending() {
+                        progress.request_repoll();
+                        if !progress
+                            .with_waker(|driver| driver.will_wake(cx.waker()))
+                            .unwrap_or(false)
+                        {
+                            cx.waker().wake_by_ref();
+                        }
+                    }
+                    return Poll::Pending;
                 }
                 serving.as_mut().poll(cx)
             })
