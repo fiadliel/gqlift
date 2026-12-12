@@ -8,6 +8,7 @@ mod directives;
 mod dispatch;
 mod enums;
 mod flat;
+mod groups;
 mod guards;
 mod helpers;
 mod input_objects;
@@ -32,8 +33,6 @@ mod semantic_non_null;
 mod subscriptions;
 mod subtrees;
 mod types;
-pub(crate) use types::required_output_name;
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use apollo_compiler::{ExecutableDocument, Node, Schema, ast::Type};
@@ -45,6 +44,7 @@ use quote::{format_ident, quote};
 use resolution::{FieldResolver, Resolution};
 use selection::{CompositeSelection, Parent, Selection};
 use snafu::ResultExt;
+pub(crate) use types::required_output_name;
 use types::{abstract_type, builtin, is_leaf, members, model_type, named};
 
 use crate::{Error, GeneratedSyntaxSnafu, unsupported};
@@ -97,6 +97,7 @@ struct Field {
     index: usize,
     parent: Option<Parent>,
     owner: String,
+    group: Option<String>,
     owner_type: usize,
     key: String,
     name: String,
@@ -146,9 +147,12 @@ fn resolver_bounds(fields: &[Field]) -> TokenStream {
     let owners = fields
         .iter()
         .filter(|field| field.resolution.requires_application())
-        .map(|field| field.owner.as_str())
+        .map(|field| (field.owner.as_str(), field.group.as_deref()))
         .collect::<BTreeSet<_>>();
-    let traits = owners.into_iter().map(object_trait).collect::<Vec<_>>();
+    let traits = owners
+        .into_iter()
+        .map(|(owner, group)| groups::path(owner, group))
+        .collect::<Vec<_>>();
     quote!(Schema #( + super::super::objects::#traits )*)
 }
 
@@ -334,6 +338,7 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
     reason = "Independent opt-in compiler capabilities."
 )]
 pub(super) struct Options<'a> {
+    pub schema_groups: &'a [(String, std::path::PathBuf)],
     pub runtime_dispatch: bool,
     pub operation_directives: bool,
     pub operation_contracts: bool,
@@ -353,6 +358,7 @@ struct SchemaAnalysis<'a> {
     root: &'a str,
     options: Options<'a>,
     scalar_bindings: Vec<scalars::Binding<'a>>,
+    groups: groups::Groups,
     operation_roots: BTreeSet<String>,
     reachable: BTreeSet<String>,
     /// Derived from `options.introspection_enabled` and whether runtime dispatch
@@ -444,6 +450,7 @@ impl<'a> SchemaAnalysis<'a> {
             root,
             options,
             scalar_bindings,
+            groups: groups::Groups::new(schema, &operation_roots, options.schema_groups)?,
             operation_roots,
             reachable,
             emit_introspection,
@@ -592,6 +599,7 @@ fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
         hasher.update((field.len() as u64).to_le_bytes());
         hasher.update(field.as_bytes());
     }
+    analysis.groups.fingerprint(&mut hasher);
     let digest = hasher.finalize();
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
@@ -604,7 +612,7 @@ fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
 struct GeneratedParts {
     introspection_metadata: Option<TokenStream>,
     model_contracts: Vec<(Ident, TokenStream)>,
-    object_traits: Vec<Ident>,
+    object_traits: Vec<TokenStream>,
     object_contracts: Vec<TokenStream>,
     shared_response_helpers: TokenStream,
     operation_modules: Vec<TokenStream>,
@@ -653,7 +661,7 @@ fn shard_tokens(
         .then(|| quote!(OperationContext,));
     quote! {
         const _: () = {
-            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, operation_directives, introspection, lookahead) differ from the schema crate";
+            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, operation_directives, introspection, lookahead, schema groups) differ from the schema crate";
             const EXPECTED: &[u8] = #fingerprint.as_bytes();
             const ACTUAL: &[u8] = #schema_module::__GQLIFT_SCHEMA_FINGERPRINT.as_bytes();
             assert!(EXPECTED.len() == ACTUAL.len(), "{}", MSG);

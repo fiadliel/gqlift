@@ -105,6 +105,8 @@ pub fn gqlift_build::CodegenError::backtrace(&self) -> core::option::Option<&std
 pub gqlift_build::ConfigError::Instrumentation
 pub gqlift_build::ConfigError::Instrumentation::coordinate: alloc::string::String
 pub gqlift_build::ConfigError::Instrumentation::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::InvalidSchemaGroup
+pub gqlift_build::ConfigError::InvalidSchemaGroup::name: alloc::string::String
 pub gqlift_build::ConfigError::InvalidSchemaModule
 pub gqlift_build::ConfigError::InvalidSchemaModule::path: alloc::string::String
 pub gqlift_build::ConfigError::InvalidSchemaModule::source: syn::error::Error
@@ -295,6 +297,7 @@ pub fn gqlift_build::CompilerBuilder<S>::maybe_operations(self, core::option::Op
 pub fn gqlift_build::CompilerBuilder<S>::operations(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::scalar(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::schema(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchema<S>> where <S as gqlift_build::compiler_builder::State>::Schema: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::schema_group(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<std::path::PathBuf>) -> Self
 impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
 pub fn gqlift_build::CompilerBuilder<S>::authorize_field(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetAuthorizeField<S>> where <S as gqlift_build::compiler_builder::State>::AuthorizeField: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::build(self) -> gqlift_build::Compiler where S: gqlift_build::compiler_builder::IsComplete

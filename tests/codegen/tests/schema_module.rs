@@ -491,3 +491,121 @@ fn cross_crate_sharding_compiles_and_rejects_fingerprint_mismatch() {
         "unexpected compiler error:\n{stderr}"
     );
 }
+
+mod groups {
+    use super::{ResolverContext, json_vars};
+
+    mod core_schema {
+        gqlift::include_schema!("groups-core.rs");
+    }
+
+    mod shard {
+        gqlift::include_schema!("groups-shard.rs");
+    }
+
+    use shard::objects::{mutation, query, subscription};
+
+    struct Service<const FULL: bool>;
+
+    impl<const FULL: bool> core_schema::Schema for Service<FULL> {
+        type Request = ();
+        type Loaders = ();
+    }
+
+    impl<const FULL: bool> query::groups::People for Service<FULL> {
+        async fn resolve_people(&self, _: query::People<'_, Self>) -> gqlift::Result<i32> {
+            Ok(3)
+        }
+    }
+
+    impl query::groups::Projects for Service<true> {
+        async fn resolve_projects(&self, _: query::Projects<'_, Self>) -> gqlift::Result<i32> {
+            Ok(5)
+        }
+    }
+
+    impl mutation::groups::Projects for Service<true> {
+        async fn resolve_archive(&self, _: mutation::Archive<'_, Self>) -> gqlift::Result<bool> {
+            Ok(true)
+        }
+    }
+
+    impl shard::objects::Mutation for Service<true> {
+        async fn resolve_reset(&self, _: mutation::Reset<'_, Self>) -> gqlift::Result<bool> {
+            Ok(false)
+        }
+    }
+
+    impl subscription::groups::People for Service<true> {
+        async fn subscribe_updates<'a>(
+            &'a self,
+            _: subscription::Updates<'a, Self>,
+            _setup_loaders: &Self::Loaders,
+        ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
+            Ok(Box::pin(futures::stream::iter([
+                gqlift::subscription::SourceEvent::Event(Ok(7)),
+            ])))
+        }
+    }
+
+    #[test]
+    fn grouped_subscription_source() {
+        futures::executor::block_on(async {
+            let mut events = Vec::new();
+            shard::operations::updates::stream(
+                &Service::<true>,
+                &json_vars("{}"),
+                || async { Ok(((), ())) },
+                |encoded| {
+                    events.push(encoded.body);
+                    std::future::ready(std::ops::ControlFlow::Continue(()))
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(events, [br#"{"data":{"updates":7}}"#]);
+        });
+    }
+
+    #[test]
+    fn registered_bounds_and_dynamic_dispatch() {
+        futures::executor::block_on(async {
+            let context = ResolverContext::borrowed(&(), &());
+            let mut buf = Vec::new();
+            shard::operations::count_people::run_into(
+                &Service::<false>,
+                &context,
+                &json_vars("{}"),
+                &mut buf,
+            )
+            .await
+            .unwrap();
+            assert_eq!(buf, br#"{"data":{"count":3}}"#);
+            let interpreter =
+                gqlift::interpreter::Interpreter::new(&shard::dynamic::METADATA).unwrap();
+            for (document, expected) in [
+                (
+                    "{ people projects }",
+                    r#"{"data":{"people":3,"projects":5}}"#,
+                ),
+                (
+                    "mutation { reset archive }",
+                    r#"{"data":{"reset":false,"archive":true}}"#,
+                ),
+            ] {
+                let plan = interpreter.prepare(document, None).unwrap();
+                buf.clear();
+                shard::dynamic::run_into(
+                    &Service::<true>,
+                    &context,
+                    &plan,
+                    &json_vars("{}"),
+                    &mut buf,
+                )
+                .await
+                .unwrap();
+                assert_eq!(buf, expected.as_bytes());
+            }
+        });
+    }
+}

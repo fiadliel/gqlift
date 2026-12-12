@@ -287,7 +287,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
         }
     });
     let module = names::operation(name)?;
-    let object = names::object_trait(&root.owner);
+    let object = super::groups::path(&root.owner, root.group.as_deref());
     let owner = names::object_module(&root.owner);
     let context = names::field_context(&root.name);
     let method = method(&root.name);

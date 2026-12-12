@@ -31,7 +31,7 @@ impl Helpers {
             return None;
         }
         let module = names::object_module(&field.owner);
-        let object = names::object_trait(&field.owner);
+        let object = super::groups::path(&field.owner, field.group.as_deref());
         let bound = if field.resolution.requires_application() {
             quote!(super::#object)
         } else {

@@ -48,10 +48,9 @@ use std::{
 };
 
 use bon::Builder;
+pub use diagnostics::Diagnostics;
 use snafu::{ResultExt, Snafu};
 use sources::Sources;
-
-pub use diagnostics::Diagnostics;
 
 /// The structured cause of an invalid custom scalar registration.
 #[derive(Debug, Snafu)]
@@ -174,6 +173,14 @@ pub enum ConfigError {
         "Provide at least one GraphQL schema file with .schema(path) or .schemas(paths)."
     ))]
     MissingSchema,
+    /// The group must be usable as a Rust trait name.
+    #[snafu(display(
+        "Invalid schema group {name:?}. Use an uppercase ASCII letter followed by ASCII letters or digits, excluding Self."
+    ))]
+    InvalidSchemaGroup {
+        /// Rejected trait name.
+        name: String,
+    },
     /// A lookahead coordinate must identify a concrete object type and an existing
     /// application field returning an object, interface, or union (including lists).
     /// Scalar and enum fields, subscription sources, and introspection are unsupported.
@@ -512,6 +519,7 @@ impl ConfigError {
         match self {
             Self::Lookahead { .. } => "invalid_lookahead_coordinate",
             Self::Instrumentation { .. } => "invalid_instrumentation_coordinate",
+            Self::InvalidSchemaGroup { .. } => "invalid_schema_group",
             Self::MissingSchema => "missing_schema",
             Self::MissingOutDir => "missing_out_dir",
             Self::MissingOperation { .. } => "registered_operation_missing",
@@ -591,6 +599,8 @@ pub struct Compiler {
     lookahead_fields: Vec<String>,
     #[builder(field)]
     scalars: Vec<(String, String)>,
+    #[builder(field)]
+    schema_groups: Vec<(String, PathBuf)>,
     /// SDL files forming one schema, in declaration order. Provide at least one.
     ///
     /// Definitions and extensions can reference other files. Use the same order
@@ -691,6 +701,17 @@ impl<S: compiler_builder::State> CompilerBuilder<S> {
         self.schemas([path])
     }
 
+    /// Append an SDL file and group its query, mutation and subscription fields.
+    ///
+    /// For example, `.schema_group("People", "people.graphql")` puts that file's
+    /// query fields on `objects::query::groups::People`. Repeat the name to
+    /// combine files. Non-root objects keep their usual resolver traits.
+    /// Grouped files follow the base files supplied to [`Self::schemas`].
+    pub fn schema_group(mut self, name: impl Into<String>, path: impl Into<PathBuf>) -> Self {
+        self.schema_groups.push((name.into(), path.into()));
+        self
+    }
+
     /// Read one registered operation file. For multiple files use [`Self::operation_files`].
     pub fn operations(
         self,
@@ -786,11 +807,16 @@ impl Compiler {
             return Err(ConfigError::MissingSchema.into());
         }
         let operations = self.operations.as_deref().unwrap_or_default();
-        for path in self.schema.iter().chain(operations) {
+        let paths = self
+            .schema
+            .iter()
+            .chain(self.schema_groups.iter().map(|(_, path)| path));
+        for path in paths.clone().chain(operations) {
             println!("cargo:rerun-if-changed={}", path.display());
         }
         let file = generate_file_options()
-            .schema(sources::read(&self.schema)?)
+            .schema(sources::read(paths)?)
+            .schema_groups(&self.schema_groups)
             .operations(sources::read(operations)?)
             .runtime_dispatch(self.runtime_dispatch)
             .operation_directives(self.operation_directives)
@@ -923,6 +949,7 @@ fn generate_options(
 
 #[bon::builder]
 fn generate_file_options(
+    #[builder(default)] schema_groups: &[(String, PathBuf)],
     schema: Sources<'_>,
     operations: Sources<'_>,
     #[builder(default)] runtime_dispatch: bool,
@@ -959,6 +986,7 @@ fn generate_file_options(
         &document,
         root.as_str(),
         codegen::Options {
+            schema_groups,
             runtime_dispatch,
             operation_directives,
             operation_contracts,

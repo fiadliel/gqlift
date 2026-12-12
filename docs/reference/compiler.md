@@ -13,6 +13,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | Method | Type | Default | Behavior |
 | --- | --- | --- | --- |
 | `.schema(path)` or `.schemas(paths)` | Path or iterable of paths | Required | One or more SDL files forming the schema. |
+| `.schema_group(name, path)` | Rust trait name and SDL path | Repeatable | Append a schema file and [group its root resolvers](#group-root-resolvers-by-domain). |
 | `.operations(path)` or `.operation_files(paths)` | Path or iterable of paths | None | Named operations and shared fragments compiled into `schema::operations::*`. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
@@ -177,6 +178,45 @@ of the stable public API.
 
 For native variable builders and response inspection, follow
 [Supply typed variables](../tutorials/compiled-operations.md#5-supply-typed-variables).
+
+### Group root resolvers by domain
+
+To implement each domain in its own Rust module, supply its SDL file once
+with `.schema_group`. Grouped files follow the base files in call order.
+
+```rust,no_run
+gqlift_build::Compiler::builder()
+    .schema("schema.graphql")
+    .schema_group("People", "people/schema.graphql")
+    .schema_group("Projects", "projects/schema.graphql")
+    .build()
+    .compile_or_exit();
+```
+
+With `type Query` in the base file and
+`extend type Query { projectCount: Int! }` in `projects/schema.graphql`,
+the projects module can implement its own trait on the application's API type.
+
+```rust,ignore
+use crate::{Api, schema::objects::query};
+
+impl query::groups::Projects for Api {
+    async fn resolve_project_count(&self, _: query::ProjectCount<'_, Self>) -> gqlift::Result<i32> {
+        self.projects.count().await
+    }
+}
+```
+
+Each root gets a separate trait for each group that contributes fields.
+For example, mutations from the same file use `mutation::groups::Projects`.
+Repeat a name across files to combine their fields. Use an uppercase ASCII
+letter followed by ASCII letters or digits. `Self` is reserved.
+
+Base fields stay on the usual root trait, such as `objects::Query`. When
+every field is grouped, that root needs no central implementation. Non-root
+objects keep their existing traits. Registered operations require only the
+traits they use. Dynamic execution requires all resolvers. Use the same
+group assignments in the shared schema and its operation shards.
 
 ## Resolver contracts
 

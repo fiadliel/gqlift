@@ -13,6 +13,7 @@ use super::{
 
 pub(super) struct Context<'a> {
     pub reachable: &'a BTreeSet<String>,
+    pub groups: &'a super::groups::Groups,
     pub instrumented: &'a BTreeSet<(&'a str, &'a str)>,
     pub lookahead: &'a BTreeSet<(&'a str, &'a str)>,
 }
@@ -166,6 +167,10 @@ pub(super) fn collect(
                 index,
                 parent: parent.cloned(),
                 owner: owner.clone(),
+                group: context
+                    .groups
+                    .get(owner, field.name.as_str())
+                    .map(str::to_owned),
                 owner_type,
                 key: field.alias.as_ref().unwrap_or(&field.name).to_string(),
                 name: field.name.to_string(),

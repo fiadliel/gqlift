@@ -2464,3 +2464,45 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
     assert!(output_path.exists());
     assert!(directory.path().join("shard.rs.parts").is_dir());
 }
+
+#[test]
+fn schema_groups_validate_names_and_fingerprint_assignments() {
+    let generate = |group: &str| {
+        generate_file_options()
+            .schema(vec![
+                (Path::new("base.graphql"), "type Query".into()),
+                (
+                    Path::new("domain.graphql"),
+                    "extend type Query { count: Int! }".into(),
+                ),
+            ])
+            .schema_groups(&[(group.to_owned(), "domain.graphql".into())])
+            .operations(vec![])
+            .call()
+            .map(|file| prettyplease::unparse(&file))
+    };
+    for name in ["", "Self", "people", "Bad::Path", "1Domain"] {
+        assert_matches!(
+            generate(name),
+            Err(Error::Config {
+                source: ConfigError::InvalidSchemaGroup { .. }
+            })
+        );
+    }
+    let people = generate("People").unwrap();
+    assert!(people.contains("impl schema::objects::query::groups::People for YourApi"));
+    assert!(!people.contains("pub trait Query:"));
+    let fingerprint = |code: &str| {
+        code.split("__GQLIFT_SCHEMA_FINGERPRINT:")
+            .nth(1)
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    assert_ne!(
+        fingerprint(&people),
+        fingerprint(&generate("Projects").unwrap())
+    );
+}

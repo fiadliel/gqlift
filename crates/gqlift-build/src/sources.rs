@@ -16,9 +16,9 @@ use crate::{Diagnostics, Error, IoSnafu};
 
 pub(super) type Sources<'a> = Vec<(&'a Path, String)>;
 
-pub(super) fn read(paths: &[PathBuf]) -> Result<Sources<'_>, Error> {
+pub(super) fn read<'a>(paths: impl IntoIterator<Item = &'a PathBuf>) -> Result<Sources<'a>, Error> {
     paths
-        .iter()
+        .into_iter()
         .map(|path| {
             let text = fs::read_to_string(path).with_context(|_| IoSnafu {
                 path: std::path::absolute(path).unwrap_or_else(|_| path.clone()),

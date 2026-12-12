@@ -670,6 +670,42 @@ fn on_error() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn resolver_groups() -> Result<(), Box<dyn std::error::Error>> {
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR")?);
+    let base = out.join("groups-base.graphql");
+    let people = out.join("groups-people.graphql");
+    let projects = out.join("groups-projects.graphql");
+    let ops = out.join("groups-operations.graphql");
+    gqlift_build::write_if_changed(&base, "type Query type Mutation { reset: Boolean! }")?;
+    gqlift_build::write_if_changed(
+        &people,
+        "extend type Query { people: Int! } type Subscription { updates: Int! }",
+    )?;
+    gqlift_build::write_if_changed(
+        &projects,
+        "extend type Query { projects: Int! } extend type Mutation { archive: Boolean! }",
+    )?;
+    gqlift_build::write_if_changed(
+        &ops,
+        "query CountPeople { count: people } mutation Archive { archive } subscription Updates { updates }",
+    )?;
+    let compiler = || {
+        gqlift_build::Compiler::builder()
+            .schema(&base)
+            .schema_group("People", &people)
+            .schema_group("Projects", &projects)
+    };
+    compiler().output("groups-core.rs").build().compile()?;
+    compiler()
+        .output("groups-shard.rs")
+        .schema_module("super::core_schema")
+        .operations(&ops)
+        .runtime_dispatch(true)
+        .build()
+        .compile()?;
+    Ok(())
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Compiles the core schema and sharded fixtures together."
@@ -914,6 +950,7 @@ fn native_inputs() -> Result<(), Box<dyn std::error::Error>> {
 
 fn probes() -> Result<(), Box<dyn std::error::Error>> {
     sharded_schema()?;
+    resolver_groups()?;
     tuple_probe()?;
     argument_probe()?;
     #[cfg(feature = "depth-tests")]

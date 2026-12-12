@@ -28,6 +28,7 @@ impl Target {
         &self,
         owner: &str,
         name: &str,
+        group: Option<&str>,
         parent: Parent,
         args: &TokenStream,
         instrumented: bool,
@@ -42,7 +43,7 @@ impl Target {
         let operation_context =
             operation_directives.then(|| quote!(operation: #context.operation,));
         let lookahead = lookahead.as_ref().map(|value| quote!(lookahead: #value,));
-        let object = super::object_trait(owner);
+        let object = super::groups::path(owner, group);
         let module = super::names::object_module(owner);
         let method = method(name);
         let field_context = super::names::field_context(name);
@@ -217,16 +218,15 @@ pub(super) enum ResolverGuard<'a> {
 
 /// Give selections the same opaque argument-resolution future.
 pub(super) fn resolver(
-    schema: &Schema,
+    analysis: &super::SchemaAnalysis<'_>,
     owner: &str,
     name: &str,
     field: &FieldDefinition,
     resolver: Helper<'_>,
     guard: ResolverGuard<'_>,
-    operation_directives: bool,
 ) -> TokenStream {
-    let root =
-        super::types::query_root(schema, owner) || super::types::non_query_root(schema, owner);
+    let schema = analysis.schema;
+    let group = analysis.groups.get(owner, name);
     let lookahead = match resolver {
         Helper::Application(application) => application.lookahead,
         Helper::Introspection(_) => false,
@@ -246,13 +246,13 @@ pub(super) fn resolver(
     } else {
         format_ident!("__gqlift_resolve_{name}")
     };
-    let object = super::object_trait(owner);
+    let object = super::groups::path(owner, group);
     let context_type = super::names::field_context(name);
     let values = format_ident!("Values_{context_type}");
     let argument = has_arguments.then(
         || quote!(arguments: &'a ::std::result::Result<#values<'a>, ::gqlift::input::InputError>,),
     );
-    let parent = if root {
+    let parent = if analysis.operation_roots.contains(owner) {
         quote!(())
     } else {
         let model = model_type(schema, owner, &quote!(A));
@@ -274,11 +274,12 @@ pub(super) fn resolver(
                 context: quote!(context),
                 schema: quote!(super::super::),
                 lookahead: lookahead.then(|| quote!(selection_view)),
-                operation_directives,
+                operation_directives: analysis.options.operation_directives,
             }
             .application(
                 owner,
                 name,
+                group,
                 Parent::Binding,
                 &args,
                 application.instrumented,

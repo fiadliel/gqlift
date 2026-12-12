@@ -293,6 +293,7 @@ impl Field<'_> {
                 .application(
                     owner,
                     name,
+                    cx.groups.get(owner, name),
                     parent_argument,
                     &invocation_args,
                     application.instrumented,

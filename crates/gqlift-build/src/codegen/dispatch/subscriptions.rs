@@ -249,7 +249,7 @@ impl Source<'_> {
         let module_prepared = codegen::subscriptions::event_type(cx.schema, &self.ty);
         let module = format_ident!("subscription_{}", codegen::names::snake_case(name));
         let owner_module = codegen::names::object_module(owner);
-        let owner_trait = codegen::names::object_trait(owner);
+        let owner_trait = codegen::groups::path(owner, cx.groups.get(owner, name));
         let context = codegen::names::field_context(name);
         let method = codegen::subscriptions::method(name);
         out.dispatch.push(quote! {

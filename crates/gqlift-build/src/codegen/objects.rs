@@ -14,7 +14,7 @@ use super::{
 
 pub(super) struct Definitions {
     pub model_contracts: Vec<(Ident, TokenStream)>,
-    pub object_traits: Vec<Ident>,
+    pub object_traits: Vec<TokenStream>,
     pub object_contracts: Vec<Module>,
 }
 
@@ -117,7 +117,12 @@ impl<'a> Emitter<'a> {
             }
             let object = object_trait(owner);
             if !builtin_owner {
-                object_traits.push(object.clone());
+                if self.analysis.groups.has_default(owner) {
+                    object_traits.push(quote!(#object));
+                }
+                for name in self.analysis.groups.names(owner) {
+                    object_traits.push(super::groups::path(owner, Some(name)));
+                }
             }
             object_contracts.push(self.object(owner, &object, directives)?);
         }
@@ -146,6 +151,7 @@ impl<'a> Emitter<'a> {
             return self.shard_object(&object_info, object);
         }
         let mut methods = Vec::new();
+        let mut grouped = BTreeMap::<&str, Vec<TokenStream>>::new();
         let mut contexts = Vec::new();
         let mut arguments = Vec::new();
         let mut buffers = Vec::new();
@@ -169,7 +175,13 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             contexts.push(self.context(&object_info, name, &field, directives));
-            methods.push(self.method(&object_info, name, &field));
+            let group = self.analysis.groups.get(owner, name);
+            let method = self.method(&object_info, name, &field, group);
+            if let Some(group) = group {
+                grouped.entry(group).or_default().push(method);
+            } else {
+                methods.push(method);
+            }
         }
         let helpers = if object_info.root || builtin_owner {
             TokenStream::new()
@@ -182,14 +194,35 @@ impl<'a> Emitter<'a> {
         let diagnostic_note = format!(
             "Implement the generated `objects::{object}` trait on your API type using its field contexts."
         );
-        let contract = (!builtin_owner).then(|| {
+        let contract = (!builtin_owner && self.analysis.groups.has_default(owner)).then(|| {
             quote! {
                 #[doc = #docs]
                 #[diagnostic::on_unimplemented(message = #diagnostic, note = #diagnostic_note)]
                 pub trait #object: super::Schema { #(#methods)* }
             }
         });
+        let groups = (!grouped.is_empty()).then(|| {
+            let module = &object_info.module;
+            let traits = grouped.into_iter().map(|(name, methods)| {
+                let ident = super::format_ident!("{name}");
+                let docs = format!("Resolvers for the `{name}` group on `{owner}`.");
+                let message =
+                    format!("`{{Self}}` does not implement resolver group `{name}` on `{owner}`");
+                let note =
+                    format!("Implement `objects::{module}::groups::{name}` on your API type.");
+                quote! {
+                    #[doc = #docs]
+                    #[diagnostic::on_unimplemented(message = #message, note = #note)]
+                    pub trait #ident: super::super::super::Schema { #(#methods)* }
+                }
+            });
+            quote! {
+                /// Root resolver traits grouped by schema source.
+                pub mod groups { #(#traits)* }
+            }
+        });
         let body = quote! {
+            #groups
             /// Typed argument views exposed through each field context's `args`.
             pub mod args { #(#arguments)* }
             #(#buffers)*
@@ -244,10 +277,16 @@ impl<'a> Emitter<'a> {
                 }
             }
         });
-        let contract = Some(quote!(pub use super::__gqlift_schema::objects::#object;));
+        let contract = self
+            .analysis
+            .groups
+            .has_default(owner)
+            .then(|| quote!(pub use super::__gqlift_schema::objects::#object;));
+        let groups = (!self.analysis.groups.names(owner).is_empty()).then(|| quote!(groups,));
         let helpers = (!object_info.root).then(|| helpers::fields(schema, owner));
         let body = quote! {
             pub use super::super::__gqlift_schema::objects::#module::{
+                #groups
                 #args_reexport
                 #(#contexts,)*
             };
@@ -273,12 +312,11 @@ impl<'a> Emitter<'a> {
         if object.subscription_root {
             return TokenStream::new();
         }
-        let schema = self.analysis.schema;
         let owner = object.owner;
         let mut helpers = TokenStream::new();
         if let Some(&resolver) = self.direct_resolvers.get(&(owner, name)) {
             helpers.extend(invocation::resolver(
-                schema,
+                self.analysis,
                 owner,
                 name,
                 field,
@@ -287,18 +325,16 @@ impl<'a> Emitter<'a> {
                     invocation::ResolverGuard::None,
                     invocation::ResolverGuard::Inline,
                 ),
-                self.analysis.options.operation_directives,
             ));
         }
         if let Some(&resolver) = self.selection_resolvers.get(&(owner, name)) {
             helpers.extend(invocation::resolver(
-                schema,
+                self.analysis,
                 owner,
                 name,
                 field,
                 resolver,
                 invocation::ResolverGuard::Selection,
-                self.analysis.options.operation_directives,
             ));
         }
         helpers
@@ -380,14 +416,33 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn method(&self, object: &Object<'_>, name: &str, field: &FieldDefinition) -> TokenStream {
+    fn method(
+        &self,
+        object: &Object<'_>,
+        name: &str,
+        field: &FieldDefinition,
+        group: Option<&str>,
+    ) -> TokenStream {
         let schema = self.analysis.schema;
         let owner = object.owner;
         let module = &object.module;
         let field_context = names::field_context(name);
         let method = method(name);
         let ty = types::OutputType::from_field(schema, field);
-        let output = rust_type(schema, &ty, quote!(Self), &quote!(super::));
+        let (prefix, context, object_trait) = if let Some(group) = group {
+            (
+                quote!(super::super::super::),
+                quote!(super::#field_context),
+                format!("{module}::groups::{group}"),
+            )
+        } else {
+            (
+                quote!(super::),
+                quote!(#module::#field_context),
+                object_trait(owner).to_string(),
+            )
+        };
+        let output = rust_type(schema, &ty, quote!(Self), &prefix);
         let implementation_output = rust_type(schema, &ty, quote!(Self), &quote!(schema::));
         let implementation: syn::File = if object.subscription_root {
             let method = subscriptions::method(name);
@@ -422,7 +477,6 @@ impl<'a> Emitter<'a> {
                 }
             }
         };
-        let object_trait = object_trait(owner);
         let docs = format!(
             "Resolves the `{owner}.{name}` field.\n\n\
              Copy this method into `impl schema::objects::{object_trait} for YourApi` \
@@ -435,13 +489,13 @@ impl<'a> Emitter<'a> {
             let method = subscriptions::method(name);
             quote! {
                 #[doc = #docs]
-                fn #method<'a>(&'a self, cx: #module::#field_context<'a, Self>, setup_loaders: &Self::Loaders)
+                fn #method<'a>(&'a self, cx: #context<'a, Self>, setup_loaders: &Self::Loaders)
                     -> impl ::std::future::Future<Output = ::gqlift::Result<::gqlift::subscription::Source<'a, #output>>> + ::std::marker::Send;
             }
         } else {
             quote! {
                 #[doc = #docs]
-                fn #method<'a>(&'a self, cx: #module::#field_context<'a, Self>)
+                fn #method<'a>(&'a self, cx: #context<'a, Self>)
                     -> impl ::std::future::Future<Output = ::std::result::Result<#output, ::gqlift::ResolverError>> + ::std::marker::Send + 'a;
             }
         }

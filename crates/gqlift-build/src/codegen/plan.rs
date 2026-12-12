@@ -94,6 +94,7 @@ pub(super) fn prepare<'a>(
     let query_root = analysis.root;
     let context = selection::Context {
         reachable: &analysis.reachable,
+        groups: &analysis.groups,
         instrumented: &analysis.instrumented_resolvers,
         lookahead: &analysis.requested_lookahead,
     };
