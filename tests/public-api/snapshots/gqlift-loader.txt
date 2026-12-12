@@ -33,6 +33,8 @@ impl<V: core::fmt::Debug> core::fmt::Debug for gqlift_loader::Loaded<V>
 pub fn gqlift_loader::Loaded<V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<V> core::clone::Clone for gqlift_loader::Loaded<V>
 pub fn gqlift_loader::Loaded<V>::clone(&self) -> Self
+impl<V> core::convert::From<V> for gqlift_loader::Loaded<V>
+pub fn gqlift_loader::Loaded<V>::from(V) -> Self
 impl<V> core::ops::deref::Deref for gqlift_loader::Loaded<V>
 pub type gqlift_loader::Loaded<V>::Target = V
 pub fn gqlift_loader::Loaded<V>::deref(&self) -> &V

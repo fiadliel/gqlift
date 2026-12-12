@@ -1966,13 +1966,10 @@ fn projections_borrow_non_clone_children_and_support_unsized_targets() {
     }
 
     let city_name = String::from("Copenhagen");
-    let person = Loaded {
-        batch: Arc::from([Person {
-            address: Address { city: &city_name },
-            scores: vec![3, 5, 8],
-        }]),
-        row: 0,
-    };
+    let person = Loaded::from(Person {
+        address: Address { city: &city_name },
+        scores: vec![3, 5, 8],
+    });
     let address: Projected<Person<'_>, Address<'_>> = person.project(|p| &p.address);
     let address_clone = address.clone();
     assert!(std::ptr::eq(&raw const *address, &raw const person.address));
@@ -2001,10 +1998,7 @@ fn projections_borrow_non_clone_children_and_support_unsized_targets() {
 
 #[test]
 fn optional_projection_absence_does_not_retain_the_batch() {
-    let loaded = Loaded {
-        batch: Arc::from([None::<u8>]),
-        row: 0,
-    };
+    let loaded = Loaded::from(None::<u8>);
     assert!(loaded.project_opt(Option::as_ref).is_none());
     assert_eq!(Arc::strong_count(&loaded.batch), 1);
 }

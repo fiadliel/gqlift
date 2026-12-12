@@ -3,12 +3,31 @@
 use std::{ops::Deref, sync::Arc};
 
 /// Shared ownership of a row in a source's immutable batch column.
+/// Use `Loaded::from(value)` to construct a standalone row for a resolver test.
 /// Debug output includes only the selected row.
 /// Use [`Loaded::project`] or [`Loaded::project_opt`] to create an owning handle
 /// to part of the row.
 pub struct Loaded<V> {
     pub(crate) batch: Arc<[V]>,
     pub(crate) row: usize,
+}
+
+impl<V> From<V> for Loaded<V> {
+    /// Move a value into a single-row batch without running or populating a loader.
+    ///
+    /// ```
+    /// use gqlift_loader::Loaded;
+    ///
+    /// struct Person { name: String }
+    /// let parent = Loaded::from(Person { name: "Ada".into() });
+    /// assert_eq!(parent.name, "Ada");
+    /// ```
+    fn from(value: V) -> Self {
+        Self {
+            batch: Arc::from([value]),
+            row: 0,
+        }
+    }
 }
 
 impl<V> Loaded<V> {
