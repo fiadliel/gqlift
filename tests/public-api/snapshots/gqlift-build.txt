@@ -105,6 +105,8 @@ pub fn gqlift_build::CodegenError::backtrace(&self) -> core::option::Option<&std
 pub gqlift_build::ConfigError::Instrumentation
 pub gqlift_build::ConfigError::Instrumentation::coordinate: alloc::string::String
 pub gqlift_build::ConfigError::Instrumentation::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::InvalidFieldsPath
+pub gqlift_build::ConfigError::InvalidFieldsPath::path: alloc::string::String
 pub gqlift_build::ConfigError::InvalidSchemaGroup
 pub gqlift_build::ConfigError::InvalidSchemaGroup::name: alloc::string::String
 pub gqlift_build::ConfigError::InvalidSchemaModule
@@ -303,10 +305,12 @@ pub fn gqlift_build::CompilerBuilder<S>::authorize_field(self, bool) -> gqlift_b
 pub fn gqlift_build::CompilerBuilder<S>::build(self) -> gqlift_build::Compiler where S: gqlift_build::compiler_builder::IsComplete
 pub fn gqlift_build::CompilerBuilder<S>::contract_operations(self, alloc::vec::Vec<alloc::string::String>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetContractOperations<S>> where <S as gqlift_build::compiler_builder::State>::ContractOperations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::endpoints(self, alloc::vec::Vec<gqlift_build::endpoints::Endpoint>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetEndpoints<S>> where <S as gqlift_build::compiler_builder::State>::Endpoints: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::fields_path(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetFieldsPath<S>> where <S as gqlift_build::compiler_builder::State>::FieldsPath: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::introspection(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetIntrospection<S>> where <S as gqlift_build::compiler_builder::State>::Introspection: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_authorize_field(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetAuthorizeField<S>> where <S as gqlift_build::compiler_builder::State>::AuthorizeField: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_contract_operations(self, core::option::Option<alloc::vec::Vec<alloc::string::String>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetContractOperations<S>> where <S as gqlift_build::compiler_builder::State>::ContractOperations: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_endpoints(self, core::option::Option<alloc::vec::Vec<gqlift_build::endpoints::Endpoint>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetEndpoints<S>> where <S as gqlift_build::compiler_builder::State>::Endpoints: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_fields_path(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetFieldsPath<S>> where <S as gqlift_build::compiler_builder::State>::FieldsPath: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_introspection(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetIntrospection<S>> where <S as gqlift_build::compiler_builder::State>::Introspection: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_contracts(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationContracts<S>> where <S as gqlift_build::compiler_builder::State>::OperationContracts: bon::builder_state::IsUnset
 pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_directives(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationDirectives<S>> where <S as gqlift_build::compiler_builder::State>::OperationDirectives: bon::builder_state::IsUnset

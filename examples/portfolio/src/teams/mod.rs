@@ -40,5 +40,5 @@ impl query::groups::Teams for Api {
 }
 
 impl objects::Team for Api {
-    team::fields!(in crate::schema; id, name);
+    team::fields!(id, name);
 }

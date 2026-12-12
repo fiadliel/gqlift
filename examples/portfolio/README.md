@@ -30,9 +30,9 @@ the process restores the sample data.
    [Teams](src/teams/mod.rs) fetches Research and Systems together.
    [The tests](src/tests.rs) check both batches on two successive requests.
 
-Each adapter imports individual generated modules. In that layout, use
-`project::fields!(in crate::schema; id, title)` to give the macro an explicit
-path. The short form assumes `schema` is in scope.
+The build script sets `.fields_path("crate::schema")` once. Each adapter can
+then import only the object modules it uses and write
+`project::fields!(id, title)` without bringing `schema` into scope.
 
 ## Where the rules live
 

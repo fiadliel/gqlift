@@ -116,7 +116,7 @@ impl core_schema::objects::Query for Api {
 }
 
 impl core_schema::objects::Item for Api {
-    local_fields::objects::item::fields!(in crate::local_fields; id, title);
+    local_fields::objects::item::fields!(id, title);
 
     async fn resolve_score<'a>(
         &'a self,

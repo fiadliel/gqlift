@@ -37,7 +37,7 @@ impl mutation::groups::Projects for Api {
 }
 
 impl objects::Project for Api {
-    project::fields!(in crate::schema; id, title);
+    project::fields!(id, title);
 
     async fn resolve_lead(&self, cx: project::Lead<'_, Self>) -> gqlift::Result<Self::ModelPerson> {
         Ok(cx.loaders.people.load_ref(cx.parent.lead_id).await?)

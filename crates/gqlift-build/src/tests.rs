@@ -2506,3 +2506,42 @@ fn schema_groups_validate_names_and_fingerprint_assignments() {
         fingerprint(&generate("Projects").unwrap())
     );
 }
+
+#[test]
+fn fields_path_is_crate_relative_and_parsing_is_shared() {
+    for invalid in [
+        "",
+        "bindings",
+        "::other::schema",
+        "super::schema",
+        "crate::super",
+        "crate::gen",
+        "crate::schema<T>",
+    ] {
+        assert_matches!(
+            helpers_path(invalid).map(|_| ()),
+            Err(Error::Config {
+                source: ConfigError::InvalidFieldsPath { .. }
+            })
+        );
+    }
+    let file = generate_file_options()
+        .schema(vec![(
+            Path::new("schema.graphql"),
+            "type Query { a: A b: B } type A { n: Int } type B { s: String }".into(),
+        )])
+        .operations(vec![])
+        .fields_path("crate::app::bindings")
+        .call()
+        .unwrap();
+    let code = prettyplease::unparse(&file);
+    assert_eq!(
+        code.matches("macro_rules! __gqlift_parse_fields").count(),
+        1
+    );
+    assert_eq!(code.matches("macro_rules! __gqlift_fields").count(), 2);
+    assert!(
+        code.replace(char::is_whitespace, "")
+            .contains("crate::app::bindings::objects::a::fields!")
+    );
+}

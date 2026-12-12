@@ -17,6 +17,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.operations(path)` or `.operation_files(paths)` | Path or iterable of paths | None | Named operations and shared fragments compiled into `schema::operations::*`. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
 | `.split_files(bool)` | `bool` | `false` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
+| `.fields_path(path)` | Crate-relative Rust module path | `schema` in scope | Bind the short form of [`fields!`](#fields-macro) to the local module containing the generated output. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
@@ -277,8 +278,19 @@ directive view in `directives()` alongside other schema directives.
 Invoke `schema::objects::person::fields!(...)` inside
 `impl schema::objects::Person for Api`. Entries use snake-case GraphQL field
 names. The macro is available within the crate that includes the schema.
-Import the generated module as `schema`, or specify its path with
-`fields!(in crate::bindings; id, display_name = name)`.
+By default, the short form looks up `schema` in the caller's scope.
+
+For resolvers spread across modules, set `.fields_path("crate::schema")`
+on the compiler once. A module can then import just
+`use crate::schema::objects::person;` and write
+`person::fields!(id, display_name = name)`. For nested bindings, use the
+full path such as `crate::app::schema`. When using `.schema_module(...)`,
+point `.fields_path(...)` at the local module that includes the shard.
+
+A single call can override the configured path with
+`fields!(in crate::bindings; id, display_name = name)`. If you include the
+same generated output in several modules, leave `.fields_path(...)` unset
+and use the local `schema` name or an explicit path at each call site.
 
 | Entry | Behavior |
 | --- | --- |

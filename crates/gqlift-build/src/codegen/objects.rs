@@ -186,7 +186,7 @@ impl<'a> Emitter<'a> {
         let helpers = if object_info.root || builtin_owner {
             TokenStream::new()
         } else {
-            helpers::fields(schema, owner)
+            helpers::fields(schema, owner, self.analysis.options.fields_path)
         };
         let docs = format!("Resolvers for the GraphQL object `{owner}`.");
         let diagnostic =
@@ -283,7 +283,8 @@ impl<'a> Emitter<'a> {
             .has_default(owner)
             .then(|| quote!(pub use super::__gqlift_schema::objects::#object;));
         let groups = (!self.analysis.groups.names(owner).is_empty()).then(|| quote!(groups,));
-        let helpers = (!object_info.root).then(|| helpers::fields(schema, owner));
+        let helpers = (!object_info.root)
+            .then(|| helpers::fields(schema, owner, self.analysis.options.fields_path));
         let body = quote! {
             pub use super::super::__gqlift_schema::objects::#module::{
                 #groups

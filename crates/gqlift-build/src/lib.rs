@@ -220,6 +220,14 @@ pub enum ConfigError {
         #[snafu(source)]
         reason: ScalarBindingReason,
     },
+    /// The configured `fields!` path must resolve independently of the call site.
+    #[snafu(display(
+        "Invalid fields_path {path:?}. Use a crate-relative module path such as `crate::app::schema`."
+    ))]
+    InvalidFieldsPath {
+        /// Rejected Rust module path.
+        path: String,
+    },
     /// `schema_module` is not a syntactically valid Rust module path.
     #[snafu(display("Invalid Rust schema module path {path:?}."))]
     InvalidSchemaModule {
@@ -524,6 +532,7 @@ impl ConfigError {
             Self::MissingOutDir => "missing_out_dir",
             Self::MissingOperation { .. } => "registered_operation_missing",
             Self::ScalarBinding { .. } => "scalar_binding",
+            Self::InvalidFieldsPath { .. } => "invalid_fields_path",
             Self::InvalidSchemaModule { .. } => "invalid_schema_module",
             Self::SchemaModuleRequiresOperations => "schema_module_requires_operations",
         }
@@ -677,6 +686,13 @@ pub struct Compiler {
     /// `Schema::allow_introspection` method.
     #[builder(default = true)]
     introspection: bool,
+    /// Crate-relative path of the module containing this output. Used by the
+    /// short form of `fields!` in every resolver module. For example, set
+    /// `.fields_path("crate::schema")` to avoid importing `schema` at each call site.
+    /// Without this setting, the macro looks up `schema` in the caller's scope.
+    /// For an operation shard, point to the local shard containing the macros.
+    #[builder(into)]
+    fields_path: Option<String>,
     /// Import generated schema contracts (`Schema`, `objects`, `inputs`, `enums`,
     /// `scalars`, `unions`, `interfaces`, `directives`) from another Rust module
     /// instead of re-emitting them.
@@ -828,6 +844,7 @@ impl Compiler {
             .scalars(&self.scalars)
             .instrumented_resolvers(&self.instrumented_resolvers)
             .lookahead_fields(&self.lookahead_fields)
+            .maybe_fields_path(self.fields_path.as_deref())
             .maybe_schema_module(self.schema_module.as_deref())
             .call()?;
         files::write(&output, file, self.split_files)
@@ -947,6 +964,30 @@ fn generate_options(
     Ok(prettyplease::unparse(&file))
 }
 
+fn helpers_path(path: &str) -> Result<syn::Path, Error> {
+    use syn::parse::Parser;
+
+    // A configured path must resolve identically in every resolver module.
+    syn::Path::parse_mod_style
+        .parse_str(path)
+        .ok()
+        .filter(|module| {
+            module.leading_colon.is_none()
+                && module.segments[0].ident == "crate"
+                && module
+                    .segments
+                    .iter()
+                    .skip(1)
+                    .all(|s| codegen::is_rust_identifier(&s.ident.to_string()))
+        })
+        .ok_or_else(|| {
+            ConfigError::InvalidFieldsPath {
+                path: path.to_owned(),
+            }
+            .into()
+        })
+}
+
 #[bon::builder]
 fn generate_file_options(
     #[builder(default)] schema_groups: &[(String, PathBuf)],
@@ -962,8 +1003,13 @@ fn generate_file_options(
     #[builder(default)] scalars: &[(String, String)],
     #[builder(default)] instrumented_resolvers: &[String],
     #[builder(default)] lookahead_fields: &[String],
+    fields_path: Option<&str>,
     schema_module: Option<&str>,
 ) -> Result<syn::File, Error> {
+    let fields_path = fields_path
+        .map(helpers_path)
+        .transpose()?
+        .unwrap_or_else(|| syn::parse_quote!(schema));
     let schema_module = schema_module
         .map(|path| {
             syn::parse_str::<syn::Path>(path).map_err(|source| {
@@ -997,6 +1043,7 @@ fn generate_file_options(
             scalar_bindings: scalars,
             requested_resolvers: instrumented_resolvers,
             lookahead_fields,
+            fields_path: &fields_path,
             schema_module: schema_module.as_ref(),
         },
     )

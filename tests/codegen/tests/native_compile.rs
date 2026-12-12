@@ -318,6 +318,29 @@ fn native_builders_require_fields_without_defaults_at_compile_time() {
     }
 }
 
+// The fixture is compiled as lib.rs. A generated-code span with a secondary
+// expansion note at the macro call would send editors to the wrong file.
+fn assert_field_span(error: &serde_json::Value, field: &str) {
+    let span = error["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|span| span["is_primary"] == true)
+        .unwrap();
+    assert_eq!(span["file_name"], "lib.rs", "{span}");
+    let line = &span["text"][0];
+    let start = usize::try_from(line["highlight_start"].as_u64().unwrap()).unwrap() - 1;
+    let end = usize::try_from(line["highlight_end"].as_u64().unwrap()).unwrap() - 1;
+    let highlighted: String = line["text"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .skip(start)
+        .take(end - start)
+        .collect();
+    assert_eq!(highlighted, field, "{span}");
+}
+
 #[test]
 #[allow(
     clippy::unnecessary_debug_formatting,
@@ -345,6 +368,7 @@ fn field_typos_suggest_the_resolver_without_a_missing_method_error() {
             "{}",
             output.diagnostics,
         );
+        assert_field_span(&output.errors[0], typo);
         assert!(
             !output.diagnostics.contains("E0046"),
             "{}",
@@ -402,15 +426,16 @@ fn field_evolution_reports_each_invalid_entry_once() {
             "{}",
             output.diagnostics
         );
-        for message in expected {
-            assert!(
-                output
-                    .errors
-                    .iter()
-                    .any(|error| error["message"].as_str().unwrap().contains(message)),
-                "{}",
-                output.diagnostics
-            );
+        for (field, message) in ["lookup", "child", "children", "badge"]
+            .into_iter()
+            .zip(expected)
+        {
+            let error = output
+                .errors
+                .iter()
+                .find(|error| error["message"].as_str().unwrap().contains(message))
+                .unwrap_or_else(|| panic!("{}", output.diagnostics));
+            assert_field_span(error, field);
         }
     }
 }
@@ -439,6 +464,11 @@ fn field_helpers_distinguish_typos_and_invalid_entries() {
             "unknown_field",
             "disply_name = name",
             "`fields!(disply_name)`: `Person` has no field `disply_name`. Did you mean `display_name`?",
+        ),
+        (
+            "argument_field_typo",
+            "lokup = name",
+            "Did you mean `lookup`?",
         ),
         (
             "graphql_field_spelling",
@@ -482,6 +512,11 @@ fn field_helpers_distinguish_typos_and_invalid_entries() {
         ),
         ("malformed_entry", "id =", "Invalid fields! entry"),
         (
+            "malformed_second",
+            "id, child => clone",
+            "Invalid fields! entry",
+        ),
+        (
             "projection_expression",
             "id => |p| p.id.clone()",
             "Invalid fields! entry",
@@ -493,6 +528,16 @@ fn field_helpers_distinguish_typos_and_invalid_entries() {
         let diagnostics = &output.diagnostics;
         let errors = &output.errors;
         assert_eq!(errors.len(), 1, "{name}: {diagnostics}");
+        if expected != "mismatched types" {
+            let field = entries
+                .rsplit(", ")
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap();
+            assert_field_span(&errors[0], field);
+        }
         assert!(
             errors[0]["message"].as_str().unwrap().contains(expected),
             "{name}: {diagnostics}"

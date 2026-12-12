@@ -3,6 +3,7 @@
 fn main() {
     gqlift_build::Compiler::builder()
         .schema("schema.graphql")
+        .fields_path("crate::schema")
         .schema_group("People", "src/people/schema.graphql")
         .schema_group("Teams", "src/teams/schema.graphql")
         .schema_group("Projects", "src/projects/schema.graphql")

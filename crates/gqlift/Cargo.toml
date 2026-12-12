@@ -22,6 +22,7 @@ opentelemetry = ["dep:opentelemetry"]
 fastrace = ["dep:fastrace"]
 
 [dependencies]
+gqlift-macros = { path = "../gqlift-macros" }
 gqlift-frontend = { path = "../gqlift-frontend", optional = true }
 apollo-compiler = { workspace = true, optional = true }
 strsim = { version = "0.11", optional = true }

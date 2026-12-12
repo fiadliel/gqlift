@@ -1649,6 +1649,7 @@ dependencies = [
  "futures-util",
  "gqlift-frontend",
  "gqlift-loader",
+ "gqlift-macros",
  "itoa",
  "jiff 1.0.3",
  "json-escape-simd",
@@ -1900,6 +1901,10 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "gqlift-macros"
+version = "0.1.0"
 
 [[package]]
 name = "gqlift-mcp"

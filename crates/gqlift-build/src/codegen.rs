@@ -349,6 +349,7 @@ pub(super) struct Options<'a> {
     pub scalar_bindings: &'a [(String, String)],
     pub requested_resolvers: &'a [String],
     pub lookahead_fields: &'a [String],
+    pub fields_path: &'a syn::Path,
     pub schema_module: Option<&'a syn::Path>,
 }
 
@@ -866,6 +867,7 @@ pub(super) fn generate(
         &mut shared_leaf_helpers,
         &mut shared_response_helpers,
     )?;
+    let parser = (!model_contracts.is_empty()).then(helpers::parser);
     let parts = GeneratedParts {
         introspection_metadata: analysis
             .emit_introspection
@@ -873,9 +875,13 @@ pub(super) fn generate(
             .transpose()?,
         model_contracts,
         object_traits,
-        object_contracts: object_contracts
+        object_contracts: parser
             .into_iter()
-            .map(|object| object.finish(&mut shared_leaf_helpers))
+            .chain(
+                object_contracts
+                    .into_iter()
+                    .map(|object| object.finish(&mut shared_leaf_helpers)),
+            )
             .collect(),
         shared_response_helpers: shared_response_helpers.definitions(),
         operation_modules,

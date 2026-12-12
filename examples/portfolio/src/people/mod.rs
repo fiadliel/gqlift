@@ -50,7 +50,7 @@ impl query::groups::People for Api {
 }
 
 impl objects::Person for Api {
-    person::fields!(in crate::schema; id, name);
+    person::fields!(id, name);
 
     async fn resolve_team(&self, cx: person::Team<'_, Self>) -> gqlift::Result<Self::ModelTeam> {
         Ok(cx.loaders.teams.load_ref(cx.parent.team_id).await?)
