@@ -51,7 +51,7 @@ pub use endpoint::{
     EndpointPolicyError, EndpointProblem, EndpointRegistrationError, EndpointRequest,
     EndpointResponse, EndpointRouter, endpoint_route,
 };
-use gqlift::{IntoResolverContext, execution::ExecutionBudget, schema::Executable};
+use gqlift::{IntoResolverContext, schema::Executable};
 use gqlift_server::{
     Resolver,
     http::{MediaType, Request as HttpRequest, Response as HttpResponse},
@@ -303,18 +303,10 @@ impl GraphqlRequest {
                     Err(error) => return error.into(),
                 };
                 let kind = operation.kind();
-                let context = context.into_resolver_context();
-                let budget = options
-                    .limits
-                    .filter(|_| context.options.budget.is_none())
-                    .map(ExecutionBudget::new);
-                let context = gqlift::BorrowedResolverContext {
-                    options: gqlift::execution::ExecutionOptions {
-                        budget: context.options.budget.or(budget.as_ref()),
-                        on_error: request.on_error,
-                    },
-                    ..context
-                };
+                let mut fallback = None;
+                let mut context =
+                    options.apply_limits(context.into_resolver_context(), &mut fallback);
+                context.options.on_error = request.on_error;
                 let mut output = Vec::new();
                 let result = operation
                     .run_into(api, context, &request.variables, &mut output)
@@ -346,7 +338,7 @@ impl GraphqlRequest {
             + Send,
     {
         let options = self.options();
-        let budget = options.limits.map(ExecutionBudget::new);
+        let budget = options.limits.map(gqlift::execution::ExecutionBudget::new);
         options
             .run(self.media, async {
                 let (operation, request) = match self.resolve(resolver, &options) {

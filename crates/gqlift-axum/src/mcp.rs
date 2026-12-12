@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
-use gqlift::{ResolverContext, execution::ExecutionBudget, execution::Serve};
+use gqlift::{IntoResolverContext, execution::Serve};
 use gqlift_mcp::{JsonRpcOutcome, McpServer, RequestMetadata};
 use serde_json::{Value, json};
 
@@ -408,51 +408,13 @@ impl McpRequest {
         &self.parts
     }
 
-    /// Execute this MCP JSON-RPC request against a shared [`McpServer`],
-    /// applying `RouteOptions::timeout` and `RouteOptions::limits` (which
-    /// default to `RouteOptions::default()` when no extension is attached).
-    pub async fn execute<A, C, L>(
+    /// Execute this MCP JSON-RPC request with the route timeout. An explicit
+    /// context budget overrides route limits and includes the tool reply envelope.
+    pub async fn execute<'a, A, C, L>(
         &self,
         server: &McpServer<A, C, L>,
         api: &A,
-        context: &ResolverContext<C, L>,
-    ) -> McpResponse
-    where
-        A: Sync + 'static,
-        C: Send + Sync + 'static,
-        L: Serve<C> + Send + Sync + 'static,
-    {
-        let options = RouteOptions::from_extensions(&self.parts.extensions);
-        let budget = options.limits.map(ExecutionBudget::new);
-        self.run_with_options(server, api, context, budget.as_ref(), &options)
-            .await
-    }
-
-    /// Execute this MCP JSON-RPC request with an explicit caller-owned execution budget.
-    pub async fn execute_budgeted<A, C, L>(
-        &self,
-        server: &McpServer<A, C, L>,
-        api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
-    ) -> McpResponse
-    where
-        A: Sync + 'static,
-        C: Send + Sync + 'static,
-        L: Serve<C> + Send + Sync + 'static,
-    {
-        let options = RouteOptions::from_extensions(&self.parts.extensions);
-        self.run_with_options(server, api, context, budget, &options)
-            .await
-    }
-
-    async fn run_with_options<A, C, L>(
-        &self,
-        server: &McpServer<A, C, L>,
-        api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
-        options: &RouteOptions,
+        context: impl IntoResolverContext<'a, C, L>,
     ) -> McpResponse
     where
         A: Sync + 'static,
@@ -494,9 +456,12 @@ impl McpRequest {
             name,
         };
 
+        let options = RouteOptions::from_extensions(&self.parts.extensions);
+        let mut fallback = None;
+        let context = options.apply_limits(context.into_resolver_context(), &mut fallback);
         match options
             .run_with_timeout(
-                server.encode_jsonrpc_with_metadata(&self.body, &metadata, api, context, budget),
+                server.encode_jsonrpc_with_metadata(&self.body, &metadata, api, context),
             )
             .await
         {

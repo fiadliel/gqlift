@@ -7,8 +7,8 @@ use std::{
 };
 
 use gqlift::{
-    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, execution::Serve,
-    input::parse_json,
+    BorrowedResolverContext, contract::ExecutionError, execution::ExecutionBudget,
+    execution::Serve, input::parse_json,
 };
 use serde_json::{Value, json};
 
@@ -480,8 +480,7 @@ async fn handle_call_tool<A, C, L>(
     params: Params<'_>,
     metadata: &RequestMetadata<'_>,
     api: &A,
-    context: &ResolverContext<C, L>,
-    budget: Option<&ExecutionBudget>,
+    context: BorrowedResolverContext<'_, C, L>,
 ) -> Result<ToolOutput, JsonRpcOutcome>
 where
     A: Sync + 'static,
@@ -540,7 +539,7 @@ where
         ));
     };
     server
-        .call_tool(&name, &arguments, api, context, budget)
+        .call_tool(&name, &arguments, api, context)
         .await
         .map_err(|error| match error {
             CallError::UnknownTool { name } => {
@@ -552,7 +551,7 @@ where
                 "Invalid params: arguments must be a JSON object",
             ),
             CallError::Execution { source } => {
-                tool_value(id, format_execution_error(&source), budget)
+                tool_value(id, format_execution_error(&source), context.options.budget)
             }
         })
 }
@@ -562,8 +561,7 @@ pub(crate) async fn dispatch<A, C, L>(
     body: &[u8],
     metadata: &RequestMetadata<'_>,
     api: &A,
-    context: &ResolverContext<C, L>,
-    budget: Option<&ExecutionBudget>,
+    context: BorrowedResolverContext<'_, C, L>,
 ) -> Dispatch
 where
     A: Sync + 'static,
@@ -637,12 +635,10 @@ where
                 }),
             )
         }
-        "tools/call" => {
-            match handle_call_tool(server, &id, params, metadata, api, context, budget).await {
-                Ok(output) => return Dispatch::Tool { id, output },
-                Err(outcome) => outcome,
-            }
-        }
+        "tools/call" => match handle_call_tool(server, &id, params, metadata, api, context).await {
+            Ok(output) => return Dispatch::Tool { id, output },
+            Err(outcome) => outcome,
+        },
         other => protocol_error(
             &id,
             METHOD_NOT_FOUND_ERROR,

@@ -158,7 +158,7 @@ async fn observe(
     let api = Api::default();
     let context = ResolverContext::new((), ());
     let reply = match server
-        .handle_jsonrpc_with_metadata(body.as_bytes(), headers, &api, &context, None)
+        .handle_jsonrpc_with_metadata(body.as_bytes(), headers, &api, &context)
         .await
     {
         JsonRpcOutcome::Accepted => Reply::Accepted,
@@ -167,7 +167,7 @@ async fn observe(
     };
     let encoded_api = Api::default();
     let encoded = match server
-        .encode_jsonrpc_with_metadata(body.as_bytes(), headers, &encoded_api, &context, None)
+        .encode_jsonrpc_with_metadata(body.as_bytes(), headers, &encoded_api, &context)
         .await
     {
         JsonRpcOutcome::Accepted => Reply::Accepted,

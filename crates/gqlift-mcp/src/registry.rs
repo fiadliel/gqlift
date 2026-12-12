@@ -1,9 +1,8 @@
 use std::{collections::BTreeMap, future::Future, pin::Pin, time::Duration};
 
 use gqlift::{
-    ResolverContext,
+    BorrowedResolverContext, IntoResolverContext,
     contract::{Execute, ExecutionError, Projection},
-    execution::ExecutionBudget,
     execution::Serve,
     input::VariableValues,
 };
@@ -17,9 +16,8 @@ type ErasedCallFn<A, C, L> = Box<
     dyn for<'a> Fn(
             Option<&'a Projection>,
             &'a A,
-            &'a ResolverContext<C, L>,
+            BorrowedResolverContext<'a, C, L>,
             &'a Arguments<'a>,
-            Option<&'a ExecutionBudget>,
         )
             -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
         + Send
@@ -30,9 +28,8 @@ type ErasedCallFn<A, C, L> = Box<
 type ErasedCallFn<A, C, L> = for<'a> fn(
     Option<&'a Projection>,
     &'a A,
-    &'a ResolverContext<C, L>,
+    BorrowedResolverContext<'a, C, L>,
     &'a Arguments<'a>,
-    Option<&'a ExecutionBudget>,
 ) -> Pin<
     Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>,
 >;
@@ -127,9 +124,8 @@ where
         fn run<'a, A, C, L, O>(
             projection: Option<&'a Projection>,
             api: &'a A,
-            context: &'a ResolverContext<C, L>,
+            context: BorrowedResolverContext<'a, C, L>,
             arguments: &'a Arguments<'a>,
-            budget: Option<&'a ExecutionBudget>,
         ) -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
         where
             A: Sync + 'static,
@@ -144,11 +140,10 @@ where
                     gqlift::__gqlift_operation!(O::CONTRACT.kind, Some(O::CONTRACT.name), {
                         O::run_into(
                             api,
-                            gqlift::IntoResolverContext::into_resolver_context(context),
+                            context,
                             arguments,
                             gqlift::contract::EndpointEncoding::builder(&mut body)
                                 .maybe_projection(projection)
-                                .maybe_budget(budget)
                                 .build(),
                         )
                         .await
@@ -203,9 +198,9 @@ where
         O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>,
         O::Storage: 'static,
         F: for<'a> Fn(
-                &ResolverContext<C, L>,
+                BorrowedResolverContext<'_, C, L>,
                 O::OperationContext<'a>,
-            ) -> gqlift::Result<ResolverContext<C, L>>
+            ) -> gqlift::Result<gqlift::ResolverContext<C, L>>
             + Send
             + Sync
             + 'static,
@@ -217,29 +212,28 @@ where
             });
         }
         let context = std::sync::Arc::new(context);
-        let call: ErasedCallFn<A, C, L> =
-            Box::new(move |projection, api, base, arguments, budget| {
-                let context = std::sync::Arc::clone(&context);
-                Box::pin(async move {
-                    let mut body = Vec::new();
-                    let encoded = O::run_into_with_context(
-                        api,
-                        arguments,
-                        gqlift::contract::EndpointEncoding::builder(&mut body)
-                            .maybe_projection(projection)
-                            .maybe_budget(budget)
-                            .build(),
-                        |operation| context(base, operation),
-                    )
-                    .await?;
-                    Ok(ToolOutput {
-                        body,
-                        cache_policy: encoded.cache_policy,
-                        typename: encoded.typename,
-                        is_null: encoded.is_null,
-                    })
+        let call: ErasedCallFn<A, C, L> = Box::new(move |projection, api, base, arguments| {
+            let context = std::sync::Arc::clone(&context);
+            Box::pin(async move {
+                let mut body = Vec::new();
+                let encoded = O::run_into_with_context(
+                    api,
+                    arguments,
+                    base.options,
+                    gqlift::contract::EndpointEncoding::builder(&mut body)
+                        .maybe_projection(projection)
+                        .build(),
+                    |operation| context(base, operation),
+                )
+                .await?;
+                Ok(ToolOutput {
+                    body,
+                    cache_policy: encoded.cache_policy,
+                    typename: encoded.typename,
+                    is_null: encoded.is_null,
                 })
-            });
+            })
+        });
         self.tools.insert(
             definition.name.clone(),
             RegisteredTool {
@@ -283,18 +277,18 @@ where
 
     /// Execute a registered tool directly without JSON-RPC framing.
     ///
+    /// Use `context.with_budget(&budget)` to bound execution and raw output.
     /// Pass a borrowed [`gqlift_server::JsonVariables`] or an application-owned
     /// [`serde_json::Value`]. The operation applies endpoint input rules to both.
     ///
     /// # Errors
     /// Returns unknown-tool, invalid-arguments, or execution diagnostics.
-    pub async fn call_tool(
+    pub async fn call_tool<'a>(
         &self,
         name: &str,
         arguments: &dyn VariableValues,
         api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
+        context: impl IntoResolverContext<'a, C, L>,
     ) -> Result<ToolOutput, CallError> {
         let Some(tool) = self.tools.get(name) else {
             return Err(CallError::UnknownTool {
@@ -302,8 +296,13 @@ where
             });
         };
         let arguments = Arguments::new(arguments, tool.index.as_ref())?;
-        let output =
-            (tool.call)(tool.projection.as_ref(), api, context, &arguments, budget).await?;
+        let output = (tool.call)(
+            tool.projection.as_ref(),
+            api,
+            context.into_resolver_context(),
+            &arguments,
+        )
+        .await?;
         Ok(output)
     }
 
@@ -312,55 +311,46 @@ where
     ///
     /// Supports `server/discover`, `ping`, `tools/list`, `tools/call`,
     /// notifications, and client JSON-RPC responses.
-    pub async fn handle_jsonrpc(
+    pub async fn handle_jsonrpc<'a>(
         &self,
         body: &[u8],
         api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
+        context: impl IntoResolverContext<'a, C, L>,
     ) -> JsonRpcOutcome {
-        protocol::dispatch(
-            self,
-            body,
-            &RequestMetadata::default(),
-            api,
-            context,
-            budget,
-        )
-        .await
-        .into_value(budget)
+        self.handle_jsonrpc_with_metadata(body, &RequestMetadata::default(), api, context)
+            .await
     }
 
     /// Handle one stateless MCP `2026-07-28` JSON-RPC 2.0 message while
     /// validating transport-supplied metadata headers (`MCP-Protocol-Version`,
     /// `Mcp-Method`, `Mcp-Name`) against the JSON-RPC payload.
-    pub async fn handle_jsonrpc_with_metadata(
+    pub async fn handle_jsonrpc_with_metadata<'a>(
         &self,
         body: &[u8],
         metadata: &RequestMetadata<'_>,
         api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
+        context: impl IntoResolverContext<'a, C, L>,
     ) -> JsonRpcOutcome {
-        protocol::dispatch(self, body, metadata, api, context, budget)
+        let context = context.into_resolver_context();
+        protocol::dispatch(self, body, metadata, api, context)
             .await
-            .into_value(budget)
+            .into_value(context.options.budget)
     }
 
     /// Dispatch with transport metadata and encode response bodies as UTF-8 JSON.
     /// Protocol errors remain inspectable for HTTP status selection. Successful
     /// tools retain the original validated JSON spelling in structured content,
     /// including member order, duplicate keys and number tokens.
-    pub async fn encode_jsonrpc_with_metadata(
+    pub async fn encode_jsonrpc_with_metadata<'a>(
         &self,
         body: &[u8],
         metadata: &RequestMetadata<'_>,
         api: &A,
-        context: &ResolverContext<C, L>,
-        budget: Option<&ExecutionBudget>,
+        context: impl IntoResolverContext<'a, C, L>,
     ) -> JsonRpcOutcome<Vec<u8>> {
-        protocol::dispatch(self, body, metadata, api, context, budget)
+        let context = context.into_resolver_context();
+        protocol::dispatch(self, body, metadata, api, context)
             .await
-            .into_bytes(budget)
+            .into_bytes(context.options.budget)
     }
 }

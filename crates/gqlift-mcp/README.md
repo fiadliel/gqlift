@@ -49,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let context = ResolverContext::empty();
     let arguments = serde_json::json!({"name": "Ada"});
     let output =
-        futures::executor::block_on(mcp.call_tool("greet", &arguments, &Api, &context, None))?;
+        futures::executor::block_on(mcp.call_tool("greet", &arguments, &Api, &context))?;
     assert_eq!(
         serde_json::from_slice::<String>(&output.body)?,
         "Hello, Ada!"

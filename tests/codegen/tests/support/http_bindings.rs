@@ -747,7 +747,7 @@ fn endpoint_runner_applies_operation_budgets_before_projecting() {
         .project("result")
         .unwrap();
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
-    let error = block_on(endpoint.run(&Api, &context).budget(&budget).call()).unwrap_err();
+    let error = block_on(endpoint.run(&Api, context.with_budget(&budget)).call()).unwrap_err();
     let ExecutionError::Fields { errors } = error else {
         panic!("{error:?}")
     };

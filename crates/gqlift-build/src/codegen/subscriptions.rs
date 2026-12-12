@@ -372,7 +372,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                     ) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
                         #event_execution
                         let mut body = Vec::new();
-                        response.encode_endpoint_into(::gqlift::contract::EndpointEncoding::builder(&mut body).maybe_projection(self.projection.as_ref()).maybe_budget(budget).build())
+                        response.encode_endpoint_into(::gqlift::contract::EndpointEncoding::builder(&mut body).maybe_projection(self.projection.as_ref()).maybe_encoding_budget(budget).build())
                             .map_err(|source| ::gqlift::subscription::Error::Endpoint { source })?;
                         Ok(::gqlift::subscription::EncodedResponse { body, status: ::gqlift::operation::ExecutionStatus::Success })
                     }

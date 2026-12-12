@@ -26,7 +26,7 @@ async fn rpc(
         }
     }
     let JsonRpcOutcome::Response(response) = mcp
-        .handle_jsonrpc(body.to_string().as_bytes(), api, context, None)
+        .handle_jsonrpc(body.to_string().as_bytes(), api, context)
         .await
     else {
         panic!("expected JSON-RPC response");

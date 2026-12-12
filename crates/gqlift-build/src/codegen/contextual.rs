@@ -82,16 +82,15 @@ pub(super) fn endpoint_bridge(bounds: &TokenStream, has_inputs: bool) -> TokenSt
     quote! {
         impl<A: #bounds> ::gqlift::contract::ContextualExecute<A> for Op {
             type OperationContext<'a> = super::super::OperationContext<'a>;
-            async fn run_into_with_context<F>(api: &A, variables: &(impl ::gqlift::contract::EndpointInput + ?Sized), encoding: ::gqlift::contract::EndpointEncoding<'_>, context: F)
+            async fn run_into_with_context<F>(api: &A, variables: &(impl ::gqlift::contract::EndpointInput + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, encoding: ::gqlift::contract::EndpointEncoding<'_>, context: F)
                 -> Result<::gqlift::contract::EncodedEndpoint, ::gqlift::contract::ExecutionError>
             where A::Request: Send, A::Loaders: Send,
                 F: for<'input> FnOnce(Self::OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<Self::Request, Self::Loaders>> + Send,
             {
                 #bind decode_endpoint(variables).map_err(|source| ::gqlift::contract::ExecutionError::Input { source })?;
                 let context = context(#operation).map_err(|source| ::gqlift::contract::ExecutionError::Request { source })?;
-                let context = ::gqlift::IntoResolverContext::into_resolver_context(&context);
                 let mut storage = Storage::default();
-                let response = __gqlift_execute(api, context, encoding.budget, #input &mut storage).await;
+                let response = execute(api, context.with_options(options), #input &mut storage).await;
                 response.encode_endpoint_into(encoding)
             }
         }

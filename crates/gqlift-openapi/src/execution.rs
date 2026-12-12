@@ -3,7 +3,6 @@
 use gqlift::{
     CachePolicy, IntoResolverContext,
     contract::{EncodedEndpoint, Execute, OperationType},
-    execution::ExecutionBudget,
     input::VariableValues,
 };
 
@@ -138,8 +137,8 @@ impl<O: OperationType> Endpoint<O> {
     }
     /// Bind HTTP inputs, execute with temporary storage, and return owned JSON.
     ///
-    /// Configure URL-decoded `path` and `query` pairs, an optional JSON `body`,
-    /// and an optional execution `budget`, then `.call().await`. Preserve repeated
+    /// Pass `context.with_budget(&budget)` for a caller-owned budget. Configure
+    /// URL-decoded `path` and `query` pairs and optional JSON `body`, then `.call().await`. Preserve repeated
     /// query keys. Missing sources are empty, so operation defaults still apply.
     /// The endpoint owns projection selection and rejects errors anywhere in the
     /// operation, including outside the projected field.
@@ -158,7 +157,6 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
-        budget: Option<&'a ExecutionBudget>,
     ) -> impl Future<Output = Result<EndpointOutput, ExecutionError>> + Send + 'a
     where
         O: Execute<A>,
@@ -175,7 +173,6 @@ impl<O: OperationType> Endpoint<O> {
                 .path(path)
                 .query(query)
                 .maybe_body(body)
-                .maybe_budget(budget)
                 .fields(&mut fields)
                 .call()
                 .await?;
@@ -203,7 +200,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
-        budget: Option<&'a ExecutionBudget>,
+        #[builder(default)] options: gqlift::execution::ExecutionOptions<'a>,
     ) -> Result<EndpointOutput, ExecutionError>
     where
         O: gqlift::contract::ContextualExecute<A>,
@@ -225,9 +222,9 @@ impl<O: OperationType> Endpoint<O> {
         let encoded = O::run_into_with_context(
             api,
             &variables.provider,
+            options,
             gqlift::contract::EndpointEncoding::builder(&mut body)
                 .maybe_projection(self.projection.as_ref())
-                .maybe_budget(budget)
                 .fields(&mut fields)
                 .build(),
             context,
@@ -262,7 +259,6 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
         body: Option<&'a dyn VariableValues>,
-        budget: Option<&'a ExecutionBudget>,
         fields: Option<&'a mut gqlift::contract::ResponseFieldValues>,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
     where
@@ -284,7 +280,6 @@ impl<O: OperationType> Endpoint<O> {
                     &variables.provider,
                     gqlift::contract::EndpointEncoding::builder(output)
                         .maybe_projection(self.projection.as_ref())
-                        .maybe_budget(budget)
                         .maybe_fields(fields)
                         .build(),
                 )

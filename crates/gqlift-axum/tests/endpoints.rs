@@ -294,7 +294,7 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
     )]
     fn run_into<'a>(
         api: &'a Api,
-        _: gqlift::BorrowedResolverContext<'a, (), ()>,
+        context: gqlift::BorrowedResolverContext<'a, (), ()>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: gqlift::contract::EndpointEncoding<'a>,
     ) -> impl Future<Output = Result<gqlift::contract::EncodedEndpoint, ExecutionError>> + Send + 'a
@@ -304,7 +304,8 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
         Self::Loaders: 'a,
         Self::Storage: 'a,
     {
-        let gqlift::contract::EndpointEncoding { output, budget, .. } = encoding;
+        let budget = context.options.budget;
+        let output = encoding.output;
         async move {
             variables
                 .validate_for(Self::CONTRACT.variables)
@@ -1333,7 +1334,7 @@ async fn explicit_budget_overrides_limits_and_head_preserves_headers() {
         let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[]).unwrap();
         let context: ResolverContext = ResolverContext::default();
         request
-            .execute_budgeted(&endpoint, &state.0, &context, &state.1)
+            .execute(&endpoint, &state.0, context.with_budget(&state.1))
             .await
     }
     let state = Arc::new((

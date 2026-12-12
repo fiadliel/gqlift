@@ -274,6 +274,12 @@ Enable `gqlift-axum` with `features = ["openapi"]`.
 | `endpoint_route` | Fixed routes without an OpenAPI document registry, keeping policy-formatted `405` and explicit `PUT`/`PATCH`/`DELETE` opt-in. |
 | `Endpoint::run` / `run_into` | Non-Axum adapters or direct tests. |
 
+Pass `context.with_budget(&budget)` to `Endpoint::run`, `Endpoint::run_into`,
+`EndpointRequest::run`, or `EndpointRequest::execute` to track execution and
+projected response bytes. An explicit budget overrides `RouteOptions::limits`.
+The route timeout still applies. For `Endpoint::run_with_context`, set the
+budget through the builder's `.options(ExecutionOptions::builder().budget(&budget).build())`.
+
 Registering routes and OpenAPI together with `EndpointRouter`:
 
 <!-- snippet: openapi-registration -->

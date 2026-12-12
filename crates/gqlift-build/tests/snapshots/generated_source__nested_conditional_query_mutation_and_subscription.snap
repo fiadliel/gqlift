@@ -2705,33 +2705,6 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
                 ),
             )
         }
-        fn __gqlift_execute<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            inputs: &'a Inputs<'a>,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<'a, Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let budget = budget.or(context.options.budget);
-            let work = ::gqlift::wiring::drive_with(
-                move || ::gqlift::execution::optional_query(
-                    budget,
-                    __gqlift_work::<A>(api, context, budget, inputs, storage),
-                ),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
-        }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
@@ -2749,7 +2722,16 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
             A::Loaders: 'a,
         {
             let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::None, inputs, storage)
+            let budget = context.options.budget;
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, inputs, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Bind variables, execute, and return an owned encoded response.
         /// Temporary inputs and model storage are released before returning.
@@ -3023,32 +3005,6 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
                 ),
             )
         }
-        fn __gqlift_execute<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<'a, Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let budget = budget.or(context.options.budget);
-            let work = ::gqlift::wiring::drive_with(
-                move || ::gqlift::execution::optional_query(
-                    budget,
-                    __gqlift_work::<A>(api, context, budget, storage),
-                ),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
-        }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
@@ -3065,7 +3021,16 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
             A::Loaders: 'a,
         {
             let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::None, storage)
+            let budget = context.options.budget;
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Bind variables, execute, and return an owned encoded response.
         /// Temporary inputs and model storage are released before returning.
@@ -3712,30 +3677,6 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                 ),
             )
         }
-        fn __gqlift_execute<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Mutation,
-        >(
-            api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            inputs: &'a Inputs<'a>,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<'a, Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let budget = budget.or(context.options.budget);
-            let work = ::gqlift::wiring::drive_with(
-                move || __gqlift_work::<A>(api, context, budget, inputs, storage),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
-        }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
@@ -3753,7 +3694,13 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             A::Loaders: 'a,
         {
             let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::None, inputs, storage)
+            let budget = context.options.budget;
+            let work = ::gqlift::wiring::drive_with(
+                move || __gqlift_work::<A>(api, context, budget, inputs, storage),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Bind variables, execute, and return an owned encoded response.
         /// Temporary inputs and model storage are released before returning.
@@ -4074,34 +4021,6 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                 ),
             )
         }
-        fn __gqlift_execute<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Subscription,
-        >(
-            api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            event: ::gqlift::Result<::std::option::Option<A::ModelItem>>,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<'a, Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let event = event.map(__gqlift_prepare_value::<A>);
-            let budget = budget.or(context.options.budget);
-            let work = ::gqlift::wiring::drive_with(
-                move || ::gqlift::execution::optional_query(
-                    budget,
-                    __gqlift_work::<A>(api, context, budget, event, storage),
-                ),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
-        }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute_event<
             'a,
@@ -4119,7 +4038,17 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             A::Loaders: 'a,
         {
             let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::None, event, storage)
+            let event = event.map(__gqlift_prepare_value::<A>);
+            let budget = context.options.budget;
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, event, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         fn __gqlift_prepare_value<A: Schema>(
             value: ::std::option::Option<A::ModelItem>,

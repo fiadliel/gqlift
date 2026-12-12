@@ -68,6 +68,10 @@ responses set `Cache-Control: no-store`.
 
 ## Tool result budgets
 
+Pass `context.with_budget(&budget)` to `McpRequest::execute` or the direct
+`McpServer` execution methods to track a call. An explicit budget overrides
+`RouteOptions::limits`. The route timeout still applies.
+
 `max_response_bytes` applies to the complete JSON-RPC `tools/call` result,
 including the request ID, framing, `structuredContent`, and the separately
 escaped text copy. It also covers tool execution errors. The HTTP encoder

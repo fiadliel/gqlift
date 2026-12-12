@@ -95,9 +95,7 @@ fn width<const N: usize>(c: &mut Criterion) {
     let raw = format!("{{{fields}}}");
     let args: JsonVariables<'_> = serde_json::from_str(&raw).unwrap();
     c.bench_function(&format!("mcp-width/direct/{N}"), |b| {
-        b.iter(|| {
-            block_on(server.call_tool("Wide", black_box(&args), &api, &context, None)).unwrap()
-        });
+        b.iter(|| block_on(server.call_tool("Wide", black_box(&args), &api, &context)).unwrap());
     });
 
     for (case, shadow) in [("rpc", ""), ("duplicate", r#""arguments":false,"#)] {
@@ -106,8 +104,7 @@ fn width<const N: usize>(c: &mut Criterion) {
             shadow, r#""arguments":"#, &raw,
             r#","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#,
         ].concat();
-        let rpc =
-            || block_on(server.handle_jsonrpc(black_box(request.as_bytes()), &api, &context, None));
+        let rpc = || block_on(server.handle_jsonrpc(black_box(request.as_bytes()), &api, &context));
         let JsonRpcOutcome::Response(body) = rpc() else {
             panic!("failed to dispatch")
         };
@@ -138,7 +135,6 @@ fn output(c: &mut Criterion) {
                 &metadata,
                 &api,
                 &context,
-                None,
             )) else {
                 panic!("failed to dispatch")
             };
@@ -150,7 +146,6 @@ fn output(c: &mut Criterion) {
                 &metadata,
                 &api,
                 &context,
-                None,
             )) else {
                 panic!("failed to dispatch")
             };

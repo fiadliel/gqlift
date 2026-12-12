@@ -1159,7 +1159,7 @@ fn encode_endpoint_into_overflow_truncates_and_returns_execution_limit() {
     let error = response
         .encode_endpoint_into(
             crate::contract::EndpointEncoding::builder(&mut bytes)
-                .budget(&budget)
+                .encoding_budget(&budget)
                 .build(),
         )
         .unwrap_err();

@@ -1,7 +1,10 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use gqlift::execution::ExecutionLimits;
+use gqlift::{
+    BorrowedResolverContext,
+    execution::{ExecutionBudget, ExecutionLimits},
+};
 use gqlift_server::http::MediaType;
 
 use crate::GraphqlResponse;
@@ -56,7 +59,8 @@ pub struct RouteOptions {
     pub timeout: Option<Duration>,
     /// Resolver-call, returned-list-item, and response-byte maxima.
     /// Defaults to `Some(ExecutionLimits::default())`.
-    /// JSON and fixed endpoints get a fresh budget per request. SSE subscriptions
+    /// GraphQL JSON, fixed endpoints, and MCP get a fresh budget per request.
+    /// SSE subscriptions
     /// get a fresh budget per event and retry. An explicit request
     /// budget or `GraphqlSseRequest::with_limits` overrides this setting.
     #[builder(required, default = Some(ExecutionLimits::default()), into)]
@@ -108,6 +112,19 @@ impl Default for RouteOptions {
 }
 
 impl RouteOptions {
+    /// Keep a caller's budget, or borrow a fresh route budget for this request.
+    pub(crate) fn apply_limits<'a, C, L>(
+        &self,
+        mut context: BorrowedResolverContext<'a, C, L>,
+        fallback: &'a mut Option<ExecutionBudget>,
+    ) -> BorrowedResolverContext<'a, C, L> {
+        if context.options.budget.is_none() {
+            *fallback = self.limits.map(ExecutionBudget::new);
+            context.options.budget = fallback.as_ref();
+        }
+        context
+    }
+
     /// Default execution timeout applied when no explicit timeout is configured.
     pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 

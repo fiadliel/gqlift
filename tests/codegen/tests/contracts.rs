@@ -465,9 +465,8 @@ fn location_capture_respects_response_size_limits() {
     assert!(
         block_on(
             endpoint
-                .run_into(&Api, &context, &mut bytes)
+                .run_into(&Api, context.with_budget(&budget), &mut bytes)
                 .fields(&mut fields)
-                .budget(&budget)
                 .call()
         )
         .is_err()

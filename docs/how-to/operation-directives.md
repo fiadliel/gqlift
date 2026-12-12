@@ -123,9 +123,9 @@ The following entry points accept context factories:
 | `dynamic::run_with_context` and `dynamic::run_into_with_context` | Runs once after runtime plan input binding. |
 | `Resolved::run_with_context` and `Resolved::run_into_with_context` | Runs after input binding for the selected registered operation or runtime plan. |
 | `GraphqlRequest::execute_with_context` | Can access HTTP metadata. Route timeouts, execution budgets, and response policies apply. |
-| `Endpoint::run_with_context` | Uses the path, query, body, and execution budget configured through the builder. |
+| `Endpoint::run_with_context` | Uses the path, query, body, and execution options configured through the builder. |
 | `EndpointRequest::run_with_context` and `EndpointRequest::execute_with_context` | Can access HTTP metadata. Fixed-endpoint route policies apply. |
-| `McpServer::register_with_context(tool, factory)` | Receives the base transport context and typed operation, then returns resources for the tool call. |
+| `McpServer::register_with_context(tool, factory)` | Receives a borrowed base context and typed operation. The returned resources inherit the base execution options. |
 | Compiled `stream_with_context` and `dynamic::subscribe_with_context` | Receives the operation for subscription setup and each event. Returns a future that provides fresh resources each time. |
 
 For operations that return one response, factories run synchronously and can

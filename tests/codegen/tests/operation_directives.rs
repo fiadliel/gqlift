@@ -375,6 +375,8 @@ fn context_factory_runs_after_coercion_and_observes_resolver_values() {
 
 #[test]
 fn rest_and_mcp_factories_receive_typed_operation_directives() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits, ExecutionOptions};
+    let budget = ExecutionBudget::new(ExecutionLimits::default());
     let endpoint =
         gqlift_openapi::Endpoint::<schema::operations::read::Op>::new("/read", &[]).unwrap();
     let output = block_on(
@@ -386,9 +388,12 @@ fn rest_and_mcp_factories_receive_typed_operation_directives() {
                 );
                 Ok(ResolverContext::new(AtomicUsize::new(0), ()))
             })
+            .options(ExecutionOptions::builder().budget(&budget).build())
             .call(),
     )
     .unwrap();
+    assert!(budget.stats().resolver_calls > 0);
+    assert_eq!(budget.stats().response_bytes, output.body.len());
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&output.body).unwrap()["echo"],
         "Read:STRONG:first,variable:none:tag,consistency,tag,options"
@@ -404,7 +409,12 @@ fn rest_and_mcp_factories_receive_typed_operation_directives() {
         )
         .unwrap();
     let context = ResolverContext::new(AtomicUsize::new(0), ());
-    let output = block_on(server.call_tool("Read", &json!({}), &Api, &context, None)).unwrap();
+    let denied = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
+    assert!(
+        block_on(server.call_tool("Read", &json!({}), &Api, context.with_budget(&denied))).is_err()
+    );
+    assert!(denied.stats().stopped);
+    let output = block_on(server.call_tool("Read", &json!({}), &Api, &context)).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&output.body).unwrap()["echo"],
         "Read:STRONG:first,variable:none:tag,consistency,tag,options"

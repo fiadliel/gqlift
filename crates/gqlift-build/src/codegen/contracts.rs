@@ -580,14 +580,14 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
                     #run_bind ::gqlift::__gqlift_phase!("variable_coercion", decode_endpoint(variables))
                         .map_err(|source| ::gqlift::contract::ExecutionError::Input { source })?;
                     let mut storage = Storage::default();
-                    let response = __gqlift_execute(api, context, encoding.budget, #run_input &mut storage).await;
+                    let response = execute(api, context, #run_input &mut storage).await;
                     response.encode_endpoint_into(encoding)
                 }
             }
             fn execute<'a>(api: &'a A, context: ::gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>, inputs: &'a Self::Inputs<'a>, storage: &'a mut Self::Storage)
                 -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Self::Data<'a>>> + Send + 'a
                 where A: 'a, Self::Request: 'a, Self::Loaders: 'a, Self::Storage: 'a {
-                __gqlift_execute(api, context, ::std::option::Option::None, #input_arg storage)
+                execute(api, context, #input_arg storage)
             }
         }
     }

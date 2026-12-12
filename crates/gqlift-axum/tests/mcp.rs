@@ -230,7 +230,17 @@ async fn mcp_handler(State(state): State<AppState>, request: McpRequest) -> McpR
         .unwrap_or("anonymous")
         .to_owned();
     let context = ResolverContext::new(TestRequest { tenant }, ());
-    request.execute(&state.mcp, &state.api, &context).await
+    if let Some(budget) = request
+        .parts()
+        .extensions
+        .get::<Arc<gqlift::execution::ExecutionBudget>>()
+    {
+        request
+            .execute(&state.mcp, &state.api, context.with_budget(budget))
+            .await
+    } else {
+        request.execute(&state.mcp, &state.api, &context).await
+    }
 }
 
 fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<TestApi>) {
@@ -531,6 +541,46 @@ async fn errors_are_sanitized_and_http_guards_apply() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+#[tokio::test]
+async fn caller_budget_overrides_route_limits_for_the_entire_tool_reply() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    let limits = |bytes| ExecutionLimits::builder().max_response_bytes(bytes).build();
+    for (route, caller) in [(1, 4096), (4096, 64)] {
+        let budget = Arc::new(ExecutionBudget::new(limits(caller)));
+        let app = build_app(
+            Duration::ZERO,
+            RouteOptions::builder().limits(limits(route)).build(),
+        )
+        .layer(Extension(Arc::clone(&budget)));
+        let (status, reply) = post_mcp(
+            app,
+            json!({
+                "jsonrpc": "2.0", "id": "request-1", "method": "tools/call",
+                "params": { "name": "greet", "arguments": { "name": "Ada" }, "_meta": meta_2026() }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reply["id"], "request-1");
+        if caller == 64 {
+            assert_eq!(reply["result"]["isError"], true);
+            let error: Value =
+                serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(
+                error["errors"][0]["extensions"]["resource"],
+                "response_bytes"
+            );
+            assert!(budget.stats().stopped);
+        } else {
+            let output = &reply["result"]["structuredContent"];
+            assert_eq!(output["greeting"], "Hello, Ada!");
+            assert!(output.to_string().len() <= 64);
+            assert_eq!(budget.stats().response_bytes, reply.to_string().len());
+        }
+    }
 }
 
 #[tokio::test]

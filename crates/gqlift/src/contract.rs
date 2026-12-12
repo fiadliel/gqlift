@@ -163,6 +163,7 @@ pub trait ContextualExecute<A>: Execute<A> {
     fn run_into_with_context<F>(
         api: &A,
         variables: &(impl EndpointInput + ?Sized),
+        options: crate::execution::ExecutionOptions<'_>,
         encoding: EndpointEncoding<'_>,
         context: F,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send
@@ -233,8 +234,8 @@ pub struct EndpointEncoding<'a> {
     pub output: &'a mut Vec<u8>,
     /// Validated root projection; omission encodes all successful data.
     pub projection: Option<&'a Projection>,
-    /// Optional execution and response-size budget.
-    pub budget: Option<&'a crate::execution::ExecutionBudget>,
+    /// Fallback byte budget for standalone encoding and subscription events.
+    pub encoding_budget: Option<&'a crate::execution::ExecutionBudget>,
     /// Requested field names, populated directly from completed response columns.
     pub fields: Option<&'a mut ResponseFieldValues>,
 }
@@ -259,7 +260,7 @@ pub trait Execute<A>: OperationType {
     /// the successful data object or registered root projection.
     ///
     /// This bridge keeps operation-specific input and storage lifetimes inside
-    /// generated code. An optional budget applies to the whole operation.
+    /// generated code. Honor `context.options` through execution and encoding.
     ///
     /// # Errors
     /// Returns owned input, request, field, projection, or encoding diagnostics.
@@ -446,7 +447,7 @@ impl<D: ResponseFields> crate::Response<'_, D> {
         let EndpointEncoding {
             output,
             projection,
-            budget,
+            encoding_budget: budget,
             fields,
         } = encoding;
         let budget = self.budget.or(budget);

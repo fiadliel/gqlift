@@ -7,7 +7,6 @@ use axum::{
 use gqlift::{
     IntoResolverContext,
     contract::Execute,
-    execution::ExecutionBudget,
     operation::{ExecutionResult, ExecutionStatus, Kind},
 };
 use gqlift_openapi::{Endpoint, EndpointOutput, ResponseOutput};
@@ -19,8 +18,8 @@ use crate::RouteOptions;
 impl EndpointRequest {
     /// Bind, execute, and encode with the registered endpoint's projection.
     ///
-    /// Uses one `Extension<RouteOptions>` for a fresh budget, timeout, and cache
-    /// floor. Authorization restricts successful responses to private caches
+    /// The context's budget takes precedence over `RouteOptions::limits`.
+    /// Route timeout and cache policy still apply. Authorization restricts successful responses to private caches
     /// without granting a lifetime.
     /// GET/HEAD permit queries only; PUT/PATCH/DELETE permit mutations only.
     /// POST permits either. PUT/PATCH/DELETE require an explicit declaration via
@@ -51,10 +50,7 @@ impl EndpointRequest {
         O::Storage: 'a,
     {
         let options = RouteOptions::from_extensions(&self.parts.extensions);
-        async move {
-            let budget = options.limits.map(ExecutionBudget::new);
-            execute(self, endpoint, api, context, options, budget.as_ref()).await
-        }
+        execute(self, endpoint, api, context, options)
     }
 
     /// Construct resources from coerced operation directives after binding HTTP inputs.
@@ -83,7 +79,7 @@ impl EndpointRequest {
     {
         let options = RouteOptions::from_extensions(&self.parts.extensions);
         validate_endpoint(self, endpoint, &options)?;
-        let budget = options.limits.map(ExecutionBudget::new);
+        let budget = options.limits.map(gqlift::execution::ExecutionBudget::new);
         let path = self.path();
         let query = self.query();
         let body = self.variables();
@@ -94,7 +90,11 @@ impl EndpointRequest {
                     .path(path)
                     .query(query)
                     .maybe_body(body)
-                    .maybe_budget(budget.as_ref())
+                    .options(
+                        gqlift::execution::ExecutionOptions::builder()
+                            .maybe_budget(budget.as_ref())
+                            .build(),
+                    )
                     .call(),
             )
             .await
@@ -132,28 +132,6 @@ impl EndpointRequest {
         self.respond(endpoint, output).call()
     }
 
-    /// Execute with a caller-owned budget, retaining any configured timeout.
-    ///
-    /// The explicit budget overrides `RouteOptions::limits`.
-    ///
-    /// # Errors
-    /// Returns the same typed failures and HTTP defaults as [`Self::run`].
-    pub fn run_budgeted<'a, A: Sync + 'a, O: Execute<A>>(
-        &'a self,
-        endpoint: &'a Endpoint<O>,
-        api: &'a A,
-        context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
-        budget: &'a ExecutionBudget,
-    ) -> impl Future<Output = Result<EndpointOutput, EndpointError>> + Send + 'a
-    where
-        O::Request: 'a,
-        O::Loaders: 'a,
-        O::Storage: 'a,
-    {
-        let options = RouteOptions::from_extensions(&self.parts.extensions);
-        execute(self, endpoint, api, context, options, Some(budget))
-    }
-
     /// Execute and select the automatic response (sole outcome or conditional GET).
     /// Location templates and branch outcomes are selected automatically. Use
     /// [`Self::run`] and [`Self::respond`] for caller-selected outcomes or other dynamic headers.
@@ -173,27 +151,6 @@ impl EndpointRequest {
     {
         self.check_automatic_response(endpoint)?;
         let output = self.run(endpoint, api, context).await?;
-        self.respond(endpoint, output).call()
-    }
-
-    /// Execute the automatic response using a caller-owned execution budget.
-    ///
-    /// # Errors
-    /// Returns execution diagnostics or a response contract failure through the route policy.
-    pub async fn execute_budgeted<'a, A: Sync + 'a, O: Execute<A>>(
-        &'a self,
-        endpoint: &'a Endpoint<O>,
-        api: &'a A,
-        context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
-        budget: &'a ExecutionBudget,
-    ) -> Result<EndpointResponse, EndpointError>
-    where
-        O::Request: 'a,
-        O::Loaders: 'a,
-        O::Storage: 'a,
-    {
-        self.check_automatic_response(endpoint)?;
-        let output = self.run_budgeted(endpoint, api, context, budget).await?;
         self.respond(endpoint, output).call()
     }
 
@@ -254,7 +211,6 @@ async fn execute<'a, A: Sync + 'a, O: Execute<A>>(
     api: &'a A,
     context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
     options: RouteOptions,
-    budget: Option<&ExecutionBudget>,
 ) -> Result<EndpointOutput, EndpointError>
 where
     O::Request: 'a,
@@ -262,7 +218,8 @@ where
     O::Storage: 'a,
 {
     validate_endpoint(request, endpoint, &options)?;
-    let context = context.into_resolver_context();
+    let mut fallback = None;
+    let context = options.apply_limits(context.into_resolver_context(), &mut fallback);
     let path = request.path();
     let query = request.query();
     let body = request.variables();
@@ -273,7 +230,6 @@ where
                 .path(path)
                 .query(query)
                 .maybe_body(body)
-                .maybe_budget(budget)
                 .call(),
         )
         .await

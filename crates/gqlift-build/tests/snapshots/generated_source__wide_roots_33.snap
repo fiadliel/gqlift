@@ -1803,29 +1803,6 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
                 ),
             )
         }
-        fn __gqlift_execute<'a, A: Schema + super::super::objects::Query>(
-            api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<'a, Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let budget = budget.or(context.options.budget);
-            let work = ::gqlift::wiring::drive_with(
-                move || ::gqlift::execution::optional_query(
-                    budget,
-                    __gqlift_work::<A>(api, context, budget, storage),
-                ),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
-        }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<'a, A: Schema + super::super::objects::Query>(
             api: &'a A,
@@ -1839,7 +1816,16 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
             A::Loaders: 'a,
         {
             let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::None, storage)
+            let budget = context.options.budget;
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Bind variables, execute, and return an owned encoded response.
         /// Temporary inputs and model storage are released before returning.
