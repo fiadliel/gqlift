@@ -13,7 +13,7 @@ use crate::{
     CallError, McpServer, ToolOutput,
     jsonrpc::{
         INTERNAL_ERROR, INVALID_PARAMS, JsonRpcOutcome, METHOD_NOT_FOUND_ERROR, Params,
-        ParsedEnvelope, field, ok_response, parse_envelope, protocol_error, response_error,
+        ParsedEnvelope, ok_response, parse_envelope, protocol_error, response_error,
     },
 };
 
@@ -24,8 +24,6 @@ pub const PROTOCOL_VERSION: &str = "2026-07-28";
 /// protocol version validation.
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[PROTOCOL_VERSION];
 
-const META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
-const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
 
 /// JSON-RPC error code for SEP-2243 HTTP routing header mismatches or missing
@@ -145,17 +143,20 @@ fn capabilities() -> Value {
     })
 }
 
-fn format_tool_success(output: &ToolOutput) -> Result<Value, serde_json::Error> {
-    let text = String::from_utf8_lossy(&output.body).into_owned();
-    let parsed = parse_json(&output.body)?;
-    Ok(json!({
-        "resultType": "complete",
-        "content": [{
-            "type": "text",
-            "text": text,
-        }],
-        "structuredContent": parsed,
-    }))
+fn format_tool_success(output: ToolOutput) -> Result<Value, serde_json::Error> {
+    let text = String::from_utf8(output.body).map_err(serde::de::Error::custom)?;
+    let parsed = parse_json(text.as_bytes())?;
+    // Move both large values directly into the response. json! would
+    // serialize them again, copying the entire result tree.
+    let content = Value::Object(serde_json::Map::from_iter([
+        ("type".into(), Value::from("text")),
+        ("text".into(), Value::String(text)),
+    ]));
+    Ok(Value::Object(serde_json::Map::from_iter([
+        ("resultType".into(), Value::from("complete")),
+        ("content".into(), Value::Array(vec![content])),
+        ("structuredContent".into(), parsed),
+    ])))
 }
 
 fn format_execution_error(error: &ExecutionError) -> Value {
@@ -280,17 +281,14 @@ fn validate_request_metadata<'a>(
             "Invalid params: missing required _meta object",
         ));
     };
-    let Some(meta_version) = field::<String>(meta, META_PROTOCOL_VERSION) else {
+    let Some(meta_version) = meta.version.and_then(|raw| borrowed_string(raw.get()).ok()) else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
             "Invalid params: _meta must include string io.modelcontextprotocol/protocolVersion",
         ));
     };
-    if !meta
-        .raw(META_CLIENT_CAPABILITIES)
-        .is_some_and(|v| v.get().starts_with('{'))
-    {
+    if !meta.capabilities.is_some_and(|v| v.get().starts_with('{')) {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
@@ -306,7 +304,7 @@ fn validate_request_metadata<'a>(
             "MCP-Protocol-Version header does not match _meta protocolVersion",
         ));
     }
-    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version.as_str()) {
+    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version.as_ref()) {
         return Err(JsonRpcOutcome::ProtocolError(
             unsupported_version_error_body(id, &meta_version),
         ));
@@ -314,12 +312,16 @@ fn validate_request_metadata<'a>(
     Ok(params)
 }
 
-fn tool_name(raw: &str) -> serde_json::Result<Cow<'_, str>> {
+fn borrowed_string(raw: &str) -> serde_json::Result<Cow<'_, str>> {
     #[derive(serde::Deserialize)]
     struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
 
+    serde_json::from_str::<Name>(raw).map(|name| name.0)
+}
+
+fn tool_name(raw: &str) -> serde_json::Result<Cow<'_, str>> {
     if raw.starts_with('"') {
-        return serde_json::from_str::<Name>(raw).map(|name| name.0);
+        return borrowed_string(raw);
     }
     // Preserve the marker-safe type diagnostic for non-string names.
     serde_json::from_value::<String>(parse_json(raw.as_bytes())?).map(Cow::Owned)
@@ -386,8 +388,8 @@ where
         .call_tool(&name, &arguments, api, context, budget)
         .await
     {
-        Ok(output) => match format_tool_success(&output) {
-            Ok(result) => ok_response(id, &result),
+        Ok(output) => match format_tool_success(output) {
+            Ok(result) => ok_response(id, result),
             Err(error) => response_error(
                 id,
                 INTERNAL_ERROR,
@@ -402,7 +404,7 @@ where
             INVALID_PARAMS,
             "Invalid params: arguments must be a JSON object",
         ),
-        Err(CallError::Execution { source }) => ok_response(id, &format_execution_error(&source)),
+        Err(CallError::Execution { source }) => ok_response(id, format_execution_error(&source)),
     }
 }
 
@@ -469,14 +471,14 @@ where
             if let Some(instructions) = server.instructions() {
                 result["instructions"] = Value::String(instructions.to_owned());
             }
-            ok_response(&id, &result)
+            ok_response(&id, result)
         }
-        "ping" => ok_response(&id, &json!({ "resultType": "complete" })),
+        "ping" => ok_response(&id, json!({ "resultType": "complete" })),
         "tools/list" => {
             let tools: Vec<&crate::ToolDefinition> = server.tools().collect();
             ok_response(
                 &id,
-                &json!({
+                json!({
                     "resultType": "complete",
                     "tools": tools,
                     "ttlMs": server.cache_ttl_ms(),
@@ -498,6 +500,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn metadata_keeps_last_decoded_key_in_both_parsers() {
+        let version = r#""io.modelcontextprotocol/protocolVersion":"2026-07-\u00328""#;
+        let capabilities = r#""io.modelcontextprotocol/clientCapabilities":{}"#;
+        let bad_version = r#""io.modelcontextprotocol/protocolVersi\u006fn":null"#;
+        let bad_caps = r#""io.modelcontextprotocol/clientCapabilitie\u0073":[]"#;
+        for (fields, valid) in [
+            (
+                format!("{bad_version},{version},{bad_caps},{capabilities}"),
+                true,
+            ),
+            (format!("{version},{bad_version},{capabilities}"), false),
+            (format!("{version},{capabilities},{bad_caps}"), false),
+        ] {
+            for shadow in ["", r#""id":false,"#] {
+                let body = format!(
+                    r#"{{"jsonrpc":"2.0",{shadow}"id":7,"method":"ping","params":{{"_meta":{{{fields}}}}}}}"#
+                );
+                let ParsedEnvelope::Request { id, method, params } =
+                    parse_envelope(body.as_bytes()).unwrap()
+                else {
+                    panic!()
+                };
+                let result =
+                    validate_request_metadata(&id, &method, params, &RequestMetadata::default());
+                assert_eq!(result.is_ok(), valid, "{body}");
+                if !valid {
+                    let Err(JsonRpcOutcome::ProtocolError(response)) = result else {
+                        panic!("expected invalid metadata for {body}");
+                    };
+                    assert_eq!(response["error"]["code"], INVALID_PARAMS, "{body}");
+                    assert_eq!(response["id"], 7);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn structured_tool_results_preserve_marker_objects() {
         let text =
             r#"[{"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"}]"#;
@@ -507,8 +546,8 @@ mod tests {
             typename: None,
             is_null: false,
         };
-        let result = format_tool_success(&output).unwrap();
-        let response = ok_response(&json!(1), &result);
+        let result = format_tool_success(output).unwrap();
+        let response = ok_response(&json!(1), result);
         let JsonRpcOutcome::Response(body) = response else {
             panic!("expected response")
         };

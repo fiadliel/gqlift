@@ -75,10 +75,53 @@ fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(de: D) -> Result<T, D:
     de.deserialize_map(Object(std::marker::PhantomData))
 }
 
+// Keep only the two routing fields. Repeated keys overwrite their previous
+// value, including when a later null or wrong type masks a valid value.
+#[derive(Default)]
+pub(crate) struct Metadata<'a> {
+    pub version: Option<&'a RawValue>,
+    pub capabilities: Option<&'a RawValue>,
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for Metadata<'a> {
+    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(field_identifier)]
+        enum Key {
+            #[serde(rename = "io.modelcontextprotocol/protocolVersion")]
+            Version,
+            #[serde(rename = "io.modelcontextprotocol/clientCapabilities")]
+            Capabilities,
+            #[serde(other)]
+            Other,
+        }
+
+        struct MetadataVisitor;
+        impl<'de> Visitor<'de> for MetadataVisitor {
+            type Value = Metadata<'de>;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a metadata object")
+            }
+            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+                let mut meta = Metadata::default();
+                while let Some((key, raw)) = map.next_entry::<Key, &RawValue>()? {
+                    match key {
+                        Key::Version => meta.version = Some(raw),
+                        Key::Capabilities => meta.capabilities = Some(raw),
+                        Key::Other => {}
+                    }
+                }
+                Ok(meta)
+            }
+        }
+        de.deserialize_map(MetadataVisitor)
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Params<'a> {
     #[serde(borrow, rename = "_meta")]
-    pub meta: Option<JsonVariables<'a>>,
+    pub meta: Option<Metadata<'a>>,
     #[serde(rename = "protocolVersion")]
     pub protocol_version: Option<String>,
     // Keep explicit null distinct from a missing name for tool error messages.
@@ -129,10 +172,7 @@ fn is_valid_request_id(value: &Value) -> bool {
 }
 
 // Read protocol fields by type without materializing unrelated subtrees.
-pub(crate) fn field<'a, T: serde::Deserialize<'a>>(
-    map: &JsonVariables<'a>,
-    name: &str,
-) -> Option<T> {
+fn field<'a, T: serde::Deserialize<'a>>(map: &JsonVariables<'a>, name: &str) -> Option<T> {
     serde_json::from_str(map.raw(name)?.get()).ok()
 }
 
@@ -180,12 +220,12 @@ pub(crate) fn response_error(id: &Value, code: i64, message: impl Into<String>) 
     JsonRpcOutcome::Response(error_body(id, code, message))
 }
 
-pub(crate) fn ok_response(id: &Value, result: &Value) -> JsonRpcOutcome {
-    JsonRpcOutcome::Response(json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "result": result,
-    }))
+pub(crate) fn ok_response(id: &Value, result: Value) -> JsonRpcOutcome {
+    JsonRpcOutcome::Response(Value::Object(serde_json::Map::from_iter([
+        ("jsonrpc".into(), Value::from("2.0")),
+        ("id".into(), id.clone()),
+        ("result".into(), result),
+    ])))
 }
 
 pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcOutcome> {

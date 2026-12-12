@@ -11,7 +11,7 @@ use gqlift::{
 use gqlift_openapi::{Binding, Endpoint};
 use gqlift_server::IndexedJson;
 
-struct Wide<const N: usize>;
+pub(super) struct Wide<const N: usize>;
 
 const NAMES: [&str; 128] = [
     "arg000", "arg001", "arg002", "arg003", "arg004", "arg005", "arg006", "arg007", "arg008",

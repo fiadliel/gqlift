@@ -6,6 +6,7 @@
 //! strict `decode_endpoint` variable validation, resolvers, loaders, guards,
 //! and execution budgets as GraphQL and `OpenAPI` endpoints.
 
+mod arguments;
 mod jsonrpc;
 mod protocol;
 mod registry;

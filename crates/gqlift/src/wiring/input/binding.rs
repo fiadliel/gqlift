@@ -51,25 +51,33 @@ pub fn decode_endpoint_variables_cached<'a>(
     decode_variables_with_policy::<false>(definitions, |i, name| variables.get_at(i, name), scalars)
 }
 
+/// Check a validated object's names before decoding any values.
+/// Report the smallest unknown name independent of provider order.
+///
+/// # Errors
+/// Returns a provider error or the first undeclared name.
+pub fn validate_variable_names(
+    variables: &(impl VariableValues + ?Sized),
+    declared: impl Fn(&str) -> bool,
+) -> Result<(), InputError> {
+    let mut unknown: Option<String> = None;
+    variables.visit_names(&mut |name| {
+        if !declared(name) && unknown.as_deref().is_none_or(|smallest| name < smallest) {
+            name.clone_into(unknown.get_or_insert_with(String::new));
+        }
+        Ok(())
+    })?;
+    match unknown {
+        Some(name) => Err(InputError::new(InputErrorKind::UnknownVariable)
+            .under(crate::PathSegment::OwnedField(name))),
+        None => Ok(()),
+    }
+}
+
 impl<V: VariableValues + ?Sized> EndpointInput for V {
     fn validate_for(&self, definitions: &[Variable]) -> Result<(), InputError> {
         self.validate()?;
-        // Report the smallest unknown name independent of provider order,
-        // before materializing any values (including for empty declarations).
-        let mut unknown: Option<String> = None;
-        self.visit_names(&mut |name| {
-            if !definitions.iter().any(|definition| definition.name == name)
-                && unknown.as_deref().is_none_or(|smallest| name < smallest)
-            {
-                name.clone_into(unknown.get_or_insert_with(String::new));
-            }
-            Ok(())
-        })?;
-        match unknown {
-            Some(name) => Err(InputError::new(InputErrorKind::UnknownVariable)
-                .under(crate::PathSegment::OwnedField(name))),
-            None => Ok(()),
-        }
+        validate_variable_names(self, |name| definitions.iter().any(|v| v.name == name))
     }
 
     fn get_at(&self, _index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {

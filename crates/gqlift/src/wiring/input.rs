@@ -16,7 +16,7 @@ pub(crate) use descriptor::TypeDisplay;
 pub use binding::{
     bind_argument_expressions_cached, bind_argument_values_cached, bind_arguments,
     bind_arguments_cached, bind_variables, bind_variables_cached, decode_endpoint_variables_cached,
-    decode_variables, decode_variables_cached,
+    decode_variables, decode_variables_cached, validate_variable_names,
 };
 pub use cache::{
     CachedDecode, NoCache, ScalarCache, ScalarRef, ScalarValues, decode_cached, defaulted_cached,

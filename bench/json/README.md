@@ -401,3 +401,25 @@ The duplicate probe measures binding of already extracted pairs. It checks
 that increasing the number of copies of an invalid scalar from 2 to 4,096
 does not increase storage. Axum extraction still retains all decoded pairs
 for custom handlers. Repeated list values retain their original order.
+
+### MCP tool width
+
+[mcp-width](mcp_width.rs) registers the same integer declarations as the REST
+width benchmark, with a constant empty object response. Each case supplies
+all arguments in reverse declaration order. Registration and request
+construction are outside the timer.
+
+- `direct` calls the registry with pre-parsed `JsonVariables`.
+- `rpc` also validates and decodes the JSON-RPC request and builds the response.
+- `duplicate` adds an earlier invalid `arguments` field. The last occurrence
+  must win and produce the same successful response.
+
+The `transport` cases below exercise in-process Axum dispatch with a real
+generated resolver and response serialization.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.15 --measurement-time 0.45 --sample-size 30 \
+  --nresamples 10000 --noplot 'mcp-width/|transport/(small|ids|nested)/Mcp'
+```

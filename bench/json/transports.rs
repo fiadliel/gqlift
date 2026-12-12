@@ -78,6 +78,7 @@ fn measure(c: &mut Criterion) {
     }
 }
 
+mod mcp_width;
 mod rest_scaling;
 mod rest_width;
 criterion_group!(
@@ -85,7 +86,8 @@ criterion_group!(
     measure,
     parameters,
     rest_scaling::measure,
-    rest_width::measure
+    rest_width::measure,
+    mcp_width::measure
 );
 criterion_main!(benches);
 

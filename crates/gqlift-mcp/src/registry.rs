@@ -9,6 +9,7 @@ use gqlift::{
 };
 use snafu::Snafu;
 
+use crate::arguments::{ArgumentIndex, Arguments};
 use crate::{Error, JsonRpcOutcome, RequestMetadata, Tool, ToolDefinition, ToolOutput, protocol};
 
 #[cfg(feature = "operation-directives")]
@@ -17,7 +18,7 @@ type ErasedCallFn<A, C, L> = Box<
             Option<&'a Projection>,
             &'a A,
             &'a ResolverContext<C, L>,
-            &'a dyn VariableValues,
+            &'a Arguments<'a>,
             Option<&'a ExecutionBudget>,
         )
             -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
@@ -30,7 +31,7 @@ type ErasedCallFn<A, C, L> = for<'a> fn(
     Option<&'a Projection>,
     &'a A,
     &'a ResolverContext<C, L>,
-    &'a dyn VariableValues,
+    &'a Arguments<'a>,
     Option<&'a ExecutionBudget>,
 ) -> Pin<
     Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>,
@@ -38,6 +39,7 @@ type ErasedCallFn<A, C, L> = for<'a> fn(
 
 struct RegisteredTool<A, C, L> {
     definition: ToolDefinition,
+    index: Option<ArgumentIndex>,
     projection: Option<Projection>,
     call: ErasedCallFn<A, C, L>,
 }
@@ -126,7 +128,7 @@ where
             projection: Option<&'a Projection>,
             api: &'a A,
             context: &'a ResolverContext<C, L>,
-            arguments: &'a dyn VariableValues,
+            arguments: &'a Arguments<'a>,
             budget: Option<&'a ExecutionBudget>,
         ) -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
         where
@@ -176,6 +178,7 @@ where
             name,
             RegisteredTool {
                 definition,
+                index: ArgumentIndex::new(O::CONTRACT.variables),
                 projection,
                 call,
             },
@@ -241,6 +244,7 @@ where
             definition.name.clone(),
             RegisteredTool {
                 definition,
+                index: ArgumentIndex::new(O::CONTRACT.variables),
                 projection,
                 call,
             },
@@ -297,10 +301,9 @@ where
                 name: name.to_owned(),
             });
         };
-        if arguments.validate().is_err() {
-            return Err(CallError::InvalidArguments);
-        }
-        let output = (tool.call)(tool.projection.as_ref(), api, context, arguments, budget).await?;
+        let arguments = Arguments::new(arguments, tool.index.as_ref())?;
+        let output =
+            (tool.call)(tool.projection.as_ref(), api, context, &arguments, budget).await?;
         Ok(output)
     }
 
