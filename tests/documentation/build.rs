@@ -377,6 +377,30 @@ fn main() {
     Ok(())
 }
 
+fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let page = "../../docs/tutorials/http-quickstart.md";
+    let schema = out.join("http-quickstart.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(page, "schema"))?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .runtime_dispatch(true)
+        .output("http-quickstart.rs")
+        .build()
+        .compile()?;
+    let server = replace_once(
+        &snippet(page, "http-main"),
+        "include_schema!()",
+        "include_schema!(\"http-quickstart.rs\")",
+    );
+    gqlift_build::write_if_changed(out.join("http-main.rs"), server)?;
+    gqlift_build::write_if_changed(out.join("http-build.rs"), snippet(page, "http-build"))?;
+    gqlift_build::write_if_changed(
+        out.join("http-response.json"),
+        snippet(page, "http-response"),
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tutorial = "../../docs/tutorials/getting-started.md";
     let http = "../../docs/tutorials/serve-graphql.md";
@@ -384,6 +408,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guide = "../../docs/how-to/add-field.md";
     let out = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is missing")?;
     let out = Path::new(&out);
+    http_quickstart(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;
     rest_guide(out)?;

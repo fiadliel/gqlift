@@ -5,6 +5,45 @@
     reason = "Build scripts and the HTTP server are compile-only."
 )]
 
+mod http_build {
+    include!(concat!(env!("OUT_DIR"), "/http-build.rs"));
+}
+
+#[allow(
+    clippy::unused_async_trait_impl,
+    reason = "The quickstart uses an in-memory resolver."
+)]
+mod http_quickstart {
+    include!(concat!(env!("OUT_DIR"), "/http-main.rs"));
+
+    #[tokio::test]
+    async fn returns_only_the_selected_person_fields() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let router = app().unwrap();
+        let expected = include_str!(concat!(env!("OUT_DIR"), "/http-response.json"));
+        for (query, expected) in [
+            ("{ people { id name } }", expected.trim()),
+            (
+                "{ people { name } }",
+                r#"{"data":{"people":[{"name":"Ada"},{"name":"Grace"}]}}"#,
+            ),
+        ] {
+            let request = Request::post("/graphql")
+                .header("Content-Type", "application/json")
+                .body(Body::from(serde_json::json!({"query":query}).to_string()))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(body.as_ref(), expected.as_bytes());
+        }
+    }
+}
+
 mod cli_build {
     include!(concat!(env!("OUT_DIR"), "/cli-build.rs"));
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Assemble the first-query tutorial with its own dependency features."""
+"""Assemble a tutorial with its own dependency features."""
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -31,8 +32,12 @@ def local_dependency(match):
 
 
 def main():
-    tutorial = ROOT / "docs/tutorials/getting-started.md"
-    manifest = snippet(tutorial, "cli-manifest")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--http", action="store_true", help="prepare the standalone Axum quickstart")
+    http = parser.parse_args().http
+    tutorial = ROOT / "docs/tutorials" / ("http-quickstart.md" if http else "getting-started.md")
+    prefix = "http" if http else "cli"
+    manifest = snippet(tutorial, f"{prefix}-manifest")
     manifest, replacements = re.subn(
         r'^([\w-]+) = \{ git = "https://github\.com/fiadliel/gqlift\.git", '
         r'branch = "main"',
@@ -53,21 +58,24 @@ def main():
     if profile is None:
         raise ValueError("Missing workspace dev profile")
     manifest += "\n[workspace]\n\n" + profile.group(0)
-    directory = ROOT / "target/documentation/first-query"
+    directory = ROOT / "target/documentation" / ("http-quickstart" if http else "first-query")
     files = {
         "Cargo.toml": manifest,
         "schema.graphql": snippet(tutorial, "schema"),
-        "build.rs": snippet(tutorial, "cli-build"),
-        "src/lib.rs": snippet(tutorial, "library"),
-        "examples/cli.rs": snippet(tutorial, "cli-main"),
+        "build.rs": snippet(tutorial, f"{prefix}-build"),
     }
+    if http:
+        files["src/main.rs"] = snippet(tutorial, "http-main")
+    else:
+        files["src/lib.rs"] = snippet(tutorial, "library")
+        files["examples/cli.rs"] = snippet(tutorial, "cli-main")
     for name, contents in files.items():
         path = directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists() or path.read_text() != contents:
             path.write_text(contents)
     shutil.copyfile(ROOT / "Cargo.lock", directory / "Cargo.lock")
-    print(f"Prepared isolated first-query application in {directory}")
+    print(f"Prepared isolated application in {directory}")
 
 
 if __name__ == "__main__":

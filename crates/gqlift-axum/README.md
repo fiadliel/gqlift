@@ -9,11 +9,11 @@ For another HTTP framework, use [gqlift-server](../gqlift-server/README.md).
 
 ## Get started
 
-Use Rust 1.100 or later and Axum 0.8. Follow
-[Serve your API over HTTP](../../docs/tutorials/serve-graphql.md) for the full
-dependency list, server, and a request you can send with `curl`.
+Use Rust 1.100 or later and Axum 0.8. The
+[HTTP quickstart](../../docs/tutorials/http-quickstart.md) includes the full
+dependency list, a server, and a request you can send with `curl`.
 
-For the greeting API, pass your configured resolver to `gqlift_axum::router`:
+For the [greeting API](../../docs/tutorials/serve-graphql.md), pass your configured resolver to `gqlift_axum::router`:
 
 ```rust,no_run
 use gqlift_server::Resolver;

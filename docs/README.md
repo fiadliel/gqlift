@@ -1,7 +1,8 @@
 # Gqlift documentation
 
 Write your API in GraphQL, generate Rust contracts, and implement the fields on
-your API type. Start small: the first lesson returns a greeting from a CLI.
+your API type. [Start a GraphQL server with Axum](tutorials/http-quickstart.md)
+or follow the [step-by-step lessons](#tutorials) from a CLI to a full service.
 
 ## Find what you need
 

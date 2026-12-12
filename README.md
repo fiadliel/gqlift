@@ -8,7 +8,8 @@ Gqlift is under development and requires Rust 1.100 or later.
 
 ## Start here
 
-- **Build your first API:** [Run your first GraphQL query](docs/tutorials/getting-started.md).
+- **Start an HTTP server:** [Serve GraphQL with Axum](docs/tutorials/http-quickstart.md).
+- **Learn step by step:** [Run your first GraphQL query](docs/tutorials/getting-started.md).
 - **Try working code:** Run the command below from a repository checkout.
 - **Work on an existing API:** Browse the [how-to guides](docs/how-to/README.md).
 - **Look something up:** Open the [reference](docs/reference/README.md).

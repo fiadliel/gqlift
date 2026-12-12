@@ -1,5 +1,10 @@
 # Tutorials
 
+For a standalone HTTP project, [start a GraphQL server with Axum](http-quickstart.md).
+You'll return a list of people and query it with `curl`.
+
+## Step-by-step lessons
+
 Build one API, a little at a time. You'll start with a greeting, serve it over
 HTTP, then add models and batched reads.
 

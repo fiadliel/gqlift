@@ -33,7 +33,7 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
-| `getting_started` | Complete tutorial files compile verbatim; both greeting CLIs exit successfully. |
+| `getting_started` | Both greeting CLIs run and the HTTP quickstart returns the documented fields. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
 | `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |
 | `subscriptions` | Subscription setup, event delivery, errors, and cancellation. |
@@ -76,6 +76,17 @@ cargo run --offline --manifest-path target/documentation/first-query/Cargo.toml 
 
 Expect `{"data":{"greeting":"Hello, Ada!"}}` on standard output and exit status 0.
 This separate manifest intentionally checks a different dependency feature set.
+
+For the [HTTP quickstart](../tutorials/http-quickstart.md), prepare and run
+its standalone binary with the same cache.
+
+```sh
+python3 tests/documentation/prepare_tutorial.py --http
+cargo run --offline --manifest-path target/documentation/http-quickstart/Cargo.toml --target-dir target -p people-api
+```
+
+In another terminal, run the quickstart's `curl` command and compare the JSON.
+Stop the server with **Ctrl+C**.
 
 ## Check commands and responses
 
