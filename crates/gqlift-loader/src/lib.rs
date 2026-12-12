@@ -11,6 +11,11 @@ mod rows;
 mod source;
 mod waiters;
 
+#[doc(hidden)]
+pub use gqlift_loader_derive::LoaderSet as __LoaderSet;
+#[doc(hidden)]
+pub use source::__serve_fields;
+
 pub use driver::{DriverId, Progress, drive, drive_with};
 pub use error::{LoadError, LoadResult};
 pub use handles::{Loaded, Projected};

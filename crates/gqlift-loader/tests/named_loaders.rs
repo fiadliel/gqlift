@@ -4,6 +4,7 @@
 
 use gqlift_loader::{Loader, Source, SourceRows, drive};
 
+#[derive(Default)]
 struct PrivateSource;
 
 impl Source for PrivateSource {
@@ -32,4 +33,67 @@ fn public_named_loaders_can_encapsulate_private_sources() {
     let loaded = futures::executor::block_on(drive(loaders.private.load(7), &loaders, &()))
         .expect("private source should load successfully");
     assert_eq!(*loaded, 7);
+}
+
+gqlift_loader::loaders! {
+    #[derive(Default)]
+    struct Generic<S, const N: usize = 1>
+    where
+        S: Source,
+    {
+        #[cfg(any())]
+        absent: Undefined,
+        values: Loader<S>,
+        #[cfg_attr(all(), cfg(any()))]
+        also_absent: Undefined,
+        #[cfg(all())]
+        other: Loader<S>,
+    }
+}
+
+gqlift_loader::loaders! {
+    #[cfg(any())]
+    struct Disabled { invalid: Undefined }
+}
+
+gqlift_loader::loaders! {
+    struct Borrowed<'a, L, __GqliftContext> {
+        values: &'a L,
+        more: __GqliftContext,
+    }
+}
+
+#[test]
+fn generic_and_conditional_fields_serve_only_enabled_loaders() {
+    let owned = Generic::<PrivateSource, 2>::default();
+    let loaders = Borrowed {
+        values: &owned,
+        more: Loader::<PrivateSource>::default(),
+    };
+    let (a, b, c) = futures::executor::block_on(drive(
+        async {
+            futures::join!(
+                loaders.values.values.load(1),
+                loaders.values.other.load(2),
+                loaders.more.load(3)
+            )
+        },
+        &loaders,
+        &(),
+    ));
+    assert_eq!((*a.unwrap(), *b.unwrap(), *c.unwrap()), (1, 2, 3));
+}
+
+#[test]
+fn all_fields_can_be_disabled() {
+    gqlift_loader::loaders! {
+        struct Empty {
+            #[cfg(any())]
+            removed: Undefined,
+        }
+    }
+    assert_eq!(
+        futures::executor::block_on(drive(async { 7 }, &Empty {}, &())),
+        7
+    );
 }

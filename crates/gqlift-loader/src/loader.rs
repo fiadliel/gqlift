@@ -27,6 +27,12 @@ pub struct Loader<S: Source> {
     pub(crate) state: Mutex<State<S::Key, S::Value, S::Error>>,
 }
 
+impl<S: Source + Default> Default for Loader<S> {
+    fn default() -> Self {
+        Self::new(S::default())
+    }
+}
+
 impl<S: Source> Loader<S> {
     /// Create an empty loader owning its backend.
     pub fn new(source: S) -> Self {

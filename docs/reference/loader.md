@@ -176,13 +176,26 @@ to the built-in serving implementations, which handle concurrent polling, driver
 binding, wakeups, and progress publication. Construct fields normally so sources
 can receive pools, configuration, or borrowed application data.
 
-The declaration supports visibility, documentation, derives, and lifetime
-parameters, such as `struct Loaders<'env> { users: Loader<Users<'env>> }`.
-Type parameters, const generics, `where` clauses, and tuple structs are not
-supported. Conditional attributes (`#[cfg(...)]` and `#[cfg_attr(...)]`) on the
-struct or individual fields are unsupported because serving still refers to
-every declared field. Put `#[cfg(...)]` on the entire `loaders!` invocation
-when the whole set is conditional.
+Use ordinary named struct syntax, including type, lifetime, and const
+parameters, `where` clauses, and derives. Rust evaluates `#[cfg]` and
+`#[cfg_attr]` before the serving implementation is generated. Disabled fields
+contribute no trait bounds and an empty set serves like `()`.
+
+`Loader<S>::default()` creates a fresh cache from `S::default()`. A set of
+default-constructible loaders can derive `Default` too.
+
+```rust
+use gqlift_loader::{Loader, Source, loaders};
+
+loaders! {
+    #[derive(Default)]
+    struct Reads<S: Source> {
+        primary: Loader<S>,
+        #[cfg(debug_assertions)]
+        verification: Loader<S>,
+    }
+}
+```
 
 Fields may also hold `MapContext` adapters, references, or other named loader
 sets; every field must implement `Serve<C>` for the driver's context. Custom

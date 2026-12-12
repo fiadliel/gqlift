@@ -78,6 +78,7 @@ HTTP transport into focused crates:
 | `gqlift-build` | Build-time SDL and operation validation plus Rust code generation. Depends on `gqlift-frontend` and Apollo Compiler, not on `gqlift`. |
 | `gqlift` | Core runtime: input coercion, output shapes, completion, errors, execution budgets, telemetry macros, direct JSON encoding, and the optional `interpreter` feature. Default features have no dependency on Apollo Compiler or `gqlift-frontend`. |
 | `gqlift-loader` | Standalone request-local batching, caching, and cooperative operation driver (`Serve`, `Loader`, `drive_with`, `rows`). Has no dependency on GraphQL types. |
+| `gqlift-loader-derive` | Generates `Serve` implementations for `loaders!` after conditional fields are resolved. |
 | `gqlift-server` | Operation resolution, normalized document matching, bounded SHA-256 plan cache, and framework-independent HTTP/SSE policy. |
 | `gqlift-axum` | Axum extractors, JSON POST/GET handlers, optional GraphQL-over-SSE (`sse`), and fixed-endpoint routing. |
 | `gqlift-openapi` | Fixed-operation REST endpoint execution, root projection, strict HTTP parameter binding, and OpenAPI 3.1/3.2 document generation. |

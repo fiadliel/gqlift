@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gqlift", "crates/gqlift-http-contract", "tests/openapi/fixture", "crates/gqlift-openapi", "crates/gqlift-mcp", "crates/gqlift-loader", "crates/gqlift-build", "crates/gqlift-frontend", "crates/gqlift-server", "crates/gqlift-axum", "examples/getting-started", "examples/errors-and-borrowing", "examples/cursor-connections", "examples/diesel-async", "tests/codegen", "tests/documentation", "bench/http/servers/rust", "examples/people"]
+members = ["crates/gqlift", "crates/gqlift-http-contract", "tests/openapi/fixture", "crates/gqlift-openapi", "crates/gqlift-mcp", "crates/gqlift-loader", "crates/gqlift-loader-derive", "crates/gqlift-build", "crates/gqlift-frontend", "crates/gqlift-server", "crates/gqlift-axum", "examples/getting-started", "examples/errors-and-borrowing", "examples/cursor-connections", "examples/diesel-async", "tests/codegen", "tests/documentation", "bench/http/servers/rust", "examples/people"]
 default-members = ["crates/gqlift"]
 resolver = "3"
 

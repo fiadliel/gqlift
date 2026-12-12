@@ -1877,6 +1877,15 @@ dependencies = [
  "async-graphql",
  "futures",
  "futures-util",
+ "gqlift-loader-derive",
+]
+
+[[package]]
+name = "gqlift-loader-derive"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

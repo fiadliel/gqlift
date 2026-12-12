@@ -1,0 +1,17 @@
+[package]
+name = "gqlift-loader-derive"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Implementation of named loader sets for gqlift-loader"
+license = "MIT OR Apache-2.0"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+quote = "1"
+syn = "2"
+
+[lints]
+workspace = true
