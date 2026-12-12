@@ -279,12 +279,13 @@ fast path:
 
 - `()` serves forever as `std::future::pending()`.
 - `&T` forwards to `T::serve`.
-- `(L, R)` serves both sides concurrently with `futures_util::future::join`.
+- `(L, R)` polls both sides with `futures_util::future::select` so either child returning immediately ends serving and trips the driver assertion.
 - `MapContext<L, C, T>` projects `&C -> &T` via a function pointer once when
-  `serve` starts and delegates to `L::serve`.
-- `loaders!` defines a named struct (with optional lifetimes) and implements
+  `serve` starts and delegates to `L::serve`. `Serve::map_context` constructs
+  the adapter. `MappedLoader<S, C>` infers the target from `S::Context`.
+- `loaders!` defines a named struct with optional generics and implements
   `Serve<C>` by forming a right-nested tuple of field references
-  `(&self.a, (&self.b, &self.c))` inside a generic `serve_fields` helper so
+  `(&self.a, (&self.b, &self.c))` inside a generic `__serve_fields` helper so
   `Send` checking preserves field lifetimes.
 
 - `Progress` exposes `driver_id() -> DriverId` and

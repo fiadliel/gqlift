@@ -203,14 +203,14 @@ serving strategies can still implement `Serve<C>` directly.
 
 ### Different source contexts
 
-Use `MapContext` to select each source's context from the driver's request
+Use `Serve::map_context` to select each source's context from the driver's request
 context. Sources keep their own context types, and explicit projections can also
 select different fields of the same type. The adapter accepts a function pointer
 or noncapturing closure and dereferences to the wrapped loader, preserving calls
 such as `.load(key)`, `.invalidate(&key)`, and `.reset()`.
 
 ```rust
-use gqlift_loader::{Loader, MapContext, Source, drive};
+use gqlift_loader::{Loader, MappedLoader, Serve, Source, drive, loaders};
 
 struct UserContext {
     tenant: u64,
@@ -243,24 +243,24 @@ macro_rules! source {
 }
 source!(Users, UserContext, tenant);
 source!(Billing, BillingContext, account);
-// Users implements Source<Context = UserContext>;
-// Billing implements Source<Context = BillingContext>.
-type Loaders = (
-    MapContext<Loader<Users>, Request, UserContext>,
-    MapContext<Loader<Billing>, Request, BillingContext>,
-);
+loaders! {
+    struct Loaders {
+        users: MappedLoader<Users, Request>,
+        billing: MappedLoader<Billing, Request>,
+    }
+}
 
 async fn example() -> Result<(), gqlift_loader::LoadError<std::io::Error>> {
     let request = Request {
         users: UserContext { tenant: 42 },
         billing: BillingContext { account: 99 },
     };
-    let loaders: Loaders = (
-        MapContext::new(Loader::new(Users), |cx| &cx.users),
-        MapContext::new(Loader::new(Billing), |cx| &cx.billing),
-    );
+    let loaders = Loaders {
+        users: Loader::new(Users).map_context(|cx| &cx.users),
+        billing: Loader::new(Billing).map_context(|cx| &cx.billing),
+    };
     let (user, bill) = drive(
-        futures::future::join(loaders.0.load(1), loaders.1.load(2)),
+        futures::future::join(loaders.users.load(1), loaders.billing.load(2)),
         &loaders,
         &request,
     )
@@ -270,12 +270,15 @@ async fn example() -> Result<(), gqlift_loader::LoadError<std::io::Error>> {
 }
 ```
 
-A Gqlift schema can use `type Request = Request` and `type Loaders = Loaders`.
-The engine receives one request value; each source's `Source::Context` is the
-fetch data selected from that value. Named loader sets can instead construct mapped
-references inside `serve`, such as `MapContext::new(&self.users, |cx: &Request|
-&cx.users)`, and compose them with tuples. A projection may wrap a whole loader
-set, and projections can nest.
+`MappedLoader<Users, Request>` is shorthand for
+`MapContext<Loader<Users>, Request, UserContext>`. The source supplies
+`UserContext` through `Source::Context`. The field declaration gives Rust
+enough information to infer the closure parameter type.
+
+For an existing loader, use `(&users).map_context(|cx: &Request| &cx.users)`
+to borrow it. A projection can also wrap a whole set, and projections can
+nest. Use `MapContext::new(set, project)` for the same adapter without
+importing the `Serve` trait.
 
 Mapping context does not reset a loader or change its cache identity. Keep all
 result-affecting projected data fixed for the cache epoch, just as with an

@@ -48,9 +48,31 @@ pub trait Source: Sync {
 /// Propagate unexpected child completion immediately so the driver detects it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot serve loader requests with context `{C}`",
-    note = "each loader must serve the driver's context. Use MapContext to project a different source context"
+    note = "each loader must serve the driver's context. Use Serve::map_context to project a different source context"
 )]
 pub trait Serve<C: Sync>: Sync {
+    /// Serve this loader or set with a borrowed part of a larger request.
+    ///
+    /// The projection runs once when serving starts. Use `(&loader).map_context(...)`
+    /// to keep ownership of the original loader. Mapping preserves cache entries,
+    /// so the projected data must stay consistent throughout the cache epoch.
+    /// See [`MappedLoader`] for naming an owned, mapped loader.
+    ///
+    /// ```
+    /// use gqlift_loader::{Serve, drive};
+    /// struct Request { reads: () }
+    /// let set = ((), ()).map_context(|request: &Request| &request.reads);
+    /// let request = Request { reads: () };
+    /// assert_eq!(futures::executor::block_on(drive(async { 7 }, &set, &request)), 7);
+    /// ```
+    #[must_use]
+    fn map_context<Request: Sync>(self, project: fn(&Request) -> &C) -> MapContext<Self, Request, C>
+    where
+        Self: Sized,
+    {
+        MapContext::new(self, project)
+    }
+
     /// Serve indefinitely until dropped by the driver. Publish progress after
     /// making outcomes available; implementations must not complete normally.
     fn serve(&self, context: &C, progress: &Progress) -> impl Future<Output = ()> + Send;
@@ -124,6 +146,12 @@ pub async fn __serve_fields<C: Sync, L: Serve<C> + Send>(
     fields.serve(context, progress).await;
 }
 
+/// An owned [`Loader`](crate::Loader) mapped from `Request` to its [`Source::Context`].
+///
+/// Use this alias in named sets and construct the field with [`Serve::map_context`].
+/// For references and multi-loader sets, [`MapContext`] names the general adapter.
+pub type MappedLoader<S, Request> = MapContext<crate::Loader<S>, Request, <S as Source>::Context>;
+
 /// A loader or loader set served with a borrowed part of the driver's context.
 ///
 /// Use explicit projections to compose sources with different context types, or
@@ -135,7 +163,7 @@ pub struct MapContext<L, C, T> {
     project: fn(&C) -> &T,
 }
 
-impl<L, C, T> MapContext<L, C, T> {
+impl<C: Sync, T: Sync, L: Serve<T>> MapContext<L, C, T> {
     /// Wrap a loader set with a projection from the driver's context to its context.
     ///
     /// Takes a function pointer or noncapturing closure. Captured closures are not

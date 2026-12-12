@@ -91,8 +91,10 @@ loaders! {
 }
 ```
 
-If a source expects a smaller context type than `Schema::Request`, wrap it with
-`gqlift_loader::MapContext` to project a borrowed sub-context.
+If a source expects a smaller context than `Schema::Request`, declare the
+field as `MappedLoader<UsersSource, Request>`, import `gqlift_loader::Serve`,
+and use `Loader::new(source).map_context(|cx| &cx.users)`.
+See [Different source contexts](../reference/loader.md#different-source-contexts).
 
 ## 4. Queue concurrent reads in resolvers
 

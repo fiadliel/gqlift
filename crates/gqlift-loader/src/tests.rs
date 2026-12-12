@@ -674,15 +674,16 @@ fn mapped_contexts_serve_distinct_types_independently_and_share_cached_outcomes(
             number: 7,
             text: "tenant".to_owned(),
         };
-        let loaders = (
-            MapContext::new(loader(false), |cx: &Request| &cx.number),
-            MapContext::new(
-                Loader::new(TextBackend {
-                    ready: AtomicBool::new(false),
-                    calls: AtomicUsize::new(0),
-                }),
-                |cx: &Request| &cx.text,
-            ),
+        let loaders: (
+            MappedLoader<Backend, Request>,
+            MappedLoader<TextBackend, Request>,
+        ) = (
+            loader(false).map_context(|cx| &cx.number),
+            Loader::new(TextBackend {
+                ready: AtomicBool::new(false),
+                calls: AtomicUsize::new(0),
+            })
+            .map_context(|cx| &cx.text),
         );
         let mut task = Box::pin(drive(
             async {
@@ -754,13 +755,11 @@ fn mapped_contexts_compose_borrowed_sets_and_select_distinct_fields_of_one_type(
         },
     };
     let loaders = (loader(true), loader(true));
-    let serving = MapContext::new(
-        (
-            MapContext::new(&loaders.0, |cx: &Request| &cx.primary),
-            MapContext::new(&loaders.1, |cx: &Request| &cx.secondary),
-        ),
-        |cx: &Envelope| &cx.request,
-    );
+    let serving = (
+        (&loaders.0).map_context(|cx: &Request| &cx.primary),
+        (&loaders.1).map_context(|cx: &Request| &cx.secondary),
+    )
+        .map_context(|cx: &Envelope| &cx.request);
     let (primary, secondary) = drive(
         join(loaders.0.load(1), loaders.1.load(1)),
         &serving,
@@ -774,7 +773,7 @@ fn mapped_contexts_compose_borrowed_sets_and_select_distinct_fields_of_one_type(
 #[test]
 fn mapped_contexts_preserve_cancellation_and_allow_reset_with_new_context() {
     struct Request(usize);
-    let mut loader = MapContext::new(loader(false), |cx: &Request| &cx.0);
+    let mut loader = loader(false).map_context(|cx: &Request| &cx.0);
     let context = Request(7);
     let mut consumer = Box::pin(loader.load(1));
     let mut task = Box::pin(drive(consumer.as_mut(), &loader, &context));

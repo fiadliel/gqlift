@@ -2,7 +2,7 @@
 
 #![deny(private_bounds)]
 
-use gqlift_loader::{Loader, Source, SourceRows, drive};
+use gqlift_loader::{Loader, MappedLoader, Serve, Source, SourceRows, drive};
 
 #[derive(Default)]
 struct PrivateSource;
@@ -96,4 +96,24 @@ fn all_fields_can_be_disabled() {
         futures::executor::block_on(drive(async { 7 }, &Empty {}, &())),
         7
     );
+}
+
+#[test]
+fn mapped_loader_fields_infer_the_source_context_and_borrow_the_request() {
+    struct Request<'a> {
+        reads: &'a (),
+    }
+    gqlift_loader::loaders! {
+        struct Reads<'a> {
+            users: MappedLoader<PrivateSource, Request<'a>>,
+        }
+    }
+
+    let reads = ();
+    let request = Request { reads: &reads };
+    let loaders = Reads {
+        users: Loader::new(PrivateSource).map_context(|cx| cx.reads),
+    };
+    let result = futures::executor::block_on(drive(loaders.users.load(9), &loaders, &request));
+    assert_eq!(*result.unwrap(), 9);
 }
