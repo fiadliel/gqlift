@@ -1,0 +1,9 @@
+extend type Query {
+  people(ids: [ID!]!): [Person!]!
+}
+
+type Person {
+  id: ID!
+  name: String!
+  team: Team!
+}

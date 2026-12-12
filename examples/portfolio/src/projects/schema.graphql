@@ -1,0 +1,13 @@
+extend type Query {
+  projects: [Project!]!
+}
+
+extend type Mutation {
+  renameProject(id: ID!, title: String!): Project!
+}
+
+type Project {
+  id: ID!
+  title: String!
+  lead: Person!
+}

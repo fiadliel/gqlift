@@ -1,0 +1,3 @@
+query TeamById($id: ID!) {
+  team(id: $id) { id name }
+}

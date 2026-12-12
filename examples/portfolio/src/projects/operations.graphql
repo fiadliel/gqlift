@@ -1,0 +1,15 @@
+query Portfolio {
+  projects {
+    id
+    title
+    lead { ...StaffCard }
+  }
+}
+
+mutation RenameProject($id: ID!, $title: String!) {
+  renameProject(id: $id, title: $title) {
+    id
+    title
+    lead { ...StaffCard }
+  }
+}

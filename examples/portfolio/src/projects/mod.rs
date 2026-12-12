@@ -1,0 +1,45 @@
+//! Translate GraphQL inputs and service outcomes at the application boundary.
+
+use gqlift::ResolverError;
+use portfolio_projects::RenameError;
+
+use crate::{
+    Api,
+    schema::objects::{self, mutation, project, query},
+};
+
+impl query::groups::Projects for Api {
+    async fn resolve_projects(
+        &self,
+        _: query::Projects<'_, Self>,
+    ) -> gqlift::Result<Vec<Self::ModelProject>> {
+        Ok(self.projects.list())
+    }
+}
+
+impl mutation::groups::Projects for Api {
+    async fn resolve_rename_project(
+        &self,
+        cx: mutation::RenameProject<'_, Self>,
+    ) -> gqlift::Result<Self::ModelProject> {
+        self.projects
+            .rename(&cx.request.viewer, cx.args.id, cx.args.title)
+            .map_err(|error| match error {
+                RenameError::Missing => ResolverError::new("Project not found", "NOT_FOUND"),
+                RenameError::Forbidden => {
+                    ResolverError::new("Only the project lead can rename it", "FORBIDDEN")
+                }
+                RenameError::EmptyTitle => {
+                    ResolverError::new("Enter a project title", "BAD_USER_INPUT")
+                }
+            })
+    }
+}
+
+impl objects::Project for Api {
+    project::fields!(in crate::schema; id, title);
+
+    async fn resolve_lead(&self, cx: project::Lead<'_, Self>) -> gqlift::Result<Self::ModelPerson> {
+        Ok(cx.loaders.people.load_ref(cx.parent.lead_id).await?)
+    }
+}

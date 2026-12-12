@@ -12,6 +12,7 @@ for creating your own application.
 | --- | --- | --- |
 | [First query](getting-started/README.md) | SDL, code generation, runtime queries, empty context, and JSON variables | `cargo run -p gqlift-example-getting-started` |
 | [People](people/README.md) | Models, batched loaders, tenant context, mutations, and GraphQL/fixed Axum endpoints | `cargo run -p gqlift-example-people` |
+| [Project portfolio](portfolio/README.md) | Multi-file schemas, domain resolver groups, cross-domain batches, and authorized mutations in a Rust workspace | `cargo run -p gqlift-example-portfolio` |
 | [Errors and borrowing](errors-and-borrowing/README.md) | Partial responses, nullable failures, and borrowed strings | `cargo run -p gqlift-example-errors-and-borrowing` |
 | [Cursor connections](cursor-connections/README.md) | Standard connection SDL, model bindings, cursors, and page metadata | `cargo run -p gqlift-example-cursor-connections` |
 | [Diesel async](diesel-async/README.md) | PostgreSQL, pooled async queries, batching, transactional writes, and optional Axum HTTP | `cargo run -p gqlift-example-diesel-async` after database setup |

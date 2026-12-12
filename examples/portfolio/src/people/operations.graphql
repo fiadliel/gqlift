@@ -1,0 +1,9 @@
+fragment StaffCard on Person {
+  id
+  name
+  team { name }
+}
+
+query Staff($ids: [ID!]!) {
+  people(ids: $ids) { ...StaffCard }
+}

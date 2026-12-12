@@ -74,7 +74,9 @@ through the setup.
   transports without rewriting your resolver logic.
 
 For a complete application with models, mutations, and subscriptions, try the
-[People example](examples/people/README.md).
+[People example](examples/people/README.md). To organize resolvers by domain
+and keep business logic in separate Rust crates, see the
+[Project portfolio](examples/portfolio/README.md).
 
 ## Choose a crate
 

@@ -1855,6 +1855,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gqlift-example-portfolio"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "gqlift",
+ "gqlift-build",
+ "gqlift-loader",
+ "portfolio-directory",
+ "portfolio-projects",
+ "serde_json",
+]
+
+[[package]]
 name = "gqlift-frontend"
 version = "0.1.0"
 dependencies = [
@@ -3172,6 +3185,14 @@ checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
 ]
+
+[[package]]
+name = "portfolio-directory"
+version = "0.1.0"
+
+[[package]]
+name = "portfolio-projects"
+version = "0.1.0"
 
 [[package]]
 name = "postgres-protocol"
