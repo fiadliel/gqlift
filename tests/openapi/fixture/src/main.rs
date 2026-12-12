@@ -207,7 +207,6 @@ async fn execute<O>(
 ) -> Result<EndpointResponse, EndpointError>
 where
     O: gqlift::contract::Execute<Api, Request = (), Loaders = ()>,
-    O::Storage: 'static,
 {
     let context = ResolverContext::new((), ());
     request.execute(&endpoint, &Api, &context).await

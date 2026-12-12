@@ -382,7 +382,6 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
         A: Sync + 'static,
         O::Request: Send + 'static,
         O::Loaders: Send + 'static,
-        O::Storage: 'static,
         GetApi: for<'a> Fn(&'a S) -> &'a A + Clone + Send + Sync + 'static,
         Context: Fn(
                 &S,

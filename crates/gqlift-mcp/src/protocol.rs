@@ -8,7 +8,7 @@ use std::{
 
 use gqlift::{
     BorrowedResolverContext, contract::ExecutionError, execution::ExecutionBudget,
-    execution::Serve, input::parse_json,
+    input::parse_json,
 };
 use serde_json::{Value, json};
 
@@ -128,12 +128,7 @@ fn b64_val(byte: u8) -> Result<u8, ()> {
     }
 }
 
-fn server_info<A, C, L>(server: &McpServer<A, C, L>) -> Value
-where
-    A: Sync + 'static,
-    C: Send + Sync + 'static,
-    L: Serve<C> + Send + Sync + 'static,
-{
+fn server_info<A, C, L>(server: &McpServer<A, C, L>) -> Value {
     json!({
         "name": server.name(),
         "version": server.version(),
@@ -456,9 +451,8 @@ async fn handle_call_tool<A, C, L>(
     context: BorrowedResolverContext<'_, C, L>,
 ) -> Result<ToolOutput, JsonRpcOutcome>
 where
-    A: Sync + 'static,
-    C: Send + Sync + 'static,
-    L: Serve<C> + Send + Sync + 'static,
+    C: Sync,
+    L: Sync,
 {
     let Some(raw_name) = params.name else {
         return Err(response_error(
@@ -537,9 +531,8 @@ pub(crate) async fn dispatch<A, C, L>(
     context: BorrowedResolverContext<'_, C, L>,
 ) -> Dispatch
 where
-    A: Sync + 'static,
-    C: Send + Sync + 'static,
-    L: Serve<C> + Send + Sync + 'static,
+    C: Sync,
+    L: Sync,
 {
     let (id, method, params) = match parse_envelope(body) {
         Ok(ParsedEnvelope::ClientResponse) => return Dispatch::Ready(JsonRpcOutcome::Accepted),

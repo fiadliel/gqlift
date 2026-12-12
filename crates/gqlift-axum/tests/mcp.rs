@@ -230,16 +230,27 @@ async fn mcp_handler(State(state): State<AppState>, request: McpRequest) -> McpR
         .unwrap_or("anonymous")
         .to_owned();
     let context = ResolverContext::new(TestRequest { tenant }, ());
+    execute_borrowed(&state.mcp, &*state.api, &context, &request).await
+}
+
+// Keep the adapter generic so these calls also check the public bounds for
+// request-scoped types that are Sync without being Send or 'static.
+async fn execute_borrowed<A: Sync, C: Sync, L: Sync>(
+    server: &McpServer<A, C, L>,
+    api: &A,
+    context: &ResolverContext<C, L>,
+    request: &McpRequest,
+) -> McpResponse {
     if let Some(budget) = request
         .parts()
         .extensions
         .get::<Arc<gqlift::execution::ExecutionBudget>>()
     {
         request
-            .execute(&state.mcp, &state.api, context.with_budget(budget))
+            .execute(server, api, context.with_budget(budget))
             .await
     } else {
-        request.execute(&state.mcp, &state.api, &context).await
+        request.execute(server, api, context).await
     }
 }
 
@@ -247,20 +258,26 @@ fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<Te
     let mut mcp = McpServer::new("test-mcp", "0.1.0")
         .with_instructions("Use greet to say hello.")
         .with_cache_ttl(Duration::from_secs(60));
-    mcp.register(
+    fn register<A: Sync, O: Execute<A>>(
+        server: &mut McpServer<A, O::Request, O::Loaders>,
+        tool: Tool<O>,
+    ) {
+        server.register(tool).unwrap();
+    }
+    register(
+        &mut mcp,
         Tool::<GreetOp>::new()
             .name("greet")
             .project("greet")
             .unwrap(),
-    )
-    .unwrap();
-    mcp.register(
+    );
+    register(
+        &mut mcp,
         Tool::<GreetOp>::new()
             .name("café")
             .project("greet")
             .unwrap(),
-    )
-    .unwrap();
+    );
     let api = Arc::new(TestApi {
         delay,
         calls: AtomicUsize::new(0),

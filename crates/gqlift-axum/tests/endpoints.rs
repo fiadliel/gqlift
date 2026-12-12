@@ -302,7 +302,6 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
         Api: 'a,
         Self::Request: 'a,
         Self::Loaders: 'a,
-        Self::Storage: 'a,
     {
         let budget = context.options.budget;
         let output = encoding.output;

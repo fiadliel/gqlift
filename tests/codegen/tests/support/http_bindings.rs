@@ -625,10 +625,7 @@ fn endpoint_runner_owns_generic_execution_and_projection() {
         endpoint: &Endpoint<O>,
         context: &ResolverContext<AtomicUsize>,
         body: &Value,
-    ) -> EndpointOutput
-    where
-        O::Storage: 'static,
-    {
+    ) -> EndpointOutput {
         endpoint.run(&Api, context).body(body).call().await.unwrap()
     }
     let response = {
@@ -855,7 +852,6 @@ mod broken_encoding {
             Api: 'a,
             Self::Request: 'a,
             Self::Loaders: 'a,
-            Self::Storage: 'a,
         {
             std::future::ready(
                 gqlift::wiring::completed(Data, Vec::new(), CompletionStatus::Complete)

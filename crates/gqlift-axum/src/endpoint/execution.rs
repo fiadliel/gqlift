@@ -47,7 +47,6 @@ impl EndpointRequest {
     where
         O::Request: 'a,
         O::Loaders: 'a,
-        O::Storage: 'a,
     {
         let options = RouteOptions::from_extensions(&self.parts.extensions);
         execute(self, endpoint, api, context, options)
@@ -147,7 +146,6 @@ impl EndpointRequest {
     where
         O::Request: 'a,
         O::Loaders: 'a,
-        O::Storage: 'a,
     {
         self.check_automatic_response(endpoint)?;
         let output = self.run(endpoint, api, context).await?;
@@ -215,7 +213,6 @@ async fn execute<'a, A: Sync + 'a, O: Execute<A>>(
 where
     O::Request: 'a,
     O::Loaders: 'a,
-    O::Storage: 'a,
 {
     validate_endpoint(request, endpoint, &options)?;
     let mut fallback = None;

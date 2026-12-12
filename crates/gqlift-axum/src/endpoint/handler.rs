@@ -29,14 +29,13 @@ pub(super) struct ErasedEndpoint<A, C, L> {
 
 impl<A, C, L> ErasedEndpoint<A, C, L>
 where
-    A: Sync + 'static,
-    C: Send + Sync + 'static,
-    L: Serve<C> + Send + 'static,
+    A: Sync,
+    C: Sync,
+    L: Sync,
 {
     pub(super) fn new<O>(endpoint: Endpoint<O>) -> Self
     where
         O: Execute<A, Request = C, Loaders = L>,
-        O::Storage: 'static,
     {
         fn run<'a, A, C, L, O>(
             request: &'a EndpointRequest,
@@ -45,11 +44,10 @@ where
             context: &'a ResolverContext<C, L>,
         ) -> Pin<Box<dyn Future<Output = Response> + Send + 'a>>
         where
-            A: Sync + 'static,
-            C: Send + Sync + 'static,
-            L: Serve<C> + Send + 'static,
+            A: Sync,
+            C: Sync,
+            L: Sync,
             O: Execute<A, Request = C, Loaders = L>,
-            O::Storage: 'static,
         {
             let endpoint = endpoint
                 .downcast_ref::<Endpoint<O>>()

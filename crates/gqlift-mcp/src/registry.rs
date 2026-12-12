@@ -3,7 +3,6 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, time::Duration};
 use gqlift::{
     BorrowedResolverContext, IntoResolverContext,
     contract::{Execute, ExecutionError, Projection},
-    execution::Serve,
     input::VariableValues,
 };
 use snafu::Snafu;
@@ -76,12 +75,7 @@ pub struct McpServer<A, C, L> {
     tools: BTreeMap<String, RegisteredTool<A, C, L>>,
 }
 
-impl<A, C, L> McpServer<A, C, L>
-where
-    A: Sync + 'static,
-    C: Send + Sync + 'static,
-    L: Serve<C> + Send + Sync + 'static,
-{
+impl<A, C, L> McpServer<A, C, L> {
     /// Create a new MCP server with its advertised name and version.
     #[must_use]
     pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
@@ -111,6 +105,9 @@ where
 
     /// Register a compiled GraphQL operation as an MCP tool.
     ///
+    /// Execution only borrows the API, request and loaders. Their types may
+    /// contain references and the resources themselves need not be `Send`.
+    ///
     /// Validates the operation contract, generates its JSON Schemas once, and
     /// rejects duplicate tool names.
     ///
@@ -118,8 +115,10 @@ where
     /// Returns duplicate-name, projection, unsupported-kind, or schema errors.
     pub fn register<O>(&mut self, tool: Tool<O>) -> Result<&mut Self, Error>
     where
+        A: Sync,
+        C: Sync,
+        L: Sync,
         O: Execute<A, Request = C, Loaders = L>,
-        O::Storage: 'static,
     {
         fn run<'a, A, C, L, O>(
             projection: Option<&'a Projection>,
@@ -128,11 +127,10 @@ where
             arguments: &'a Arguments<'a>,
         ) -> Pin<Box<dyn Future<Output = Result<ToolOutput, ExecutionError>> + Send + 'a>>
         where
-            A: Sync + 'static,
-            C: Send + Sync + 'static,
-            L: Serve<C> + Send + Sync + 'static,
+            A: Sync,
+            C: Sync,
+            L: Sync,
             O: Execute<A, Request = C, Loaders = L>,
-            O::Storage: 'static,
         {
             Box::pin(async move {
                 let mut body = Vec::new();
@@ -166,7 +164,11 @@ where
 
         let name = definition.name.clone();
         #[cfg(feature = "operation-directives")]
-        let call: ErasedCallFn<A, C, L> = Box::new(run::<A, C, L, O>);
+        // A capture-free closure can live in the registry even when the
+        // API and resources passed to it contain request-scoped references.
+        let call: ErasedCallFn<A, C, L> = Box::new(|projection, api, context, arguments| {
+            run::<A, C, L, O>(projection, api, context, arguments)
+        });
         #[cfg(not(feature = "operation-directives"))]
         let call = run::<A, C, L, O>;
         self.tools.insert(
@@ -195,8 +197,10 @@ where
         context: F,
     ) -> Result<&mut Self, Error>
     where
+        A: Sync,
+        C: Send + Sync,
+        L: Send + Sync,
         O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>,
-        O::Storage: 'static,
         F: for<'a> Fn(
                 BorrowedResolverContext<'_, C, L>,
                 O::OperationContext<'a>,
@@ -274,7 +278,9 @@ where
     pub fn tools(&self) -> impl Iterator<Item = &ToolDefinition> {
         self.tools.values().map(|tool| &tool.definition)
     }
+}
 
+impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
     /// Execute a registered tool directly without JSON-RPC framing.
     ///
     /// Use `context.with_budget(&budget)` to bound execution and raw output.
@@ -289,7 +295,11 @@ where
         arguments: &dyn VariableValues,
         api: &A,
         context: impl IntoResolverContext<'a, C, L>,
-    ) -> Result<ToolOutput, CallError> {
+    ) -> Result<ToolOutput, CallError>
+    where
+        C: 'a,
+        L: 'a,
+    {
         let Some(tool) = self.tools.get(name) else {
             return Err(CallError::UnknownTool {
                 name: name.to_owned(),
@@ -316,7 +326,11 @@ where
         body: &[u8],
         api: &A,
         context: impl IntoResolverContext<'a, C, L>,
-    ) -> JsonRpcOutcome {
+    ) -> JsonRpcOutcome
+    where
+        C: 'a,
+        L: 'a,
+    {
         self.handle_jsonrpc_with_metadata(body, &RequestMetadata::default(), api, context)
             .await
     }
@@ -330,7 +344,11 @@ where
         metadata: &RequestMetadata<'_>,
         api: &A,
         context: impl IntoResolverContext<'a, C, L>,
-    ) -> JsonRpcOutcome {
+    ) -> JsonRpcOutcome
+    where
+        C: 'a,
+        L: 'a,
+    {
         let context = context.into_resolver_context();
         protocol::dispatch(self, body, metadata, api, context)
             .await
@@ -347,7 +365,11 @@ where
         metadata: &RequestMetadata<'_>,
         api: &A,
         context: impl IntoResolverContext<'a, C, L>,
-    ) -> JsonRpcOutcome<Vec<u8>> {
+    ) -> JsonRpcOutcome<Vec<u8>>
+    where
+        C: 'a,
+        L: 'a,
+    {
         let context = context.into_resolver_context();
         protocol::dispatch(self, body, metadata, api, context)
             .await

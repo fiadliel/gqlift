@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
-use gqlift::{IntoResolverContext, execution::Serve};
+use gqlift::IntoResolverContext;
 use gqlift_mcp::{JsonRpcOutcome, McpServer, RequestMetadata};
 use serde_json::{Value, json};
 
@@ -417,9 +417,8 @@ impl McpRequest {
         context: impl IntoResolverContext<'a, C, L>,
     ) -> McpResponse
     where
-        A: Sync + 'static,
-        C: Send + Sync + 'static,
-        L: Serve<C> + Send + Sync + 'static,
+        C: Sync + 'a,
+        L: Sync + 'a,
     {
         let Ok(protocol_version) = single_header_str(&self.parts.headers, "mcp-protocol-version")
         else {

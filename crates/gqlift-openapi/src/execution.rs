@@ -162,7 +162,6 @@ impl<O: OperationType> Endpoint<O> {
         O: Execute<A>,
         O::Request: 'a,
         O::Loaders: 'a,
-        O::Storage: 'a,
     {
         let context = context.into_resolver_context();
         async move {
@@ -206,7 +205,6 @@ impl<O: OperationType> Endpoint<O> {
         O: gqlift::contract::ContextualExecute<A>,
         O::Request: Send + 'a,
         O::Loaders: Send + 'a,
-        O::Storage: 'a,
         F: for<'input> FnOnce(
                 O::OperationContext<'input>,
             )
@@ -265,7 +263,6 @@ impl<O: OperationType> Endpoint<O> {
         O: Execute<A>,
         O::Request: 'a,
         O::Loaders: 'a,
-        O::Storage: 'a,
     {
         let context = context.into_resolver_context();
         async move {

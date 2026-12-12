@@ -21,6 +21,15 @@ For a step-by-step setup guide, see
 | `Mcp-Param-*` (`x-mcp-header` annotations) | Ignored until schema annotations are added |
 | GraphQL subscriptions (`contract::Subscribe`) | Rejected at compile time (`Tool` requires `Execute`) |
 
+## Request resources
+
+`McpServer::register` borrows the API, request data, and loaders at execution
+time. These resources can borrow application data and only need to be `Sync`
+for sharing across the call. The operation defines which loaders it can serve.
+`register_with_context` also requires `Send` on the request data and loaders
+because the execution future owns the resources returned by the factory.
+Storing a server in Axum application state can impose additional lifetime bounds.
+
 ## Tool mapping and annotations
 
 Register each compiled query or mutation with `Tool::<operation::Op>::new()`:

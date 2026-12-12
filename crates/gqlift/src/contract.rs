@@ -274,8 +274,7 @@ pub trait Execute<A>: OperationType {
     where
         A: 'a,
         Self::Request: 'a,
-        Self::Loaders: 'a,
-        Self::Storage: 'a;
+        Self::Loaders: 'a;
 
     /// Execute prepared inputs with caller-owned storage.
     fn execute<'a>(
