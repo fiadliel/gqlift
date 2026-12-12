@@ -328,6 +328,7 @@ where
             budget,
         )
         .await
+        .into_value()
     }
 
     /// Handle one stateless MCP `2026-07-28` JSON-RPC 2.0 message while
@@ -341,6 +342,25 @@ where
         context: &ResolverContext<C, L>,
         budget: Option<&ExecutionBudget>,
     ) -> JsonRpcOutcome {
-        protocol::dispatch(self, body, metadata, api, context, budget).await
+        protocol::dispatch(self, body, metadata, api, context, budget)
+            .await
+            .into_value()
+    }
+
+    /// Dispatch with transport metadata and encode response bodies as UTF-8 JSON.
+    /// Protocol errors remain inspectable for HTTP status selection. Successful
+    /// tools retain the original validated JSON spelling in structured content,
+    /// including member order, duplicate keys and number tokens.
+    pub async fn encode_jsonrpc_with_metadata(
+        &self,
+        body: &[u8],
+        metadata: &RequestMetadata<'_>,
+        api: &A,
+        context: &ResolverContext<C, L>,
+        budget: Option<&ExecutionBudget>,
+    ) -> JsonRpcOutcome<Vec<u8>> {
+        protocol::dispatch(self, body, metadata, api, context, budget)
+            .await
+            .into_bytes()
     }
 }

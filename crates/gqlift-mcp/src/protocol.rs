@@ -159,6 +159,70 @@ fn format_tool_success(output: ToolOutput) -> Result<Value, serde_json::Error> {
     ])))
 }
 
+// Defer successful tool formatting until the caller chooses a tree or bytes.
+// All other replies share the same protocol and error handling.
+pub(crate) enum Dispatch {
+    Tool { id: Value, output: ToolOutput },
+    Ready(JsonRpcOutcome),
+}
+
+fn encoding_error(id: &Value, error: serde_json::Error) -> JsonRpcOutcome {
+    response_error(
+        id,
+        INTERNAL_ERROR,
+        format!("Failed to encode structured output: {error}"),
+    )
+}
+
+impl Dispatch {
+    pub(crate) fn into_value(self) -> JsonRpcOutcome {
+        match self {
+            Self::Ready(outcome) => outcome,
+            Self::Tool { id, output } => match format_tool_success(output) {
+                Ok(result) => ok_response(&id, result),
+                Err(error) => encoding_error(&id, error),
+            },
+        }
+    }
+
+    pub(crate) fn into_bytes(self) -> JsonRpcOutcome<Vec<u8>> {
+        let outcome = match self {
+            Self::Ready(outcome) => outcome,
+            Self::Tool { id, output } => match encode_tool_success(&id, output.body) {
+                Ok(bytes) => return JsonRpcOutcome::Response(bytes),
+                Err(error) => encoding_error(&id, error),
+            },
+        };
+        match outcome {
+            JsonRpcOutcome::Accepted => JsonRpcOutcome::Accepted,
+            JsonRpcOutcome::ProtocolError(error) => JsonRpcOutcome::ProtocolError(error),
+            JsonRpcOutcome::Response(value) => {
+                JsonRpcOutcome::Response(value.to_string().into_bytes())
+            }
+        }
+    }
+}
+
+fn encode_tool_success(id: &Value, body: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+    let text = String::from_utf8(body).map_err(serde::de::Error::custom)?;
+    // Custom executors can return arbitrary bytes. Require exactly one valid
+    // JSON value before splicing it into the envelope.
+    gqlift_server::validate_json(text.as_bytes())?;
+    let mut bytes = Vec::with_capacity(160 + 2 * text.len());
+    bytes.extend_from_slice(br#"{"jsonrpc":"2.0","id":"#);
+    serde_json::to_writer(&mut bytes, id)?;
+    bytes.extend_from_slice(
+        br#","result":{"resultType":"complete","content":[{"type":"text","text":"#,
+    );
+    serde_json::to_writer(&mut bytes, &text)?;
+    bytes.extend_from_slice(br#"}],"structuredContent":"#);
+    // Escaping can expand the text copy. Its actual length is now known.
+    bytes.reserve_exact(text.len() + 2);
+    bytes.extend_from_slice(text.as_bytes());
+    bytes.extend_from_slice(b"}}");
+    Ok(bytes)
+}
+
 fn format_execution_error(error: &ExecutionError) -> Value {
     let payload = match error {
         ExecutionError::Input { source } => json!({
@@ -335,77 +399,77 @@ async fn handle_call_tool<A, C, L>(
     api: &A,
     context: &ResolverContext<C, L>,
     budget: Option<&ExecutionBudget>,
-) -> JsonRpcOutcome
+) -> Result<ToolOutput, JsonRpcOutcome>
 where
     A: Sync + 'static,
     C: Send + Sync + 'static,
     L: Serve<C> + Send + Sync + 'static,
 {
     let Some(raw_name) = params.name else {
-        return response_error(id, INVALID_PARAMS, "Invalid params: missing field `name`");
+        return Err(response_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: missing field `name`",
+        ));
     };
     let name = match tool_name(raw_name.get()) {
         Ok(name) => name,
         Err(error) => {
-            return response_error(id, INVALID_PARAMS, format!("Invalid params: {error}"));
+            return Err(response_error(
+                id,
+                INVALID_PARAMS,
+                format!("Invalid params: {error}"),
+            ));
         }
     };
     match metadata.name {
         Some(raw_name) => match decode_header_value(raw_name) {
             Ok(decoded) if decoded == name => {}
             Ok(_) => {
-                return protocol_error(
+                return Err(protocol_error(
                     id,
                     HEADER_MISMATCH_ERROR,
                     "Mcp-Name header does not match params.name",
-                );
+                ));
             }
             Err(()) => {
-                return protocol_error(
+                return Err(protocol_error(
                     id,
                     HEADER_MISMATCH_ERROR,
                     "Invalid base64 encoding in Mcp-Name header",
-                );
+                ));
             }
         },
         None if metadata.require_routing_headers => {
-            return protocol_error(
+            return Err(protocol_error(
                 id,
                 HEADER_MISMATCH_ERROR,
                 "Missing required Mcp-Name header for tools/call",
-            );
+            ));
         }
         None => {}
     }
     let Some(arguments) = params.arguments else {
-        return response_error(
+        return Err(response_error(
             id,
             INVALID_PARAMS,
             "Invalid params: arguments must be a JSON object",
-        );
+        ));
     };
-    match server
+    server
         .call_tool(&name, &arguments, api, context, budget)
         .await
-    {
-        Ok(output) => match format_tool_success(output) {
-            Ok(result) => ok_response(id, result),
-            Err(error) => response_error(
+        .map_err(|error| match error {
+            CallError::UnknownTool { name } => {
+                response_error(id, INVALID_PARAMS, format!("Unknown tool: {name}"))
+            }
+            CallError::InvalidArguments => response_error(
                 id,
-                INTERNAL_ERROR,
-                format!("Failed to encode structured output: {error}"),
+                INVALID_PARAMS,
+                "Invalid params: arguments must be a JSON object",
             ),
-        },
-        Err(CallError::UnknownTool { name }) => {
-            response_error(id, INVALID_PARAMS, format!("Unknown tool: {name}"))
-        }
-        Err(CallError::InvalidArguments) => response_error(
-            id,
-            INVALID_PARAMS,
-            "Invalid params: arguments must be a JSON object",
-        ),
-        Err(CallError::Execution { source }) => ok_response(id, format_execution_error(&source)),
-    }
+            CallError::Execution { source } => ok_response(id, format_execution_error(&source)),
+        })
 }
 
 pub(crate) async fn dispatch<A, C, L>(
@@ -415,29 +479,29 @@ pub(crate) async fn dispatch<A, C, L>(
     api: &A,
     context: &ResolverContext<C, L>,
     budget: Option<&ExecutionBudget>,
-) -> JsonRpcOutcome
+) -> Dispatch
 where
     A: Sync + 'static,
     C: Send + Sync + 'static,
     L: Serve<C> + Send + Sync + 'static,
 {
     let (id, method, params) = match parse_envelope(body) {
-        Ok(ParsedEnvelope::ClientResponse) => return JsonRpcOutcome::Accepted,
+        Ok(ParsedEnvelope::ClientResponse) => return Dispatch::Ready(JsonRpcOutcome::Accepted),
         Ok(ParsedEnvelope::Notification { method }) => {
             if let Err(outcome) = validate_routing_headers(&Value::Null, &method, metadata) {
-                return outcome;
+                return Dispatch::Ready(outcome);
             }
             if metadata.name.is_some() {
-                return protocol_error(
+                return Dispatch::Ready(protocol_error(
                     &Value::Null,
                     HEADER_MISMATCH_ERROR,
                     "Mcp-Name header is not valid on notifications",
-                );
+                ));
             }
-            return JsonRpcOutcome::Accepted;
+            return Dispatch::Ready(JsonRpcOutcome::Accepted);
         }
         Ok(ParsedEnvelope::Request { id, method, params }) => (id, method, params),
-        Err(outcome) => return outcome,
+        Err(outcome) => return Dispatch::Ready(outcome),
     };
 
     // Give pre-2026 clients opening with `initialize` (which never send
@@ -448,15 +512,17 @@ where
             .as_ref()
             .and_then(|params| params.protocol_version.as_deref())
             .unwrap_or("pre-2026");
-        return JsonRpcOutcome::ProtocolError(unsupported_version_error_body(&id, requested));
+        return Dispatch::Ready(JsonRpcOutcome::ProtocolError(
+            unsupported_version_error_body(&id, requested),
+        ));
     }
 
     let params = match validate_request_metadata(&id, &method, params, metadata) {
         Ok(params) => params,
-        Err(outcome) => return outcome,
+        Err(outcome) => return Dispatch::Ready(outcome),
     };
 
-    match method.as_ref() {
+    Dispatch::Ready(match method.as_ref() {
         "server/discover" => {
             let mut result = json!({
                 "resultType": "complete",
@@ -486,13 +552,18 @@ where
                 }),
             )
         }
-        "tools/call" => handle_call_tool(server, &id, params, metadata, api, context, budget).await,
+        "tools/call" => {
+            match handle_call_tool(server, &id, params, metadata, api, context, budget).await {
+                Ok(output) => return Dispatch::Tool { id, output },
+                Err(outcome) => outcome,
+            }
+        }
         other => protocol_error(
             &id,
             METHOD_NOT_FOUND_ERROR,
             format!("Method not found: {other}"),
         ),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -533,6 +604,62 @@ mod tests {
                     assert_eq!(response["id"], 7);
                 }
             }
+        }
+    }
+
+    fn tool_reply(body: &[u8]) -> Dispatch {
+        Dispatch::Tool {
+            id: json!("key\"\n\\🌱"),
+            output: ToolOutput {
+                body: body.to_vec(),
+                cache_policy: gqlift::CachePolicy::Unspecified,
+                typename: None,
+                is_null: false,
+            },
+        }
+    }
+
+    #[test]
+    fn encoded_success_matches_value_and_preserves_original_text() {
+        for text in [
+            "null",
+            "true",
+            "1.25e+123",
+            "18446744073709551616",
+            r#""a\"b\\c\n\u0000🌱""#,
+            r#" [ {"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"} ] "#,
+            r#"{"x":0,"\u0078":1}"#,
+        ] {
+            let JsonRpcOutcome::Response(bytes) = tool_reply(text.as_bytes()).into_bytes() else {
+                panic!()
+            };
+            let JsonRpcOutcome::Response(expected) = tool_reply(text.as_bytes()).into_value()
+            else {
+                panic!()
+            };
+            let actual = parse_json(&bytes).unwrap();
+            assert_eq!(actual["result"]["content"][0]["text"], text);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn invalid_output_returns_correlated_internal_error() {
+        let deep = format!("{}0{}", "[".repeat(128), "]".repeat(128));
+        for body in [
+            b"".as_slice(),
+            b"\xff",
+            br#""\ud800""#,
+            br#"null,"extra":true"#,
+            deep.as_bytes(),
+        ] {
+            let JsonRpcOutcome::Response(bytes) = tool_reply(body).into_bytes() else {
+                panic!()
+            };
+            let response = parse_json(&bytes).unwrap();
+            assert_eq!(response["error"]["code"], INTERNAL_ERROR);
+            assert_eq!(response["id"], "key\"\n\\🌱");
+            assert!(response.get("result").is_none());
         }
     }
 

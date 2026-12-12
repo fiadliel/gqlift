@@ -1,4 +1,4 @@
-//! Measure a registered tool with strict decoding and constant output.
+//! Measure strict decoding and output encoding independently.
 use std::hint::black_box;
 
 use criterion::Criterion;
@@ -40,26 +40,26 @@ impl<const N: usize> Completed<'_> for Wide<N> {
     }
 }
 
-impl<const N: usize> Execute<()> for Wide<N> {
+impl<const N: usize> Execute<Vec<u8>> for Wide<N> {
     type Request = ();
     type Loaders = ();
     type Storage = ();
     type Data<'a> = Self;
 
     fn run_into<'a>(
-        _: &'a (),
+        api: &'a Vec<u8>,
         _: gqlift::wiring::ResolverContext<'a, (), ()>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: EndpointEncoding<'a>,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
     where
-        (): 'a,
+        Vec<u8>: 'a,
     {
         std::future::ready(
             Self::decode(variables)
                 .map(|values| {
                     black_box(values);
-                    encoding.output.extend_from_slice(b"{}");
+                    encoding.output.extend_from_slice(api);
                     EncodedEndpoint {
                         cache_policy: gqlift::CachePolicy::Unspecified,
                         vary: gqlift::Vary::new(),
@@ -71,13 +71,13 @@ impl<const N: usize> Execute<()> for Wide<N> {
         )
     }
     fn execute<'a>(
-        _: &'a (),
+        _: &'a Vec<u8>,
         _: gqlift::wiring::ResolverContext<'a, (), ()>,
         _: &'a Self::Inputs<'a>,
         _: &'a mut (),
     ) -> impl Future<Output = gqlift::Response<Self>> + Send + 'a
     where
-        (): 'a,
+        Vec<u8>: 'a,
     {
         std::future::pending()
     }
@@ -87,6 +87,7 @@ fn width<const N: usize>(c: &mut Criterion) {
     let mut server = McpServer::new("bench", "1");
     server.register(Tool::<Wide<N>>::new()).unwrap();
     let context = ResolverContext::new((), ());
+    let api = b"{}".to_vec();
     let fields = <Wide<N> as OperationType>::CONTRACT
         .variables
         .iter()
@@ -98,7 +99,7 @@ fn width<const N: usize>(c: &mut Criterion) {
     let args: JsonVariables<'_> = serde_json::from_str(&raw).unwrap();
     c.bench_function(&format!("mcp-width/direct/{N}"), |b| {
         b.iter(|| {
-            block_on(server.call_tool("Wide", black_box(&args), &(), &context, None)).unwrap()
+            block_on(server.call_tool("Wide", black_box(&args), &api, &context, None)).unwrap()
         });
     });
 
@@ -109,7 +110,7 @@ fn width<const N: usize>(c: &mut Criterion) {
             r#","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#,
         ].concat();
         let rpc =
-            || block_on(server.handle_jsonrpc(black_box(request.as_bytes()), &(), &context, None));
+            || block_on(server.handle_jsonrpc(black_box(request.as_bytes()), &api, &context, None));
         let JsonRpcOutcome::Response(body) = rpc() else {
             panic!("failed to dispatch")
         };
@@ -122,7 +123,62 @@ fn width<const N: usize>(c: &mut Criterion) {
     }
 }
 
+fn output(c: &mut Criterion) {
+    let mut server = McpServer::new("bench", "1");
+    server.register(Tool::<Wide<1>>::new()).unwrap();
+    let context = ResolverContext::new((), ());
+    let request = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"Wide","arguments":{"arg000":42},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#;
+    let metadata = gqlift_mcp::RequestMetadata::default();
+    for count in [1, 128, 1024] {
+        let rows = (0..count)
+            .map(|i| serde_json::json!({"id":i,"name":"test","values":[1,2,3]}))
+            .collect::<Vec<_>>();
+        let value = serde_json::json!({"rows":rows});
+        let api = serde_json::to_vec(&value).unwrap();
+        let encode = || {
+            let JsonRpcOutcome::Response(body) = block_on(server.encode_jsonrpc_with_metadata(
+                black_box(request),
+                &metadata,
+                &api,
+                &context,
+                None,
+            )) else {
+                panic!("failed to dispatch")
+            };
+            body
+        };
+        let via_value = || {
+            let JsonRpcOutcome::Response(body) = block_on(server.handle_jsonrpc_with_metadata(
+                black_box(request),
+                &metadata,
+                &api,
+                &context,
+                None,
+            )) else {
+                panic!("failed to dispatch")
+            };
+            serde_json::to_vec(&body).unwrap()
+        };
+        let response: serde_json::Value = serde_json::from_slice(&encode()).unwrap();
+        assert_eq!(
+            response,
+            serde_json::from_slice::<serde_json::Value>(&via_value()).unwrap()
+        );
+        assert_eq!(response["result"]["structuredContent"], value);
+        assert_eq!(
+            response["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .as_bytes(),
+            api
+        );
+        c.bench_function(&format!("mcp-output/value/{count}"), |b| b.iter(via_value));
+        c.bench_function(&format!("mcp-output/rows/{count}"), |b| b.iter(encode));
+    }
+}
+
 pub(super) fn measure(c: &mut Criterion) {
+    output(c);
     width::<1>(c);
     width::<8>(c);
     width::<32>(c);

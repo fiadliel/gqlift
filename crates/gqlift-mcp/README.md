@@ -89,5 +89,17 @@ For a custom transport, use `handle_jsonrpc` or
 routing metadata supplied by your transport adapter. Direct `call_tool` calls,
 as above, need no JSON-RPC framing.
 
+Axum uses `McpServer::encode_jsonrpc_with_metadata` to get an encoded
+`JsonRpcOutcome::Response(Vec<u8>)`. Custom transports can use this method
+when they send the response directly. Protocol errors still carry a JSON
+value so the transport can inspect the code before choosing an HTTP status.
+
+For successful calls, the encoder validates the tool's JSON and copies it
+directly into `structuredContent`. It also escapes the same JSON as text in
+`content[0].text`. This preserves member order, number spelling and any
+duplicate object keys emitted by a custom executor. Emit unique keys for
+consistent results across clients. The value-returning methods retain only
+the last occurrence of each key in `structuredContent`.
+
 See the [MCP transport and tool reference](../../docs/reference/mcp.md) for
 supported methods, required metadata and headers, status mapping, and limits.

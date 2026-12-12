@@ -19,11 +19,11 @@ pub(crate) const INTERNAL_ERROR: i64 = -32603;
 
 /// Result of handling one stateless JSON-RPC 2.0 message.
 #[derive(Debug)]
-pub enum JsonRpcOutcome {
+pub enum JsonRpcOutcome<T = Value> {
     /// A JSON-RPC response (success, tool-level `isError: true`, or in-protocol
     /// error such as unknown tool / bad tool arguments / internal error).
     /// HTTP transports return `200 OK`.
-    Response(Value),
+    Response(T),
     /// A JSON-RPC framing, envelope, header, version, `_meta`, or unknown-method
     /// error. HTTP transports map `-32601` to `404 Not Found` and other framing
     /// errors to `400 Bad Request`.

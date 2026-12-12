@@ -496,11 +496,15 @@ impl McpRequest {
 
         match options
             .run_with_timeout(
-                server.handle_jsonrpc_with_metadata(&self.body, &metadata, api, context, budget),
+                server.encode_jsonrpc_with_metadata(&self.body, &metadata, api, context, budget),
             )
             .await
         {
-            Ok(JsonRpcOutcome::Response(value)) => McpResponse::json(StatusCode::OK, &value),
+            Ok(JsonRpcOutcome::Response(body)) => McpResponse {
+                status: StatusCode::OK,
+                allow: None,
+                body: Some(body),
+            },
             Ok(JsonRpcOutcome::ProtocolError(value)) => {
                 let status = if value
                     .get("error")

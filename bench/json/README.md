@@ -423,3 +423,19 @@ cargo bench --workspace --profile release --features gqlift-axum/ws \
   --warm-up-time 0.15 --measurement-time 0.45 --sample-size 30 \
   --nresamples 10000 --noplot 'mcp-width/|transport/(small|ids|nested)/Mcp'
 ```
+
+### MCP response encoding
+
+The `mcp-output/` cases send a fixed one-argument request and return 1, 128
+or 1,024 rows of prebuilt JSON. Both paths include dispatch, copying the
+tool output into the executor buffer and encoding the JSON-RPC response.
+`value` serializes the result of `handle_jsonrpc_with_metadata`. `rows` uses
+`encode_jsonrpc_with_metadata` directly. Before timing, the benchmark checks
+that both responses decode to the same value and retain the original text.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.15 --measurement-time 0.45 --sample-size 30 \
+  --nresamples 10000 --noplot 'mcp-output/|transport/(small|ids|nested)/Mcp'
+```

@@ -165,7 +165,21 @@ async fn observe(
         JsonRpcOutcome::ProtocolError(value) => Reply::ProtocolError(value),
         JsonRpcOutcome::Response(value) => Reply::Response(value),
     };
-    (reply, api.0.into_inner().unwrap())
+    let encoded_api = Api::default();
+    let encoded = match server
+        .encode_jsonrpc_with_metadata(body.as_bytes(), headers, &encoded_api, &context, None)
+        .await
+    {
+        JsonRpcOutcome::Accepted => Reply::Accepted,
+        JsonRpcOutcome::ProtocolError(value) => Reply::ProtocolError(value),
+        JsonRpcOutcome::Response(bytes) => {
+            Reply::Response(gqlift::input::parse_json(&bytes).unwrap())
+        }
+    };
+    assert_eq!(encoded, reply);
+    let observed = api.0.into_inner().unwrap();
+    assert_eq!(encoded_api.0.into_inner().unwrap(), observed);
+    (reply, observed)
 }
 
 proptest! {
