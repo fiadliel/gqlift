@@ -6,8 +6,9 @@ use std::{
 };
 
 use axum::{
-    Extension, Router,
+    Router,
     body::Bytes,
+    extract::Request,
     handler::Handler,
     http::{StatusCode, Uri, header},
     routing::{MethodRouter, get, on},
@@ -74,6 +75,32 @@ pub struct EndpointRouter<S = ()> {
 struct MethodGroup<S> {
     router: MethodRouter<S>,
     methods: BTreeSet<Method>,
+}
+
+// Install all route-local values before any extractor runs. Delegating the
+// handler's future directly avoids a separate Axum service per extension.
+#[derive(Clone)]
+struct Registered<H, E> {
+    handler: H,
+    method: EndpointMethod,
+    endpoint: E,
+    options: RouteOptions,
+}
+
+impl<H, E, T, S> Handler<T, S> for Registered<H, E>
+where
+    H: Handler<T, S>,
+    E: Clone + Send + Sync + 'static,
+{
+    type Future = H::Future;
+
+    fn call(self, mut request: Request, state: S) -> Self::Future {
+        let extensions = request.extensions_mut();
+        extensions.insert(self.options);
+        extensions.insert(self.endpoint);
+        extensions.insert(self.method);
+        self.handler.call(request, state)
+    }
 }
 
 #[bon::bon]
@@ -261,7 +288,21 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
         Ok((method, endpoint.path().to_owned()))
     }
 
-    fn mount_route(&mut self, path: String, method: Method, route: MethodRouter<S>) {
+    fn mount_route<H, T, E>(&mut self, path: String, method: Method, handler: H, endpoint: E)
+    where
+        H: Handler<T, S>,
+        T: 'static,
+        E: Clone + Send + Sync + 'static,
+    {
+        let route = on(
+            method_filter(method),
+            Registered {
+                handler,
+                method: EndpointMethod(method),
+                endpoint,
+                options: self.options.clone(),
+            },
+        );
         let group = self.groups.entry(path).or_insert_with(|| MethodGroup {
             router: MethodRouter::new(),
             methods: BTreeSet::new(),
@@ -312,10 +353,7 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
     {
         let (method, path) =
             self.register_document(&endpoint, method, id, error_codes, metadata)?;
-        let route = on(method_filter(method), handler)
-            .route_layer(Extension(EndpointMethod(method)))
-            .layer(Extension(Arc::new(endpoint)));
-        self.mount_route(path, method, route);
+        self.mount_route(path, method, handler, Arc::new(endpoint));
         Ok(())
     }
 
@@ -362,13 +400,12 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
         let (method, path) =
             self.register_document(&endpoint, method, id, error_codes, metadata)?;
         let erased = Arc::new(ErasedEndpoint::new(endpoint));
-        let route = on::<_, (Erased<A, O::Request, O::Loaders>,), _>(
-            method_filter(method),
+        self.mount_route::<_, (Erased<A, O::Request, O::Loaders>,), _>(
+            path,
+            method,
             handler.clone(),
-        )
-        .route_layer(Extension(EndpointMethod(method)))
-        .layer(Extension(erased));
-        self.mount_route(path, method, route);
+            erased,
+        );
         Ok(())
     }
 
@@ -405,19 +442,16 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
                 .collect::<Vec<_>>()
                 .join(", ");
             let policy: EndpointErrorPolicy = self.options.endpoint_errors.clone();
-            let route = group
-                .router
-                .fallback(move || {
-                    let policy = policy.clone();
-                    let allow = allow.clone().into();
-                    async move {
-                        EndpointError::from_policy(
-                            &policy,
-                            EndpointErrorKind::MethodNotAllowed { allow },
-                        )
-                    }
-                })
-                .layer(Extension(self.options.clone()));
+            let route = group.router.fallback(move || {
+                let policy = policy.clone();
+                let allow = allow.clone().into();
+                async move {
+                    EndpointError::from_policy(
+                        &policy,
+                        EndpointErrorKind::MethodNotAllowed { allow },
+                    )
+                }
+            });
             router = router.route(&path, route);
         }
         (router, self.document)

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use yoke::Yoke;
 
-use crate::http::{MediaType, Request};
+use crate::http::Request;
 
 /// The supported WebSocket subprotocol.
 pub const PROTOCOL: &str = "graphql-transport-ws";
@@ -139,6 +139,9 @@ impl ClientMessage {
             return Err(Close::INVALID);
         }
         let envelope: Envelope<'_> = serde_json::from_str(text).map_err(|_| Close::INVALID)?;
+        if !crate::variables::valid_raw_strings_and_depth(text) {
+            return Err(Close::INVALID);
+        }
         let object = || {
             let Some(raw) = envelope.payload else {
                 return Ok(None);
@@ -159,7 +162,7 @@ impl ClientMessage {
                 let payload = envelope.payload.ok_or(Close::INVALID)?;
                 let request =
                     Yoke::<Request<'static>, _>::try_attach_to_cart(payload.to_owned(), |raw| {
-                        Request::decode(raw.get().as_bytes(), MediaType::Graphql)
+                        Request::decode_subscription(raw)
                     })
                     .map_err(|_| Close::INVALID)?;
                 Self::Subscribe(Operation {

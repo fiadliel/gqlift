@@ -5,6 +5,8 @@ use axum::{body::to_bytes, http::StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+#[path = "support/graphql_fuzz.rs"]
+mod graphql_fuzz;
 #[path = "support/mcp_fuzz.rs"]
 mod mcp_fuzz;
 #[path = "support/rest_fuzz.rs"]
@@ -163,7 +165,7 @@ async fn rest_distinguishes_empty_non_object_and_malformed_bodies() {
 }
 
 #[tokio::test]
-async fn malformed_endpoint_documents_fail_before_binding() {
+async fn malformed_documents_fail_before_binding() {
     let api = Arc::new(Api::default());
     let router = app(&api);
     let deep = format!(r#"{{"data":{}0{}}}"#, "[".repeat(128), "]".repeat(128));
@@ -173,7 +175,7 @@ async fn malformed_endpoint_documents_fail_before_binding() {
         r#"{"weight":1e-}"#,
         &deep,
     ] {
-        for transport in [Rest, Mcp] {
+        for transport in [Graphql, Rest, Mcp] {
             let response = router
                 .clone()
                 .oneshot(transport.request(raw))
@@ -189,7 +191,7 @@ async fn malformed_endpoint_documents_fail_before_binding() {
             match transport {
                 Rest => assert_eq!(body["errors"][0]["code"], "invalid_json"),
                 Mcp => assert_eq!(body["error"]["code"], -32700),
-                Graphql => unreachable!(),
+                Graphql => assert_eq!(body["errors"][0]["extensions"]["code"], "invalid_request"),
             }
         }
     }
@@ -273,6 +275,68 @@ async fn rest_parameter_allocations() {
             api.0.lock().unwrap().clear();
             if pass == 1 {
                 println!("{count} pairs: {stats:?}");
+            }
+        }
+    }
+}
+
+// Hold the operation, body and resolver constant while adding the same Axum
+// layers as the original EndpointRouter::route_with, one at a time.
+#[tokio::test]
+#[ignore = "Run alone because allocation counts are process-wide"]
+async fn rest_route_allocations() {
+    use axum::{Extension, Router, extract::State, routing::post};
+    use gqlift::ResolverContext;
+    use gqlift_axum::{EndpointRequest, RouteOptions, endpoint_route};
+    use gqlift_openapi::{Endpoint, Method};
+
+    let api = Arc::new(Api::default());
+    let endpoint = Arc::new(
+        Endpoint::<transport::Op>::new("/rest", &[])
+            .unwrap()
+            .with_method(Method::Post)
+            .unwrap(),
+    );
+    let handler = {
+        let endpoint = endpoint.clone();
+        move |State(api): State<Arc<Api>>, request: EndpointRequest| {
+            let endpoint = endpoint.clone();
+            async move {
+                request
+                    .execute(&endpoint, &*api, &ResolverContext::new((), ()))
+                    .await
+            }
+        }
+    };
+    let plain = post(handler.clone());
+    let method = endpoint_route(Method::Post, handler);
+    let registered = method
+        .clone()
+        .layer::<_, std::convert::Infallible>(Extension(endpoint));
+    let options = registered.clone().layer(Extension(RouteOptions::default()));
+    let mount = |route| Router::new().route("/rest", route).with_state(api.clone());
+    let mut expected = None;
+    for (name, router) in [
+        ("plain", mount(plain)),
+        ("method", mount(method)),
+        ("endpoint", mount(registered)),
+        ("options", mount(options)),
+        ("route_with", app(&api)),
+    ] {
+        for pass in 0..2 {
+            let request = Rest.request(r#"{"number":42}"#);
+            let region = stats_alloc::Region::new(ALLOCATOR);
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let stats = region.change();
+            assert_eq!(&body, expected.get_or_insert_with(|| body.clone()));
+            assert!(api.0.lock().unwrap().pop().is_some());
+            if pass == 1 {
+                println!(
+                    "{name} alloc={} realloc={} bytes={}",
+                    stats.allocations, stats.reallocations, stats.bytes_allocated
+                );
             }
         }
     }

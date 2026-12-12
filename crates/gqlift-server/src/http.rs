@@ -112,9 +112,14 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
             continue;
         }
         let value = if key == "variables" || key == "extensions" {
-            serde_json::from_str::<Box<RawValue>>(&value).map_err(|_| {
+            let invalid = || {
                 media.invalid_request("Expected JSON in variables and extensions URL parameters.")
-            })?
+            };
+            let raw = RawValue::from_string(value.into_owned()).map_err(|_| invalid())?;
+            if !crate::variables::valid_raw_strings_and_depth(raw.get()) {
+                return Err(invalid());
+            }
+            raw
         } else {
             serde_json::value::to_raw_value(&value).expect("string JSON encoding")
         };
@@ -242,12 +247,15 @@ fn decode_envelope<'a, T: Deserialize<'a>>(
             "Expected valid UTF-8 JSON.",
         )
     };
-    let body = std::str::from_utf8(body).map_err(|_| invalid_json())?;
-    let Ok(Object(request)) = serde_json::from_str::<Object<T>>(body) else {
+    let text = std::str::from_utf8(body).map_err(|_| invalid_json())?;
+    let Ok(Object(request)) = serde_json::from_str::<Object<T>>(text) else {
         // A field-type error must not hide a later JSON syntax error.
-        serde_json::from_str::<&RawValue>(body).map_err(|_| invalid_json())?;
+        crate::validate_json(body).map_err(|_| invalid_json())?;
         return Err(malformed_request(media));
     };
+    if !crate::variables::valid_raw_strings_and_depth(text) {
+        return Err(invalid_json());
+    }
     Ok(request)
 }
 
@@ -297,6 +305,17 @@ impl<'a> Request<'a> {
     ) -> Result<Self, Response> {
         let request: Self = decode_envelope(body, media)?;
         request.validate_operation(media, options)?;
+        Ok(request)
+    }
+
+    // The full WebSocket frame, including this raw payload, has already
+    // passed the Unicode and depth checks.
+    pub(crate) fn decode_subscription(payload: &'a RawValue) -> Result<Self, ()> {
+        let Object(request) =
+            serde_json::from_str::<Object<Self>>(payload.get()).map_err(|_| ())?;
+        request
+            .validate_operation(MediaType::Graphql, RequestOptions::default())
+            .map_err(|_| ())?;
         Ok(request)
     }
 

@@ -20,7 +20,7 @@ use gqlift_openapi::{Document, Endpoint, Method};
 mod schema {
     gqlift::include_schema!("transport-inputs.rs");
 }
-use schema::operations::inspect::Op;
+pub(super) use schema::operations::inspect::Op;
 
 #[derive(Default)]
 pub(super) struct Api(pub(super) Mutex<Vec<String>>);

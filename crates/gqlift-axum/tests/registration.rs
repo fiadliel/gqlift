@@ -247,12 +247,17 @@ async fn json_body(response: axum::response::Response) -> Value {
 
 #[tokio::test]
 async fn ordinary_handlers_use_route_local_endpoint_extensions() {
-    async fn path(Extension(endpoint): Extension<Arc<Endpoint<Op<false>>>>) -> String {
+    async fn path(
+        Extension(endpoint): Extension<Arc<Endpoint<Op<false>>>>,
+        Extension(options): Extension<RouteOptions>,
+    ) -> String {
+        assert!(options.timeout.is_none());
         endpoint.path().to_owned()
     }
 
     let mut routes = EndpointRouter::<()>::builder()
         .document(Document::new("Ordinary handlers", "1"))
+        .options(RouteOptions::unrestricted())
         .build()
         .unwrap();
     for (uri, id) in [("/first", "First"), ("/second", "Second")] {
@@ -272,6 +277,7 @@ async fn ordinary_handlers_use_route_local_endpoint_extensions() {
     let app: Router = routes
         .into_router()
         .unwrap()
+        .layer(Extension(RouteOptions::default()))
         .layer(Extension(Arc::new(endpoint::<false>("/outer"))));
     for (uri, expected) in [
         ("/first", "/first"),

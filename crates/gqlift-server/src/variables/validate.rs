@@ -20,6 +20,47 @@ pub fn validate_json(bytes: &[u8]) -> Result<(), serde_json::Error> {
 // serde_json rejects the 128th nested array or object.
 pub(super) const MAX_DEPTH: u8 = 127;
 
+// Only call after successful Serde decoding of a UTF-8 document. RawValue
+// and IgnoredAny check syntax, including escape digits, but skip surrogate
+// pairing and depth limits. Count actual containers, ignoring quoted text.
+// Delegate possible surrogates to Serde's full string decoder.
+pub(crate) fn valid_raw_strings_and_depth(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if memchr::memchr_iter(b'\\', bytes).any(|i| matches!(&bytes[i + 1..], [b'u', b'd' | b'D', ..]))
+    {
+        return validate_json(bytes).is_ok();
+    }
+
+    // Every container consumes at least two bytes and one opening delimiter.
+    // These upper bounds let ordinary documents skip the exact depth walk.
+    let limit = usize::from(MAX_DEPTH);
+    if bytes.len() < 2 * (limit + 1) || memchr::memchr2_iter(b'[', b'{', bytes).nth(limit).is_none()
+    {
+        return true;
+    }
+
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut chars = bytes.iter();
+    while let Some(&byte) = chars.next() {
+        match byte {
+            b'"' => quoted = !quoted,
+            b'\\' if quoted => {
+                chars.next();
+            }
+            b'{' | b'[' if !quoted => {
+                depth += 1;
+                if depth > limit {
+                    return false;
+                }
+            }
+            b'}' | b']' if !quoted => depth -= 1,
+            _ => {}
+        }
+    }
+    true
+}
+
 // Whole-document validation already has Serde's recursion guard. Only
 // individually parsed fields need to report depth to their enclosing object.
 #[derive(Default)]

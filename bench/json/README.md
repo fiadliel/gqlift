@@ -439,3 +439,58 @@ cargo bench --workspace --profile release --features gqlift-axum/ws \
   --warm-up-time 0.15 --measurement-time 0.45 --sample-size 30 \
   --nresamples 10000 --noplot 'mcp-output/|transport/(small|ids|nested)/Mcp'
 ```
+
+### GraphQL envelope validation
+
+The `graphql_fuzz` tests compare POST decoding, normalized GET parameters
+and WebSocket subscribe frames with a full JSON parse. They compare the
+original raw variable tokens after duplicate key resolution. Invalid JSON
+in a GET parameter is a parameter error (422). Invalid JSON in an HTTP
+document is a syntax error (400), including when a field type is also wrong.
+WebSocket validation counts the outer frame toward the nesting limit and
+rejects invalid messages with close code 4400.
+
+```sh
+PROPTEST_CASES=100000 PROPTEST_RNG_SEED=47 \
+  cargo test --workspace --profile release --features gqlift-axum/ws --locked \
+  --test transport_inputs graphql_fuzz
+cargo bench --workspace --profile release --features gqlift-axum/ws --locked \
+  --bench transport-requests -- --warm-up-time 0.15 --measurement-time 0.45 \
+  --sample-size 30 --nresamples 10000 --noplot 'transport/(small|ids|nested|four|escaped)/Graphql'
+```
+
+The HTTP benchmark covers POST. On the local release build the extra checks
+added about 1–5% to latency across these cases, with unchanged allocation
+counts for small, IDs and nested requests. A full validation pass on every
+document added 8–17% and allocated 48 extra times for the nested case.
+
+### REST route allocations
+
+`rest_route_allocations` measures a small POST through progressively more
+layers using the same operation, endpoint method, resolver and response.
+The intermediate routes model the original registration layers with a typed
+handler. The probe finishes by running the current `EndpointRouter::route_with`
+adapter. The table also includes the original adapter measurement for comparison.
+
+```sh
+cargo test --workspace --profile release --features gqlift-axum/ws --locked \
+  --test transport_inputs allocations -- --ignored --nocapture --test-threads=1
+```
+
+| Configuration | Allocations | Change |
+| --- | ---: | ---: |
+| Plain Axum POST | 29 | |
+| Method routing helper | 33 | +4 |
+| Add endpoint extension | 38 | +5 |
+| Add route options extension | 45 | +7 |
+| Original registered route with erased handler | 46 | +1 |
+| Combined registration handler | 34 | −12 |
+
+Both `route` and `route_with` now install the three extensions in one handler
+before extraction. For small POST requests, allocated bytes fell from 9,815
+to 8,711 and latency fell from 1.61 µs to 1.48 µs. The GET parameter cases
+also saved 12 allocations each and took 6–8% less time.
+
+These are local measurements of whole requests, including Axum service
+wrapping and extension storage. The differences include interactions
+between layers. They do not isolate the cost of cloning each value.

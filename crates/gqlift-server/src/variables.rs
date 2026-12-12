@@ -12,6 +12,7 @@ use serde::{
 use serde_json::value::RawValue;
 
 pub use indexed::IndexedJson;
+pub(crate) use validate::valid_raw_strings_and_depth;
 pub use validate::validate_json;
 
 /// A borrowed variable object. Values remain raw JSON until binding requests them.
