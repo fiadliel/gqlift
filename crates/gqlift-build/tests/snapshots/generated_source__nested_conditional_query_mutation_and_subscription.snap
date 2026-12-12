@@ -2788,9 +2788,8 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
             ::gqlift::__gqlift_operation!(
                 ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Read"), {
                 let inputs = ::gqlift::__gqlift_phase!("variable_coercion",
-                decode(variables)) .map_err(| source | ::gqlift::operation::Error::Input
-                { source }) ?; let mut storage = Storage::default(); let response =
-                execute(api, & context, & inputs, & mut storage). await; response
+                decode(variables)) ?; let mut storage = Storage::default(); let response
+                = execute(api, & context, & inputs, & mut storage). await; response
                 .encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
             )
@@ -3087,10 +3086,9 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
             ::gqlift::__gqlift_operation!(
                 ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Plain"), {
                 ::gqlift::__gqlift_phase!("variable_coercion",
-                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
-                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
-                Storage::default(); let response = execute(api, & context, & mut storage)
-                . await; response.encode_into(output).map_err(| source |
+                ::gqlift::input::VariableValues::validate(variables)) ?; let mut storage
+                = Storage::default(); let response = execute(api, & context, & mut
+                storage). await; response.encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
             )
         }
@@ -3757,8 +3755,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             ::gqlift::__gqlift_operation!(
                 ::gqlift::operation::Kind::Mutation,
                 ::std::option::Option::Some("Update"), { let inputs =
-                ::gqlift::__gqlift_phase!("variable_coercion", decode(variables))
-                .map_err(| source | ::gqlift::operation::Error::Input { source }) ?; let
+                ::gqlift::__gqlift_phase!("variable_coercion", decode(variables)) ?; let
                 mut storage = Storage::default(); let response = execute(api, & context,
                 & inputs, & mut storage). await; response.encode_into(output).map_err(|
                 source | ::gqlift::operation::Error::Encoding { source }) }
@@ -4116,10 +4113,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>>
                 + ::std::marker::Send,
         {
-            ::gqlift::input::VariableValues::validate(variables)
-                .map_err(|source| ::gqlift::subscription::Error::Input {
-                    source,
-                })?;
+            ::gqlift::input::VariableValues::validate(variables)?;
             let mut setup_deadline = options
                 .timeout
                 .as_ref()

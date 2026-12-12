@@ -111,6 +111,7 @@ pub enum Error {
     DynamicDisabled,
     /// Invalid variables; no resolver has run.
     #[snafu(display("Invalid operation variables."))]
+    #[snafu(context(false))]
     Input {
         /// Retained coercion diagnostic.
         source: InputError,

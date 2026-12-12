@@ -186,6 +186,7 @@ pub enum Error {
     },
     /// Variables or root arguments could not be coerced.
     #[snafu(display("Invalid subscription inputs."))]
+    #[snafu(context(false))]
     Input {
         /// Retained input diagnostic.
         source: crate::input::InputError,

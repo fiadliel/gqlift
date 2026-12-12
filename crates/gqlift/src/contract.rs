@@ -370,6 +370,7 @@ pub enum ProjectionError {
 pub enum ExecutionError {
     /// Invalid endpoint parameters or operation variables; no resolver ran.
     #[snafu(display("Invalid endpoint inputs: {source}"))]
+    #[snafu(context(false))]
     Input {
         /// Retained coercion diagnostic, including its input path.
         source: InputError,

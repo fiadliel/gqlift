@@ -68,8 +68,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
                 }
                 let context = context.into_resolver_context();
                 ::gqlift::__gqlift_operation!(plan.kind(), plan.operation_name(), {
-                    let inputs = ::gqlift::__gqlift_phase!("variable_coercion", decode(plan, variables))
-                        .map_err(|source| ::gqlift::operation::Error::Input { source })?;
+                    let inputs = ::gqlift::__gqlift_phase!("variable_coercion", decode(plan, variables))?;
                     let mut storage = Storage::default();
                     let response = execute(api, &context, &inputs, &mut storage).await;
                     response.encode_into(output)

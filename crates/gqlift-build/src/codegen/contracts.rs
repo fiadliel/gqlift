@@ -577,8 +577,7 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
             ) -> impl ::std::future::Future<Output = Result<::gqlift::contract::EncodedEndpoint, ::gqlift::contract::ExecutionError>> + Send + 'a
             where A: 'a, Self::Request: 'a, Self::Loaders: 'a, Self::Storage: 'a {
                 async move {
-                    #run_bind ::gqlift::__gqlift_phase!("variable_coercion", decode_endpoint(variables))
-                        .map_err(|source| ::gqlift::contract::ExecutionError::Input { source })?;
+                    #run_bind ::gqlift::__gqlift_phase!("variable_coercion", decode_endpoint(variables))?;
                     let mut storage = Storage::default();
                     let response = execute(api, context, #run_input &mut storage).await;
                     response.encode_endpoint_into(encoding)

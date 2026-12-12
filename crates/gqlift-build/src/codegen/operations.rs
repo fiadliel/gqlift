@@ -29,13 +29,11 @@ pub(super) fn generate(
     );
     let bind = if has_inputs {
         quote! {
-            let inputs = ::gqlift::__gqlift_phase!("variable_coercion", decode(variables))
-                .map_err(|source| ::gqlift::operation::Error::Input { source })?;
+            let inputs = ::gqlift::__gqlift_phase!("variable_coercion", decode(variables))?;
         }
     } else {
         quote! {
-            ::gqlift::__gqlift_phase!("variable_coercion", ::gqlift::input::VariableValues::validate(variables))
-                .map_err(|source| ::gqlift::operation::Error::Input { source })?;
+            ::gqlift::__gqlift_phase!("variable_coercion", ::gqlift::input::VariableValues::validate(variables))?;
         }
     };
     let input = has_inputs.then(|| quote!(&inputs,));

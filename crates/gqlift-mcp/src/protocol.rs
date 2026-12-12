@@ -169,11 +169,11 @@ pub(crate) enum Dispatch {
     Ready(JsonRpcOutcome),
 }
 
-fn encoding_error(id: &Value, error: serde_json::Error) -> JsonRpcOutcome {
+fn encoding_error(id: &Value) -> JsonRpcOutcome {
     response_error(
         id,
         INTERNAL_ERROR,
-        format!("Failed to encode structured output: {error}"),
+        "The tool response could not be encoded.",
     )
 }
 
@@ -183,7 +183,7 @@ impl Dispatch {
             Self::Ready(outcome) => outcome,
             Self::Tool { id, output } => match format_tool_success(output) {
                 Ok(result) => tool_value(&id, result, budget),
-                Err(error) => encoding_error(&id, error),
+                Err(_) => encoding_error(&id),
             },
         }
     }
@@ -204,7 +204,7 @@ impl Dispatch {
                         (Some(budget), Some(io::ErrorKind::FileTooLarge)) => {
                             limit_error(&id, budget)
                         }
-                        _ => encoding_error(&id, error),
+                        _ => encoding_error(&id),
                     },
                 }
             }
@@ -264,7 +264,7 @@ fn tool_value(id: &Value, result: Value, budget: Option<&ExecutionBudget>) -> Js
         if let Err(error) = serde_json::to_writer(&mut writer, value) {
             return match error.io_error_kind() {
                 Some(io::ErrorKind::FileTooLarge) => limit_error(id, budget),
-                _ => encoding_error(id, error),
+                _ => encoding_error(id),
             };
         }
         budget.record_response_bytes(limit - writer.remaining);
@@ -307,63 +307,36 @@ fn encode_tool_success(id: &Value, body: Vec<u8>, limit: usize) -> serde_json::R
 }
 
 fn format_execution_error(error: &ExecutionError) -> Value {
-    let payload = match error {
-        ExecutionError::Input { source } => json!({
-            "error": "invalid_input",
-            "message": source.to_string(),
-        }),
+    // MCP text carries JSON. Write the same public objects as GraphQL directly
+    // into it so no parser can reinterpret extension values or drop locations.
+    let mut payload = Vec::new();
+    match error {
+        ExecutionError::Input { source } => {
+            payload.extend_from_slice(br#"{"error":"invalid_input","errors":["#);
+            source.encode_into(&mut payload);
+        }
         ExecutionError::Request { source } => {
-            let mut bytes = Vec::new();
-            source.encode_into(&mut bytes);
-            parse_json(&bytes).unwrap_or_else(|_| {
-                json!({
-                    "error": "request_rejected",
-                    "message": source.message(),
-                })
-            })
+            payload.extend_from_slice(br#"{"error":"request_rejected","errors":["#);
+            source.encode_into(&mut payload);
         }
         ExecutionError::Fields { errors } => {
-            let items: Vec<Value> = errors
-                .iter()
-                .map(|field_error| {
-                    let mut bytes = Vec::new();
-                    field_error.error.encode_into(&mut bytes);
-                    let mut obj = parse_json(&bytes)
-                        .unwrap_or_else(|_| json!({ "message": field_error.message() }));
-                    if let Value::Object(map) = &mut obj
-                        && !field_error.path.is_empty()
-                    {
-                        let path: Vec<Value> = field_error
-                            .path
-                            .iter()
-                            .map(|seg| match seg {
-                                gqlift::PathSegment::Field(name) => Value::String((*name).into()),
-                                gqlift::PathSegment::OwnedField(name) => {
-                                    Value::String(name.clone())
-                                }
-                                gqlift::PathSegment::Index(idx) => json!(idx),
-                            })
-                            .collect();
-                        map.insert("path".into(), Value::Array(path));
-                    }
-                    obj
-                })
-                .collect();
-            json!({
-                "error": "execution_failed",
-                "errors": items,
-            })
+            payload.extend_from_slice(br#"{"error":"execution_failed","errors":["#);
+            for (index, field) in errors.iter().enumerate() {
+                if index != 0 {
+                    payload.push(b',');
+                }
+                field.encode_into(&mut payload);
+            }
         }
-        _ => json!({
-            "error": "internal_error",
-            "message": "Tool execution failed.",
-        }),
-    };
+        _ => payload.extend_from_slice(br#"{"error":"internal_error","errors":[{"message":"Tool execution failed.","extensions":{"code":"internal_error"}}"#),
+    }
+    payload.extend_from_slice(b"]}");
+    let text = String::from_utf8(payload).expect("public error JSON is UTF-8");
     json!({
         "resultType": "complete",
         "content": [{
             "type": "text",
-            "text": payload.to_string(),
+            "text": text,
         }],
         "isError": true,
     })
@@ -769,6 +742,33 @@ mod tests {
     }
 
     #[test]
+    fn tool_field_errors_keep_locations_paths_and_public_extensions() {
+        let field = gqlift::FieldError {
+            error: gqlift::ResolverError::builder()
+                .message("Unavailable")
+                .code("offline")
+                .extension("retry", true)
+                .source(std::io::Error::other("private host"))
+                .build(),
+            locations: vec![gqlift::Location { line: 2, column: 7 }],
+            path: vec![
+                gqlift::PathSegment::Field("items"),
+                gqlift::PathSegment::Index(1),
+            ],
+        };
+        let result = format_execution_error(&ExecutionError::Fields {
+            errors: vec![field.clone(), field],
+        });
+        let text = result["content"][0]["text"].as_str().unwrap();
+        let entry = json!({"message":"Unavailable","extensions":{"code":"offline","retry":true},
+            "locations":[{"line":2,"column":7}],"path":["items",1]});
+        assert_eq!(
+            parse_json(text.as_bytes()).unwrap(),
+            json!({"error":"execution_failed","errors":[entry,entry]})
+        );
+    }
+
+    #[test]
     fn invalid_output_returns_correlated_internal_error() {
         let deep = format!("{}0{}", "[".repeat(128), "]".repeat(128));
         for body in [
@@ -783,6 +783,14 @@ mod tests {
             };
             let response = parse_json(&bytes).unwrap();
             assert_eq!(response["error"]["code"], INTERNAL_ERROR);
+            assert_eq!(
+                response["error"]["message"],
+                "The tool response could not be encoded."
+            );
+            let JsonRpcOutcome::Response(value) = tool_reply(body).into_value(None) else {
+                panic!()
+            };
+            assert_eq!(value, response);
             assert_eq!(response["id"], "key\"\n\\🌱");
             assert!(response.get("result").is_none());
         }

@@ -646,7 +646,7 @@ fn loader_error_conversion_preserves_backend_metadata_and_lifecycle_codes() {
         (
             LoadError::Misuse("No active driver."),
             "loader_misuse",
-            "No active driver.",
+            "Internal server error.",
         ),
     ] {
         let mapped = ResolverError::from(failure.clone());
@@ -771,6 +771,58 @@ fn loader_error_conversion_supports_borrowed_opaque_backends() {
 }
 
 #[test]
+fn loader_misuse_details_stay_in_the_source_chain() {
+    let error = ResolverError::from(loading::LoadError::<ResolverError>::Misuse(
+        "private driver detail",
+    ));
+    assert_eq!(
+        std::error::Error::source(&error).unwrap().to_string(),
+        "private driver detail"
+    );
+    let mut bytes = Vec::new();
+    error.encode_into(&mut bytes);
+    assert!(
+        !String::from_utf8(bytes)
+            .unwrap()
+            .contains("private driver detail")
+    );
+}
+
+#[test]
+fn input_error_conversions_keep_private_causes_and_encode_only_public_details() {
+    use crate::input::InputError;
+    use std::error::Error as _;
+    let original = InputError::from_resolver(
+        "invalid_key",
+        ResolverError::builder()
+            .message("Invalid key")
+            .code("invalid_key")
+            .source(std::io::Error::other("private key"))
+            .build(),
+    )
+    .under(PathSegment::Index(2))
+    .under(PathSegment::Field("keys"));
+    let operation = operation::Error::from(original.clone());
+    let endpoint = contract::ExecutionError::from(original.clone());
+    let subscription = subscription::Error::from(original);
+    for source in [operation.source(), endpoint.source(), subscription.source()] {
+        let input = source.unwrap().downcast_ref::<InputError>().unwrap();
+        assert_eq!(
+            input.source().unwrap().source().unwrap().to_string(),
+            "private key"
+        );
+        let mut bytes = Vec::new();
+        input.encode_into(&mut bytes);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            serde_json::json!({
+                "message": "Invalid key", "extensions": {"code":"invalid_key","inputPath":["keys",2]}
+            })
+        );
+    }
+}
+
+#[test]
 fn loader_error_conversion_helper_keeps_standard_lifecycle_mapping() {
     for (failure, code, message) in [
         (
@@ -786,7 +838,7 @@ fn loader_error_conversion_helper_keeps_standard_lifecycle_mapping() {
         (
             loading::LoadError::Misuse("No active driver."),
             "loader_misuse",
-            "No active driver.",
+            "Internal server error.",
         ),
     ] {
         let error = ResolverError::from_load_error(failure, |_| {

@@ -72,10 +72,10 @@ async fn check(raw: &str, expected: [Result<&str, &str>; 3]) {
                         let text = body["result"]["content"][0]["text"].as_str().unwrap();
                         let error: Value = serde_json::from_str(text).unwrap();
                         assert_eq!(error["error"], "invalid_input", "{context}");
-                        assert!(
-                            error["message"].as_str().unwrap().contains(field),
-                            "{context}"
-                        );
+                        let diagnostic = &error["errors"][0];
+                        assert_eq!(diagnostic["extensions"]["inputPath"][0], field, "{context}");
+                        assert!(diagnostic["extensions"]["code"].is_string(), "{context}");
+                        assert!(diagnostic["message"].is_string(), "{context}");
                     }
                 }
             }

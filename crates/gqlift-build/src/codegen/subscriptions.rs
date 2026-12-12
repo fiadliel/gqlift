@@ -292,17 +292,15 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
     let input_argument = has_inputs.then(|| quote!(inputs,));
     let stream_input = has_inputs.then(|| quote!(&inputs,));
     let decode = if has_inputs {
-        quote!(let inputs = decode(variables).map_err(|source| ::gqlift::subscription::Error::Input { source })?;)
+        quote!(let inputs = decode(variables)?;)
     } else {
-        quote!(::gqlift::input::VariableValues::validate(variables).map_err(|source| ::gqlift::subscription::Error::Input { source })?;)
+        quote!(::gqlift::input::VariableValues::validate(variables)?;)
     };
     let input_field = has_inputs.then(|| quote!(inputs: &'a Inputs<'a>,));
     let endpoint_decode = if has_inputs {
-        quote!(let inputs = <Self as ::gqlift::contract::OperationType>::decode(variables)
-            .map_err(|source| ::gqlift::subscription::Error::Input { source })?;)
+        quote!(let inputs = <Self as ::gqlift::contract::OperationType>::decode(variables)?;)
     } else {
-        quote!(<Self as ::gqlift::contract::OperationType>::decode(variables)
-            .map_err(|source| ::gqlift::subscription::Error::Input { source })?;)
+        quote!(<Self as ::gqlift::contract::OperationType>::decode(variables)?;)
     };
     let endpoint_inputs = has_inputs.then(|| quote!(inputs: &inputs,));
     let borrow_inputs = (has_inputs && reborrow_inputs)

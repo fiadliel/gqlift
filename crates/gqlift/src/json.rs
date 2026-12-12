@@ -29,33 +29,52 @@ pub(crate) fn errors_into(output: &mut Buffer<'_>, errors: &[FieldError]) -> Res
         if index != 0 {
             output.push(b',')?;
         }
-        output.extend_from_slice(b"{\"message\":")?;
-        output.write_str(error.message())?;
-        if !error.locations.is_empty() {
-            output.extend_from_slice(b",\"locations\":[")?;
-            for (index, location) in error.locations.iter().enumerate() {
-                if index != 0 {
-                    output.push(b',')?;
-                }
-                output.extend_from_slice(b"{\"line\":")?;
-                integer_into(output, location.line)?;
-                output.extend_from_slice(b",\"column\":")?;
-                integer_into(output, location.column)?;
-                output.push(b'}')?;
-            }
-            output.push(b']')?;
-        }
-        if !error.path.is_empty() {
-            output.extend_from_slice(b",\"path\":")?;
-            path_into(output, &error.path)?;
-        }
-        if !error.error.extensions().is_empty() {
-            output.extend_from_slice(b",\"extensions\":")?;
-            map_into(output, error.error.extensions())?;
-        }
-        output.push(b'}')?;
+        field_error_into(output, error)?;
     }
     output.push(b']')
+}
+
+pub(crate) fn field_error_into(output: &mut Buffer<'_>, error: &FieldError) -> Result<(), Aborted> {
+    output.extend_from_slice(b"{\"message\":")?;
+    output.write_str(error.message())?;
+    if !error.locations.is_empty() {
+        output.extend_from_slice(b",\"locations\":[")?;
+        for (index, location) in error.locations.iter().enumerate() {
+            if index != 0 {
+                output.push(b',')?;
+            }
+            output.extend_from_slice(b"{\"line\":")?;
+            integer_into(output, location.line)?;
+            output.extend_from_slice(b",\"column\":")?;
+            integer_into(output, location.column)?;
+            output.push(b'}')?;
+        }
+        output.push(b']')?;
+    }
+    if !error.path.is_empty() {
+        output.extend_from_slice(b",\"path\":")?;
+        path_into(output, &error.path)?;
+    }
+    if !error.error.extensions().is_empty() {
+        output.extend_from_slice(b",\"extensions\":")?;
+        map_into(output, error.error.extensions())?;
+    }
+    output.push(b'}')
+}
+
+pub(crate) fn input_error_into(
+    output: &mut Buffer<'_>,
+    error: &crate::input::InputError,
+) -> Result<(), Aborted> {
+    output.extend_from_slice(b"{\"message\":")?;
+    output.write_str(&error.message())?;
+    output.extend_from_slice(b",\"extensions\":{\"code\":")?;
+    output.write_str(error.code())?;
+    if !error.path().is_empty() {
+        output.extend_from_slice(b",\"inputPath\":")?;
+        path_into(output, error.path())?;
+    }
+    output.extend_from_slice(b"}}")
 }
 
 fn map_into(

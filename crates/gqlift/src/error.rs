@@ -287,7 +287,8 @@ impl ResolverError {
     /// Map a loader failure, using `backend` only for its shared backend cause.
     ///
     /// Loader failures retain Gqlift's standard messages and codes, including a
-    /// fallback for future variants. The backend type needs no error traits or
+    /// fallback for future variants. Loader misuse details are retained only in
+    /// the private source. The backend type needs no error traits or
     /// static lifetime. Use this for third-party types or contextual mappings;
     /// implement [`IntoResolverError`] for a reusable application policy.
     ///
@@ -316,7 +317,13 @@ impl ResolverError {
             LoadError::Backend(error) => return backend(error),
             LoadError::MissingRecord => ("The requested record was not found.", "missing_record"),
             LoadError::Cancelled => ("The request was cancelled.", "driver_cancelled"),
-            LoadError::Misuse(message) => (message, "loader_misuse"),
+            LoadError::Misuse(message) => {
+                return Self::builder()
+                    .message("Internal server error.")
+                    .code("loader_misuse")
+                    .source(LoadError::<std::convert::Infallible>::Misuse(message))
+                    .build();
+            }
             _ => ("The request could not complete.", "loader_error"),
         };
         Self::new(message, code)
@@ -426,6 +433,13 @@ pub struct FieldError {
     pub locations: Vec<Location>,
 }
 impl FieldError {
+    /// Append one public GraphQL error object, including its response path
+    /// and query locations when available. Private causes stay in Rust.
+    pub fn encode_into(&self, output: &mut Vec<u8>) {
+        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
+        crate::json::field_error_into(&mut buffer, self).expect("unbounded buffer cannot fail");
+    }
+
     /// Public text sent to the client.
     #[must_use]
     pub fn message(&self) -> &str {

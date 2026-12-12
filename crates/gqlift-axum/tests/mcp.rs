@@ -162,7 +162,7 @@ impl Execute<TestApi> for GreetOp {
             output, projection, ..
         } = encoding;
         api.calls.fetch_add(1, Ordering::Relaxed);
-        let name = Self::decode(variables).map_err(|source| ExecutionError::Input { source })?;
+        let name = Self::decode(variables)?;
         if !api.delay.is_zero() {
             let guard = std::mem::DropGuard::new(&api.dropped, |count| {
                 count.fetch_add(1, Ordering::Relaxed);
@@ -480,8 +480,13 @@ async fn errors_are_sanitized_and_http_guards_apply() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(denied["result"]["isError"], true);
     let text = denied["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("Access denied"));
-    assert!(text.contains("forbidden"));
+    let diagnostic: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(
+        diagnostic,
+        json!({"error":"request_rejected", "errors":[
+            {"message":"Access denied", "extensions":{"code":"forbidden"}}
+        ]})
+    );
     assert!(!text.contains("secret internal database detail"));
 
     // Unknown tool -> HTTP 200 + JSON-RPC -32602 (in-protocol error so the model can self-correct)

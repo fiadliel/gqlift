@@ -64,16 +64,28 @@ These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
 
 | Code | Cause |
 | --- | --- |
-| `execution_limit` | Operation exceeded `ExecutionLimits::max_resolver_calls` or `max_list_items`. |
+| `execution_limit` | Operation exceeded `max_resolver_calls`, `max_list_items`, or `max_response_bytes`. |
 | `required_field_null` | A non-nullable field resolved to `null` (or a non-finite float). |
 | `enum_value` | Parsing a generated enum in a resolver failed. The public message names the enum; the rejected value is retained only in the source error. |
 | `internal_error` | `.internal()` wrapped an application error, or an internal input-binding invariant failed. The original cause is retained for server-side reporting. |
 | `missing_record` | `gqlift-loader` `Source::fetch` omitted a requested key (`LoadError::MissingRecord`). |
 | `driver_cancelled` | Pending loader demand was orphaned because its operation driver ended (`LoadError::Cancelled`). |
-| `loader_misuse` | Invalid loader ownership, such as sharing one loader across two concurrent drivers (`LoadError::Misuse`). |
+| `loader_misuse` | Invalid loader ownership, such as sharing one loader across two concurrent drivers (`LoadError::Misuse`). The client receives `Internal server error.` and the driver detail stays in the source chain. |
 | `invalid_vary_field` | A `ResponsePolicy::vary` call supplied an invalid request header name; emitted when its `InvalidVaryField` error is converted to `ResolverError`. |
 
+Use `?` to propagate an `InputError` into `operation::Error`,
+`subscription::Error`, or `contract::ExecutionError`. Each conversion retains
+the input diagnostic and its causes in the `Input` variant. Use
+`InputError::resolver_error()` for an argument failure during field execution.
+
 ## JSON serialization rules
+
+`InputError::encode_into`, `ResolverError::encode_into`, and
+`FieldError::encode_into` each append a single public JSON error object to a
+byte buffer. Input paths appear in `extensions.inputPath`. Field paths refer
+to the response and appear in `path`. REST Problem Details follows the
+endpoint's configured disclosure policy. MCP uses these same GraphQL objects
+inside its [tool error text](mcp.md#tool-errors).
 
 - Encoded error entries contain `message`, nonempty `locations` (interpreted
   queries only, counted in Unicode scalar values), `path` (field errors), and

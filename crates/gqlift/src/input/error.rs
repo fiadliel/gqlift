@@ -294,6 +294,13 @@ impl InputError {
         }
     }
 
+    /// Append a public GraphQL input error with its code and optional
+    /// `extensions.inputPath`. Conversion sources remain private.
+    pub fn encode_into(&self, output: &mut Vec<u8>) {
+        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
+        crate::json::input_error_into(&mut buffer, self).expect("unbounded buffer cannot fail");
+    }
+
     /// Use the failure reason when an argument becomes a field error.
     /// Scalar conversion failures retain their shared payload and cause.
     #[must_use]

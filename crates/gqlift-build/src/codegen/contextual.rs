@@ -45,7 +45,7 @@ pub(super) fn runners(bounds: &TokenStream, has_inputs: bool, runtime: bool) -> 
             F: for<'input> FnOnce(#prefix OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<A::Request, A::Loaders>> + Send,
         {
             #reject_subscription
-            #bind #decode.map_err(|source| ::gqlift::operation::Error::Input { source })?;
+            #bind #decode?;
             let context = match context(#operation) {
                 Ok(context) => context,
                 Err(error) => return ::gqlift::wiring::context_rejected::<#data>(error).encode_into_budgeted(options.budget, output)
@@ -87,7 +87,7 @@ pub(super) fn endpoint_bridge(bounds: &TokenStream, has_inputs: bool) -> TokenSt
             where A::Request: Send, A::Loaders: Send,
                 F: for<'input> FnOnce(Self::OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<Self::Request, Self::Loaders>> + Send,
             {
-                #bind decode_endpoint(variables).map_err(|source| ::gqlift::contract::ExecutionError::Input { source })?;
+                #bind decode_endpoint(variables)?;
                 let context = context(#operation).map_err(|source| ::gqlift::contract::ExecutionError::Request { source })?;
                 let mut storage = Storage::default();
                 let response = execute(api, context.with_options(options), #input &mut storage).await;

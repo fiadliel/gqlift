@@ -623,34 +623,19 @@ impl MediaType {
     /// Encode a protocol or application-level failure without a JSON DOM.
     #[must_use]
     pub fn error(self, status: StatusCode, code: &str, message: &str) -> Response {
-        self.error_with_input_path(status, code, message, None)
+        let mut body = Vec::new();
+        body.extend_from_slice(b"{\"errors\":[{\"message\":");
+        json_escape_simd::escape_into(message, &mut body);
+        body.extend_from_slice(b",\"extensions\":{\"code\":");
+        json_escape_simd::escape_into(code, &mut body);
+        body.extend_from_slice(b"}}]}");
+        self.request_error(status, body)
     }
 
     /// Encode a syntactically valid JSON request with a malformed envelope.
     #[must_use]
     pub fn invalid_request(self, message: &str) -> Response {
         self.error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request", message)
-    }
-
-    fn error_with_input_path(
-        self,
-        status: StatusCode,
-        code: &str,
-        message: &str,
-        input_path: Option<&[gqlift::PathSegment]>,
-    ) -> Response {
-        let mut body = Vec::new();
-        body.extend_from_slice(b"{\"errors\":[{\"message\":");
-        json_escape_simd::escape_into(message, &mut body);
-        body.extend_from_slice(b",\"extensions\":{\"code\":");
-        json_escape_simd::escape_into(code, &mut body);
-        if let Some(path) = input_path {
-            body.extend_from_slice(b",\"inputPath\":");
-            // Paths contain only strings and indices, and Vec writes cannot fail.
-            serde_json::to_writer(&mut body, path).expect("input path JSON encoding");
-        }
-        body.extend_from_slice(b"}}]}");
-        self.request_error(status, body)
     }
 
     fn request_error(self, status: StatusCode, body: Vec<u8>) -> Response {
@@ -764,12 +749,10 @@ impl MediaType {
     /// Encode variable coercion failures before execution.
     #[must_use]
     pub fn input_error(self, error: &gqlift::input::InputError) -> Response {
-        self.error_with_input_path(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            error.code(),
-            &error.message(),
-            (!error.path().is_empty()).then_some(error.path()),
-        )
+        let mut body = br#"{"errors":["#.to_vec();
+        error.encode_into(&mut body);
+        body.extend_from_slice(b"]}");
+        self.request_error(StatusCode::UNPROCESSABLE_ENTITY, body)
     }
 
     /// Encode a binding, encoding, or generated-dispatch configuration failure.

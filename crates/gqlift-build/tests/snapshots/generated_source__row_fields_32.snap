@@ -3662,9 +3662,8 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             ::gqlift::__gqlift_operation!(
                 ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Rows"), {
                 let inputs = ::gqlift::__gqlift_phase!("variable_coercion",
-                decode(variables)) .map_err(| source | ::gqlift::operation::Error::Input
-                { source }) ?; let mut storage = Storage::default(); let response =
-                execute(api, & context, & inputs, & mut storage). await; response
+                decode(variables)) ?; let mut storage = Storage::default(); let response
+                = execute(api, & context, & inputs, & mut storage). await; response
                 .encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
             )

@@ -1876,10 +1876,9 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
             ::gqlift::__gqlift_operation!(
                 ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Wide"), {
                 ::gqlift::__gqlift_phase!("variable_coercion",
-                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
-                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
-                Storage::default(); let response = execute(api, & context, & mut storage)
-                . await; response.encode_into(output).map_err(| source |
+                ::gqlift::input::VariableValues::validate(variables)) ?; let mut storage
+                = Storage::default(); let response = execute(api, & context, & mut
+                storage). await; response.encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
             )
         }

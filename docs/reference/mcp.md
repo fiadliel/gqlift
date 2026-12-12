@@ -66,6 +66,20 @@ Timeout` while preserving the validated JSON-RPC request `id`) and
 `RouteOptions::limits` (creating a fresh `ExecutionBudget` per request). All
 responses set `Cache-Control: no-store`.
 
+## Tool errors
+
+For a tool failure, parse `result.content[0].text` as JSON. Its `error` field
+classifies the failure as `invalid_input`, `request_rejected`,
+`execution_failed`, or `internal_error`. The `errors` array contains public
+GraphQL diagnostics in selection order. Input failures include the stable
+code and any nested input path. Field failures retain response paths and
+available query locations. Private causes and encoder details stay out of
+the reply.
+
+```json
+{"error":"invalid_input","errors":[{"message":"Invalid key","extensions":{"code":"invalid_key","inputPath":["keys",2]}}]}
+```
+
 ## Tool result budgets
 
 Pass `context.with_budget(&budget)` to `McpRequest::execute` or the direct

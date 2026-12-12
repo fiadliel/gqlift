@@ -443,7 +443,7 @@ fn subscribe(subscriptions: &subscriptions::Generated, operation_directives: boo
     };
     let subscription_binding = quote! {
             if plan.kind() != ::gqlift::operation::Kind::Subscription { return Err(::gqlift::subscription::Error::NotSubscription); }
-            let inputs = decode(plan, variables).map_err(|source| ::gqlift::subscription::Error::Input { source })?;
+            let inputs = decode(plan, variables)?;
     };
     let subscribe_body = if operation_directives {
         quote!(
