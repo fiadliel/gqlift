@@ -272,6 +272,18 @@ impl InputError {
         self
     }
 
+    /// Translate a provider's lookup key to the bound variable name, preserving
+    /// nested fields, list indices and the original cause.
+    #[must_use]
+    pub fn rebind_variable(mut self, key: &str, variable: &'static str) -> Self {
+        let root = PathSegment::Field(variable);
+        match self.path.first_mut() {
+            Some(first) if first.field_name() == Some(key) => *first = root,
+            _ => self.path.insert(0, root),
+        }
+        self
+    }
+
     /// Public codec explanation, or the input diagnostic with type mismatch details.
     #[must_use]
     pub fn message(&self) -> Cow<'_, str> {

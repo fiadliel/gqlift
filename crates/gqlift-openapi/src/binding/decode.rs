@@ -208,7 +208,8 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
         if parameter.source == Source::Body {
             return self
                 .body
-                .map_or(Ok(Input::Missing), |body| body.get(&parameter.name));
+                .map_or(Ok(Input::Missing), |body| body.get(&parameter.name))
+                .map_err(|error| error.rebind_variable(&parameter.name, parameter.variable.name));
         }
         let pairs = if parameter.source == Source::Path {
             self.path

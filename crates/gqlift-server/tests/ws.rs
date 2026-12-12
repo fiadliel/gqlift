@@ -4,6 +4,25 @@ use gqlift_server::ws::{ClientMessage, Close, Connection, ServerMessage, errors}
 use serde_json::{Value, json};
 
 #[test]
+fn control_payloads_preserve_nested_marker_keys() {
+    let raw = r#"{"meta":[{"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"}]}"#;
+    for kind in ["connection_init", "ping", "pong"] {
+        let text = format!(r#"{{"type":"{kind}","payload":{raw}}}"#);
+        let payload = match ClientMessage::decode(&text).unwrap() {
+            ClientMessage::ConnectionInit { payload }
+            | ClientMessage::Ping { payload }
+            | ClientMessage::Pong { payload } => payload,
+            _ => panic!(),
+        };
+        let echoed = ServerMessage::Pong {
+            payload: payload.as_ref(),
+        }
+        .encode();
+        assert_eq!(echoed, format!(r#"{{"type":"pong","payload":{raw}}}"#));
+    }
+}
+
+#[test]
 fn validates_client_shapes_and_retains_raw_envelopes() {
     for input in [
         r#"{"type":"connection_init"}"#,
@@ -32,6 +51,7 @@ fn validates_client_shapes_and_retains_raw_envelopes() {
         r#"{"type":"subscribe","id":"1","payload":{"operationName":"Q"}}"#,
         r#"{"type":"subscribe","id":"1","payload":{"query":null}}"#,
         r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","variables":[]}}"#,
+        r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","variables":{"\ud800":1}}}"#,
         r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","extensions":false}}"#,
         r#"{"type":"ping","type":"pong"}"#,
     ] {
@@ -46,7 +66,10 @@ fn validates_client_shapes_and_retains_raw_envelopes() {
         panic!()
     };
     assert_eq!(operation.id, "a\"b");
-    assert!(operation.payload.get().contains("\"extensions\""));
+    assert!(operation.payload().get().contains("\"extensions\""));
+    let request = operation.request();
+    assert_eq!(request.query.as_deref(), Some("{x}"));
+    assert_eq!(request.variables.raw("x").unwrap().get(), r#""a\\b""#);
 }
 
 #[test]

@@ -27,7 +27,7 @@ use futures_util::{
 use gqlift::{operation::Kind, subscription::Executable};
 use gqlift_server::{
     Resolver,
-    http::{MediaType, Request},
+    http::MediaType,
     ws::{self, ClientMessage, Close, Operation, ServerMessage},
 };
 use tokio::sync::mpsc;
@@ -449,8 +449,7 @@ async fn run_operation<A, R, C, F, Fut>(
         async move { outgoing.send(message).await.is_ok() }
     };
     let result = async {
-        let request = Request::decode(operation.payload.get().as_bytes(), MediaType::Graphql)
-            .map_err(|error| error.body)?;
+        let request = operation.request();
         let selected = request
             .operation()
             .map_err(|message| MediaType::Graphql.invalid_request(message).body)?;

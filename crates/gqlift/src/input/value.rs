@@ -72,7 +72,8 @@ pub trait VariableValues: Sync {
     /// JSON strings (including enum names), and [`Value::Null`] for null list items.
     ///
     /// # Errors
-    /// Returns a request error if the value cannot be decoded.
+    /// Value decoding errors start their path with the requested name,
+    /// followed by any nested fields and list indices.
     fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError>;
 }
 

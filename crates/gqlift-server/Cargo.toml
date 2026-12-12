@@ -34,6 +34,7 @@ serde = { version = "1", features = ["derive"] }
 json-escape-simd = "3.1"
 snafu.workspace = true
 serde_json = { version = "1", features = ["raw_value"] }
+yoke = { version = "0.8", features = ["derive"] }
 
 [dev-dependencies]
 criterion.workspace = true

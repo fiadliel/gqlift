@@ -489,6 +489,35 @@ async fn openapi_lists_builtin_and_mapped_input_codes_without_closing_custom_cod
 }
 
 #[test]
+fn lazy_body_errors_use_the_bound_variable_even_when_names_collide() {
+    let endpoint = Endpoint::<schema::operations::add_book::Op>::new(
+        "/books",
+        &[
+            Binding::Body {
+                variable: "kind",
+                name: "input",
+            },
+            Binding::Body {
+                variable: "input",
+                name: "metadata",
+            },
+        ],
+    )
+    .unwrap();
+    let body: gqlift_server::JsonVariables<'_> =
+        serde_json::from_str(r#"{"isbn":"978","input":"\ud800"}"#).unwrap();
+    let variables = endpoint.bind(&[], &[], Some(&body)).unwrap();
+    let raw = variables.decode().unwrap_err();
+    assert_eq!(raw.code(), "invalid_json");
+    assert_eq!(serde_json::to_value(raw.path()).unwrap(), json!(["kind"]));
+    let diagnostic = endpoint.input_diagnostic(&raw);
+    assert_eq!(
+        serde_json::to_value(diagnostic.path).unwrap(),
+        json!(["body", "input"])
+    );
+}
+
+#[test]
 fn http_presentation_preserves_the_raw_shared_input_error() {
     let endpoint = creation();
     let body = json!({"isbn":"978"});

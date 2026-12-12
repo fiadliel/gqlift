@@ -158,7 +158,7 @@ impl RequestOptions {
 }
 
 /// A decoded request whose variable values can borrow the request body.
-#[derive(Debug)]
+#[derive(Debug, yoke::Yokeable)]
 pub struct Request<'a> {
     /// Document, required unless the registered-name extension is enabled.
     pub query: Option<Cow<'a, str>>,

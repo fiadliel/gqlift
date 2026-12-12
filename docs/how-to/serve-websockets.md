@@ -86,7 +86,9 @@ Replace the two callbacks passed to `request.execute` for your application:
   parameters. Return your connection identity, or reject the connection with a
   public `gqlift_server::ws::Close`, such as `Close::FORBIDDEN`.
 - In the resource callback, accept the cloned connection identity and the
-  `Arc<gqlift_server::ws::Operation>`. Return your owned request state and fresh
+  `Arc<gqlift_server::ws::Operation>`. Use `operation.request()` for the decoded
+  request and `operation.payload()` for the original JSON including extensions.
+  Return your owned request state and fresh
   loaders as a pair. If permissions can change while the connection is open,
   refresh them here. The callback runs for each query or mutation, for
   subscription setup, and for every subscription event.

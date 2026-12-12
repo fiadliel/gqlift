@@ -8,6 +8,9 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
+use yoke::Yoke;
+
+use crate::http::{MediaType, Request};
 
 /// The supported WebSocket subprotocol.
 pub const PROTOCOL: &str = "graphql-transport-ws";
@@ -70,12 +73,25 @@ impl Close {
 }
 
 /// An owned operation envelope, retained while its variables borrow from it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct Operation {
     /// Client-selected operation identifier.
     pub id: String,
-    /// GraphQL request JSON, including optional application extensions.
-    pub payload: Box<RawValue>,
+    request: Yoke<Request<'static>, Box<RawValue>>,
+}
+
+impl Operation {
+    /// Validated request borrowing the operation's own payload.
+    #[must_use]
+    pub fn request(&self) -> &Request<'_> {
+        self.request.get()
+    }
+
+    /// Original GraphQL request JSON, including application extensions.
+    #[must_use]
+    pub fn payload(&self) -> &RawValue {
+        self.request.backing_cart()
+    }
 }
 
 /// A validated client message. Server-only message types are rejected.
@@ -124,11 +140,13 @@ impl ClientMessage {
         }
         let envelope: Envelope<'_> = serde_json::from_str(text).map_err(|_| Close::INVALID)?;
         let object = || {
-            envelope
-                .payload
-                .map(|raw| serde_json::from_str(raw.get()))
-                .transpose()
-                .map_err(|_| Close::INVALID)
+            let Some(raw) = envelope.payload else {
+                return Ok(None);
+            };
+            match gqlift::input::parse_json(raw.get().as_bytes()) {
+                Ok(Value::Object(map)) => Ok(Some(map)),
+                _ => Err(Close::INVALID),
+            }
         };
         let message = match envelope.kind.as_str() {
             "connection_init" => Self::ConnectionInit { payload: object()? },
@@ -139,14 +157,14 @@ impl ClientMessage {
             },
             "subscribe" => {
                 let payload = envelope.payload.ok_or(Close::INVALID)?;
-                crate::http::Request::decode(
-                    payload.get().as_bytes(),
-                    crate::http::MediaType::Graphql,
-                )
-                .map_err(|_| Close::INVALID)?;
+                let request =
+                    Yoke::<Request<'static>, _>::try_attach_to_cart(payload.to_owned(), |raw| {
+                        Request::decode(raw.get().as_bytes(), MediaType::Graphql)
+                    })
+                    .map_err(|_| Close::INVALID)?;
                 Self::Subscribe(Operation {
                     id: envelope.id.ok_or(Close::INVALID)?,
-                    payload: payload.to_owned(),
+                    request,
                 })
             }
             _ => return Err(Close::INVALID),
