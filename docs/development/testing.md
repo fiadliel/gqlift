@@ -34,6 +34,19 @@ endpoint tests. Each boundary retains its own construction and error assertions;
 response metadata and atomic-registration checks stay with the tests that own
 those behaviors.
 
+## Feature combinations
+
+Run `mise run test:features` after changing feature flags, optional dependencies,
+or conditional compilation. Mise supplies a pinned version of `cargo-hack`.
+The task checks `gqlift`, `gqlift-server`, `gqlift-axum`, `gqlift-openapi`,
+and `gqlift-mcp` separately so another workspace member cannot mask a missing
+dependency. It covers minimal builds, each feature alone, every pair, and all
+features together. Intermediate combinations of three or more features can
+still need targeted checks.
+
+The task then runs the generated consumer's interpreter on/off tests and
+the telemetry suite with both tracing backends and all three tracing levels.
+
 ## Public API snapshots
 
 Run `mise run test:api` before merging a public Rust API change. The task

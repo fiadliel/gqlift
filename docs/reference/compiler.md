@@ -83,7 +83,9 @@ the feature when another dependency enables it on `gqlift`.
 | `gqlift-server` | `interpreter` | Forwards `gqlift/interpreter` for runtime document resolution and plan caching. |
 | `gqlift-axum` | `interpreter` | Forwards `gqlift-server/interpreter`. |
 | `gqlift-axum` | `sse` | GraphQL-over-SSE POST streaming (`GraphqlSseRequest`, `GraphqlSseResponse`). |
+| `gqlift-axum` | `ws` | [Multiplexed GraphQL over WebSockets](../how-to/serve-websockets.md) using `graphql-transport-ws` (`GraphqlWebSocket`, `WebSocketOptions`). |
 | `gqlift-axum` | `openapi` | Fixed-endpoint Axum routing (`EndpointRouter`, `EndpointHandler`, `EndpointRequest`, `EndpointErrorPolicy`). |
+| `gqlift-axum` | `mcp` | [Stateless MCP tools over HTTP](../how-to/expose-mcp-tools.md) (`McpRequest`, `McpResponse`, `McpOriginPolicy`, `McpHostPolicy`). |
 
 Runtime plans retain operation names and expose `operation_name()` when
 `operation-directives` or `telemetry-operations` is enabled. The

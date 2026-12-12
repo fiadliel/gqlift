@@ -157,6 +157,11 @@ impl Scope {
 
 type Attribute = (&'static str, Cow<'static, str>);
 
+#[cfg(any(
+    feature = "fastrace",
+    feature = "telemetry-operations",
+    feature = "telemetry-resolvers"
+))]
 fn attribute(key: &'static str, value: impl Into<Cow<'static, str>>) -> Attribute {
     (key, value.into())
 }

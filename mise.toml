@@ -56,6 +56,16 @@ run = "go tool gqlgen generate"
 description = "Run workspace tests"
 run = "cargo nextest run --workspace"
 
+[tasks."test:features"]
+description = "Check library feature combinations and test generated runtime and telemetry support"
+tools = { "cargo:cargo-hack" = "0.6.45" }
+run = [
+    "cargo hack check --lib --locked --profile release --target-dir target --feature-powerset --depth 2 --keep-going -p gqlift -p gqlift-server -p gqlift-axum -p gqlift-openapi -p gqlift-mcp",
+    # These crates have more than two features, so check the full set separately.
+    "cargo hack check --lib --locked --profile release --target-dir target --all-features -p gqlift -p gqlift-axum",
+    "cargo test -p gqlift-codegen-tests --profile release --locked --target-dir target --features telemetry-operations,telemetry-phases,telemetry-resolvers,opentelemetry,fastrace --test runtime_inference --test telemetry",
+]
+
 [tasks."test:api"]
 description = "Compare public Rust APIs with reviewed snapshots"
 tools = { "cargo:cargo-public-api" = "0.53.0" }

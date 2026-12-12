@@ -14,7 +14,10 @@
 //!   documents and plan caching.
 //! - `sse`: Adds `GraphqlSseRequest` and `GraphqlSseResponse` for
 //!   GraphQL-over-SSE POST streaming without spawning background tasks.
-//! - `ws`: Adds `GraphqlWebSocket` for multiplexed `graphql-transport-ws`.
+//! - `ws`: Adds `GraphqlWebSocket` and `WebSocketOptions` for multiplexed
+//!   `graphql-transport-ws` connections.
+//! - `mcp`: Adds `McpRequest`, `McpResponse`, and host and origin policies for
+//!   stateless MCP tools over HTTP.
 //! - `openapi`: Adds `EndpointRequest`, `EndpointRouter`, `endpoint_route`, and
 //!   customizable problem/error policies for fixed HTTP endpoints backed by
 //!   `gqlift-openapi`.
