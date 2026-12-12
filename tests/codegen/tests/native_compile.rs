@@ -476,6 +476,11 @@ fn field_helpers_distinguish_typos_and_invalid_entries() {
             "`fields!(displayName)`: use Rust field names for `Person`. Did you mean `display_name`?",
         ),
         (
+            "keyword_field_typo",
+            "tyep = name",
+            "Did you mean `r#type`?",
+        ),
+        (
             "unrelated_field_name",
             "unrelated",
             "`fields!(unrelated)`: `Person` has no field `unrelated`. Use the snake-case GraphQL field name.",

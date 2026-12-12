@@ -13,7 +13,7 @@ pub mod subscription;
 pub use bon;
 pub use gqlift_loader::{Serve, drive, drive_with, rows, rows_unpin};
 #[doc(hidden)]
-pub use gqlift_macros::{error_at, member_ref};
+pub use gqlift_macros::{error_at, member_ref, unknown_field};
 use output::CompletionStatus;
 pub use serde_json;
 

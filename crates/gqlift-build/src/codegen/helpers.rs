@@ -1,7 +1,5 @@
 //! Opt-in direct-member resolver implementations emitted in the application's crate.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use apollo_compiler::ast::FieldDefinition;
 
 use super::{
@@ -128,7 +126,7 @@ fn field_arms(
     // All misspellings of this field share one method stub. The caller's
     // spelling is forwarded separately because matching a literal loses its span.
     let typo = resolver.arm(
-        &quote!(@typo $message:literal),
+        &quote!($message:literal),
         &quote!(::gqlift::wiring::error_at!($field $message)),
     );
     if !field.arguments.is_empty() {
@@ -166,71 +164,6 @@ fn field_arms(
         },
         helper,
     ))
-}
-
-// Cover GraphQL spellings, missing characters, and adjacent transpositions
-// without emitting every possible character substitution. Exact Rust field
-// arms always take precedence.
-fn typo_arms(schema: &Schema, owner: &str) -> Vec<TokenStream> {
-    let module = names::object_module(owner);
-    let object = schema.types[owner].as_object().unwrap();
-    let fields: BTreeMap<_, _> = object
-        .fields
-        .keys()
-        .filter_map(|name| {
-            let member = names::input_field(name).ok()?.to_string();
-            Some((member.trim_start_matches("r#").to_owned(), name.as_str()))
-        })
-        .collect();
-    let mut candidates: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    for member in fields.keys() {
-        let bytes = member.as_bytes();
-        for index in 0..bytes.len() {
-            let mut missing = bytes.to_vec();
-            missing.remove(index);
-            let mut variants = vec![missing];
-            if index + 1 < bytes.len() {
-                let mut swapped = bytes.to_vec();
-                swapped.swap(index, index + 1);
-                variants.push(swapped);
-            }
-            for variant in variants {
-                let typo = String::from_utf8(variant).expect("GraphQL names are ASCII");
-                if !fields.contains_key(&typo) {
-                    candidates.entry(typo).or_default().insert(member);
-                }
-            }
-        }
-    }
-    for (member, graphql) in &fields {
-        if *graphql != member.as_str() && !fields.contains_key(*graphql) {
-            // The exact GraphQL spelling is stronger evidence than a typo.
-            candidates.insert((*graphql).to_owned(), BTreeSet::from([member.as_str()]));
-        }
-    }
-    candidates
-        .into_iter()
-        .filter_map(|(typo, matches)| {
-            // Don't choose a required method when two corrections are plausible.
-            if matches.len() != 1 {
-                return None;
-            }
-            let correct = matches.into_iter().next()?;
-            let member = syn::parse_str::<Ident>(&names::escape_keyword(typo.clone())).ok()?;
-            let name = fields[correct];
-            let suggestion = names::input_field(name).ok()?;
-            let message = if typo == name {
-                format!("`fields!({typo})`: use Rust field names for `{owner}`. Did you mean `{suggestion}`?")
-            } else {
-                format!("`fields!({typo})`: `{owner}` has no field `{typo}`. Did you mean `{suggestion}`?")
-            };
-            Some(quote! {
-                (@field [$($schema:ident)::+] #member [$field:ident $source:ident] $mode:tt) => {
-                    $($schema)::+::objects::#module::fields!(@field [$($schema)::+] #suggestion [$field $source] [@typo #message]);
-                };
-            })
-        })
-        .collect()
 }
 
 // Emit one parser per schema. Pass the original identifier alongside the
@@ -282,15 +215,25 @@ pub(super) fn fields(schema: &Schema, owner: &str, path: &syn::Path) -> TokenStr
         .iter()
         .filter_map(|(name, field)| field_arms(schema, owner, name, field))
         .unzip();
-    let typos = typo_arms(schema, owner);
+    // Only the fallback needs the GraphQL-to-Rust spelling table. Forward the
+    // helper path and dispatch prefix with the caller's original syntax contexts.
+    let spellings = object.fields.keys().filter_map(|name| {
+        let member = names::input_field(name).ok()?;
+        let graphql = name.as_str();
+        Some(quote!(#graphql #member))
+    });
     quote! {
         #(#helpers)*
         #[doc(hidden)]
         macro_rules! __gqlift_fields {
             #(#arms)*
-            #(#typos)*
             (@field [$($schema:ident)::+] $field:ident $($rest:tt)*) => {
-                ::gqlift::wiring::error_at!($field ::core::concat!("`fields!(", ::core::stringify!($field), ")`: `", #owner, "` has no field `", ::core::stringify!($field), "`. Use the snake-case GraphQL field name."));
+                ::gqlift::wiring::unknown_field! {
+                    $field #owner
+                    [$($schema)::+::objects::#module::fields!]
+                    [@field [$($schema)::+]]
+                    #(#spellings)*
+                }
             };
             (in $($schema:ident)::+; $($fields:tt)*) => {
                 $($schema)::+::objects::__gqlift_parse_fields!(

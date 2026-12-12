@@ -948,8 +948,8 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
-                @ field[$($schema:ident)::+] id[$field:ident $source:ident] [@ typo
-                $message:literal]
+                @ field[$($schema:ident)::+] id[$field:ident $source:ident]
+                [$message:literal]
             ) => {
                 fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
                 'a, Self >) -> impl ::std::future::Future < Output =
@@ -959,8 +959,8 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 $message); ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
-                @ field[$($schema:ident)::+] name[$field:ident $source:ident] [@ typo
-                $message:literal]
+                @ field[$($schema:ident)::+] name[$field:ident $source:ident]
+                [$message:literal]
             ) => {
                 fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
                 ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
@@ -1005,8 +1005,8 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 $value }; ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
-                @ field[$($schema:ident)::+] child[$field:ident $source:ident] [@ typo
-                $message:literal]
+                @ field[$($schema:ident)::+] child[$field:ident $source:ident]
+                [$message:literal]
             ) => {
                 fn resolve_child < 'a > (& 'a self, cx : $($schema)::+
                 ::objects::item::Child < 'a, Self >) -> impl ::std::future::Future <
@@ -1016,114 +1016,10 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::gqlift::wiring::error_at!($field $message);
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
-            (@ field[$($schema:ident)::+] ame[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(ame)`: `Item` has no field `ame`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] anme[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(anme)`: `Item` has no field `anme`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] chid[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(chid)`: `Item` has no field `chid`. Did you mean `child`?"]);
-            };
-            (
-                @ field[$($schema:ident)::+] chidl[$field:ident $source:ident] $mode:tt
-            ) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(chidl)`: `Item` has no field `chidl`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] chil[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(chil)`: `Item` has no field `chil`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] chld[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(chld)`: `Item` has no field `chld`. Did you mean `child`?"]);
-            };
-            (
-                @ field[$($schema:ident)::+] chlid[$field:ident $source:ident] $mode:tt
-            ) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(chlid)`: `Item` has no field `chlid`. Did you mean `child`?"]);
-            };
-            (
-                @ field[$($schema:ident)::+] cihld[$field:ident $source:ident] $mode:tt
-            ) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(cihld)`: `Item` has no field `cihld`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] cild[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(cild)`: `Item` has no field `cild`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] d[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
-                $source] [@ typo
-                "`fields!(d)`: `Item` has no field `d`. Did you mean `id`?"]);
-            };
-            (@ field[$($schema:ident)::+] di[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
-                $source] [@ typo
-                "`fields!(di)`: `Item` has no field `di`. Did you mean `id`?"]);
-            };
-            (
-                @ field[$($schema:ident)::+] hcild[$field:ident $source:ident] $mode:tt
-            ) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(hcild)`: `Item` has no field `hcild`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] hild[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+]
-                child[$field $source] [@ typo
-                "`fields!(hild)`: `Item` has no field `hild`. Did you mean `child`?"]);
-            };
-            (@ field[$($schema:ident)::+] i[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] id[$field
-                $source] [@ typo
-                "`fields!(i)`: `Item` has no field `i`. Did you mean `id`?"]);
-            };
-            (@ field[$($schema:ident)::+] nae[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(nae)`: `Item` has no field `nae`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] naem[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(naem)`: `Item` has no field `naem`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] nam[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(nam)`: `Item` has no field `nam`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] nmae[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(nmae)`: `Item` has no field `nmae`. Did you mean `name`?"]);
-            };
-            (@ field[$($schema:ident)::+] nme[$field:ident $source:ident] $mode:tt) => {
-                $($schema)::+ ::objects::item::fields!(@ field[$($schema)::+] name[$field
-                $source] [@ typo
-                "`fields!(nme)`: `Item` has no field `nme`. Did you mean `name`?"]);
-            };
             (@ field[$($schema:ident)::+] $field:ident $($rest:tt)*) => {
-                ::gqlift::wiring::error_at!($field ::core::concat!("`fields!(",
-                ::core::stringify!($field), ")`: `", "Item", "` has no field `",
-                ::core::stringify!($field),
-                "`. Use the snake-case GraphQL field name."));
+                ::gqlift::wiring::unknown_field! { $field "Item"[$($schema)::+
+                ::objects::item::fields!] [@ field[$($schema)::+]] "id" id "name" name
+                "child" child }
             };
             (in $($schema:ident)::+; $($fields:tt)*) => {
                 $($schema)::+ ::objects::__gqlift_parse_fields!(@ fields $($schema)::+
