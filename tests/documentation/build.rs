@@ -38,14 +38,11 @@ fn snippet(path: &str, name: &str) -> String {
 fn loading_server(models: &str) -> String {
     // Compile the model lesson's handler against each successive set of
     // model and loader bindings.
-    let mut server = snippet(models, "model-server");
-    for (from, to) in [
-        ("use hello_api::", "use super::"),
-        ("hello_api::store::", "super::store::"),
-    ] {
-        server = replace_once(&server, from, to);
-    }
-    server
+    replace_once(
+        &snippet(models, "model-server"),
+        "use hello_api::",
+        "use super::",
+    )
 }
 
 fn loading_tutorial(out: &Path) -> Result<(), Box<dyn std::error::Error>> {

@@ -1,6 +1,7 @@
 //! Axum integration for `gqlift` GraphQL, SSE, and fixed-endpoint routes.
 //!
-//! Use [`router`] for an API with no request data or loaders.
+//! Use [`router`] for an API with no request data or loaders, or
+//! [`router_with_context`] to create fresh resources from the API per request.
 //! Put [`GraphqlRequest`] last in an ordinary Axum handler. Construct
 //! application context and request-local loaders from state, extractors, or the
 //! request's HTTP extensions, then call [`GraphqlRequest::execute`]. The context
@@ -41,7 +42,7 @@ use std::sync::Arc;
 use axum::{
     RequestExt,
     body::Bytes,
-    extract::{FromRequest, Request, State},
+    extract::{FromRequest, Request},
     http::{Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -54,7 +55,7 @@ pub use endpoint::{
     EndpointPolicyError, EndpointProblem, EndpointRegistrationError, EndpointRequest,
     EndpointResponse, EndpointRouter, endpoint_route,
 };
-use gqlift::{IntoResolverContext, schema::Executable};
+use gqlift::{IntoResolverContext, ResolverContext, schema::Executable};
 use gqlift_server::{
     Resolver,
     http::{MediaType, Request as HttpRequest, Response as HttpResponse},
@@ -75,8 +76,7 @@ mod openapi_reference {}
 ///
 /// Shares the API and resolver across requests and creates an empty execution
 /// context for each request. The schema must use `()` for both request data and
-/// loaders. For request data, authentication extractors, or fresh loaders, write
-/// a handler using [`GraphqlRequest::execute`].
+/// loaders. Use [`router_with_context`] to create fresh request data or loaders.
 ///
 /// The returned router can be merged into another Axum router. Ordinary layers,
 /// including `Extension<RouteOptions>` and `DefaultBodyLimit`, configure it just
@@ -87,24 +87,42 @@ where
     A: Send + Sync + 'static,
     R: Executable<A, Request = (), Loaders = ()>,
 {
-    axum::Router::new()
-        .route(
-            "/graphql",
-            axum::routing::get(empty_context::<A, R>).post(empty_context::<A, R>),
-        )
-        .with_state(Arc::new((api, resolver)))
+    router_with_context(api, resolver, |_| ResolverContext::empty())
 }
 
-async fn empty_context<A, R>(
-    State(state): State<Arc<(A, Resolver<R>)>>,
-    request: GraphqlRequest,
-) -> GraphqlResponse
+/// Serve GET, HEAD, and POST at `/graphql` with a fresh context per request.
+///
+/// The router shares the API, resolver, and factory. After extracting a
+/// [`GraphqlRequest`], it calls `context(&api)` once before the execution
+/// timeout starts. Pass a method such as `Api::context` to build loaders
+/// from shared application state. Route layers apply as for [`router`].
+///
+/// For headers, authentication extractors, or asynchronous setup, use
+/// [`GraphqlRequest::execute`] in a custom handler.
+pub fn router_with_context<A, R>(
+    api: A,
+    resolver: Resolver<R>,
+    context: impl Fn(&A) -> ResolverContext<R::Request, R::Loaders> + Send + Sync + 'static,
+) -> axum::Router
 where
     A: Send + Sync + 'static,
-    R: Executable<A, Request = (), Loaders = ()>,
+    R: Executable<A>,
+    R::Request: Send,
+    R::Loaders: Send,
 {
-    let context = gqlift::ResolverContext::empty();
-    request.execute(&state.1, &state.0, &context).await
+    let state = Arc::new((api, resolver, context));
+    let handler = move |request: GraphqlRequest| {
+        let state = Arc::clone(&state);
+        async move {
+            let (api, resolver, context) = &*state;
+            let context = context(api);
+            request.execute(resolver, api, &context).await
+        }
+    };
+    axum::Router::new().route(
+        "/graphql",
+        axum::routing::get(handler.clone()).post(handler),
+    )
 }
 
 /// An owned GraphQL envelope and HTTP metadata, ready for borrowed decoding.

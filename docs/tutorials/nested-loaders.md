@@ -89,9 +89,9 @@ through its new name, `cx.loaders.people`:
 <!-- snippet: two-query -->
 ```rust
 impl schema::objects::Query for Api {
-    async fn resolve_people<'a>(
-        &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+    async fn resolve_people(
+        &self,
+        cx: schema::objects::query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id.as_ref())),
@@ -107,9 +107,9 @@ Replace the `schema::objects::Person` implementation to use the teams loader:
 impl schema::objects::Person for Api {
     schema::objects::person::fields!(id, name);
 
-    async fn resolve_team<'a>(
-        &'a self,
-        cx: schema::objects::person::Team<'a, Self>,
+    async fn resolve_team(
+        &self,
+        cx: schema::objects::person::Team<'_, Self>,
     ) -> gqlift::Result<Loaded<Team>> {
         Ok(cx.loaders.teams.load_ref(&cx.parent.team_id).await?)
     }
@@ -153,8 +153,8 @@ two loaders without changing the GraphQL query or response.
 
 ## 7. Query the HTTP server
 
-The HTTP handler already calls `app.api.context()`. With your changes, that
-method constructs fresh loaders for each request.
+The HTTP router already calls `Api::context` for each request. It now creates
+fresh people and team loaders.
 
 Start the server in your project terminal:
 

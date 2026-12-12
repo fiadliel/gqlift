@@ -20,7 +20,14 @@ an empty context per request, and requires the generated schema's `Request` and
 or serve it directly. Route layers, including `Extension<RouteOptions>` and
 `DefaultBodyLimit`, apply as usual. SSE and WebSockets use separate routes.
 
-For request data or loaders, construct your context in a handler:
+Use `gqlift_axum::router_with_context(api, resolver, Api::context)` for the
+same routes with a per-request context. The factory takes `&Api` and returns
+an owned `ResolverContext<Request, Loaders>`. It runs once after request
+extraction and before the execution timeout starts. The
+[domain models tutorial](../tutorials/domain-models.md#4-update-the-execution-entry-points)
+shows how to share a store and keep loader caches local to each request.
+
+For asynchronous setup or access to HTTP metadata, use a custom handler.
 
 `GraphqlRequest` is a body-consuming Axum extractor for query-only GET/HEAD and JSON POST endpoints.
 `GraphqlResponse` implements `IntoResponse` without reencoding the generated JSON.

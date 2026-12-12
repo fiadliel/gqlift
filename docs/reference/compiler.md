@@ -147,6 +147,10 @@ For native variable builders and response inspection, follow
 
 - **Method names:** GraphQL `camelCase` field names become `resolve_snake_case`
   methods (for example, `uppercaseName` → `resolve_uppercase_name`).
+- **Lifetimes:** For owned results, use `&self` and a context such as
+  `person::Team<'_, Self>`. When the result borrows from `cx`, give the context
+  and result the same named lifetime. Generated examples keep this lifetime for
+  text, IDs, custom scalars, and subscription sources.
 - **Direct member macro:** Non-root object modules provide `fields!` for
   argument-free resolvers. See the [macro reference](#fields-macro).
 - **Introspection hook:** `Schema::allow_introspection(&self, request: &Self::Request) -> bool`

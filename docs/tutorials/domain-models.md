@@ -147,9 +147,9 @@ impl schema::Schema for Api {
 }
 
 impl schema::objects::Query for Api {
-    async fn resolve_people<'a>(
-        &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+    async fn resolve_people(
+        &self,
+        cx: schema::objects::query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         cx.args.ids.iter().map(|id| self.store.person(id.as_ref())).collect()
     }
@@ -167,9 +167,9 @@ the matching model members. Use it for both object types:
 impl schema::objects::Person for Api {
     schema::objects::person::fields!(id, name);
 
-    async fn resolve_team<'a>(
-        &'a self,
-        cx: schema::objects::person::Team<'a, Self>,
+    async fn resolve_team(
+        &self,
+        cx: schema::objects::person::Team<'_, Self>,
     ) -> gqlift::Result<Team> {
         self.store.team(&cx.parent.team_id)
     }
@@ -200,54 +200,32 @@ impl Api {
 Delete `examples/cli.rs` and `examples/static.rs`. They query the greeting field,
 which you replaced with `people` in this lesson.
 
-Replace `src/main.rs` with this server. It uses an explicit handler so you can
-create request-scoped loaders in the next lesson. The handler shares the store
-through `Api` and calls the same context method as the CLI:
+Replace `src/main.rs` with this server. Pass `Api::context` to
+`router_with_context` so the router creates a context for each request.
+The API and store stay shared, and GET, HEAD, and POST still work at `/graphql`.
 
 <!-- snippet: model-server -->
 ```rust,no_run
 use std::sync::Arc;
 
-use axum::{Router, extract::State, routing::post};
-use gqlift_axum::{GraphqlRequest, GraphqlResponse};
 use gqlift_server::{ErrorDisclosure, Resolver};
+use hello_api::{Api, schema, store::Store};
 use snafu::{ResultExt, Whatever};
-use hello_api::{Api, schema};
 
-#[derive(Clone)]
-struct Application {
-    api: Arc<Api>,
-    resolver: Arc<Resolver<schema::Definition>>,
-}
-
-async fn graphql(
-    State(app): State<Application>,
-    request: GraphqlRequest,
-) -> GraphqlResponse {
-    let context = app.api.context();
-    request
-        .execute(&app.resolver, &*app.api, &context)
-        .await
+fn app() -> Result<axum::Router, Whatever> {
+    let api = Api { store: Arc::new(Store::demo()) };
+    let resolver = Resolver::<schema::Definition>::builder()
+        .runtime_documents(true)
+        .error_disclosure(ErrorDisclosure::Detailed)
+        .build()
+        .whatever_context("Could not initialize the GraphQL resolver")?;
+    Ok(gqlift_axum::router_with_context(api, resolver, Api::context))
 }
 
 #[snafu::report]
 #[tokio::main]
 async fn main() -> Result<(), Whatever> {
-    let app = Application {
-        api: Arc::new(Api {
-            store: Arc::new(hello_api::store::Store::demo()),
-        }),
-        resolver: Arc::new(
-            Resolver::builder()
-                .runtime_documents(true)
-                .error_disclosure(ErrorDisclosure::Detailed)
-                .build()
-                .whatever_context("Could not initialize the GraphQL resolver")?,
-        ),
-    };
-    let router = Router::new()
-        .route("/graphql", post(graphql))
-        .with_state(app);
+    let router = app()?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
         .await
         .whatever_context("Could not bind the HTTP listener")?;
@@ -262,7 +240,7 @@ async fn main() -> Result<(), Whatever> {
 }
 ```
 
-Keep `let context = app.api.context();` when you add loaders later.
+When you add loaders later, only `Api::context` needs to know how to construct them.
 
 Create `examples/loading.rs`:
 

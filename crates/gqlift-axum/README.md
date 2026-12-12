@@ -28,8 +28,10 @@ This serves GET, HEAD, and POST at `/graphql`, sharing the API and resolver.
 It requires `Request = ()` and `Loaders = ()`. Layers such as
 `Extension<RouteOptions>` and `DefaultBodyLimit` apply to the returned router.
 
-When your API needs request data or loaders, use an ordinary Axum handler with
-`GraphqlRequest` last. Create the context and fresh loaders there, then call
+Use `gqlift_axum::router_with_context(api, resolver, Api::context)` to create
+[fresh loaders from shared state](../../docs/tutorials/domain-models.md#4-update-the-execution-entry-points)
+for each request. When setup needs HTTP headers or async work, use an ordinary
+Axum handler with `GraphqlRequest` last. Create the context there, then call
 `GraphqlRequest::execute`. See the
 [Axum reference](../../docs/reference/axum.md#request-resources).
 

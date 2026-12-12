@@ -400,11 +400,23 @@ impl<'a> Emitter<'a> {
                     todo!()
                 }
             }
-        } else {
+        } else if matches!(ty.named(), "String" | "ID")
+            || super::scalars::custom(schema, ty.named())
+        {
+            // Text and custom scalars can borrow from the field context, even inside lists.
             syn::parse_quote! {
                 async fn #method<'a>(
                     &'a self,
                     cx: schema::objects::#module::#field_context<'a, Self>,
+                ) -> ::gqlift::Result<#implementation_output> {
+                    todo!()
+                }
+            }
+        } else {
+            syn::parse_quote! {
+                async fn #method(
+                    &self,
+                    cx: schema::objects::#module::#field_context<'_, Self>,
                 ) -> ::gqlift::Result<#implementation_output> {
                     todo!()
                 }

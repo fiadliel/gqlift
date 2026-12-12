@@ -112,9 +112,9 @@ Replace the `schema::objects::Query` implementation:
 <!-- snippet: one-query -->
 ```rust
 impl schema::objects::Query for Api {
-    async fn resolve_people<'a>(
-        &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+    async fn resolve_people(
+        &self,
+        cx: schema::objects::query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.load_ref(id.as_ref())),

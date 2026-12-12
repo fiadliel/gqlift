@@ -722,9 +722,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
 Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
-async fn resolve_items<'a>(
-    &'a self,
-    cx: schema::objects::query::Items<'a, Self>,
+async fn resolve_items(
+    &self,
+    cx: schema::objects::query::Items<'_, Self>,
 ) -> ::gqlift::Result<::std::vec::Vec<Self::ModelItem>> {
     todo!()
 }

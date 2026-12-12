@@ -91,7 +91,7 @@ contracts on your `Api` type:
   greeting doesn't need them.
 - `schema::objects::Query` requires an async resolver for each query field.
 - `cx.args.name` is the validated name, passed as `&str`.
-- String fields return `Cow<'a, str>`, which holds borrowed or owned text.
+- String fields return `Cow<'_, str>`, which holds borrowed or owned text.
   `.into()` converts the `String` from `format!` to an owned `Cow`.
 
 Replace `src/lib.rs` with the following code:
@@ -112,10 +112,10 @@ impl schema::Schema for Api {
 }
 
 impl schema::objects::Query for Api {
-    async fn resolve_greeting<'a>(
-        &'a self,
-        cx: schema::objects::query::Greeting<'a, Self>,
-    ) -> gqlift::Result<Cow<'a, str>> {
+    async fn resolve_greeting(
+        &self,
+        cx: schema::objects::query::Greeting<'_, Self>,
+    ) -> gqlift::Result<Cow<'_, str>> {
         Ok(format!("Hello, {}!", cx.args.name).into())
     }
 }

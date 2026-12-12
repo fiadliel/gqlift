@@ -325,6 +325,41 @@ async fn application_can_reject_missing_metadata_without_executing() {
 }
 
 #[tokio::test]
+async fn context_router_builds_fresh_resources_after_extraction_and_honors_route_options() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let api = Api {
+        suffix: "!",
+        calls: &CALLS,
+    };
+    let resolver = Resolver::<TestSchema>::builder().build().unwrap();
+    let requests = AtomicUsize::new(0);
+    let router = gqlift_axum::router_with_context(api, resolver, move |_| {
+        let name = match requests.fetch_add(1, Ordering::Relaxed) {
+            0 => "Ada",
+            1 => "Grace",
+            _ => panic!("unexpected context creation"),
+        };
+        ResolverContext::new(Context { name }, ())
+    })
+    .layer(Extension(
+        RouteOptions::default().with_registered_names(true),
+    ))
+    .layer(DefaultBodyLimit::max(128));
+
+    let rejected = router
+        .clone()
+        .oneshot(request(" ".repeat(129)))
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    for expected in ["Ada: hello!", "Grace: hello!"] {
+        let body = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;
+        let response = router.clone().oneshot(request(body)).await.unwrap();
+        assert_eq!(json(response).await["data"]["value"], expected);
+    }
+}
+
+#[tokio::test]
 async fn registered_names_require_route_opt_in_and_standard_documents_work_by_default() {
     let (router, calls) = app(1024);
     let named = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;

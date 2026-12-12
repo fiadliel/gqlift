@@ -36,17 +36,17 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    }
 
    impl schema::objects::Query for Api {
-       async fn resolve_greeting<'a>(
-           &'a self,
-           cx: schema::objects::query::Greeting<'a, Self>,
-       ) -> gqlift::Result<Cow<'a, str>> {
+       async fn resolve_greeting(
+           &self,
+           cx: schema::objects::query::Greeting<'_, Self>,
+       ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Hello, {}!", cx.args.name)))
        }
 
-       async fn resolve_farewell<'a>(
-           &'a self,
-           cx: schema::objects::query::Farewell<'a, Self>,
-       ) -> gqlift::Result<Cow<'a, str>> {
+       async fn resolve_farewell(
+           &self,
+           cx: schema::objects::query::Farewell<'_, Self>,
+       ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Goodbye, {}!", cx.args.name)))
        }
    }
