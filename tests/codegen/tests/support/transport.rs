@@ -64,12 +64,20 @@ pub(super) fn mcp_server() -> McpServer<Api, (), ()> {
 }
 
 pub(super) fn app(api: &Arc<Api>) -> Router {
+    app_with_options(api, None)
+}
+
+pub(super) fn app_with_options(
+    api: &Arc<Api>,
+    options: Option<gqlift_axum::RouteOptions>,
+) -> Router {
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
         |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
     );
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Inputs", "1"))
+        .options(options.clone().unwrap_or_default())
         .build()
         .unwrap();
     let endpoint = Endpoint::<Op>::new("/rest", &[])
@@ -83,7 +91,7 @@ pub(super) fn app(api: &Arc<Api>) -> Router {
             .unwrap(),
     );
     let server = Arc::new(mcp_server());
-    routes
+    let router = routes
         .into_router()
         .unwrap()
         .route(
@@ -110,7 +118,11 @@ pub(super) fn app(api: &Arc<Api>) -> Router {
                 }
             }),
         )
-        .with_state(api.clone())
+        .with_state(api.clone());
+    match options {
+        Some(options) => router.layer(axum::Extension(options)),
+        None => router,
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

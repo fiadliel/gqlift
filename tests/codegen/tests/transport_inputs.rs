@@ -13,6 +13,8 @@ mod mcp_fuzz;
 mod rest_fuzz;
 #[path = "support/transport.rs"]
 mod transport;
+#[path = "support/transport_limits.rs"]
+mod transport_limits;
 use transport::{
     Api,
     Transport::{Graphql, Mcp, Rest},

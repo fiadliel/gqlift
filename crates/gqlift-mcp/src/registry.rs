@@ -328,7 +328,7 @@ where
             budget,
         )
         .await
-        .into_value()
+        .into_value(budget)
     }
 
     /// Handle one stateless MCP `2026-07-28` JSON-RPC 2.0 message while
@@ -344,7 +344,7 @@ where
     ) -> JsonRpcOutcome {
         protocol::dispatch(self, body, metadata, api, context, budget)
             .await
-            .into_value()
+            .into_value(budget)
     }
 
     /// Dispatch with transport metadata and encode response bodies as UTF-8 JSON.
@@ -361,6 +361,6 @@ where
     ) -> JsonRpcOutcome<Vec<u8>> {
         protocol::dispatch(self, body, metadata, api, context, budget)
             .await
-            .into_bytes()
+            .into_bytes(budget)
     }
 }

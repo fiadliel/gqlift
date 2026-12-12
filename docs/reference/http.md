@@ -163,6 +163,14 @@ registered and dynamic operations:
 | `max_list_items` | `100,000` | Returned GraphQL list items (including nested lists and null items), checked before descendants run. |
 | `max_response_bytes` | `16,777,216` (16 MiB) | Encoded JSON response bytes, checked incrementally during serialization; on overflow, partial output is discarded and replaced by a small `execution_limit` error response. |
 
+The byte limit covers a GraphQL operation response, including a request-policy
+rejection, or the successful JSON projection of a fixed REST endpoint. For
+streams it applies per result before SSE or WebSocket framing. HTTP headers,
+transport diagnostics such as REST Problem Details, and the replacement
+limit error itself fall outside this budget. A rejected GraphQL request
+retains its request-error status and omits `data` even on overflow.
+See [MCP tool result budgets](mcp.md#tool-result-budgets) for JSON-RPC.
+
 - **Query exhaustion:** Drops pending work and returns `data: null` with one
   operation-level `execution_limit` error.
 - **Mutation exhaustion:** Drops the interrupted root, reports its root alias

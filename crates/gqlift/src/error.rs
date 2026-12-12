@@ -385,13 +385,8 @@ impl ResolverError {
     /// Append a GraphQL error object with public message and extensions only.
     /// Request and source errors have no response path or field locations.
     pub fn encode_into(&self, output: &mut Vec<u8>) {
-        output.extend_from_slice(b"{\"message\":");
-        crate::json::string(output, self.message());
-        if !self.extensions().is_empty() {
-            output.extend_from_slice(b",\"extensions\":");
-            crate::json::map(output, self.extensions());
-        }
-        output.push(b'}');
+        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
+        crate::json::request_error_into(&mut buffer, self).expect("unbounded buffer cannot fail");
     }
 }
 

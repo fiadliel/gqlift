@@ -1,7 +1,10 @@
 //! MCP `2026-07-28` protocol dispatch, `_meta` and SEP-2243 header validation,
 //! and tool result/error formatting layered over JSON-RPC 2.0.
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    io::{self, Write},
+};
 
 use gqlift::{
     ResolverContext, contract::ExecutionError, execution::ExecutionBudget, input::parse_json,
@@ -175,23 +178,36 @@ fn encoding_error(id: &Value, error: serde_json::Error) -> JsonRpcOutcome {
 }
 
 impl Dispatch {
-    pub(crate) fn into_value(self) -> JsonRpcOutcome {
+    pub(crate) fn into_value(self, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome {
         match self {
             Self::Ready(outcome) => outcome,
             Self::Tool { id, output } => match format_tool_success(output) {
-                Ok(result) => ok_response(&id, result),
+                Ok(result) => tool_value(&id, result, budget),
                 Err(error) => encoding_error(&id, error),
             },
         }
     }
 
-    pub(crate) fn into_bytes(self) -> JsonRpcOutcome<Vec<u8>> {
+    pub(crate) fn into_bytes(self, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome<Vec<u8>> {
         let outcome = match self {
             Self::Ready(outcome) => outcome,
-            Self::Tool { id, output } => match encode_tool_success(&id, output.body) {
-                Ok(bytes) => return JsonRpcOutcome::Response(bytes),
-                Err(error) => encoding_error(&id, error),
-            },
+            Self::Tool { id, output } => {
+                let limit = budget.map_or(usize::MAX, ExecutionBudget::max_response_bytes);
+                match encode_tool_success(&id, output.body, limit) {
+                    Ok(bytes) => {
+                        if let Some(budget) = budget {
+                            budget.record_response_bytes(bytes.len());
+                        }
+                        return JsonRpcOutcome::Response(bytes);
+                    }
+                    Err(error) => match (budget, error.io_error_kind()) {
+                        (Some(budget), Some(io::ErrorKind::FileTooLarge)) => {
+                            limit_error(&id, budget)
+                        }
+                        _ => encoding_error(&id, error),
+                    },
+                }
+            }
         };
         match outcome {
             JsonRpcOutcome::Accepted => JsonRpcOutcome::Accepted,
@@ -203,21 +219,88 @@ impl Dispatch {
     }
 }
 
-fn encode_tool_success(id: &Value, body: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+// Apply the same cap when writing raw JSON to HTTP or counting the compact
+// serialization of a normalized Value. Escaped text and IDs count in full.
+struct Capped<W> {
+    inner: W,
+    remaining: usize,
+}
+
+impl<W: Write> Write for Capped<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > self.remaining {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        let written = self.inner.write(bytes)?;
+        self.remaining -= written;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn limit_error(id: &Value, budget: &ExecutionBudget) -> JsonRpcOutcome {
+    let source = ExecutionError::Fields {
+        errors: vec![gqlift::FieldError {
+            error: budget.response_limit_exceeded(),
+            path: Vec::new(),
+            locations: Vec::new(),
+        }],
+    };
+    // A correlated limit diagnostic must still be deliverable at a zero cap.
+    ok_response(id, format_execution_error(&source))
+}
+
+fn tool_value(id: &Value, result: Value, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome {
+    let outcome = ok_response(id, result);
+    if let (Some(budget), JsonRpcOutcome::Response(value)) = (budget, &outcome) {
+        let limit = budget.max_response_bytes();
+        let mut writer = Capped {
+            inner: io::sink(),
+            remaining: limit,
+        };
+        if let Err(error) = serde_json::to_writer(&mut writer, value) {
+            return match error.io_error_kind() {
+                Some(io::ErrorKind::FileTooLarge) => limit_error(id, budget),
+                _ => encoding_error(id, error),
+            };
+        }
+        budget.record_response_bytes(limit - writer.remaining);
+    }
+    outcome
+}
+
+fn encode_tool_success(id: &Value, body: Vec<u8>, limit: usize) -> serde_json::Result<Vec<u8>> {
     let text = String::from_utf8(body).map_err(serde::de::Error::custom)?;
     // Custom executors can return arbitrary bytes. Require exactly one valid
     // JSON value before splicing it into the envelope.
     gqlift_server::validate_json(text.as_bytes())?;
-    let mut bytes = Vec::with_capacity(160 + 2 * text.len());
-    bytes.extend_from_slice(br#"{"jsonrpc":"2.0","id":"#);
+    // Reserve the raw value and closing braces up front so escaping cannot
+    // consume their budget. Reject early if the two copies alone exceed it.
+    let tail = text.len() + 2;
+    let remaining = limit
+        .checked_sub(tail)
+        .filter(|&n| n >= text.len())
+        .ok_or_else(|| serde_json::Error::io(io::ErrorKind::FileTooLarge.into()))?;
+    let mut bytes = Capped {
+        inner: Vec::with_capacity(limit.min(160usize.saturating_add(text.len().saturating_mul(2)))),
+        remaining,
+    };
+    bytes
+        .write_all(br#"{"jsonrpc":"2.0","id":"#)
+        .map_err(serde_json::Error::io)?;
     serde_json::to_writer(&mut bytes, id)?;
-    bytes.extend_from_slice(
-        br#","result":{"resultType":"complete","content":[{"type":"text","text":"#,
-    );
+    bytes
+        .write_all(br#","result":{"resultType":"complete","content":[{"type":"text","text":"#)
+        .map_err(serde_json::Error::io)?;
     serde_json::to_writer(&mut bytes, &text)?;
-    bytes.extend_from_slice(br#"}],"structuredContent":"#);
-    // Escaping can expand the text copy. Its actual length is now known.
-    bytes.reserve_exact(text.len() + 2);
+    bytes
+        .write_all(br#"}],"structuredContent":"#)
+        .map_err(serde_json::Error::io)?;
+    let mut bytes = bytes.inner;
+    bytes.reserve_exact(tail);
     bytes.extend_from_slice(text.as_bytes());
     bytes.extend_from_slice(b"}}");
     Ok(bytes)
@@ -468,7 +551,9 @@ where
                 INVALID_PARAMS,
                 "Invalid params: arguments must be a JSON object",
             ),
-            CallError::Execution { source } => ok_response(id, format_execution_error(&source)),
+            CallError::Execution { source } => {
+                tool_value(id, format_execution_error(&source), budget)
+            }
         })
 }
 
@@ -630,16 +715,60 @@ mod tests {
             r#" [ {"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"} ] "#,
             r#"{"x":0,"\u0078":1}"#,
         ] {
-            let JsonRpcOutcome::Response(bytes) = tool_reply(text.as_bytes()).into_bytes() else {
+            let JsonRpcOutcome::Response(bytes) = tool_reply(text.as_bytes()).into_bytes(None)
+            else {
                 panic!()
             };
-            let JsonRpcOutcome::Response(expected) = tool_reply(text.as_bytes()).into_value()
+            let JsonRpcOutcome::Response(expected) = tool_reply(text.as_bytes()).into_value(None)
             else {
                 panic!()
             };
             let actual = parse_json(&bytes).unwrap();
             assert_eq!(actual["result"]["content"][0]["text"], text);
             assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn budgets_count_final_tool_replies_including_escaped_ids_and_text() {
+        use gqlift::execution::ExecutionLimits;
+        let raw = br#" { "x":"\n\u0000\\\"", "x":1 } "#;
+        for direct in [true, false] {
+            let encode = |budget| {
+                let reply = tool_reply(raw);
+                if direct {
+                    let JsonRpcOutcome::Response(bytes) = reply.into_bytes(budget) else {
+                        panic!()
+                    };
+                    bytes
+                } else {
+                    let JsonRpcOutcome::Response(value) = reply.into_value(budget) else {
+                        panic!()
+                    };
+                    serde_json::to_vec(&value).unwrap()
+                }
+            };
+            let baseline = encode(None);
+            assert!(parse_json(&baseline).unwrap()["result"]["structuredContent"].is_object());
+            let exact = ExecutionBudget::new(
+                ExecutionLimits::builder()
+                    .max_response_bytes(baseline.len())
+                    .build(),
+            );
+            let tight = ExecutionBudget::new(
+                ExecutionLimits::builder()
+                    .max_response_bytes(baseline.len() - 1)
+                    .build(),
+            );
+            assert_eq!(encode(Some(&exact)), baseline);
+            assert_eq!(exact.stats().response_bytes, baseline.len());
+            assert!(!exact.stats().stopped);
+            let error = parse_json(&encode(Some(&tight))).unwrap();
+            assert!(tight.stats().stopped);
+            assert_eq!(tight.stats().response_bytes, 0);
+            assert_eq!(error["id"], "key\"\n\\🌱");
+            assert_eq!(error["result"]["isError"], true);
+            assert!(error["result"].get("structuredContent").is_none());
         }
     }
 
@@ -653,7 +782,7 @@ mod tests {
             br#"null,"extra":true"#,
             deep.as_bytes(),
         ] {
-            let JsonRpcOutcome::Response(bytes) = tool_reply(body).into_bytes() else {
+            let JsonRpcOutcome::Response(bytes) = tool_reply(body).into_bytes(None) else {
                 panic!()
             };
             let response = parse_json(&bytes).unwrap();

@@ -10,16 +10,17 @@ pub(crate) fn errors(output: &mut Vec<u8>, errors: &[FieldError]) {
     errors_into(&mut buffer, errors).expect("unbounded buffer cannot fail");
 }
 
-pub(crate) fn map(
-    output: &mut Vec<u8>,
-    entries: &std::collections::BTreeMap<String, ExtensionValue>,
-) {
-    let mut buffer = Buffer::unbounded(output);
-    map_into(&mut buffer, entries).expect("unbounded buffer cannot fail");
-}
-
-pub(crate) fn string(output: &mut Vec<u8>, value: &str) {
-    json_escape_simd::escape_into(value, output);
+pub(crate) fn request_error_into(
+    output: &mut Buffer<'_>,
+    error: &crate::ResolverError,
+) -> Result<(), Aborted> {
+    output.extend_from_slice(b"{\"message\":")?;
+    output.write_str(error.message())?;
+    if !error.extensions().is_empty() {
+        output.extend_from_slice(b",\"extensions\":")?;
+        map_into(output, error.extensions())?;
+    }
+    output.push(b'}')
 }
 
 pub(crate) fn errors_into(output: &mut Buffer<'_>, errors: &[FieldError]) -> Result<(), Aborted> {

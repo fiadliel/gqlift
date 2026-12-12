@@ -34,6 +34,7 @@ use tower::ServiceExt;
 struct TestApi {
     delay: Duration,
     calls: AtomicUsize,
+    dropped: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -163,7 +164,11 @@ impl Execute<TestApi> for GreetOp {
         api.calls.fetch_add(1, Ordering::Relaxed);
         let name = Self::decode(variables).map_err(|source| ExecutionError::Input { source })?;
         if !api.delay.is_zero() {
+            let guard = std::mem::DropGuard::new(&api.dropped, |count| {
+                count.fetch_add(1, Ordering::Relaxed);
+            });
             tokio::time::sleep(api.delay).await;
+            let _ = std::mem::DropGuard::dismiss(guard);
         }
         if name == "forbidden" {
             return Err(ExecutionError::Request {
@@ -249,6 +254,7 @@ fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<Te
     let api = Arc::new(TestApi {
         delay,
         calls: AtomicUsize::new(0),
+        dropped: AtomicUsize::new(0),
     });
     let state = AppState {
         api: Arc::clone(&api),
@@ -528,9 +534,37 @@ async fn errors_are_sanitized_and_http_guards_apply() {
 }
 
 #[tokio::test]
+async fn tool_failures_obey_the_response_budget() {
+    let limits = gqlift::execution::ExecutionLimits::builder()
+        .max_response_bytes(64)
+        .build();
+    let app = build_app(
+        Duration::ZERO,
+        RouteOptions::builder().limits(limits).build(),
+    );
+    let (status, reply) = post_mcp(app, json!({
+        "jsonrpc": "2.0",
+        "id": "request-1",
+        "method": "tools/call",
+        "params": { "name": "greet", "arguments": { "name": "forbidden" }, "_meta": meta_2026() }
+    })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply["id"], "request-1");
+    assert_eq!(reply["result"]["isError"], true);
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let error: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(
+        error["errors"][0]["extensions"]["resource"],
+        "response_bytes"
+    );
+    assert!(!text.contains("Access denied"));
+    assert!(!text.contains("secret internal database detail"));
+}
+
+#[tokio::test]
 async fn timeout_preserves_request_correlation_id() {
     // RouteOptions::timeout -> 504 with preserved request correlation ID
-    let slow_app = build_app(
+    let (slow_app, api) = build_app_with_api(
         Duration::from_millis(100),
         RouteOptions::builder()
             .timeout(Duration::from_millis(15))
@@ -562,6 +596,8 @@ async fn timeout_preserves_request_correlation_id() {
     .await;
     assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(timed_out_str["id"], "req-timeout");
+    assert_eq!(api.calls.load(Ordering::Relaxed), 2);
+    assert_eq!(api.dropped.load(Ordering::Relaxed), 2);
 }
 
 #[tokio::test]

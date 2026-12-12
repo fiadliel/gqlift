@@ -163,18 +163,26 @@ impl ExecutionBudget {
     pub fn list_items(&self, n: usize) -> bool {
         self.charge(Some(n))
     }
-    pub(crate) fn max_response_bytes(&self) -> usize {
+    /// Maximum encoded response size, including any tool result envelope.
+    #[must_use]
+    pub fn max_response_bytes(&self) -> usize {
         self.limits.max_response_bytes
     }
-    pub(crate) fn record_response_bytes(&self, bytes: usize) {
+    /// Record the size after successful bounded encoding. Outer encoders
+    /// replace the intermediate byte count with the final size.
+    #[doc(hidden)]
+    pub fn record_response_bytes(&self, bytes: usize) {
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .stats
             .response_bytes = bytes;
     }
-    pub(crate) fn response_limit_exceeded(&self) -> ResolverError {
+    /// Discard intermediate output and stop the budget on encoding overflow.
+    #[doc(hidden)]
+    pub fn response_limit_exceeded(&self) -> ResolverError {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.stats.response_bytes = 0;
         let limit = self.limits.max_response_bytes;
         let error = ResolverError::builder()
             .message(format!("response_bytes exceeds {limit}"))

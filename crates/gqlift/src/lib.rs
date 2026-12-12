@@ -257,6 +257,7 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
     /// When the response exceeds `max_response_bytes`, any partial bytes written by
     /// this call are discarded and replaced with a `data: null` `execution_limit`
     /// error (`resource = "response_bytes"`), with `CachePolicy::NoStore`.
+    /// Rejected requests retain request-error status and omit `data` on overflow.
     ///
     /// # Errors
     /// Returns an error if serialization fails. The buffer may contain partial output.
@@ -266,15 +267,6 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
         output: &mut Vec<u8>,
     ) -> std::result::Result<operation::ExecutionResult, serde_json::Error> {
         let start = output.len();
-        if let ResponseOutcome::Rejected(error) = &self.outcome {
-            output.extend_from_slice(b"{\"errors\":[");
-            error.encode_into(output);
-            output.extend_from_slice(b"]}");
-            if let Some(budget) = budget {
-                budget.record_response_bytes(output.len() - start);
-            }
-            return Ok(self.execution_result(operation::ExecutionStatus::RequestError));
-        }
         let encoded = {
             let mut buffer = match budget {
                 Some(budget) => {
@@ -312,7 +304,12 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
                             buffer.push(b'}')?;
                             Ok(status)
                         }
-                        ResponseOutcome::Rejected(_) => unreachable!("handled above"),
+                        ResponseOutcome::Rejected(error) => {
+                            buffer.extend_from_slice(b"{\"errors\":[")?;
+                            json::request_error_into(&mut buffer, error)?;
+                            buffer.extend_from_slice(b"]}")?;
+                            Ok(operation::ExecutionStatus::RequestError)
+                        }
                     }
                 })();
             match result {
@@ -335,6 +332,12 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
                     unreachable!("unbounded buffer cannot exceed limit");
                 };
                 let error = budget.response_limit_exceeded();
+                if matches!(self.outcome, ResponseOutcome::Rejected(_)) {
+                    output.extend_from_slice(b"{\"errors\":[");
+                    error.encode_into(output);
+                    output.extend_from_slice(b"]}");
+                    return Ok(self.execution_result(operation::ExecutionStatus::RequestError));
+                }
                 let errors = [FieldError {
                     error,
                     path: Vec::new(),

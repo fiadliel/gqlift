@@ -66,6 +66,21 @@ Timeout` while preserving the validated JSON-RPC request `id`) and
 `RouteOptions::limits` (creating a fresh `ExecutionBudget` per request). All
 responses set `Cache-Control: no-store`.
 
+## Tool result budgets
+
+`max_response_bytes` applies to the complete JSON-RPC `tools/call` result,
+including the request ID, framing, `structuredContent`, and the separately
+escaped text copy. It also covers tool execution errors. The HTTP encoder
+counts the actual bytes sent. The value-returning methods count the compact
+JSON serialization of the returned value. Direct `call_tool` execution only
+produces the raw tool output, so its budget covers that output alone.
+
+Overflow discards the result and returns HTTP 200 with the original ID,
+`result.isError: true`, and an `execution_limit` error for `response_bytes`.
+The replacement diagnostic can exceed a small limit so clients can still
+identify the failed call. Discovery, tool listing, and protocol errors do
+not execute a tool and fall outside this execution budget.
+
 ## HTTP status and JSON-RPC error mapping
 
 `gqlift-mcp` separates transport-framing errors (`JsonRpcOutcome::ProtocolError`)
