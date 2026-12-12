@@ -20,5 +20,8 @@ sha2 = "0.10"
 url = "2"
 gqlift-server = { path = "../gqlift-server" }
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

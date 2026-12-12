@@ -19,9 +19,9 @@ use axum::{
 };
 use gqlift::{
     CachePolicy, ResolverContext,
-    contract::{Execute, ExecutionError, Operation, OperationType, ResponseFields},
+    contract::{EndpointInput, Execute, ExecutionError, Operation, OperationType, ResponseFields},
     execution::{ExecutionBudget, ExecutionLimits},
-    input::{InputError, InputErrorKind, VariableValues},
+    input::{InputError, InputErrorKind},
 };
 use gqlift_axum::{
     EndpointError, EndpointErrorDetails, EndpointErrorFormat, EndpointErrorKind,
@@ -235,8 +235,8 @@ struct Api {
 impl<const MUT: bool> OperationType for Fixed<MUT> {
     const CONTRACT: &'static Operation = if MUT { &MUTATION } else { &QUERY };
     type Inputs<'a> = ();
-    fn decode(variables: &(impl VariableValues + ?Sized)) -> Result<(), InputError> {
-        variables.validate()
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<(), InputError> {
+        variables.validate_for(Self::CONTRACT.variables)
     }
 }
 impl<const MUT: bool> ResponseFields for Data<MUT> {
@@ -295,7 +295,7 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
     fn run_into<'a>(
         api: &'a Api,
         _: gqlift::wiring::ResolverContext<'a, (), ()>,
-        variables: &'a (impl VariableValues + ?Sized),
+        variables: &'a (impl EndpointInput + ?Sized),
         encoding: gqlift::contract::EndpointEncoding<'a>,
     ) -> impl Future<Output = Result<gqlift::contract::EncodedEndpoint, ExecutionError>> + Send + 'a
     where
@@ -307,7 +307,7 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
         let gqlift::contract::EndpointEncoding { output, budget, .. } = encoding;
         async move {
             variables
-                .validate()
+                .validate_for(Self::CONTRACT.variables)
                 .map_err(|source| ExecutionError::Input { source })?;
             api.calls.fetch_add(1, Ordering::Relaxed);
             if api.pending {

@@ -1090,7 +1090,7 @@ fn encode_endpoint_into_overflow_truncates_and_returns_execution_limit() {
         const CONTRACT: &'static Operation = &CONTRACT;
         type Inputs<'a> = ();
         fn decode(
-            _: &(impl input::VariableValues + ?Sized),
+            _: &(impl crate::contract::EndpointInput + ?Sized),
         ) -> std::result::Result<(), input::InputError> {
             Ok(())
         }

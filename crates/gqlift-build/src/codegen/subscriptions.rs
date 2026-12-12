@@ -340,7 +340,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             type Loaders = A::Loaders;
             async fn stream<F, Fut, S, SendFut>(
                 api: &A,
-                variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+                variables: &(impl ::gqlift::contract::EndpointInput + ?Sized),
                 projection: Option<::gqlift::contract::Projection>,
                 options: ::gqlift::subscription::Options,
                 mut resources: F,

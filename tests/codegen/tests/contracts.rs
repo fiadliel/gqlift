@@ -904,9 +904,9 @@ impl gqlift::contract::OperationType for ConflictingCard {
     };
     type Inputs<'a> = ();
     fn decode(
-        variables: &(impl gqlift::input::VariableValues + ?Sized),
+        variables: &(impl gqlift::contract::EndpointInput + ?Sized),
     ) -> Result<(), gqlift::input::InputError> {
-        variables.validate()
+        variables.validate_for(Self::CONTRACT.variables)
     }
 }
 
@@ -956,9 +956,9 @@ impl gqlift::contract::OperationType for OtherOp {
     const CONTRACT: &'static gqlift::contract::Operation = &OTHER_PEOPLE;
     type Inputs<'a> = ();
     fn decode(
-        variables: &(impl gqlift::input::VariableValues + ?Sized),
+        variables: &(impl gqlift::contract::EndpointInput + ?Sized),
     ) -> Result<(), gqlift::input::InputError> {
-        variables.validate()
+        variables.validate_for(Self::CONTRACT.variables)
     }
 }
 
@@ -1586,9 +1586,9 @@ mod fragment_namespace {
         };
         type Inputs<'a> = ();
         fn decode(
-            variables: &(impl gqlift::input::VariableValues + ?Sized),
+            variables: &(impl gqlift::contract::EndpointInput + ?Sized),
         ) -> Result<(), gqlift::input::InputError> {
-            variables.validate()
+            variables.validate_for(Self::CONTRACT.variables)
         }
     }
 

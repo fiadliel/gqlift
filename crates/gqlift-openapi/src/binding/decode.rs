@@ -4,7 +4,7 @@ use std::{borrow::Cow, collections::HashMap};
 
 use gqlift::{
     PathSegment,
-    contract::{OperationType, TextEncoding},
+    contract::{EndpointInput, OperationType, TextEncoding, Variable},
     input::{Input, InputError, InputErrorKind, Value, VariableValues},
     wiring::input::{Scalar, Type},
 };
@@ -15,7 +15,6 @@ use super::{Endpoint, Parameter, ParameterPairs, non_null};
 // Tiny endpoints use a linear scan without allocating registration tables.
 #[derive(Default)]
 pub(super) struct Index {
-    variables: HashMap<&'static str, usize>,
     path: HashMap<String, usize>,
     query: HashMap<String, usize>,
     body: HashMap<String, usize>,
@@ -28,7 +27,6 @@ impl Index {
         }
         let mut index = Box::<Self>::default();
         for (i, parameter) in parameters.iter().enumerate() {
-            index.variables.insert(parameter.variable.name, i);
             let names = match parameter.source {
                 Source::Path => &mut index.path,
                 Source::Query | Source::QueryJson => &mut index.query,
@@ -198,8 +196,8 @@ impl<O: OperationType> Endpoint<O> {
 /// A borrowed HTTP input provider created by [`Endpoint::bind`].
 /// Values are parsed only when requested by generated endpoint decoding.
 ///
-/// Use [`Self::decode`]: the provider cannot be passed to a raw operation decoder
-/// (including generated `decode_endpoint` functions), which requires `VariableValues`.
+/// Use [`Self::decode`]: the bound inputs cannot be passed to another operation.
+/// The provider that implements [`EndpointInput`] stays private.
 ///
 /// ```compile_fail,E0277
 /// use gqlift::contract::OperationType;
@@ -238,54 +236,38 @@ pub(crate) struct Provider<'a, O: OperationType> {
     body: Option<&'a dyn VariableValues>,
 }
 
-impl<O: OperationType> VariableValues for Provider<'_, O> {
-    fn validate(&self) -> Result<(), InputError> {
-        Ok(())
-    }
-
-    fn validated_names(&self) -> Option<&[gqlift::wiring::input::Variable]> {
-        Some(O::CONTRACT.variables)
-    }
-
-    fn visit_names(
-        &self,
-        visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
-    ) -> Result<(), InputError> {
-        if let Some(body) = self.body {
-            body.visit_names(&mut |name| {
-                if let Some(parameter) = self.endpoint.body_parameter(name) {
-                    visit(parameter.variable.name)?;
-                }
-                Ok(())
-            })?;
-        }
-        for (parameter, values) in self.endpoint.parameters.iter().zip(&self.values) {
-            if !matches!(values, Slot::Missing) {
-                visit(parameter.variable.name)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        let index = match &self.endpoint.index {
-            Some(index) => index.variables.get(name).copied(),
-            None => self
-                .endpoint
-                .parameters
+impl<O: OperationType> EndpointInput for Provider<'_, O> {
+    fn validate_for(&self, declarations: &[Variable]) -> Result<(), InputError> {
+        // bind already checked the HTTP names. Generated constants may have
+        // distinct addresses, so accept equivalent declaration sequences too.
+        let checked = O::CONTRACT.variables;
+        if std::ptr::eq(checked, declarations)
+            || checked
                 .iter()
-                .position(|p| p.variable.name == name),
-        };
-        let Some(i) = index else {
-            return Ok(Input::Missing);
-        };
-        self.read(i, &self.endpoint.parameters[i])
+                .map(|v| v.name)
+                .eq(declarations.iter().map(|v| v.name))
+        {
+            Ok(())
+        } else {
+            Err(InputError::new(InputErrorKind::SchemaMismatch))
+        }
     }
 
     fn get_at(&self, index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        match self.endpoint.parameters.get(index) {
-            Some(parameter) if parameter.variable.name == name => self.read(index, parameter),
-            _ => self.get(name),
+        let parameters = &self.endpoint.parameters;
+        if let Some(parameter) = parameters.get(index)
+            && parameter.variable.name == name
+        {
+            return self.read(index, parameter);
+        }
+        // Only hand-written decoders can supply an out-of-order hint.
+        match parameters
+            .iter()
+            .enumerate()
+            .find(|(_, p)| p.variable.name == name)
+        {
+            Some((i, parameter)) => self.read(i, parameter),
+            None => Ok(Input::Missing),
         }
     }
 }

@@ -1,5 +1,7 @@
 //! Binding compiled variables and arguments through the shared coercion policy.
 
+use crate::contract::EndpointInput;
+
 use super::{
     Argument, Expr, Input, InputError, InputErrorKind, ScalarCache, Type, Value, Variable,
     VariableValues, cache, coerce_input_cached, expression,
@@ -31,7 +33,8 @@ pub fn decode_variables_cached<'a>(
     variables: &'a (impl VariableValues + ?Sized),
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    decode_variables_with_policy::<true>(definitions, variables, scalars)
+    variables.validate()?;
+    decode_variables_with_policy::<true>(definitions, |_, name| variables.get(name), scalars)
 }
 
 /// Decode variables for a fixed HTTP endpoint.
@@ -41,64 +44,49 @@ pub fn decode_variables_cached<'a>(
 /// retain GraphQL coercion rules.
 pub fn decode_endpoint_variables_cached<'a>(
     definitions: &[Variable],
-    variables: &'a (impl VariableValues + ?Sized),
+    variables: &'a (impl EndpointInput + ?Sized),
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    decode_variables_with_policy::<false>(definitions, variables, scalars)
+    variables.validate_for(definitions)?;
+    decode_variables_with_policy::<false>(definitions, |i, name| variables.get_at(i, name), scalars)
 }
 
-/// Validate the endpoint variable object and reject undeclared names without
-/// materializing any values. Also used by operations with no inputs.
-/// Report the lexicographically smallest unknown name regardless of provider order.
-pub fn validate_endpoint_variables(
-    definitions: &[Variable],
-    variables: &(impl VariableValues + ?Sized),
-) -> Result<(), InputError> {
-    variables.validate()?;
-    if variables.validated_names().is_some_and(|checked| {
-        std::ptr::eq(checked, definitions)
-            || checked
-                .iter()
-                .map(|v| v.name)
-                .eq(definitions.iter().map(|v| v.name))
-    }) {
-        return Ok(());
-    }
-    let mut unknown: Option<String> = None;
-    variables.visit_names(&mut |name| {
-        if !definitions.iter().any(|definition| definition.name == name)
-            && unknown.as_deref().is_none_or(|smallest| name < smallest)
-        {
-            name.clone_into(unknown.get_or_insert_with(String::new));
+impl<V: VariableValues + ?Sized> EndpointInput for V {
+    fn validate_for(&self, definitions: &[Variable]) -> Result<(), InputError> {
+        self.validate()?;
+        // Report the smallest unknown name independent of provider order,
+        // before materializing any values (including for empty declarations).
+        let mut unknown: Option<String> = None;
+        self.visit_names(&mut |name| {
+            if !definitions.iter().any(|definition| definition.name == name)
+                && unknown.as_deref().is_none_or(|smallest| name < smallest)
+            {
+                name.clone_into(unknown.get_or_insert_with(String::new));
+            }
+            Ok(())
+        })?;
+        match unknown {
+            Some(name) => Err(InputError::new(InputErrorKind::UnknownVariable)
+                .under(crate::PathSegment::OwnedField(name))),
+            None => Ok(()),
         }
-        Ok(())
-    })?;
-    match unknown {
-        Some(name) => Err(InputError::new(InputErrorKind::UnknownVariable)
-            .under(crate::PathSegment::OwnedField(name))),
-        None => Ok(()),
+    }
+
+    fn get_at(&self, _index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
+        self.get(name)
     }
 }
 
 fn decode_variables_with_policy<'a, const GRAPHQL: bool>(
     definitions: &[Variable],
-    variables: &'a (impl VariableValues + ?Sized),
+    get: impl Fn(usize, &'static str) -> Result<Input<Value<'a>>, InputError>,
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    if GRAPHQL {
-        variables.validate()?;
-    } else {
-        validate_endpoint_variables(definitions, variables)?;
-    }
     definitions
         .iter()
         .enumerate()
         .map(|(index, definition)| {
-            let value = if GRAPHQL {
-                variables.get(definition.name)?
-            } else {
-                variables.get_at(index, definition.name)?
-            };
+            let value = get(index, definition.name)?;
             super::coercion::coerce_input_with_policy::<GRAPHQL>(
                 definition.name,
                 &definition.ty,

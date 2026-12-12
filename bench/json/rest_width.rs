@@ -3,8 +3,8 @@ use std::hint::black_box;
 
 use criterion::Criterion;
 use gqlift::{
-    contract::{Documentation, Operation, OperationType},
-    input::{Input, InputError, Value, VariableValues},
+    contract::{Documentation, EndpointInput, Operation, OperationType},
+    input::{Input, InputError, Value},
     operation::Kind,
     wiring::input::{Expr, NoCache, Scalar, Type, Variable, decode_endpoint_variables_cached},
 };
@@ -59,7 +59,7 @@ impl<const N: usize> OperationType for Wide<N> {
 
     type Inputs<'a> = Vec<Input<Value<'a>>>;
 
-    fn decode(variables: &(impl VariableValues + ?Sized)) -> Result<Self::Inputs<'_>, InputError> {
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<Self::Inputs<'_>, InputError> {
         decode_endpoint_variables_cached(Self::CONTRACT.variables, variables, &mut NoCache)
     }
 }

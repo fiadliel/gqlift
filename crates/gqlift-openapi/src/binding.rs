@@ -1,5 +1,7 @@
 //! Validated HTTP-to-variable bindings, shared by decoding and documentation.
 
+#[cfg(test)]
+mod binding_fuzz;
 mod decode;
 mod describe;
 mod errors;

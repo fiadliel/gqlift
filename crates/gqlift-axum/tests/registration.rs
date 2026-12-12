@@ -16,8 +16,8 @@ use axum::{
     http::{Request, StatusCode, header, request::Parts},
 };
 use gqlift::{
-    contract::{Documentation, Operation, OperationType},
-    input::{InputError, VariableValues},
+    contract::{Documentation, EndpointInput, Operation, OperationType},
+    input::InputError,
     operation::Kind,
 };
 use gqlift_axum::{
@@ -47,8 +47,8 @@ struct Op<const MUT: bool>;
 impl<const MUT: bool> OperationType for Op<MUT> {
     const CONTRACT: &'static Operation = if MUT { &MUTATION } else { &QUERY };
     type Inputs<'a> = ();
-    fn decode(variables: &(impl VariableValues + ?Sized)) -> Result<(), InputError> {
-        variables.validate()
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<(), InputError> {
+        variables.validate_for(Self::CONTRACT.variables)
     }
 }
 
@@ -68,8 +68,8 @@ impl<const BODY: bool, const POLICY: bool> OperationType for Documented<BODY, PO
         ..QUERY
     };
     type Inputs<'a> = ();
-    fn decode(variables: &(impl VariableValues + ?Sized)) -> Result<(), InputError> {
-        variables.validate()
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<(), InputError> {
+        variables.validate_for(Self::CONTRACT.variables)
     }
 }
 

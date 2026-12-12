@@ -5,6 +5,8 @@
 
 mod scalars;
 
+use crate::input::{Input, InputError, Value};
+
 pub use crate::wiring::input::{Expr, Variable};
 
 /// A selected output's wire type, independent of Rust storage layout.
@@ -118,6 +120,24 @@ pub struct Operation {
     pub fields: &'static [Field],
 }
 
+/// Input to a fixed operation. Ordinary [`crate::input::VariableValues`]
+/// providers automatically support strict endpoint decoding. Adapters that
+/// already bound the request can reuse the checked declaration order.
+pub trait EndpointInput: Sync {
+    /// Check the input object and reject undeclared names before reading values.
+    ///
+    /// # Errors
+    /// Returns an input error if the request does not match the declarations.
+    fn validate_for(&self, declarations: &[Variable]) -> Result<(), InputError>;
+
+    /// Read a declared variable by name, preserving omission and explicit null.
+    /// The index is a hint. The name is authoritative even for a stale index.
+    ///
+    /// # Errors
+    /// Decoding errors include the variable name and any nested path.
+    fn get_at(&self, index: usize, name: &str) -> Result<Input<Value<'_>>, InputError>;
+}
+
 /// Generated identity and input decoder for one compiled operation.
 pub trait OperationType: Sized + Send + Sync + 'static {
     /// Static transport-neutral description.
@@ -127,9 +147,7 @@ pub trait OperationType: Sized + Send + Sync + 'static {
     /// Decode strict input values for this operation.
     /// # Errors
     /// Returns input validation failures before execution.
-    fn decode(
-        variables: &(impl crate::input::VariableValues + ?Sized),
-    ) -> Result<Self::Inputs<'_>, crate::input::InputError>;
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<Self::Inputs<'_>, InputError>;
 }
 
 /// Generated execution that constructs resources after operation directive binding.
@@ -143,7 +161,7 @@ pub trait ContextualExecute<A>: Execute<A> {
     /// Returns input, context, execution, or encoding failures.
     fn run_into_with_context<F>(
         api: &A,
-        variables: &(impl crate::input::VariableValues + ?Sized),
+        variables: &(impl EndpointInput + ?Sized),
         encoding: EndpointEncoding<'_>,
         context: F,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send
@@ -180,7 +198,7 @@ pub trait Subscribe<A>: OperationType {
     /// Returns input, authorization, source, context, or event execution failures.
     fn stream<F, Fut, S, SendFut>(
         api: &A,
-        variables: &(impl crate::input::VariableValues + ?Sized),
+        variables: &(impl EndpointInput + ?Sized),
         projection: Option<Projection>,
         options: crate::subscription::Options,
         resources: F,
@@ -248,7 +266,7 @@ pub trait Execute<A>: OperationType {
     fn run_into<'a>(
         api: &'a A,
         context: crate::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
-        variables: &'a (impl crate::input::VariableValues + ?Sized),
+        variables: &'a (impl EndpointInput + ?Sized),
         encoding: EndpointEncoding<'a>,
     ) -> impl std::future::Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
     where
@@ -353,7 +371,7 @@ pub enum ExecutionError {
     #[snafu(display("Invalid endpoint inputs: {source}"))]
     Input {
         /// Retained coercion diagnostic, including its input path.
-        source: crate::input::InputError,
+        source: InputError,
     },
     /// Request policy prevented operation execution.
     #[snafu(display("Endpoint request rejected: {source}"))]

@@ -786,7 +786,7 @@ mod broken_encoding {
     impl OperationType for Broken {
         const CONTRACT: &'static gqlift::contract::Operation = &schema::operations::null::CONTRACT;
         type Inputs<'a> = ();
-        fn decode(_: &(impl gqlift::input::VariableValues + ?Sized)) -> Result<(), InputError> {
+        fn decode(_: &(impl gqlift::contract::EndpointInput + ?Sized)) -> Result<(), InputError> {
             Ok(())
         }
     }
@@ -845,7 +845,7 @@ mod broken_encoding {
         fn run_into<'a>(
             _: &'a Api,
             _: gqlift::wiring::ResolverContext<'a, AtomicUsize, ()>,
-            _: &'a (impl gqlift::input::VariableValues + ?Sized),
+            _: &'a (impl gqlift::contract::EndpointInput + ?Sized),
             encoding: gqlift::contract::EndpointEncoding<'a>,
         ) -> impl Future<
             Output = Result<gqlift::contract::EncodedEndpoint, gqlift_openapi::ExecutionError>,
@@ -939,17 +939,21 @@ fn duplicate_errors_keep_binding_precedence() {
 
 #[test]
 fn parameter_index_is_only_a_hint() {
-    use gqlift::{
-        contract::OperationType,
-        input::{Input, VariableValues},
-    };
+    use gqlift::{contract::OperationType, input::Input};
 
     struct Reordered;
     impl OperationType for Reordered {
         const CONTRACT: &'static gqlift::contract::Operation =
             &schema::operations::transport::CONTRACT;
         type Inputs<'a> = ();
-        fn decode(values: &(impl VariableValues + ?Sized)) -> Result<(), InputError> {
+        fn decode(
+            values: &(impl gqlift::contract::EndpointInput + ?Sized),
+        ) -> Result<(), InputError> {
+            values.validate_for(Self::CONTRACT.variables)?;
+            assert_eq!(
+                values.validate_for(&[]).unwrap_err().code(),
+                "schema_mismatch"
+            );
             for index in [1, usize::MAX] {
                 assert!(
                     matches!(values.get_at(index, "id")?, Input::Value(gqlift::input::Value::Text(v)) if v == "007")

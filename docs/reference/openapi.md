@@ -67,6 +67,20 @@ Method policy for finite responses (`gqlift-http-contract`):
   (plain values, repeated query arrays, or JSON query values), or JSON request
   body properties.
 
+### Fixed-operation input providers
+
+Generated endpoint decoders take `gqlift::contract::EndpointInput`. Application
+providers that implement `gqlift::input::VariableValues` satisfy this contract
+automatically. They provide `validate`, `visit_names` and `get`. The decoder
+checks for undeclared names before reading any values.
+
+For a hand-written `OperationType::decode`, call
+`variables.validate_for(Self::CONTRACT.variables)?` before reading inputs with
+`variables.get_at(index, name)`. The index follows declaration order and the
+name determines which value is read. A REST request bound by `Endpoint::bind`
+reuses the name check for the same declaration sequence and returns
+`schema_mismatch` for a different sequence.
+
 ### Path binding inference
 
 For each `{name}` placeholder, the endpoint binds the same-named GraphQL

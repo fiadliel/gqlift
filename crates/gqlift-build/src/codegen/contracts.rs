@@ -291,7 +291,7 @@ pub(super) fn generate(
         impl ::gqlift::contract::OperationType for Op {
             const CONTRACT: &'static ::gqlift::contract::Operation = &CONTRACT;
             type Inputs<'a> = #input_type;
-            fn decode(variables: &(impl ::gqlift::input::VariableValues + ?Sized)) -> Result<Self::Inputs<'_>, ::gqlift::input::InputError> { decode_endpoint(variables) }
+            fn decode(variables: &(impl ::gqlift::contract::EndpointInput + ?Sized)) -> Result<Self::Inputs<'_>, ::gqlift::input::InputError> { decode_endpoint(variables) }
         }
         #execution
         #contextual
@@ -572,7 +572,7 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
             fn run_into<'a>(
                 api: &'a A,
                 context: ::gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
-                variables: &'a (impl ::gqlift::input::VariableValues + ?Sized),
+                variables: &'a (impl ::gqlift::contract::EndpointInput + ?Sized),
                 encoding: ::gqlift::contract::EndpointEncoding<'a>,
             ) -> impl ::std::future::Future<Output = Result<::gqlift::contract::EncodedEndpoint, ::gqlift::contract::ExecutionError>> + Send + 'a
             where A: 'a, Self::Request: 'a, Self::Loaders: 'a, Self::Storage: 'a {
@@ -603,7 +603,7 @@ fn endpoint_decoder(has_inputs: bool) -> TokenStream {
             /// # Errors
             /// Returns input errors before execution, including nested list paths.
             /// Field argument errors remain in Inputs for response completion.
-            pub fn decode_endpoint<'a>(variables: &'a (impl ::gqlift::input::VariableValues + ?Sized))
+            pub fn decode_endpoint<'a>(variables: &'a (impl ::gqlift::contract::EndpointInput + ?Sized))
                 -> Result<Inputs<'a>, ::gqlift::input::InputError> {
                 let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
                 let variables = ::gqlift::wiring::input::decode_endpoint_variables_cached(
@@ -617,9 +617,9 @@ fn endpoint_decoder(has_inputs: bool) -> TokenStream {
             ///
             /// # Errors
             /// Rejects a non-object provider or any supplied variable name.
-            pub fn decode_endpoint(variables: &(impl ::gqlift::input::VariableValues + ?Sized))
+            pub fn decode_endpoint(variables: &(impl ::gqlift::contract::EndpointInput + ?Sized))
                 -> Result<(), ::gqlift::input::InputError> {
-                ::gqlift::wiring::input::validate_endpoint_variables(&[], variables)
+                ::gqlift::contract::EndpointInput::validate_for(variables, &[])
             }
         }
     }

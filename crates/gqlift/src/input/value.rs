@@ -55,12 +55,6 @@ pub trait VariableValues: Sync {
     /// # Errors
     /// Returns a request error for an invalid container.
     fn validate(&self) -> Result<(), InputError>;
-    /// Return the declarations against which all supplied names have already
-    /// been checked. The default requires strict binding to enumerate names.
-    /// This does not bypass value coercion or container validation.
-    fn validated_names(&self) -> Option<&[crate::wiring::input::Variable]> {
-        None
-    }
 
     /// Visit every supplied variable name without decoding its value.
     /// Called after validation by strict endpoint binding; ordinary GraphQL
@@ -82,15 +76,6 @@ pub trait VariableValues: Sync {
     /// Value decoding errors start their path with the requested name,
     /// followed by any nested fields and list indices.
     fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError>;
-
-    /// Read by name with a declaration index hint for ordered providers.
-    /// Must give the same result as [`Self::get`], even if the hint is stale.
-    ///
-    /// # Errors
-    /// Returns the same decoding errors as [`Self::get`].
-    fn get_at(&self, _index: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        self.get(name)
-    }
 }
 
 impl VariableValues for serde_json::Value {

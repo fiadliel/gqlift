@@ -154,6 +154,15 @@ limit, including overwritten values.
 
     PROPTEST_CASES=100000 PROPTEST_RNG_SEED=42 cargo test -p gqlift-codegen-tests --profile release --test transport_inputs rest_fuzz
 
+The [REST binding properties](../../crates/gqlift-openapi/src/binding/binding_fuzz.rs)
+compare linear and indexed endpoints with a reference binder that scans the
+original pairs. Both paths use the same schema coercer. The tests compare
+values, list order, accurate and stale index hints, error precedence, and raw and HTTP
+diagnostics. Each case runs with borrowed pairs and a JSON object, then with
+compact strings and an indexed body.
+
+    PROPTEST_CASES=100000 PROPTEST_RNG_SEED=44 cargo test -p gqlift-openapi --profile release --lib binding_fuzz::
+
 The [MCP differential test](tests/support/mcp_fuzz.rs) sends each generated
 request twice. It changes an ignored key into a duplicate of a later
 protocol field, keeping the key length and JSON error positions unchanged.

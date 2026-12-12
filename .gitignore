@@ -7,6 +7,7 @@ __pycache__/
 /tests/codegen/tests/support/hybrid_fuzz.proptest-regressions
 /tests/codegen/tests/support/mcp_fuzz.proptest-regressions
 /tests/codegen/tests/support/rest_fuzz.proptest-regressions
+/crates/gqlift-openapi/src/binding/binding_fuzz.proptest-regressions
 
 /tests/openapi/node_modules/
 /tests/openapi/.generated/

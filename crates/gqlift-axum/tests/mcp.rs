@@ -19,10 +19,10 @@ use axum::{
 use gqlift::{
     CachePolicy, ResolverContext, ResolverError,
     contract::{
-        Documentation, EncodedEndpoint, Execute, ExecutionError, Field, Operation, OperationType,
-        ResponseFields, Type, Variant,
+        Documentation, EncodedEndpoint, EndpointInput, Execute, ExecutionError, Field, Operation,
+        OperationType, ResponseFields, Type, Variant,
     },
-    input::{InputError, InputErrorKind, VariableValues},
+    input::{InputError, InputErrorKind},
     operation::Kind,
     wiring::input::{Expr, Scalar as InputScalar, Type as InputType, Variable},
 };
@@ -102,9 +102,9 @@ impl OperationType for GreetOp {
     const CONTRACT: &'static Operation = &GREET_CONTRACT;
     type Inputs<'a> = String;
 
-    fn decode(variables: &(impl VariableValues + ?Sized)) -> Result<Self::Inputs<'_>, InputError> {
-        variables.validate()?;
-        match variables.get("name")? {
+    fn decode(variables: &(impl EndpointInput + ?Sized)) -> Result<Self::Inputs<'_>, InputError> {
+        variables.validate_for(Self::CONTRACT.variables)?;
+        match variables.get_at(0, "name")? {
             gqlift::input::Input::Value(gqlift::input::Value::Text(text)) => Ok(text.into_owned()),
             gqlift::input::Input::Missing => Err(InputError::new(InputErrorKind::Required)),
             _ => Err(InputError::new(InputErrorKind::Type)),
@@ -151,7 +151,7 @@ impl Execute<TestApi> for GreetOp {
     async fn run_into<'a>(
         api: &'a TestApi,
         context: gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
-        variables: &'a (impl VariableValues + ?Sized),
+        variables: &'a (impl EndpointInput + ?Sized),
         encoding: gqlift::contract::EndpointEncoding<'a>,
     ) -> Result<EncodedEndpoint, ExecutionError>
     where
