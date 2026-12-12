@@ -79,5 +79,6 @@ fn measure(c: &mut Criterion) {
 }
 
 mod rest_scaling;
-criterion_group!(benches, measure, rest_scaling::measure);
+mod rest_width;
+criterion_group!(benches, measure, rest_scaling::measure, rest_width::measure);
 criterion_main!(benches);

@@ -318,6 +318,20 @@ cargo bench --workspace --profile release --features gqlift-axum/ws \
   --nresamples 10000 --noplot 'transport/.*/Rest$'
 ```
 
+### REST binding width
+
+[rest-width](rest_width.rs) measures `Endpoint::bind` and strict variable
+coercion for 1, 8, 32 and 128 required integer parameters. Each case supplies
+all values, either as an indexed JSON body or as query pairs in reverse
+declaration order. Endpoint registration, JSON indexing, HTTP dispatch,
+resolvers and response encoding are outside the timer.
+
+```sh
+cargo bench --workspace --profile release --features gqlift-axum/ws \
+  --bench transport-requests --locked -- \
+  --warm-up-time 0.15 --measurement-time 0.45 --sample-size 20 --noplot 'rest-width/'
+```
+
 ### REST scaling and the nesting guard
 
 [REST scaling](rest_scaling.rs) measures validation plus raw field capture

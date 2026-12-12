@@ -181,22 +181,7 @@ impl EndpointRequest {
 
     // Borrow after extraction so the request can move into a subscription.
     // Syntax was checked during extraction. A non-object is a binding error.
-    pub(super) fn variables<O: gqlift::contract::OperationType>(
-        &self,
-        endpoint: &gqlift_openapi::Endpoint<O>,
-        policy: &gqlift_openapi::EndpointErrorPolicy,
-    ) -> Result<Option<&dyn VariableValues>, EndpointError> {
-        let Some(body) = &self.body else {
-            return Ok(None);
-        };
-        body.validate().map_err(|error| {
-            let source = error.under(gqlift::PathSegment::OwnedField("body".into()));
-            EndpointError::from_endpoint(
-                policy,
-                endpoint,
-                EndpointErrorKind::Execution(gqlift::contract::ExecutionError::Input { source }),
-            )
-        })?;
-        Ok(Some(body))
+    pub(super) fn variables(&self) -> Option<&dyn VariableValues> {
+        self.body.as_ref().map(|body| body as &dyn VariableValues)
     }
 }

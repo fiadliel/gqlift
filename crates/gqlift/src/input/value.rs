@@ -55,6 +55,13 @@ pub trait VariableValues: Sync {
     /// # Errors
     /// Returns a request error for an invalid container.
     fn validate(&self) -> Result<(), InputError>;
+    /// Return the declarations against which all supplied names have already
+    /// been checked. The default requires strict binding to enumerate names.
+    /// This does not bypass value coercion or container validation.
+    fn validated_names(&self) -> Option<&[crate::wiring::input::Variable]> {
+        None
+    }
+
     /// Visit every supplied variable name without decoding its value.
     /// Called after validation by strict endpoint binding; ordinary GraphQL
     /// binding does not enumerate names. Stop and propagate any visitor error.

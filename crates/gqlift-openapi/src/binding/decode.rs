@@ -1,6 +1,6 @@
 //! Runtime HTTP request binding and lazy variable decoding.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::HashMap};
 
 use gqlift::{
     PathSegment,
@@ -11,6 +11,36 @@ use gqlift::{
 use gqlift_http_contract::Source;
 
 use super::{Endpoint, Parameter, non_null};
+
+// Tiny endpoints use a linear scan without allocating registration tables.
+#[derive(Default)]
+pub(super) struct Index {
+    variables: HashMap<&'static str, usize>,
+    path: HashMap<String, usize>,
+    query: HashMap<String, usize>,
+    body: HashMap<String, usize>,
+}
+
+impl Index {
+    pub(super) fn new(parameters: &[Parameter]) -> Option<Box<Self>> {
+        if parameters.len() <= 4 {
+            return None;
+        }
+        let mut index = Box::<Self>::default();
+        for (i, parameter) in parameters.iter().enumerate() {
+            index.variables.insert(parameter.variable.name, i);
+            let names = match parameter.source {
+                Source::Path => &mut index.path,
+                Source::Query | Source::QueryJson => &mut index.query,
+                Source::Body => &mut index.body,
+            };
+            names.insert(parameter.name.clone(), i);
+        }
+        Some(index)
+    }
+}
+
+type Values<'a> = Cow<'a, [&'a str]>;
 
 impl<O: OperationType> Endpoint<O> {
     /// Borrow decoded request inputs without constructing an intermediate JSON object.
@@ -35,8 +65,13 @@ impl<O: OperationType> Endpoint<O> {
             body.validate()
                 .map_err(|error| error.under(PathSegment::OwnedField("body".into())))?;
         }
-        self.validate_names("path", path.iter().map(|(name, _)| *name))?;
-        self.validate_names("query", query.iter().map(|(name, _)| *name))?;
+        let mut values = if path.is_empty() && query.is_empty() {
+            Vec::new()
+        } else {
+            vec![Values::Borrowed(&[]); self.parameters.len()]
+        };
+        self.collect_pairs(Source::Path, path, &mut values)?;
+        self.collect_pairs(Source::Query, query, &mut values)?;
         if let Some(body) = body {
             // Providers can enumerate names in any order. Keep the same
             // deterministic first unknown field as path and query binding.
@@ -54,29 +89,19 @@ impl<O: OperationType> Endpoint<O> {
                     .under(PathSegment::OwnedField("body".into())));
             }
         }
-        for parameter in &self.parameters {
-            let pairs = match parameter.source {
-                Source::Path => path,
-                Source::Query | Source::QueryJson => query,
-                Source::Body => continue,
-            };
-            let count = pairs
-                .iter()
-                .filter(|(name, _)| *name == parameter.name)
-                .count();
-            if parameter.source == Source::Path && count == 0 {
-                return Err(error(InputErrorKind::Required, parameter.variable.name));
+        for (i, parameter) in self.parameters.iter().enumerate() {
+            let supplied = values.get(i).map_or(&[][..], AsRef::as_ref);
+            if parameter.source == Source::Path {
+                if supplied.is_empty() {
+                    return Err(error(InputErrorKind::Required, parameter.variable.name));
+                }
+                if supplied.contains(&"") {
+                    return Err(error(InputErrorKind::Type, parameter.variable.name));
+                }
             }
             let repeated = parameter.source == Source::Query
                 && matches!(non_null(parameter.variable.ty), Type::List(_));
-            if parameter.source == Source::Path
-                && pairs
-                    .iter()
-                    .any(|(name, value)| *name == parameter.name && value.is_empty())
-            {
-                return Err(error(InputErrorKind::Type, parameter.variable.name));
-            }
-            if count > 1 && !repeated {
+            if supplied.len() > 1 && !repeated {
                 return Err(error(
                     InputError::invalid("input_duplicate_parameter"),
                     parameter.variable.name,
@@ -86,32 +111,54 @@ impl<O: OperationType> Endpoint<O> {
         Ok(Variables {
             provider: Provider {
                 endpoint: self,
-                path,
-                query,
+                values,
                 body,
             },
         })
     }
 
     fn body_parameter(&self, name: &str) -> Option<&Parameter> {
-        self.parameters
-            .iter()
-            .find(|p| p.source == Source::Body && p.name == name)
+        self.external(Source::Body, name)
+            .map(|i| &self.parameters[i])
     }
 
-    fn validate_names<'a>(
+    fn external(&self, source: Source, name: &str) -> Option<usize> {
+        if let Some(index) = &self.index {
+            return match source {
+                Source::Path => &index.path,
+                Source::Query | Source::QueryJson => &index.query,
+                Source::Body => &index.body,
+            }
+            .get(name)
+            .copied();
+        }
+        self.parameters
+            .iter()
+            .position(|p| p.source.location() == source.location() && p.name == name)
+    }
+
+    fn collect_pairs<'a>(
         &self,
-        location: &str,
-        names: impl Iterator<Item = &'a str>,
+        source: Source,
+        pairs: &'a [(&'a str, &'a str)],
+        values: &mut [Values<'a>],
     ) -> Result<(), InputError> {
-        let unknown = names
-            .filter(|name| {
-                !self
-                    .parameters
-                    .iter()
-                    .any(|p| p.source.location() == location && p.name == *name)
-            })
-            .min();
+        let location = source.location();
+        let mut unknown = None;
+        for (name, value) in pairs {
+            let Some(i) = self.external(source, name) else {
+                if unknown.is_none_or(|old| *name < old) {
+                    unknown = Some(*name);
+                }
+                continue;
+            };
+            // Borrow singletons directly. Only repeated keys need their own list.
+            if values[i].is_empty() {
+                values[i] = Cow::Borrowed(std::slice::from_ref(value));
+            } else {
+                values[i].to_mut().push(*value);
+            }
+        }
         match unknown {
             Some(name) => Err(error(InputError::invalid("input_unknown_parameter"), name)
                 .under(PathSegment::OwnedField(location.into()))),
@@ -159,14 +206,17 @@ impl<O: OperationType> std::fmt::Debug for Decoded<'_, O> {
 
 pub(crate) struct Provider<'a, O: OperationType> {
     endpoint: &'a Endpoint<O>,
-    path: &'a [(&'a str, &'a str)],
-    query: &'a [(&'a str, &'a str)],
+    values: Vec<Values<'a>>,
     body: Option<&'a dyn VariableValues>,
 }
 
 impl<O: OperationType> VariableValues for Provider<'_, O> {
     fn validate(&self) -> Result<(), InputError> {
         Ok(())
+    }
+
+    fn validated_names(&self) -> Option<&[gqlift::wiring::input::Variable]> {
+        Some(O::CONTRACT.variables)
     }
 
     fn visit_names(
@@ -181,15 +231,8 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
                 Ok(())
             })?;
         }
-        for parameter in &self.endpoint.parameters {
-            let present = match parameter.source {
-                Source::Body => continue,
-                Source::Path => self.path.iter().any(|(name, _)| *name == parameter.name),
-                Source::Query | Source::QueryJson => {
-                    self.query.iter().any(|(name, _)| *name == parameter.name)
-                }
-            };
-            if present {
+        for (parameter, values) in self.endpoint.parameters.iter().zip(&self.values) {
+            if !values.is_empty() {
                 visit(parameter.variable.name)?;
             }
         }
@@ -197,37 +240,35 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
     }
 
     fn get(&self, name: &str) -> Result<Input<Value<'_>>, InputError> {
-        let Some(parameter) = self
-            .endpoint
-            .parameters
-            .iter()
-            .find(|p| p.variable.name == name)
-        else {
+        let index = match &self.endpoint.index {
+            Some(index) => index.variables.get(name).copied(),
+            None => self
+                .endpoint
+                .parameters
+                .iter()
+                .position(|p| p.variable.name == name),
+        };
+        let Some(i) = index else {
             return Ok(Input::Missing);
         };
+        let parameter = &self.endpoint.parameters[i];
         if parameter.source == Source::Body {
             return self
                 .body
                 .map_or(Ok(Input::Missing), |body| body.get(&parameter.name))
                 .map_err(|error| error.rebind_variable(&parameter.name, parameter.variable.name));
         }
-        let pairs = if parameter.source == Source::Path {
-            self.path
-        } else {
-            self.query
-        };
-        let values = pairs
-            .iter()
-            .filter(|(key, _)| *key == parameter.name)
-            .map(|(_, value)| *value);
-        if values.clone().next().is_none() {
+        let Some(values) = self.values.get(i) else {
             return Ok(Input::Missing);
-        }
+        };
+        let Some(&first) = values.first() else {
+            return Ok(Input::Missing);
+        };
         let result = if parameter.source == Source::QueryJson {
-            serde_json::from_str(values.clone().next().unwrap())
-                .map_err(|_| InputError::new(InputErrorKind::InvalidJson))
+            serde_json::from_str(first).map_err(|_| InputError::new(InputErrorKind::InvalidJson))
         } else if let Type::List(item) = non_null(parameter.variable.ty) {
             values
+                .iter()
                 .enumerate()
                 .map(|(index, value)| {
                     parameter_text(parameter, *item, value)
@@ -236,11 +277,7 @@ impl<O: OperationType> VariableValues for Provider<'_, O> {
                 .collect::<Result<Vec<_>, _>>()
                 .map(Value::List)
         } else {
-            parameter_text(
-                parameter,
-                non_null(parameter.variable.ty),
-                values.clone().next().unwrap(),
-            )
+            parameter_text(parameter, non_null(parameter.variable.ty), first)
         };
         result
             .map(|value| {

@@ -62,6 +62,57 @@ fn diagnostic(error: &InputError, code: &str, path: &Value) {
 }
 
 #[test]
+fn indexed_bindings_keep_namespaces_separate_and_check_body_names_once() {
+    use gqlift::input::{Input, VariableValues};
+    use std::sync::atomic::Ordering;
+
+    struct Body(AtomicUsize);
+    impl VariableValues for Body {
+        fn validate(&self) -> Result<(), InputError> {
+            Ok(())
+        }
+        fn visit_names(
+            &self,
+            visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
+        ) -> Result<(), InputError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            visit("key")
+        }
+        fn get(&self, name: &str) -> Result<Input<gqlift::input::Value<'_>>, InputError> {
+            Ok(match name {
+                "key" => Input::Value(gqlift::input::Value::Int(7)),
+                _ => Input::Missing,
+            })
+        }
+    }
+
+    let endpoint = Endpoint::<schema::operations::transport::Op>::new(
+        "/people/{key}",
+        &[
+            Binding::Path {
+                variable: "id",
+                name: "key",
+            },
+            Binding::Query {
+                variable: "limit",
+                name: "key",
+            },
+            Binding::Body {
+                variable: "score",
+                name: "key",
+            },
+        ],
+    )
+    .unwrap();
+    let body = Body(AtomicUsize::new(0));
+    let variables = endpoint
+        .bind(&[("key", "person")], &[("key", "3")], Some(&body))
+        .unwrap();
+    variables.decode().unwrap();
+    assert_eq!(body.0.load(Ordering::Relaxed), 1);
+}
+
+#[test]
 fn http_bindings_decode_and_execute_with_borrowed_inputs() {
     use schema::operations::transport as op;
     let endpoint = endpoint();
@@ -69,8 +120,8 @@ fn http_bindings_decode_and_execute_with_borrowed_inputs() {
     let path = [("person", "007")];
     let query = [
         ("pageSize", "3"),
-        ("details", "false"),
         ("tag", "1"),
+        ("details", "false"),
         ("tag", "2"),
         ("where", r#"{"ids":["7"]}"#),
     ];

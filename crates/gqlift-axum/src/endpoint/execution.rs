@@ -86,7 +86,7 @@ impl EndpointRequest {
         let budget = options.limits.map(ExecutionBudget::new);
         let path = borrowed_pairs(&self.path);
         let query = borrowed_pairs(&self.query);
-        let body = self.variables(endpoint, &options.endpoint_errors)?;
+        let body = self.variables();
         let output = options
             .run_with_timeout(
                 endpoint
@@ -265,7 +265,7 @@ where
     let context = context.into_resolver_context();
     let path = borrowed_pairs(&request.path);
     let query = borrowed_pairs(&request.query);
-    let body = request.variables(endpoint, &options.endpoint_errors)?;
+    let body = request.variables();
     let output = options
         .run_with_timeout(
             endpoint

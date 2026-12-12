@@ -125,13 +125,7 @@ impl EndpointRequest {
                     }
                 }
             };
-            let body = match self.variables(&endpoint, &options.endpoint_errors) {
-                Ok(body) => body,
-                Err(error) => {
-                    let _ = outgoing.send(Message::Error(error)).await;
-                    return;
-                }
-            };
+            let body = self.variables();
             let result = endpoint
                 .stream(&*api, resources, send)
                 .path(&path)
@@ -230,7 +224,7 @@ impl EndpointRequest {
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
         endpoint
-            .bind(&path, &query, self.variables(endpoint, policy)?)
+            .bind(&path, &query, self.variables())
             .and_then(|variables| variables.decode().map(|_| ()))
             .map_err(|source| {
                 EndpointError::from_endpoint(

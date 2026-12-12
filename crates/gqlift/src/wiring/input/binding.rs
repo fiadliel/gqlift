@@ -55,6 +55,15 @@ pub fn validate_endpoint_variables(
     variables: &(impl VariableValues + ?Sized),
 ) -> Result<(), InputError> {
     variables.validate()?;
+    if variables.validated_names().is_some_and(|checked| {
+        std::ptr::eq(checked, definitions)
+            || checked
+                .iter()
+                .map(|v| v.name)
+                .eq(definitions.iter().map(|v| v.name))
+    }) {
+        return Ok(());
+    }
     let mut unknown: Option<String> = None;
     variables.visit_names(&mut |name| {
         if !definitions.iter().any(|definition| definition.name == name)

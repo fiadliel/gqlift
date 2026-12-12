@@ -75,6 +75,7 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) request_headers: Map<String, Json>,
     pub(crate) conditional_get: bool,
     pub(crate) vary: Vec<String>,
+    index: Option<Box<decode::Index>>,
     parameters: Vec<Parameter>,
 }
 
@@ -103,6 +104,7 @@ impl<O: OperationType> Endpoint<O> {
             request_headers: Map::new(),
             conditional_get: false,
             vary: Vec::new(),
+            index: decode::Index::new(&parameters),
             parameters,
         })
     }
