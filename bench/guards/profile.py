@@ -97,9 +97,8 @@ def profile(args):
         if message.get("reason") == "build-script-executed" and width.PACKAGE in message["package_id"]:
             generated = Path(message["out_dir"])
             record["generation"] = json.loads((generated / "generation.json").read_text())
-            record["generated_sha256"] = digest(generated / "schema.rs")
+            width.archive_schema(generated, out, record)
             record["out_dir"] = str(generated)
-            (out / "schema.rs").write_bytes((generated / "schema.rs").read_bytes())
         if message.get("reason") == "compiler-artifact" and message.get("executable") and width.PACKAGE in message["package_id"]:
             record["executable"] = message["executable"]
     passes = [json.loads(line[6:]) for line in (out / "cargo.stderr").read_text().splitlines() if line.startswith("time: {")]

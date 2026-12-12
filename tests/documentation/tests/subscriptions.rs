@@ -14,9 +14,23 @@ mod published_build {
             std::fs::read_to_string(concat!(env!("OUT_DIR"), "/subscription-checked-schema.rs"))
                 .unwrap();
         assert_eq!(
-            generated,
+            generated.replace(
+                "subscription-checked-schema.rs.parts",
+                "subscription-schema.rs.parts"
+            ),
             include_str!(concat!(env!("OUT_DIR"), "/subscription-schema.rs")),
             "The test schema must use the published build configuration.",
+        );
+        assert_eq!(
+            std::fs::read_to_string(concat!(
+                env!("OUT_DIR"),
+                "/subscription-checked-schema.rs.parts/objects.rs"
+            ))
+            .unwrap(),
+            include_str!(concat!(
+                env!("OUT_DIR"),
+                "/subscription-schema.rs.parts/objects.rs"
+            )),
         );
     }
 }

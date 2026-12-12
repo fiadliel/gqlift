@@ -67,31 +67,41 @@ fn age_files(root: &Path) {
     }
 }
 
-fn expanded(mut file: syn::File) -> syn::File {
-    fn items(input: Vec<syn::Item>) -> Vec<syn::Item> {
+fn expanded(path: &Path) -> syn::File {
+    let mut file = syn::parse_file(&fs::read_to_string(path).unwrap()).unwrap();
+    fn items(dir: &Path, input: Vec<syn::Item>) -> Vec<syn::Item> {
         let mut output = Vec::new();
         for mut item in input {
             if let syn::Item::Macro(m) = &item
                 && m.mac.path.is_ident("include")
             {
                 let path = syn::parse2::<syn::LitStr>(m.mac.tokens.clone()).unwrap();
-                output.extend(items(
-                    syn::parse_file(&fs::read_to_string(path.value()).unwrap())
-                        .unwrap()
-                        .items,
-                ));
+                output.extend(expanded(Path::new(&path.value())).items);
                 continue;
             }
-            if let syn::Item::Mod(module) = &mut item
-                && let Some((_, children)) = &mut module.content
-            {
-                *children = items(std::mem::take(children));
+            if let syn::Item::Mod(module) = &mut item {
+                if let Some((_, children)) = &mut module.content {
+                    *children = items(dir, std::mem::take(children));
+                } else {
+                    let attr = module.attrs.pop().unwrap();
+                    assert!(attr.path().is_ident("path"));
+                    let syn::Expr::Lit(expr) = &attr.meta.require_name_value().unwrap().value
+                    else {
+                        panic!()
+                    };
+                    let syn::Lit::Str(name) = &expr.lit else {
+                        panic!()
+                    };
+                    module.content =
+                        Some((Default::default(), expanded(&dir.join(name.value())).items));
+                    module.semi = None;
+                }
             }
             output.push(item);
         }
         output
     }
-    file.items = items(file.items);
+    file.items = items(path.parent().unwrap(), file.items);
     file
 }
 
@@ -110,9 +120,7 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
             .call()
             .unwrap();
         let original = syn::parse_file(&prettyplease::unparse(&original)).unwrap();
-        let split = expanded(
-            syn::parse_file(&fs::read_to_string(root.path().join("schema.rs")).unwrap()).unwrap(),
-        );
+        let split = expanded(&root.path().join("schema.rs"));
         // Formatting a smaller source unit can omit optional trailing commas.
         // Reformat the expanded tree in one context before comparing syntax.
         let before = prettyplease::unparse(&original);
@@ -135,7 +143,7 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
                 .keys()
                 .filter(|p| p.extension().is_some_and(|e| e == "rs"))
                 .count()
-                < 20
+                <= 20 // Includes the shared resolver trait module.
         );
     }
 }
@@ -417,7 +425,7 @@ fn render_keeps_keywords_and_multiple_outputs_independent() {
     for name in ["one", "two"] {
         let parts = root.path().join(format!("{name}.rs.parts"));
         let output = root.path().join(format!("{name}.rs"));
-        publish::write(&output, &parts, render(&parts, file.clone()).unwrap()).unwrap();
+        publish::write(&output, &parts, render(&parts, file.clone(), true).unwrap()).unwrap();
         assert!(parts.join(filename("operations", "r#type")).exists());
     }
 }
@@ -439,11 +447,21 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
         let root = tempfile::tempdir().unwrap();
         let root = root.path();
         fixture(root);
-        compile(root, runtime);
         let output = root.join("schema.rs");
         let parts = root.join("schema.rs.parts");
-        let expanded_split =
-            expanded(syn::parse_file(&fs::read_to_string(&output).unwrap()).unwrap());
+        for split in [false, true] {
+            compile_mode(root, runtime, split);
+            assert!(
+                fs::read_to_string(&output)
+                    .unwrap()
+                    .contains(r#"#[path = "schema.rs.parts/objects.rs"]"#)
+            );
+            let objects = fs::read_to_string(parts.join("objects.rs")).unwrap();
+            assert!(objects.contains("pub trait Person"));
+            assert!(objects.contains("fn resolve_name"));
+            assert!(!objects.contains("include!("));
+        }
+        let expanded_split = expanded(&output);
         let owned: Vec<_> = fs::read_to_string(parts.join("manifest"))
             .unwrap()
             .lines()
@@ -454,7 +472,11 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
         fs::create_dir(parts.join("keep-directory")).unwrap();
         fs::write(parts.join("keep-directory/keep.txt"), "unowned too").unwrap();
         compile_mode(root, runtime, false);
-        assert!(owned.iter().all(|path| !path.exists()));
+        assert!(
+            owned
+                .iter()
+                .all(|path| path.ends_with("objects.rs") || !path.exists())
+        );
         assert_eq!(
             fs::read_to_string(parts.join("keep.rs")).unwrap(),
             "unowned"
@@ -463,14 +485,14 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
             fs::read_to_string(parts.join("keep-directory/keep.txt")).unwrap(),
             "unowned too"
         );
-        let single = syn::parse_file(&fs::read_to_string(&output).unwrap()).unwrap();
+        let default = expanded(&output);
         assert_eq!(
             prettyplease::unparse(&expanded_split),
-            prettyplease::unparse(&single)
+            prettyplease::unparse(&default)
         );
         assert_eq!(
             fs::read_to_string(parts.join("manifest")).unwrap(),
-            "gqlift generated parts v1\n"
+            "gqlift generated parts v1\nobjects.rs\n"
         );
         assert_no_pending(&parts);
         age_files(root);
@@ -484,7 +506,7 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
 }
 
 #[test]
-fn first_single_output_has_only_one_rust_file_and_uses_the_output_lock() {
+fn default_output_has_an_entry_and_resolver_module_and_uses_the_output_lock() {
     let root = tempfile::tempdir().unwrap();
     fixture(root.path());
     compile_mode(root.path(), false, false);
@@ -494,7 +516,7 @@ fn first_single_output_has_only_one_rust_file_and_uses_the_output_lock() {
             .keys()
             .filter(|path| path.extension().is_some_and(|e| e == "rs"))
             .count(),
-        1
+        2
     );
     let parts = root.path().join("schema.rs.parts");
     let lock = fs::File::options()

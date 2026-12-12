@@ -15,7 +15,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.schema(path)` | `PathBuf` | Required | Path to the GraphQL SDL file. Tracked with `cargo:rerun-if-changed`. |
 | `.operations(path)` | `Option<PathBuf>` | `None` | Path to named operations compiled into `schema::operations::*`. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
-| `.split_files(bool)` | `bool` | `false` | Emit one file per concrete object and operation under `<output>.parts`. |
+| `.split_files(bool)` | `bool` | `false` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |

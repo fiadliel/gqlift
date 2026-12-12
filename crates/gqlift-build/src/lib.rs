@@ -598,16 +598,16 @@ pub struct Compiler {
     /// Relative paths are resolved inside Cargo's `OUT_DIR`. Use a distinct
     /// filename for each schema, paired with `gqlift::include_schema!("file.rs")`.
     /// Absolute paths are used as supplied. The parent directory must exist.
-    /// A sibling `<output>.parts` directory retains ownership and lock metadata
-    /// in both output modes. Changing the filename does not retire an old output.
+    /// A sibling `<output>.parts` directory holds the resolver module and
+    /// ownership metadata in both modes. Changing the filename does not retire an old output.
     #[builder(into, default = PathBuf::from("schema.rs"))]
     output: PathBuf,
-    /// Write stable files per object and registered operation (default: false).
+    /// Split object contexts and registered operations into separate files (default: false).
     ///
     /// The output remains the entry file used by `include_schema!`. Its sibling
     /// `<output>.parts` directory holds generated parts and ownership metadata.
     /// Updates preserve unchanged files and replace changed files atomically.
-    /// Disabling this prunes owned parts while retaining the metadata directory.
+    /// Disabling this prunes obsolete parts and retains the resolver module.
     /// A valid retry reclaims tracked partial output after an interrupted update.
     /// Concurrent readers may briefly observe files from different generations.
     #[builder(default)]

@@ -82,7 +82,7 @@ add no object-trait bounds.
 
 #### Atomic output publishing and crate sharding
 
-Both single-file and split-file (`Compiler::split_files(true)`) generation use
+Both default and split-file (`Compiler::split_files(true)`) generation use
 the same publisher with a per-output lock and a `<output>.parts` ownership
 manifest. Before replacing any file, the publisher records the union of
 previous and next part names and staging directories. Unchanged files keep

@@ -28,14 +28,7 @@ pub(super) fn write(output: &Path, file: syn::File, split: bool) -> Result<(), E
     let mut directory = output.as_os_str().to_owned();
     directory.push(".parts");
     let directory = PathBuf::from(directory);
-    let parts = if split {
-        render(&directory, file)?
-    } else {
-        Parts {
-            entry: prettyplease::unparse(&file),
-            files: BTreeMap::new(),
-        }
-    };
+    let parts = render(&directory, file, split)?;
     publish::write(&output, &directory, parts).map_err(Into::into)
 }
 
@@ -50,43 +43,70 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
-    fn include(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<syn::Item, Error> {
+    fn store(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<(), Error> {
         let source = prettyplease::unparse(&syn::File {
             shebang: None,
             attrs: vec![],
             items,
         });
+        if self.files.contains_key(&path) {
+            return Err(publish::error(
+                &self.directory.join(path),
+                "duplicate generated part identity",
+            )
+            .into());
+        }
+        self.files.insert(path, source);
+        Ok(())
+    }
+
+    fn include(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<syn::Item, Error> {
         let full = self.directory.join(&path);
         let include = full
             .to_str()
             .ok_or_else(|| publish::error(&full, "generated include paths must be UTF-8"))?;
         let item = syn::parse2(quote!(include!(#include);)).context(GeneratedSyntaxSnafu)?;
-        if self.files.insert(path, source).is_some() {
-            return Err(publish::error(&full, "duplicate generated part identity").into());
-        }
+        self.store(path, items)?;
         Ok(item)
     }
 
-    fn objects(&mut self, items: Vec<syn::Item>) -> Result<Vec<syn::Item>, Error> {
-        let mut result = Vec::new();
-        let mut pending = Vec::new();
-        for item in items {
-            let name = match &item {
-                syn::Item::Mod(module) => Some(module.ident.to_string()),
-                _ => None,
-            };
-            pending.push(item);
-            if let Some(name) = name {
-                // Each trait and its following context module form one unit.
-                // Built-in objects have just the context module.
-                result
-                    .push(self.include(filename("objects", &name), std::mem::take(&mut pending))?);
+    // Keep resolver traits outside macro expansions so rust-analyzer can
+    // qualify field contexts and omit docs in "Implement missing members".
+    fn module(
+        &mut self,
+        module: &mut syn::ItemMod,
+        path: PathBuf,
+        relative: &Path,
+    ) -> Result<(), Error> {
+        let Some((_, items)) = module.content.take() else {
+            return Ok(());
+        };
+        let name = relative
+            .to_str()
+            .ok_or_else(|| publish::error(relative, "generated module paths must be UTF-8"))?;
+        module.attrs.push(syn::parse_quote!(#[path = #name]));
+        module.semi = Some(Default::default());
+        self.store(path, items)
+    }
+
+    fn objects(&mut self, module: &mut syn::ItemMod, split: bool) -> Result<(), Error> {
+        if split && let Some((_, items)) = &mut module.content {
+            for item in items {
+                if let syn::Item::Mod(context) = item {
+                    let path = filename("objects", &context.ident.to_string());
+                    self.module(context, path.clone(), &path)?;
+                }
             }
         }
-        if !pending.is_empty() {
-            result.push(self.include(PathBuf::from("objects/shared.rs"), pending)?);
-        }
-        Ok(result)
+        let directory = self
+            .directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                publish::error(self.directory, "generated module paths must be UTF-8")
+            })?;
+        let relative = format!("{directory}/objects.rs");
+        self.module(module, "objects.rs".into(), Path::new(&relative))
     }
 
     fn operations(&mut self, items: Vec<syn::Item>) -> Result<Vec<syn::Item>, Error> {
@@ -127,7 +147,7 @@ fn filename(group: &str, name: &str) -> PathBuf {
     Path::new(group).join(format!("{prefix}_{}.rs", &hash[..16]))
 }
 
-fn render(directory: &Path, mut file: syn::File) -> Result<Parts, Error> {
+fn render(directory: &Path, mut file: syn::File, split: bool) -> Result<Parts, Error> {
     let mut renderer = Renderer {
         directory,
         files: BTreeMap::new(),
@@ -136,6 +156,20 @@ fn render(directory: &Path, mut file: syn::File) -> Result<Parts, Error> {
     let mut common = Vec::new();
     let mut common_index = 0;
     for mut item in file.items {
+        if let syn::Item::Mod(module) = &mut item {
+            if module.ident == "objects" {
+                renderer.objects(module, split)?;
+            } else if split
+                && module.ident == "operations"
+                && let Some((_, items)) = &mut module.content
+            {
+                *items = renderer.operations(std::mem::take(items))?;
+            }
+        }
+        if !split {
+            entry.push(item);
+            continue;
+        }
         let separate = matches!(&item, syn::Item::Mod(m) if matches!(m.ident.to_string().as_str(), "objects" | "operations" | "registered" | "dynamic"))
             || matches!(&item, syn::Item::Static(s) if s.ident == "__GQLIFT_INTROSPECTION");
         if !separate {
@@ -149,16 +183,8 @@ fn render(directory: &Path, mut file: syn::File) -> Result<Parts, Error> {
             )?);
             common_index += 1;
         }
-        if let syn::Item::Mod(module) = &mut item
-            && let Some((_, items)) = &mut module.content
-            && (module.ident == "objects" || module.ident == "operations")
+        if matches!(&item, syn::Item::Mod(module) if module.ident == "objects" || module.ident == "operations")
         {
-            let children = std::mem::take(items);
-            *items = if module.ident == "objects" {
-                renderer.objects(children)?
-            } else {
-                renderer.operations(children)?
-            };
             entry.push(item);
         } else {
             let name = match &item {

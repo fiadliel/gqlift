@@ -31,13 +31,14 @@ Normal dev builds retain file and line numbers for backtraces. Use
 
 ## Choose a generated source layout
 
-For large schemas, enable `.split_files(true)`. Single-file output remains the
-default. Choose the file layout separately from the crate structure:
+For large schemas, enable `.split_files(true)`. Both layouts put resolver traits
+in `<output>.parts/objects.rs` so rust-analyzer can generate implementations
+with qualified field contexts.
 
 | Setting | Output | Compilation behavior |
 | --- | --- | --- |
-| `.split_files(false)` (default) | One generated Rust file. | Any generated change updates the whole file. |
-| `.split_files(true)` | An entry file and separate files for objects and operations. | Unchanged files keep their contents and timestamps, helping rustc reuse its incremental cache. |
+| `.split_files(false)` (default) | An entry file and the resolver module. | Each file changes only when its contents change. |
+| `.split_files(true)` | Additional files for object contexts and operations. | Unchanged files keep their contents and timestamps, helping rustc reuse its incremental cache. |
 
 Both settings produce the same module tree and public API. All generated files
 belong to the crate that includes them. To reuse compiled schema code across
@@ -52,23 +53,23 @@ structure the same in both environments.
 
 To compare file layouts, add an environment override to your application's
 `build.rs`. This example uses split files unless you set
-`APP_GQL_SINGLE_FILE=1` in your shell or CI configuration:
+`APP_GQL_COMPACT=1` in your shell or CI configuration:
 
 ```rust,no_run
 fn main() {
-    println!("cargo:rerun-if-env-changed=APP_GQL_SINGLE_FILE");
-    let single_file = std::env::var("APP_GQL_SINGLE_FILE").is_ok_and(|value| value == "1");
+    println!("cargo:rerun-if-env-changed=APP_GQL_COMPACT");
+    let compact = std::env::var("APP_GQL_COMPACT").is_ok_and(|value| value == "1");
 
     gqlift_build::Compiler::builder()
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .split_files(!single_file)
+        .split_files(!compact)
         .build()
         .compile_or_exit();
 }
 ```
 
-`APP_GQL_SINGLE_FILE` is specific to this example. The `rerun-if-env-changed`
+`APP_GQL_COMPACT` is specific to this example. The `rerun-if-env-changed`
 instruction makes Cargo rerun the script when its value changes. Switching
 layouts changes the generated files and triggers a rebuild.
 

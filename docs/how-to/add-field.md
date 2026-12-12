@@ -61,9 +61,14 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    Cargo reruns `build.rs` when the schema changes. The generator turns the new
    field into the `resolve_farewell` contract and `query::Farewell` context. If
    you omit the method, the Rust compiler reports an incomplete implementation.
-   At the generated method's location, its doc comment includes a copyable
-   implementation signature. Paste that method into your `impl`, then replace
-   `todo!()` with the field's logic. See the
+   In rust-analyzer, put the cursor on `impl schema::objects::Query for Api`
+   and choose **Implement missing members**. Then put the cursor on `impl` in
+   the new method’s `impl Future` return type and choose **Convert `impl Future`
+   into async**. The first action alone leaves a `todo!()` body that fails to
+   compile because it does not return a future.
+
+   You can also copy the async method from the generated trait method’s doc
+   comment. Replace `todo!()` with the field’s logic. See the
    [resolver mapping rules](../reference/compiler.md#resolver-contracts) for
    method names and the [generated modules and types](../reference/compiler.md#generated-modules-and-types)
    for generated contexts and models. Keep your implementation in application

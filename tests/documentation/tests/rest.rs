@@ -24,9 +24,17 @@ mod published_build {
         let generated =
             std::fs::read_to_string(concat!(env!("OUT_DIR"), "/rest-checked-schema.rs")).unwrap();
         assert_eq!(
-            generated,
+            generated.replace("rest-checked-schema.rs.parts", "rest-schema.rs.parts"),
             include_str!(concat!(env!("OUT_DIR"), "/rest-schema.rs")),
             "The test schema must use the published build configuration.",
+        );
+        assert_eq!(
+            std::fs::read_to_string(concat!(
+                env!("OUT_DIR"),
+                "/rest-checked-schema.rs.parts/objects.rs"
+            ))
+            .unwrap(),
+            include_str!(concat!(env!("OUT_DIR"), "/rest-schema.rs.parts/objects.rs")),
         );
     }
 }

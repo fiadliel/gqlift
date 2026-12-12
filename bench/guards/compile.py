@@ -36,7 +36,8 @@ fn main() {
         .authorize_field(guarded).build().compile().unwrap();
     std::fs::write(out.join("generation.json"), format!(
         "{{\"seconds\":{},\"bytes\":{}}}", start.elapsed().as_secs_f64(),
-        std::fs::metadata(out.join("schema.rs")).unwrap().len())).unwrap();
+        std::fs::metadata(out.join("schema.rs")).unwrap().len()
+        + std::fs::metadata(out.join("schema.rs.parts/objects.rs")).unwrap().len())).unwrap();
 }
 '''
 GUARD = '''
@@ -72,6 +73,13 @@ def write(path, text):
 
 def write_json(path, value):
     write(path, json.dumps(value, indent=2) + "\n")
+
+
+def archive_schema(generated, out, record):
+    (out / "schema.rs.parts").mkdir(exist_ok=True)
+    for path, key in [("schema.rs", "generated_sha256"), ("schema.rs.parts/objects.rs", "objects_sha256")]:
+        record[key] = digest(generated / path)
+        shutil.copyfile(generated / path, out / path)
 
 
 def digest(path):
@@ -172,8 +180,7 @@ def build(args):
             row["generation"] = json.loads((generated / "generation.json").read_text())
             generated_source = (generated / "schema.rs").read_text()
             row["descriptor_count"] = len(re.findall(r"static __GQLIFT_FIELD_\d+: FieldInfo", generated_source))
-            row["generated_sha256"] = digest(generated / "schema.rs")
-            shutil.copyfile(generated / "schema.rs", out / "schema.rs")
+            archive_schema(generated, out, row)
         if message.get("reason") == "compiler-artifact" and message.get("executable") and PACKAGE in message["package_id"]:
             executable = Path(message["executable"])
     timing = TARGET / "cargo-timings/cargo-timing.html"

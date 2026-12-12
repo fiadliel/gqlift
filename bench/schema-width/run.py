@@ -31,7 +31,8 @@ fn main() {
         .output(output.join("schema.rs")).build().compile().unwrap();
     std::fs::write(output.join("generation.json"),format!(
         "{{\"seconds\":{},\"bytes\":{}}}",start.elapsed().as_secs_f64(),
-        std::fs::metadata(output.join("schema.rs")).unwrap().len())).unwrap();
+        std::fs::metadata(output.join("schema.rs")).unwrap().len()
+        + std::fs::metadata(output.join("schema.rs.parts/objects.rs")).unwrap().len())).unwrap();
 }
 '''
 
@@ -179,7 +180,9 @@ gqlift-build={{path={json.dumps(str(snapshot / 'crates/gqlift-build'))}}}
             if message.get("reason") == "build-script-executed" and "gqlift-schema-width-fixture" in message["package_id"]:
                 generated = Path(message["out_dir"])
                 row["generation"] = json.loads((generated / "generation.json").read_text())
-                shutil.copyfile(generated / "schema.rs", directory / "schema.rs")
+                (directory / "schema.rs.parts").mkdir(exist_ok=True)
+                for path in ["schema.rs", "schema.rs.parts/objects.rs"]:
+                    shutil.copyfile(generated / path, directory / path)
             if message.get("reason") == "compiler-artifact" and message.get("executable"):
                 executable = message["executable"]
         timing = target / "cargo-timings/cargo-timing.html"

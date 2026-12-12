@@ -930,16 +930,22 @@ fn compiler_can_omit_the_operations_file() {
         .build()
         .compile()
         .unwrap();
+    let entry = fs::read_to_string(&output).unwrap();
+    let objects = fs::read_to_string(directory.path().join("schema.rs.parts/objects.rs")).unwrap();
+    let operations = directory.path().join("operations.graphql");
+    fs::write(&operations, "").unwrap();
+    Compiler::builder()
+        .schema(directory.path().join("schema.graphql"))
+        .operations(operations)
+        .output(&output)
+        .runtime_dispatch(true)
+        .build()
+        .compile()
+        .unwrap();
+    assert_eq!(entry, fs::read_to_string(output).unwrap());
     assert_eq!(
-        fs::read_to_string(output).unwrap(),
-        generate_options()
-            .schema("type Query { _: Int! }")
-            .schema_path("schema")
-            .operations("")
-            .operations_path("operations")
-            .runtime_dispatch(true)
-            .call()
-            .unwrap()
+        objects,
+        fs::read_to_string(directory.path().join("schema.rs.parts/objects.rs")).unwrap()
     );
 }
 
