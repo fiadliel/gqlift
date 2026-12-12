@@ -7,10 +7,7 @@
 
 use std::{borrow::Cow, sync::Arc};
 
-use gqlift::{
-    ResolverContext, ResolverError, operation::Registered, schema::Executable,
-    wiring::IntoResolverContext,
-};
+use gqlift::{ResolverContext, ResolverError, operation::Registered};
 use gqlift_loader::{Loaded, Loader};
 use serde_json::Value;
 
@@ -245,17 +242,10 @@ pub(crate) async fn execute(
     if interpreted {
         let compiler = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)?;
         let plan = compiler.prepare(operation.document(), Some(operation_name))?;
-        <schema::Definition as Executable<Api>>::execute_dynamic(
-            api,
-            (&context).into_resolver_context(),
-            &plan,
-            variables,
-            &mut output,
-        )
-        .await?;
+        schema::dynamic::run_into(api, &context, &plan, variables, &mut output).await?;
     } else {
         operation
-            .execute(api, &context, variables, &mut output)
+            .run_into(api, &context, variables, &mut output)
             .await?;
     }
     Ok(output)

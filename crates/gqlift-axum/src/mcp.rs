@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
-use gqlift::{ResolverContext, execution::ExecutionBudget, wiring::Serve};
+use gqlift::{ResolverContext, execution::ExecutionBudget, execution::Serve};
 use gqlift_mcp::{JsonRpcOutcome, McpServer, RequestMetadata};
 use serde_json::{Value, json};
 

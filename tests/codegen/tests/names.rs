@@ -232,7 +232,7 @@ mod runtime_only {
             .unwrap();
         std::assert_matches!(operation, Resolved::Dynamic(_));
         let mut output = Vec::new();
-        block_on(operation.execute(&Api, &ResolverContext::new((), ()), &json!({}), &mut output))
+        block_on(operation.run_into(&Api, &ResolverContext::new((), ()), &json!({}), &mut output))
             .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&output).unwrap(),

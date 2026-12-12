@@ -14,7 +14,7 @@ use std::{
 };
 
 use futures::executor::block_on;
-use gqlift::{ResolverContext as Context, Response, wiring::Completed};
+use gqlift::{ResolverContext as Context, Response, execution::Completed};
 use gqlift_loader::{Loader, Progress, Serve, Source, SourceRows};
 use hello_api::schema::{self, operations::greet};
 
@@ -147,7 +147,7 @@ fn defaults_own_non_clone_resources_through_static_and_dynamic_encoding() {
         .resolve(gqlift_server::OperationRequest::Registered { name: "Greet" })
         .unwrap();
     output.clear();
-    block_on(operation.execute(&Api, &context, &variables, &mut output)).unwrap();
+    block_on(operation.run_into(&Api, &context, &variables, &mut output)).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
         expected
@@ -275,7 +275,7 @@ async fn http_budgeted_execution_is_send_and_preserves_borrowed_context() {
                 .body(Body::from(serde_json::json!({"query":query}).to_string()))
                 .unwrap();
             let request = GraphqlRequest::from_request(http, &()).await.unwrap();
-            let response = send(request.execute_budgeted(&resolver, &Api, &context, &budget))
+            let response = send(request.execute(&resolver, &Api, context.with_budget(&budget)))
                 .await
                 .into_inner();
             let value: serde_json::Value = serde_json::from_slice(&response.body).unwrap();

@@ -330,10 +330,10 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
                 None,
             )
             .unwrap();
-        <schema::Definition as Executable<Api>>::execute_dynamic(
+        <schema::Definition as Executable<Api>>::run_dynamic_into(
             &Api,
-            gqlift::wiring::ResolverContext {
-                on_error: gqlift::execution::ErrorBehavior::default(),
+            gqlift::BorrowedResolverContext {
+                options: gqlift::execution::ExecutionOptions::default(),
                 request: &(),
                 loaders: &(),
             },
@@ -370,10 +370,10 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
         let plan = interpreter.prepare(document, None).unwrap();
         let (_, _, spans) = capture.collect(with_options(
             options(),
-            <schema::Definition as Executable<Api>>::execute_dynamic(
+            <schema::Definition as Executable<Api>>::run_dynamic_into(
                 &Api,
-                gqlift::wiring::ResolverContext {
-                    on_error: gqlift::execution::ErrorBehavior::default(),
+                gqlift::BorrowedResolverContext {
+                    options: gqlift::execution::ExecutionOptions::default(),
                     request: &(),
                     loaders: &(),
                 },

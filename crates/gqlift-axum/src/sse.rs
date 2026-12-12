@@ -100,7 +100,7 @@ impl GraphqlSseRequest {
     ) -> GraphqlSseResponse
     where
         A: Send + Sync + 'static,
-        R: Executable<A> + gqlift::schema::BudgetedExecutable<A>,
+        R: Executable<A>,
         R::Request: Send,
         R::Loaders: Send,
         F: FnMut() -> Fut + Send + 'static,

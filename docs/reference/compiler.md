@@ -124,9 +124,9 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
 | `schema::directives` | Typed schema directive views (`metadata()?`, `DEFINITIONS`, `Directive`). |
 | `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
-| `schema::operations::<op>` | Per-operation `Variables`, `Inputs`, `Storage`, `Data`, `bind`, `decode`, `execute`, `run`, `run_into`, and budgeted variants. |
+| `schema::operations::<op>` | Per-operation `Variables`, `Inputs`, `Storage`, `Data`, `bind`, `decode`, `execute`, `run`, `run_into`, and context options. |
 | `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |
-| `schema::registered::Operation` | Compiled operation identifier with `by_name`, `document()`, and dispatch. |
+| `schema::registered::Operation` | Compiled operation identifier with `by_name`, `document()`, `run`, `run_into`, and context options. |
 | `schema::dynamic` | Generated `METADATA`, `Storage`, `Inputs`, `decode`, `execute`, `run`, `run_into`, and subscription dispatch (when runtime dispatch is enabled). |
 
 For runtime queries, pass `&schema::dynamic::METADATA` (a
@@ -335,10 +335,35 @@ Custom operation directives and context factories are described in
 | `run_into(&api, &context, &vars, &mut buf)` | Same as `run`, appending JSON into a caller-owned `Vec<u8>`. |
 | `decode(&vars)` / `bind(Variables)` | Validate variables and produce request-owned `Inputs`. |
 | `execute(&api, &context, &inputs, &mut storage)` | Execute with reusable `Storage`; keep inputs, context, and storage alive until `Response::encode_into` finishes. |
-| `run_budgeted`, `run_into_budgeted`, `execute_budgeted` | Same entry points taking an `&ExecutionBudget` after `&context`. |
 
-`schema::dynamic` exposes matching functions taking `&dynamic::Plan` before
-variables.
+`schema::dynamic` exposes matching runners taking `&dynamic::Plan` before
+variables. When selecting a compiled operation by name, call
+`operation.run(&api, &context, &vars)` or
+`operation.run_into(&api, &context, &vars, &mut buf)`. These runners manage
+storage internally. Use the operation module's `execute` for direct access
+to reusable typed storage.
+
+Pass `context.with_budget(&budget)` in place of `&context` to apply a budget
+to any of these entry points. To combine limits and error behavior, use
+`gqlift::execution::ExecutionOptions`.
+
+```rust,ignore
+use gqlift::execution::{ErrorBehavior, ExecutionBudget, ExecutionLimits, ExecutionOptions};
+
+let budget = ExecutionBudget::new(ExecutionLimits::default());
+let options = ExecutionOptions::builder()
+    .budget(&budget)
+    .on_error(ErrorBehavior::Null)
+    .build();
+let response = greet::run(&api, context.with_options(options), &vars).await?;
+```
+
+Create a fresh budget for each operation. The original context stays unchanged.
+A response from `execute` or `execute_event` borrows the attached budget. Call `response.encode_into(&mut buf)` as usual. The encoder
+applies the same byte limit and records the result on that budget. On overflow
+it discards the partial response, preserves any earlier bytes in the buffer
+and writes an execution-limit error. That error can exceed the configured
+limit. A rejected request keeps its request-error status.
 
 For a working example, see [Reuse execution buffers](../how-to/reuse-execution-buffers.md).
 

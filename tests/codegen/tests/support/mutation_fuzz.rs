@@ -7,8 +7,7 @@ use gqlift::{
     ResolverContext,
     execution::{ExecutionBudget, ExecutionLimits},
     operation::ExecutionStatus,
-    schema::BudgetedExecutable,
-    wiring::IntoResolverContext,
+    schema::Executable,
 };
 use proptest::{prelude::*, test_runner::FileFailurePersistence};
 use serde_json::{Value, json};
@@ -239,18 +238,12 @@ fn run(
     let variables = case.variables();
     let mut bytes = Vec::new();
     let execute = async {
-        let cx = (&context).into_resolver_context();
+        let cx = context.with_budget(&budget);
         if interpreted {
-            schema::Definition::execute_dynamic_budgeted(
-                &Api, cx, &budget, &PLAN, &variables, &mut bytes,
-            )
-            .await
+            schema::Definition::run_dynamic_into(&Api, cx, &PLAN, &variables, &mut bytes).await
         } else {
             let op = schema::registered::Operation::by_name("WriteSequence").unwrap();
-            schema::Definition::execute_registered_budgeted(
-                op, &Api, cx, &budget, &variables, &mut bytes,
-            )
-            .await
+            schema::Definition::run_registered_into(op, &Api, cx, &variables, &mut bytes).await
         }
     };
     if expected.cancelled {

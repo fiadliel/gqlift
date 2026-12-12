@@ -776,7 +776,7 @@ fn endpoint_encoding_retains_request_rejections() {
 mod broken_encoding {
     use gqlift::{
         contract::{Execute, OperationType, ResponseFields},
-        wiring::{Completed, output::CompletionStatus},
+        execution::{Completed, CompletionStatus},
     };
 
     use super::{Api, AtomicUsize, InputError, schema};
@@ -826,10 +826,10 @@ mod broken_encoding {
         type Data<'a> = Data;
         fn execute<'a>(
             _: &'a Api,
-            _: gqlift::wiring::ResolverContext<'a, AtomicUsize, ()>,
+            _: gqlift::BorrowedResolverContext<'a, AtomicUsize, ()>,
             (): &'a (),
             (): &'a mut (),
-        ) -> impl Future<Output = gqlift::Response<Data>> + Send + 'a
+        ) -> impl Future<Output = gqlift::Response<'a, Data>> + Send + 'a
         where
             Api: 'a,
             Self::Request: 'a,
@@ -844,7 +844,7 @@ mod broken_encoding {
         }
         fn run_into<'a>(
             _: &'a Api,
-            _: gqlift::wiring::ResolverContext<'a, AtomicUsize, ()>,
+            _: gqlift::BorrowedResolverContext<'a, AtomicUsize, ()>,
             _: &'a (impl gqlift::contract::EndpointInput + ?Sized),
             encoding: gqlift::contract::EndpointEncoding<'a>,
         ) -> impl Future<

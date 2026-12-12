@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::value::RawValue;
 
 #[allow(dead_code, reason = "Fixtures use different response representations.")]
-pub fn encode<'a>(response: &gqlift::Response<impl gqlift::wiring::Completed<'a>>) -> Vec<u8> {
+pub fn encode<'a>(response: &gqlift::Response<impl gqlift::execution::Completed<'a>>) -> Vec<u8> {
     let mut bytes = Vec::new();
     response.encode_into(&mut bytes).unwrap();
     bytes
@@ -13,7 +13,7 @@ pub fn encode<'a>(response: &gqlift::Response<impl gqlift::wiring::Completed<'a>
 
 #[allow(dead_code, reason = "Fixtures use different response representations.")]
 pub fn json<'a>(
-    response: &gqlift::Response<impl gqlift::wiring::Completed<'a>>,
+    response: &gqlift::Response<impl gqlift::execution::Completed<'a>>,
 ) -> serde_json::Value {
     serde_json::from_slice(&encode(response)).unwrap()
 }

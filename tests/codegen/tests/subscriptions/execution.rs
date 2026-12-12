@@ -58,10 +58,9 @@ fn low_level_events_apply_fresh_call_and_list_budgets() {
                     .build(),
             );
             let output = json(
-                ticks::execute_event_budgeted(
+                ticks::execute_event(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     Ok(Cow::Borrowed(api.borrowed.as_str())),
                     &mut tick_storage,
                 )
@@ -80,6 +79,22 @@ fn low_level_events_apply_fresh_call_and_list_budgets() {
                 assert!(output["errors"][0].get("path").is_none());
             }
         }
+        let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+        let output = json(
+            ticks::execute_event(
+                &api,
+                context.with_budget(&budget),
+                Ok(Cow::Borrowed(&api.borrowed)),
+                &mut tick_storage,
+            )
+            .await,
+        );
+        assert_eq!(
+            output["errors"][0]["extensions"]["resource"],
+            "response_bytes"
+        );
+        assert!(budget.stats().stopped);
+
         let variables = serde_json::json!({});
         let inputs = matrix::decode(&variables).unwrap();
         let mut storage = matrix::Storage::default();
@@ -92,10 +107,9 @@ fn low_level_events_apply_fresh_call_and_list_budgets() {
                 _cleanup: None,
             };
             let output = json(
-                matrix::execute_event_budgeted(
+                matrix::execute_event(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     &inputs,
                     Ok(vec![event]),
                     &mut storage,
@@ -264,11 +278,11 @@ fn single_response_bridge_rejects_subscriptions() {
     let loaders = Loader::new(Records);
     let mut bytes = Vec::new();
     std::assert_matches!(
-        block_on(schema::Definition::execute_registered(
+        block_on(schema::Definition::run_registered_into(
             operation,
             &Api::default(),
-            gqlift::wiring::ResolverContext {
-                on_error: gqlift::execution::ErrorBehavior::default(),
+            gqlift::BorrowedResolverContext {
+                options: gqlift::execution::ExecutionOptions::default(),
                 request: &request,
                 loaders: &loaders,
             },
@@ -477,10 +491,10 @@ fn runtime_queries_and_all_subscription_shapes_prepare() {
     let loaders = Loader::new(Records);
     let mut output = Vec::new();
     block_on(
-        <schema::Definition as gqlift::schema::Executable<Api>>::execute_dynamic(
+        <schema::Definition as gqlift::schema::Executable<Api>>::run_dynamic_into(
             &Api::default(),
-            gqlift::wiring::ResolverContext {
-                on_error: gqlift::execution::ErrorBehavior::default(),
+            gqlift::BorrowedResolverContext {
+                options: gqlift::execution::ExecutionOptions::default(),
                 request: &request,
                 loaders: &loaders,
             },

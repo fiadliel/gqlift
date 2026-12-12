@@ -54,7 +54,7 @@ pub(super) fn assembly(
             columns: #columns_type,
             on_error: ::gqlift::execution::ErrorBehavior,
             #selection_parameter
-        ) -> ::gqlift::Response<Data<'a>> {
+        ) -> ::gqlift::Response<'a, Data<'a>> {
             let #pattern = columns;
             ::gqlift::wiring::complete(Data { #(#columns,)* #selection_init _types: ::std::marker::PhantomData }, on_error)
         }

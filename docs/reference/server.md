@@ -72,9 +72,11 @@ Disclosure is independent of introspection. Both modes retain locations and
 omit suggestions, schema excerpts, and terminal formatting. See
 [validation disclosure](http.md#validation-error-disclosure).
 
-`Resolved::execute` uses the generated `gqlift::schema::Executable` contract
-to bind, execute, and encode while application context and loaders remain
-borrowed.
+For queries and mutations, `Resolved::run` returns an owned
+`gqlift::operation::EncodedResponse`. Use `Resolved::run_into` to append JSON
+to an existing buffer. Both use the generated `gqlift::schema::Executable`
+contract and borrow request resources through encoding. Pass `context.with_budget(&budget)` to
+either method for budgeted execution. Subscriptions use `Resolved::subscribe`.
 
 ## Document matching and plan caching
 
@@ -184,7 +186,7 @@ registry matching. See the [limit reference](http.md#query-preparation-limits)
 for defaults and the distinction from execution cost.
 
 The response encoder writes bytes and returns
-`gqlift::operation::ExecutionResult`. Generated execution and `Resolved::execute`
+`gqlift::operation::ExecutionResult`. Generated execution and `Resolved::run_into`
 carry that metadata to adapters, which pass its `status` to `MediaType::success`.
 HTTP status selection never parses the response body.
 

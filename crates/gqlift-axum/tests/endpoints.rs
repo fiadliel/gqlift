@@ -250,7 +250,7 @@ impl<const MUT: bool> ResponseFields for Data<MUT> {
         None
     }
 }
-impl<const MUT: bool> gqlift::wiring::Completed<'_> for Data<MUT> {
+impl<const MUT: bool> gqlift::execution::Completed<'_> for Data<MUT> {
     fn encode_data(
         &self,
         output: &mut gqlift::wiring::output::Buffer<'_>,
@@ -272,10 +272,10 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
     type Data<'a> = Data<MUT>;
     fn execute<'a>(
         _: &'a Api,
-        _: gqlift::wiring::ResolverContext<'a, (), ()>,
+        _: gqlift::BorrowedResolverContext<'a, (), ()>,
         (): &'a (),
         (): &'a mut (),
-    ) -> impl Future<Output = gqlift::Response<Self::Data<'a>>> + Send + 'a
+    ) -> impl Future<Output = gqlift::Response<'a, Self::Data<'a>>> + Send + 'a
     where
         Api: 'a,
         Self::Request: 'a,
@@ -294,7 +294,7 @@ impl<const MUT: bool> Execute<Api> for Fixed<MUT> {
     )]
     fn run_into<'a>(
         api: &'a Api,
-        _: gqlift::wiring::ResolverContext<'a, (), ()>,
+        _: gqlift::BorrowedResolverContext<'a, (), ()>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: gqlift::contract::EndpointEncoding<'a>,
     ) -> impl Future<Output = Result<gqlift::contract::EncodedEndpoint, ExecutionError>> + Send + 'a

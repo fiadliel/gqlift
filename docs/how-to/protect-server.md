@@ -74,7 +74,7 @@ terminates it. Idle waits and total stream lifetime need shutdown handling.
 JSON timeouts return HTTP `504`, code `execution_timeout`, and `no-store`.
 
 To inspect admitted counts after execution (`budget.stats()`), construct an
-`ExecutionBudget` yourself and call `request.execute_budgeted(...)`.
+`ExecutionBudget` yourself and pass `context.with_budget(&budget)` to `request.execute(...)`.
 
 ## 3. Bound HTTP request bodies and cache scope
 

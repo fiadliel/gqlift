@@ -140,7 +140,7 @@ async fn subscription_per_event_timeout_ignores_idle_wait_and_cancels_slow_event
         }
         async fn execute(
             &mut self,
-            _: gqlift::wiring::ResolverContext<'_, (), ()>,
+            _: gqlift::BorrowedResolverContext<'_, (), ()>,
             event: &gqlift::Result<u32>,
             _: Option<&gqlift::execution::ExecutionBudget>,
         ) -> Result<gqlift::subscription::EncodedResponse, gqlift::subscription::Error> {

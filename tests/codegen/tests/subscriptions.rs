@@ -340,7 +340,9 @@ async fn next_event<T>(source: &mut gqlift::subscription::Source<'_, T>) -> gqli
     }
 }
 
-fn json<'a>(response: gqlift::Response<impl gqlift::wiring::Completed<'a>>) -> serde_json::Value {
+fn json<'a>(
+    response: gqlift::Response<impl gqlift::execution::Completed<'a>>,
+) -> serde_json::Value {
     let mut bytes = Vec::new();
     response.encode_into(&mut bytes).unwrap();
     drop(response);

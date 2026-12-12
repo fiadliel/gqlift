@@ -7,8 +7,8 @@ use std::{
 };
 
 use gqlift::{
-    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, input::parse_json,
-    wiring::Serve,
+    ResolverContext, contract::ExecutionError, execution::ExecutionBudget, execution::Serve,
+    input::parse_json,
 };
 use serde_json::{Value, json};
 

@@ -218,7 +218,7 @@ macro_rules! registered {
         block_on(
             $schema::registered::Operation::by_name($name)
                 .unwrap()
-                .execute(
+                .run_into(
                     &Api,
                     &ResolverContext::new($state, &Loader::new(Records)),
                     $variables,

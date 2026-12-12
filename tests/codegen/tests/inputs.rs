@@ -403,7 +403,7 @@ fn one_call_run_matches_explicit_execution_and_registry_dispatch() {
                 _ => block_on(
                     schema::registered::Operation::by_name("People")
                         .unwrap()
-                        .execute(&Api, &context, variables, &mut output),
+                        .run_into(&Api, &context, variables, &mut output),
                 )
                 .unwrap(),
             };

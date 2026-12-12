@@ -10,8 +10,8 @@ use std::{
 use futures_util::StreamExt;
 
 use crate::{
+    BorrowedResolverContext,
     subscription::{Deadline, EncodedResponse, Error, Source, SourceEvent, Timeout},
-    wiring::{IntoResolverContext, ResolverContext},
 };
 
 /// Race `work` against an optional deadline, dropping `work` if the deadline fires first.
@@ -53,7 +53,7 @@ pub trait Executor<T>: Send {
 
     fn execute(
         &mut self,
-        context: ResolverContext<'_, Self::Request, Self::Loaders>,
+        context: BorrowedResolverContext<'_, Self::Request, Self::Loaders>,
         event: &crate::Result<Self::Event>,
         budget: Option<&crate::execution::ExecutionBudget>,
     ) -> impl Future<Output = Result<EncodedResponse, Error>> + Send;
@@ -151,7 +151,7 @@ where
                 let budget = self.limits.map(crate::execution::ExecutionBudget::new);
                 executor
                     .execute(
-                        (&crate::ResolverContext::new(&request, &loaders))
+                        crate::ResolverContext::new(&request, &loaders)
                             .with_on_error(self.on_error),
                         self.pending.as_ref().expect("received event"),
                         budget.as_ref(),

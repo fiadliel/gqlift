@@ -241,10 +241,7 @@ fn execute(
     variables: &Value,
 ) -> Value {
     use gqlift::{
-        interpreter::Interpreter,
-        operation::Registered,
-        schema::{BudgetedExecutable, Executable},
-        wiring::IntoResolverContext,
+        IntoResolverContext, interpreter::Interpreter, operation::Registered, schema::Executable,
     };
     let operation = schema::registered::Operation::by_name(name).unwrap();
     let context = ResolverContext::new(request, &());
@@ -256,19 +253,16 @@ fn execute(
             .prepare(operation.document(), Some(name))
             .unwrap();
         if budgeted {
-            block_on(
-                <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                    api,
-                    (&context).into_resolver_context(),
-                    &budget,
-                    &plan,
-                    variables,
-                    &mut output,
-                ),
-            )
+            block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+                api,
+                context.with_budget(&budget),
+                &plan,
+                variables,
+                &mut output,
+            ))
             .unwrap();
         } else {
-            block_on(<schema::Definition as Executable<Api>>::execute_dynamic(
+            block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                 api,
                 (&context).into_resolver_context(),
                 &plan,
@@ -278,10 +272,10 @@ fn execute(
             .unwrap();
         }
     } else if budgeted {
-        block_on(operation.execute_budgeted(api, &context, &budget, variables, &mut output))
+        block_on(operation.run_into(api, context.with_budget(&budget), variables, &mut output))
             .unwrap();
     } else {
-        block_on(operation.execute(api, &context, variables, &mut output)).unwrap();
+        block_on(operation.run_into(api, &context, variables, &mut output)).unwrap();
     }
     serde_json::from_slice(&output).unwrap()
 }
@@ -508,10 +502,9 @@ fn subscriptions_guard_setup_and_events_using_fresh_request() {
     api.guards.lock().unwrap().clear();
     let budget = ExecutionBudget::new(ExecutionLimits::default());
     let cx = ResolverContext::new(&admin, &());
-    let output = block_on(events::execute_event_budgeted(
+    let output = block_on(events::execute_event(
         &api,
-        &cx,
-        &budget,
+        cx.with_budget(&budget),
         Ok(Some(())),
         &mut storage,
     ));
@@ -545,27 +538,23 @@ fn budget_admission_precedes_guard_and_parent_denial_prevents_children() {
         let context = ResolverContext::new(&request, &());
         let mut output = Vec::new();
         if dynamic {
-            use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
+            use gqlift::schema::Executable;
             let validator = Interpreter::new(&schema::dynamic::METADATA).unwrap();
             let plan = validator
                 .prepare(include_str!("../guard-operations.graphql"), Some("Read"))
                 .unwrap();
-            block_on(
-                <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                    &api,
-                    (&context).into_resolver_context(),
-                    &budget,
-                    &plan,
-                    &json!({}),
-                    &mut output,
-                ),
-            )
+            block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+                &api,
+                context.with_budget(&budget),
+                &plan,
+                &json!({}),
+                &mut output,
+            ))
             .unwrap();
         } else {
-            block_on(schema::operations::read::run_into_budgeted(
+            block_on(schema::operations::read::run_into(
                 &api,
-                &context,
-                &budget,
+                context.with_budget(&budget),
                 &json!({}),
                 &mut output,
             ))
@@ -625,7 +614,7 @@ fn full_introspection_with_guards_uses_the_default_stack() {
     let operation = schema::registered::Operation::by_name("IntrospectionQuery").unwrap();
     let context = ResolverContext::new(&request, &());
     let mut plain = Vec::new();
-    block_on(operation.execute(&api, &context, &json!({}), &mut plain)).unwrap();
+    block_on(operation.run_into(&api, &context, &json!({}), &mut plain)).unwrap();
     let value: Value = serde_json::from_slice(&plain).unwrap();
     assert!(value.get("errors").is_none());
     assert!(value["data"]["__schema"]["types"].as_array().unwrap().len() > 10);
@@ -636,8 +625,13 @@ fn full_introspection_with_guards_uses_the_default_stack() {
             .max_list_items(1_000_000)
             .build(),
     );
-    block_on(operation.execute_budgeted(&api, &context, &budget, &json!({}), &mut budgeted))
-        .unwrap();
+    block_on(operation.run_into(
+        &api,
+        context.with_budget(&budget),
+        &json!({}),
+        &mut budgeted,
+    ))
+    .unwrap();
     assert_eq!(plain, budgeted);
 }
 
@@ -666,10 +660,9 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
                 let mut output = Vec::new();
                 if dynamic {
                     if budgeted {
-                        block_on(schema::dynamic::execute_budgeted(
+                        block_on(schema::dynamic::execute(
                             &api,
-                            &context,
-                            &budget,
+                            context.with_budget(&budget),
                             &inputs,
                             &mut dynamic_storage,
                         ))
@@ -686,10 +679,9 @@ fn guards_recheck_requests_and_follow_the_executor_layout() {
                         .unwrap();
                     }
                 } else if budgeted {
-                    block_on(schema::operations::aliases::execute_budgeted(
+                    block_on(schema::operations::aliases::execute(
                         &api,
-                        &context,
-                        &budget,
+                        context.with_budget(&budget),
                         &mut compiled_storage,
                     ))
                     .encode_into(&mut output)
@@ -766,27 +758,23 @@ fn selection_guards_keep_row_budgets_and_check_completed_lists_once() {
             let mut output = Vec::new();
             let registered = schema::registered::Operation::by_name(operation).unwrap();
             if dynamic {
-                use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
+                use gqlift::schema::Executable;
                 let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
                 let plan = interpreter
                     .prepare(registered.document(), Some(operation))
                     .unwrap();
-                block_on(
-                    <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                        &api,
-                        (&context).into_resolver_context(),
-                        &budget,
-                        &plan,
-                        &json!({}),
-                        &mut output,
-                    ),
-                )
+                block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+                    &api,
+                    context.with_budget(&budget),
+                    &plan,
+                    &json!({}),
+                    &mut output,
+                ))
                 .unwrap();
             } else {
-                block_on(registered.execute_budgeted(
+                block_on(registered.run_into(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     &json!({}),
                     &mut output,
                 ))
@@ -817,7 +805,7 @@ fn selection_guards_keep_row_budgets_and_check_completed_lists_once() {
 
 #[test]
 fn denied_flat_lists_charge_the_same_budget_in_both_executors() {
-    use gqlift::{schema::BudgetedExecutable, wiring::IntoResolverContext};
+    use gqlift::schema::Executable;
 
     let operation = schema::registered::Operation::by_name("FlatRows").unwrap();
     let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
@@ -836,22 +824,18 @@ fn denied_flat_lists_charge_the_same_budget_in_both_executors() {
                 ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(limit).build());
             let mut bytes = Vec::new();
             if dynamic {
-                block_on(
-                    <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                        &api,
-                        (&context).into_resolver_context(),
-                        &budget,
-                        &plan,
-                        &json!({}),
-                        &mut bytes,
-                    ),
-                )
+                block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+                    &api,
+                    context.with_budget(&budget),
+                    &plan,
+                    &json!({}),
+                    &mut bytes,
+                ))
                 .unwrap();
             } else {
-                block_on(operation.execute_budgeted(
+                block_on(operation.run_into(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     &json!({}),
                     &mut bytes,
                 ))
@@ -902,10 +886,9 @@ fn flat_selection_guards_reserve_the_first_row_once() {
         let budget =
             ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(67).build());
         let mut storage = schema::operations::flat_rows::Storage::default();
-        let response = block_on(schema::operations::flat_rows::execute_budgeted(
+        let response = block_on(schema::operations::flat_rows::execute(
             &api,
-            &context,
-            &budget,
+            context.with_budget(&budget),
             &mut storage,
         ));
         let mut bytes = Vec::new();
@@ -982,10 +965,7 @@ fn shared_dynamic_event_executor_uses_the_selected_sources_guard() {
 
 #[test]
 fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
-    use gqlift::{
-        schema::{BudgetedExecutable, Executable},
-        wiring::IntoResolverContext,
-    };
+    use gqlift::{IntoResolverContext, schema::Executable};
     let document = "query Cache { public }";
     let interpreter = Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(document, Some("Cache")).unwrap();
@@ -1014,18 +994,17 @@ fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
                 ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(100).build());
             let mut output = Vec::new();
             let result = match (dynamic, budgeted) {
-                (true, true) => block_on(
-                    <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
+                (true, true) => {
+                    block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                         &api,
-                        (&context).into_resolver_context(),
-                        &budget,
+                        context.with_budget(&budget),
                         &plan,
                         &variables,
                         &mut output,
-                    ),
-                ),
+                    ))
+                }
                 (true, false) => {
-                    block_on(<schema::Definition as Executable<Api>>::execute_dynamic(
+                    block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                         &api,
                         (&context).into_resolver_context(),
                         &plan,
@@ -1033,15 +1012,14 @@ fn guards_and_resolvers_share_response_constraints_across_execution_modes() {
                         &mut output,
                     ))
                 }
-                (false, true) => block_on(registered.execute_budgeted(
+                (false, true) => block_on(registered.run_into(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     &variables,
                     &mut output,
                 )),
                 (false, false) => {
-                    block_on(registered.execute(&api, &context, &variables, &mut output))
+                    block_on(registered.run_into(&api, &context, &variables, &mut output))
                 }
             }
             .unwrap();
@@ -1085,7 +1063,7 @@ fn reused_context_and_storage_do_not_retain_previous_or_cancelled_policies() {
                 let budget = ExecutionBudget::new(ExecutionLimits::default());
                 block_on(async {
                     if budgeted {
-                        let mut work = pin!($module::execute_budgeted(&api, &context, &budget, &inputs, &mut storage));
+                        let mut work = pin!($module::execute(&api, context.with_budget(&budget), &inputs, &mut storage));
                         assert!(poll!(work.as_mut()).is_pending());
                     } else {
                         let mut work = pin!($module::execute(&api, &context, &inputs, &mut storage));
@@ -1100,7 +1078,7 @@ fn reused_context_and_storage_do_not_retain_previous_or_cancelled_policies() {
                     let mut output = Vec::new();
                     let expected = if private { CachePolicy::private(Duration::from_secs(10)) } else { CachePolicy::public(Duration::from_secs(60)) };
                     let result = if budgeted {
-                        let response = block_on($module::execute_budgeted(&api, &context, &budget, &inputs, &mut storage));
+                        let response = block_on($module::execute(&api, context.with_budget(&budget), &inputs, &mut storage));
                         assert_eq!(response.cache_policy(), expected);
                         response.encode_into(&mut output).unwrap()
                     } else {
@@ -1157,25 +1135,23 @@ fn concurrent_executions_share_resources_but_have_independent_policies() {
             let (private, public) = block_on(async {
                 if budgeted {
                     futures::join!(
-                        operation.execute_budgeted(
+                        operation.run_into(
                             &api,
-                            &context,
-                            &private_budget,
+                            context.with_budget(&private_budget),
                             &private_variables,
                             &mut private_output
                         ),
-                        operation.execute_budgeted(
+                        operation.run_into(
                             &api,
-                            &context,
-                            &public_budget,
+                            context.with_budget(&public_budget),
                             &public_variables,
                             &mut public_output
                         )
                     )
                 } else {
                     futures::join!(
-                        operation.execute(&api, &context, &private_variables, &mut private_output),
-                        operation.execute(&api, &context, &public_variables, &mut public_output)
+                        operation.run_into(&api, &context, &private_variables, &mut private_output),
+                        operation.run_into(&api, &context, &public_variables, &mut public_output)
                     )
                 }
             });
@@ -1228,12 +1204,17 @@ fn vary_dependencies_survive_guard_denial_and_encoding_budget_errors() {
             };
             let budget = ExecutionBudget::new(limits);
             let result = if runtime {
-                block_on(schema::dynamic::run_budgeted(
-                    &api, &context, &budget, &plan, &variables,
+                block_on(schema::dynamic::run(
+                    &api,
+                    context.with_budget(&budget),
+                    &plan,
+                    &variables,
                 ))
             } else {
-                block_on(schema::operations::cache::run_budgeted(
-                    &api, &context, &budget, &variables,
+                block_on(schema::operations::cache::run(
+                    &api,
+                    context.with_budget(&budget),
+                    &variables,
                 ))
             }
             .unwrap();
@@ -1275,14 +1256,19 @@ fn convenient_execution_returns_owned_policy_and_budget_failures() {
                         (false, false) => {
                             block_on(schema::operations::cache::run(&api, &context, &variables))
                         }
-                        (false, true) => block_on(schema::operations::cache::run_budgeted(
-                            &api, &context, &budget, &variables,
+                        (false, true) => block_on(schema::operations::cache::run(
+                            &api,
+                            context.with_budget(&budget),
+                            &variables,
                         )),
                         (true, false) => {
                             block_on(schema::dynamic::run(&api, &context, &plan, &variables))
                         }
-                        (true, true) => block_on(schema::dynamic::run_budgeted(
-                            &api, &context, &budget, &plan, &variables,
+                        (true, true) => block_on(schema::dynamic::run(
+                            &api,
+                            context.with_budget(&budget),
+                            &plan,
+                            &variables,
                         )),
                     }
                     .unwrap()
@@ -1332,10 +1318,9 @@ fn runtime_convenience_validates_before_execution_and_appends_output() {
     for budgeted in [false, true] {
         let variables = json!({"value": "invalid"});
         let error = if budgeted {
-            block_on(schema::dynamic::run_into_budgeted(
+            block_on(schema::dynamic::run_into(
                 &api,
-                &context,
-                &budget,
+                context.with_budget(&budget),
                 &plan,
                 &variables,
                 &mut output,
@@ -1373,10 +1358,9 @@ fn runtime_convenience_validates_before_execution_and_appends_output() {
         .unwrap();
     for budgeted in [false, true] {
         let error = if budgeted {
-            block_on(schema::dynamic::run_budgeted(
+            block_on(schema::dynamic::run(
                 &api,
-                &context,
-                &budget,
+                context.with_budget(&budget),
                 &subscription,
                 &Value::Null,
             ))

@@ -51,7 +51,7 @@ pub use endpoint::{
     EndpointPolicyError, EndpointProblem, EndpointRegistrationError, EndpointRequest,
     EndpointResponse, EndpointRouter, endpoint_route,
 };
-use gqlift::{execution::ExecutionBudget, schema::BudgetedExecutable, wiring::IntoResolverContext};
+use gqlift::{IntoResolverContext, execution::ExecutionBudget, schema::Executable};
 use gqlift_server::{
     Resolver,
     http::{MediaType, Request as HttpRequest, Response as HttpResponse},
@@ -82,7 +82,7 @@ mod openapi_reference {}
 pub fn router<A, R>(api: A, resolver: Resolver<R>) -> axum::Router
 where
     A: Send + Sync + 'static,
-    R: BudgetedExecutable<A, Request = (), Loaders = ()>,
+    R: Executable<A, Request = (), Loaders = ()>,
 {
     axum::Router::new()
         .route(
@@ -98,7 +98,7 @@ async fn empty_context<A, R>(
 ) -> GraphqlResponse
 where
     A: Send + Sync + 'static,
-    R: BudgetedExecutable<A, Request = (), Loaders = ()>,
+    R: Executable<A, Request = (), Loaders = ()>,
 {
     let context = gqlift::ResolverContext::empty();
     request.execute(&state.1, &state.0, &context).await
@@ -213,8 +213,7 @@ impl GraphqlRequest {
     /// Decode an envelope and variables borrowing this request's storage.
     /// This low-level entry point does not select operations or enforce GET/HEAD policy.
     /// Custom pipelines must reject GET/HEAD mutations before execution and route
-    /// subscriptions to a streaming transport. [`Self::execute`] and
-    /// [`Self::execute_budgeted`] perform these checks before variable coercion.
+    /// subscriptions to a streaming transport. [`Self::execute`] performs these checks before variable coercion.
     ///
     /// # Errors
     /// Returns a negotiated GraphQL response for a malformed envelope.
@@ -283,8 +282,10 @@ impl GraphqlRequest {
     /// An `Extension<RouteOptions>` customizes timeout and per-request budget.
     /// Without it, [`RouteOptions::default`] applies (30-second timeout and
     /// [`gqlift::execution::ExecutionLimits::default`]). The generated schema
-    /// implements [`BudgetedExecutable`] automatically.
-    pub async fn execute<'a, A: Sync, R: BudgetedExecutable<A>>(
+    /// implements [`Executable`] automatically. An explicit context budget
+    /// overrides route limits while keeping the route timeout. The GraphQL
+    /// envelope selects error behavior.
+    pub async fn execute<'a, A: Sync, R: Executable<A>>(
         &self,
         resolver: &Resolver<R>,
         api: &A,
@@ -295,31 +296,31 @@ impl GraphqlRequest {
         R::Loaders: 'a,
     {
         let options = self.options();
-        let budget = options.limits.map(ExecutionBudget::new);
-        self.execute_inner(resolver, api, context, options, budget.as_ref())
-            .await
-    }
-
-    /// Resolve and execute using an explicit operation budget.
-    ///
-    /// Exhausted queries discard data. Mutations preserve completed roots where
-    /// nullability permits and stop later writes. Execution errors use HTTP 294
-    /// with GraphQL response JSON and HTTP 200 with plain JSON.
-    /// Borrowed resources remain alive through encoding; the response owns bytes.
-    /// Configured [`RouteOptions::timeout`] applies; the caller's budget takes
-    /// precedence over [`RouteOptions::limits`].
-    pub async fn execute_budgeted<'a, A: Sync, R: BudgetedExecutable<A>>(
-        &self,
-        resolver: &Resolver<R>,
-        api: &A,
-        context: impl IntoResolverContext<'a, R::Request, R::Loaders>,
-        budget: &ExecutionBudget,
-    ) -> GraphqlResponse
-    where
-        R::Request: 'a,
-        R::Loaders: 'a,
-    {
-        self.execute_inner(resolver, api, context, self.options(), Some(budget))
+        options
+            .run(self.media, async {
+                let (operation, request) = match self.resolve(resolver, &options) {
+                    Ok(selected) => selected,
+                    Err(error) => return error.into(),
+                };
+                let kind = operation.kind();
+                let context = context.into_resolver_context();
+                let budget = options
+                    .limits
+                    .filter(|_| context.options.budget.is_none())
+                    .map(ExecutionBudget::new);
+                let context = gqlift::BorrowedResolverContext {
+                    options: gqlift::execution::ExecutionOptions {
+                        budget: context.options.budget.or(budget.as_ref()),
+                        on_error: request.on_error,
+                    },
+                    ..context
+                };
+                let mut output = Vec::new();
+                let result = operation
+                    .run_into(api, context, &request.variables, &mut output)
+                    .await;
+                self.finish(&options, kind, output, result)
+            })
             .await
     }
 
@@ -355,51 +356,17 @@ impl GraphqlRequest {
                 let kind = operation.kind();
                 let mut output = Vec::new();
                 let result = operation
-                    .execute_with_context(
+                    .run_into_with_context(
                         api,
                         &request.variables,
-                        budget.as_ref(),
-                        request.on_error,
+                        gqlift::execution::ExecutionOptions {
+                            budget: budget.as_ref(),
+                            on_error: request.on_error,
+                        },
                         &mut output,
                         context,
                     )
                     .await;
-                self.finish(&options, kind, output, result)
-            })
-            .await
-    }
-
-    async fn execute_inner<'a, A: Sync, R: BudgetedExecutable<A>>(
-        &self,
-        resolver: &Resolver<R>,
-        api: &A,
-        context: impl IntoResolverContext<'a, R::Request, R::Loaders>,
-        options: RouteOptions,
-        budget: Option<&ExecutionBudget>,
-    ) -> GraphqlResponse
-    where
-        R::Request: 'a,
-        R::Loaders: 'a,
-    {
-        options
-            .run(self.media, async {
-                let context = context.into_resolver_context();
-                let (operation, request) = match self.resolve(resolver, &options) {
-                    Ok(selected) => selected,
-                    Err(error) => return error.into(),
-                };
-                let kind = operation.kind();
-                let context = context.with_on_error(request.on_error);
-                let mut output = Vec::new();
-                let result = if let Some(budget) = budget {
-                    operation
-                        .execute_budgeted(api, &context, budget, &request.variables, &mut output)
-                        .await
-                } else {
-                    operation
-                        .execute(api, &context, &request.variables, &mut output)
-                        .await
-                };
                 self.finish(&options, kind, output, result)
             })
             .await

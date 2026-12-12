@@ -159,9 +159,9 @@ Route options apply through `request.execute(...)`:
 | `.limits(None)` or `.timeout(None)` | Disables that control. |
 | `RouteOptions::unrestricted()` | Disables both. |
 | A more local extension | Replaces the whole configuration. |
-| `execute_budgeted` | Uses the caller's budget, overriding route limits while retaining the timeout. |
+| `context.with_budget(&budget)` | Uses the caller's budget, overriding route limits while retaining the timeout. |
 
-`execute` requires `BudgetedExecutable`, supplied by generated schema adapters.
+`execute` requires `gqlift::schema::Executable`, supplied by generated schema adapters.
 
 The timeout begins after extraction and resource construction. It covers
 resolution, binding, execution, and encoding, then drops pending work on expiry.

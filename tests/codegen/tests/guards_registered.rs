@@ -71,10 +71,9 @@ fn compiled_only_guards_precede_construction_and_follow_budget_admission() {
             let budget = ExecutionBudget::new(ExecutionLimits::default());
             let mut output = Vec::new();
             if budgeted {
-                block_on(schema::operations::secret::run_into_budgeted(
+                block_on(schema::operations::secret::run_into(
                     &api,
-                    &context,
-                    &budget,
+                    context.with_budget(&budget),
                     &json!({}),
                     &mut output,
                 ))
@@ -107,10 +106,9 @@ fn compiled_only_guards_precede_construction_and_follow_budget_admission() {
     let context = ResolverContext::new(&true, &());
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
     let mut output = Vec::new();
-    block_on(schema::operations::secret::run_into_budgeted(
+    block_on(schema::operations::secret::run_into(
         &api,
-        &context,
-        &budget,
+        context.with_budget(&budget),
         &json!({}),
         &mut output,
     ))

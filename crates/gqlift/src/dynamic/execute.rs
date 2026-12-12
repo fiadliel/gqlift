@@ -500,7 +500,7 @@ impl<'a, C: Column<'a>> Node<C> {
 pub struct Data<C> {
     roots: Vec<Node<C>>,
 }
-impl<'a, C: Column<'a>> wiring::Completed<'a> for Data<C> {
+impl<'a, C: Column<'a>> crate::execution::Completed<'a> for Data<C> {
     fn take_errors(
         &mut self,
         errors: &mut Vec<FieldError>,
@@ -553,7 +553,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
     selected_fields: &'a Selected<'a>,
     arguments: &'a [Result<D::Arguments<'a>, InputError>],
     mut destinations: Vec<Option<D::Destination<'a>>>,
-) -> impl Future<Output = Response<Data<D::Column<'a>>>> + Send + 'a {
+) -> impl Future<Output = Response<'a, Data<D::Column<'a>>>> + Send + 'a {
     async move {
         assert!(
             std::ptr::eq(plan, selected_fields.plan),
@@ -658,7 +658,7 @@ pub fn execute_event<'a, D: Dispatch + 'a>(
     arguments: &'a [Result<D::Arguments<'a>, InputError>],
     mut destinations: Vec<Option<D::Destination<'a>>>,
     publication: Publication<D::Column<'a>, D::Parents<'a>>,
-) -> impl Future<Output = Response<Data<D::Column<'a>>>> + Send + 'a {
+) -> impl Future<Output = Response<'a, Data<D::Column<'a>>>> + Send + 'a {
     async move {
         assert_eq!(plan.kind(), Kind::Subscription);
         assert!(std::ptr::eq(plan, selected.plan));

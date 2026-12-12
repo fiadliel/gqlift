@@ -149,7 +149,7 @@ impl GraphqlWebSocket {
     ) -> Response
     where
         A: Send + Sync + 'static,
-        R: Executable<A> + gqlift::schema::BudgetedExecutable<A> + 'static,
+        R: Executable<A> + 'static,
         R::Request: Send,
         R::Loaders: Send,
         C: Clone + Send + Sync + 'static,
@@ -265,7 +265,7 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
     mut shutdown: BoxFuture<'static, ()>,
 ) where
     A: Send + Sync + 'static,
-    R: Executable<A> + gqlift::schema::BudgetedExecutable<A> + 'static,
+    R: Executable<A> + 'static,
     R::Request: Send,
     R::Loaders: Send,
     C: Clone + Send + Sync + 'static,
@@ -432,7 +432,7 @@ async fn run_operation<A, R, C, F, Fut>(
     state: Arc<OperationState>,
 ) where
     A: Send + Sync + 'static,
-    R: Executable<A> + gqlift::schema::BudgetedExecutable<A>,
+    R: Executable<A>,
     R::Request: Send,
     R::Loaders: Send,
     C: Clone + Send + Sync,

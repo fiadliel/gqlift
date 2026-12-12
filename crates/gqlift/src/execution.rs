@@ -11,6 +11,8 @@ use std::{
 };
 
 use crate::ResolverError;
+pub use crate::wiring::{Completed, output::CompletionStatus};
+pub use gqlift_loader::Serve;
 
 /// How execution errors affect the GraphQL response.
 ///
@@ -50,6 +52,19 @@ impl<'de> serde::Deserialize<'de> for ErrorBehavior {
     }
 }
 
+/// Per-operation settings shared by execution and response encoding.
+///
+/// Pass these to [`crate::ResolverContext::with_options`] or a context factory
+/// runner. Defaults propagate non-null failures and impose no execution budget.
+#[derive(Clone, Copy, Debug, Default, bon::Builder)]
+pub struct ExecutionOptions<'a> {
+    /// Fresh budget for this operation. The response borrows it through encoding.
+    pub budget: Option<&'a ExecutionBudget>,
+    /// How execution errors affect the GraphQL response.
+    #[builder(default)]
+    pub on_error: ErrorBehavior,
+}
+
 /// Limits shared by one execution. Zero admits no work of that kind.
 #[derive(Clone, Copy, Debug, bon::Builder)]
 #[non_exhaustive]
@@ -83,7 +98,7 @@ pub struct ExecutionStats {
     /// Whether a limit stopped execution.
     pub stopped: bool,
 }
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct State {
     stats: ExecutionStats,
     error: Option<ResolverError>,
@@ -95,6 +110,7 @@ struct State {
 /// Budgeted queries discard their data on exhaustion. Mutations preserve completed
 /// roots where nullability permits. Cancellation cannot roll back writes or
 /// preempt synchronous resolver work.
+#[derive(Debug)]
 pub struct ExecutionBudget {
     limits: ExecutionLimits,
     state: Mutex<State>,
@@ -364,8 +380,8 @@ impl<F: Future, H: FnOnce(ResolverError) -> F::Output + Unpin> Future for RootBo
 pub struct QueryBoundary<'a, F> {
     inner: Boundary<'a, F, ()>,
 }
-impl<F: Future<Output = crate::Response<D>>, D> Future for QueryBoundary<'_, F> {
-    type Output = crate::Response<D>;
+impl<'b, F: Future<Output = crate::Response<'b, D>>, D> Future for QueryBoundary<'_, F> {
+    type Output = crate::Response<'b, D>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         self.get_mut()
             .inner
@@ -394,8 +410,8 @@ pin_project_lite::pin_project! {
         Budgeted { boundary: QueryBoundary<'a, F> },
     }
 }
-impl<F: Future<Output = crate::Response<D>>, D> Future for OptionalQueryBoundary<'_, F> {
-    type Output = crate::Response<D>;
+impl<'b, F: Future<Output = crate::Response<'b, D>>, D> Future for OptionalQueryBoundary<'_, F> {
+    type Output = crate::Response<'b, D>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         match self.project() {
             OptionalQueryBoundaryProj::Unrestricted { future } => future.poll(cx),

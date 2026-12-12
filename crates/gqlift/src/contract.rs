@@ -8,6 +8,7 @@ mod scalars;
 use crate::input::{Input, InputError, Value};
 
 pub use crate::wiring::input::{Expr, Variable};
+pub use crate::wiring::output::{Aborted, Buffer};
 
 /// A selected output's wire type, independent of Rust storage layout.
 #[derive(Debug)]
@@ -247,11 +248,11 @@ pub trait Execute<A>: OperationType {
     /// Application request state.
     type Request: Sync;
     /// Application loader set.
-    type Loaders: crate::wiring::Serve<Self::Request>;
+    type Loaders: crate::execution::Serve<Self::Request>;
     /// Reusable operation storage.
     type Storage: Default;
     /// Completed response columns.
-    type Data<'a>: ResponseFields<Op = Self> + crate::wiring::Completed<'a>
+    type Data<'a>: ResponseFields<Op = Self> + crate::execution::Completed<'a>
     where
         A: 'a;
     /// Bind strict endpoint variables, execute with temporary storage, and encode
@@ -265,7 +266,7 @@ pub trait Execute<A>: OperationType {
     /// Serialization failures may leave partial output.
     fn run_into<'a>(
         api: &'a A,
-        context: crate::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
+        context: crate::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: EndpointEncoding<'a>,
     ) -> impl std::future::Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
@@ -278,10 +279,10 @@ pub trait Execute<A>: OperationType {
     /// Execute prepared inputs with caller-owned storage.
     fn execute<'a>(
         api: &'a A,
-        context: crate::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
+        context: crate::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
         inputs: &'a Self::Inputs<'a>,
         storage: &'a mut Self::Storage,
-    ) -> impl std::future::Future<Output = crate::Response<Self::Data<'a>>> + Send + 'a
+    ) -> impl std::future::Future<Output = crate::Response<'a, Self::Data<'a>>> + Send + 'a
     where
         A: 'a,
         Self::Request: 'a,
@@ -313,11 +314,7 @@ pub trait ResponseFields {
     ///
     /// Returns `None` for unknown or conditional fields, without writing bytes.
     /// Serialization failure may leave partial output in the caller's buffer.
-    fn encode_field(
-        &self,
-        key: &str,
-        output: &mut crate::wiring::output::Buffer<'_>,
-    ) -> Option<Result<(), crate::wiring::output::Aborted>>;
+    fn encode_field(&self, key: &str, output: &mut Buffer<'_>) -> Option<Result<(), Aborted>>;
 
     /// Classify an unconditional projected root field directly from its completed column.
     fn field_outcome(&self, _key: &str) -> FieldOutcome {
@@ -350,6 +347,9 @@ pub enum ProjectionError {
     /// Execution failed; inspect the response's request and field errors.
     #[snafu(display("Failed execution has no successful projected response"))]
     Execution,
+    /// The projected bytes exceeded the attached execution budget.
+    #[snafu(display("Projected response exceeds the response byte limit"))]
+    ResponseLimit,
     /// Direct JSON encoding failed.
     #[snafu(display("Projected response encoding failed: {source}"))]
     Encoding {
@@ -426,7 +426,7 @@ impl Projection {
     }
 }
 
-impl<D: ResponseFields> crate::Response<D> {
+impl<D: ResponseFields> crate::Response<'_, D> {
     /// Encode successful endpoint data and capture requested response fields.
     ///
     /// Configure projection, budget, and metadata fields through `EndpointEncoding`.
@@ -434,13 +434,14 @@ impl<D: ResponseFields> crate::Response<D> {
     ///
     /// # Errors
     /// Returns request, field, projection, or serialization failures. Response-size
-    /// overflow discards partial bytes; serialization failures may leave partial output.
+    /// overflow discards partial bytes. Serialization failures may leave partial output.
+    /// The budget attached during execution takes precedence over an encoding budget.
     pub fn encode_endpoint_into<'a>(
         self,
         encoding: EndpointEncoding<'_>,
     ) -> Result<EncodedEndpoint, ExecutionError>
     where
-        D: crate::wiring::Completed<'a>,
+        D: crate::execution::Completed<'a>,
     {
         let EndpointEncoding {
             output,
@@ -448,6 +449,7 @@ impl<D: ResponseFields> crate::Response<D> {
             budget,
             fields,
         } = encoding;
+        let budget = self.budget.or(budget);
         let start = output.len();
         let cache_policy = self.cache_policy();
         let data = match self.outcome {
@@ -559,20 +561,14 @@ impl<D: ResponseFields> crate::Response<D> {
     ///
     /// # Errors
     /// Rejects execution errors without writing bytes. Serialization errors may
-    /// leave partial output, which the transport must discard.
+    /// leave partial output, which the transport must discard. Budget overflow
+    /// rolls back this append and returns [`ProjectionError::ResponseLimit`].
     pub fn encode_success_into<'a>(&self, output: &mut Vec<u8>) -> Result<(), ProjectionError>
     where
-        D: crate::wiring::Completed<'a>,
+        D: crate::execution::Completed<'a>,
     {
-        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
-        self.successful_data()?.encode_data(&mut buffer).map_err(
-            |crate::wiring::output::Aborted| match buffer.take_error() {
-                Some(crate::wiring::output::WriteError::Json(source)) => {
-                    ProjectionError::Encoding { source }
-                }
-                _ => unreachable!("unbounded buffer cannot exceed limit"),
-            },
-        )
+        let data = self.successful_data()?;
+        self.encode_success(output, |buffer| Some(data.encode_data(buffer)))
     }
 
     /// Append a successful root value directly, without a GraphQL envelope.
@@ -583,7 +579,8 @@ impl<D: ResponseFields> crate::Response<D> {
     ///
     /// # Errors
     /// Rejects mismatched operations and failed execution before writing bytes.
-    /// Serialization errors may leave partial output.
+    /// Serialization errors may leave partial output. Budget overflow rolls back
+    /// this append and returns [`ProjectionError::ResponseLimit`].
     pub fn encode_projected_into(
         &self,
         projection: &Projection,
@@ -592,16 +589,41 @@ impl<D: ResponseFields> crate::Response<D> {
         if !std::ptr::eq(D::CONTRACT, projection.operation) {
             return Err(ProjectionError::WrongOperation);
         }
-        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
-        self.successful_data()?
-            .encode_field(projection.field.name, &mut buffer)
-            .ok_or(ProjectionError::InvalidField)?
-            .map_err(|crate::wiring::output::Aborted| match buffer.take_error() {
-                Some(crate::wiring::output::WriteError::Json(source)) => {
-                    ProjectionError::Encoding { source }
+        let data = self.successful_data()?;
+        self.encode_success(output, |buffer| {
+            data.encode_field(projection.field.name, buffer)
+        })
+    }
+
+    fn encode_success(
+        &self,
+        output: &mut Vec<u8>,
+        encode: impl FnOnce(&mut Buffer<'_>) -> Option<Result<(), Aborted>>,
+    ) -> Result<(), ProjectionError> {
+        let start = output.len();
+        let mut buffer = match self.budget {
+            Some(budget) => Buffer::bounded(output, budget.max_response_bytes()),
+            None => Buffer::unbounded(output),
+        };
+        match encode(&mut buffer).ok_or(ProjectionError::InvalidField)? {
+            Ok(()) => {
+                if let Some(budget) = self.budget {
+                    budget.record_response_bytes(buffer.written());
                 }
-                _ => unreachable!("unbounded buffer cannot exceed limit"),
-            })
+                Ok(())
+            }
+            Err(Aborted) => match buffer.take_error() {
+                Some(crate::wiring::output::WriteError::Json(source)) => {
+                    Err(ProjectionError::Encoding { source })
+                }
+                _ => {
+                    output.truncate(start);
+                    let budget = self.budget.expect("unbounded buffer cannot exceed limit");
+                    let _ = budget.response_limit_exceeded();
+                    Err(ProjectionError::ResponseLimit)
+                }
+            },
+        }
     }
 }
 

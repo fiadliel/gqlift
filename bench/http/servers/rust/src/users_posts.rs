@@ -249,7 +249,7 @@ impl Application {
             let operation =
                 schema::registered::Operation::by_name("Nested").expect("registered Nested");
             if let Err(error) = operation
-                .execute(&api, &context, &variables, &mut output)
+                .run_into(&api, &context, &variables, &mut output)
                 .await
             {
                 return Reply::Failed(error.to_string());

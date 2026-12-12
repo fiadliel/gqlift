@@ -6,13 +6,10 @@ use futures::executor::block_on;
 use gqlift::{
     ResolverContext,
     contract::{
-        EncodedEndpoint, EndpointEncoding, EndpointInput, Execute, ExecutionError, Operation,
-        OperationType, ResponseFields,
+        Aborted, Buffer, EncodedEndpoint, EndpointEncoding, EndpointInput, Execute, ExecutionError,
+        Operation, OperationType, ResponseFields,
     },
-    wiring::{
-        Completed,
-        output::{Aborted, Buffer, CompletionStatus},
-    },
+    execution::{Completed, CompletionStatus},
 };
 use gqlift_mcp::{JsonRpcOutcome, McpServer, Tool};
 use gqlift_server::JsonVariables;
@@ -48,7 +45,7 @@ impl<const N: usize> Execute<Vec<u8>> for Wide<N> {
 
     fn run_into<'a>(
         api: &'a Vec<u8>,
-        _: gqlift::wiring::ResolverContext<'a, (), ()>,
+        _: gqlift::BorrowedResolverContext<'a, (), ()>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: EndpointEncoding<'a>,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
@@ -72,10 +69,10 @@ impl<const N: usize> Execute<Vec<u8>> for Wide<N> {
     }
     fn execute<'a>(
         _: &'a Vec<u8>,
-        _: gqlift::wiring::ResolverContext<'a, (), ()>,
+        _: gqlift::BorrowedResolverContext<'a, (), ()>,
         _: &'a Self::Inputs<'a>,
         _: &'a mut (),
-    ) -> impl Future<Output = gqlift::Response<Self>> + Send + 'a
+    ) -> impl Future<Output = gqlift::Response<'a, Self>> + Send + 'a
     where
         Vec<u8>: 'a,
     {

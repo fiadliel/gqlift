@@ -73,13 +73,27 @@ impl<'a> Executable<Api<'a>> for TestSchema {
     type Request = Context<'a>;
     type Loaders = ();
 
-    async fn execute_registered(
+    async fn run_registered_into(
         _operation: Self::Operation,
         api: &Api<'a>,
-        context: gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
+        context: gqlift::BorrowedResolverContext<'_, Self::Request, Self::Loaders>,
         variables: &(impl VariableValues + ?Sized),
         output: &mut Vec<u8>,
     ) -> Result<ExecutionResult, Error> {
+        if let Some(budget) = context.options.budget {
+            let items = match variables.get("value") {
+                Ok(Input::Value(Value::Text(value))) if value == "budget_probe" => 100_001,
+                _ => 1,
+            };
+            if !budget.list_items(items) {
+                output.extend_from_slice(br#"{"data":null,"errors":[{"message":"List budget exhausted.","extensions":{"code":"execution_limit"}}]}"#);
+                return Ok(ExecutionResult {
+                    status: ExecutionStatus::FieldErrors,
+                    cache_policy: gqlift::CachePolicy::NoStore,
+                    vary: gqlift::Vary::new(),
+                });
+            }
+        }
         let response_policy = gqlift::ResponsePolicy::new();
         let Input::Value(Value::Text(value)) = variables
             .get("value")
@@ -161,32 +175,6 @@ impl<'a> Executable<Api<'a>> for TestSchema {
     }
 }
 
-// This fixture tests transport dispatch; generated budget accounting is tested separately.
-impl<'a> gqlift::schema::BudgetedExecutable<Api<'a>> for TestSchema {
-    async fn execute_registered_budgeted(
-        operation: Self::Operation,
-        api: &Api<'a>,
-        context: gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
-        budget: &gqlift::execution::ExecutionBudget,
-        variables: &(impl VariableValues + ?Sized),
-        output: &mut Vec<u8>,
-    ) -> Result<ExecutionResult, Error> {
-        let items = match variables.get("value") {
-            Ok(Input::Value(Value::Text(value))) if value == "budget_probe" => 100_001,
-            _ => 1,
-        };
-        if !budget.list_items(items) {
-            output.extend_from_slice(br#"{"data":null,"errors":[{"message":"List budget exhausted.","extensions":{"code":"execution_limit"}}]}"#);
-            return Ok(ExecutionResult {
-                status: ExecutionStatus::FieldErrors,
-                cache_policy: gqlift::CachePolicy::NoStore,
-                vary: gqlift::Vary::new(),
-            });
-        }
-        Self::execute_registered(operation, api, context, variables, output).await
-    }
-}
-
 #[derive(Clone)]
 struct AppState {
     resolver: Arc<Resolver<TestSchema>>,
@@ -222,7 +210,7 @@ async fn handler(
         let budget =
             gqlift::execution::ExecutionBudget::new(gqlift::execution::ExecutionLimits::default());
         request
-            .execute_budgeted(&state.resolver, &api, &context, &budget)
+            .execute(&state.resolver, &api, context.with_budget(&budget))
             .await
     } else {
         request.execute(&state.resolver, &api, &context).await

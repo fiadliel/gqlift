@@ -244,7 +244,7 @@ fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
         let op = shard_a::registered::Operation::by_name("RenameItem").unwrap();
         assert_eq!(op.name(), "RenameItem");
         let vars_json = r#"{"id": "7", "title": "Renamed"}"#;
-        op.execute(&api, &allow, &json_vars(vars_json), &mut buf)
+        op.run_into(&api, &allow, &json_vars(vars_json), &mut buf)
             .await
             .unwrap();
         let mut_json: serde_json::Value = serde_json::from_slice(&buf).unwrap();

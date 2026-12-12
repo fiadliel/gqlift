@@ -303,7 +303,7 @@ fn compare(
         if let Some(registered) = registered {
             let mut output = Vec::new();
             let registered =
-                match block_on(registered.execute(&Api, &context, &variables, &mut output)) {
+                match block_on(registered.run_into(&Api, &context, &variables, &mut output)) {
                     Ok(_) => Ok(String::from_utf8(output).unwrap()),
                     Err(gqlift::operation::Error::Input { source }) => Err(source.to_string()),
                     Err(error) => {
@@ -397,7 +397,7 @@ fn null_propagation_reaches_the_expected_nullable_boundary() {
         let operation = schema::registered::Operation::by_name(name).unwrap();
         let mut output = Vec::new();
         let context = gqlift::ResolverContext::new((), ());
-        block_on(operation.execute(&Api, &context, &json!({}), &mut output)).unwrap();
+        block_on(operation.run_into(&Api, &context, &json!({}), &mut output)).unwrap();
         let actual: Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(actual["data"], data, "{name}");
         let actual_paths = actual["errors"]
@@ -460,7 +460,7 @@ fn fragment_directives_are_independent_at_different_depths() {
     for show in [false, true] {
         let mut output = Vec::new();
         let context = gqlift::ResolverContext::new((), ());
-        block_on(operation.execute(&Api, &context, &json!({"show":show}), &mut output)).unwrap();
+        block_on(operation.run_into(&Api, &context, &json!({"show":show}), &mut output)).unwrap();
         let identity = json!({"id":"1","name":"fragment:Ada"});
         let (outer, inner) = if show {
             (identity, json!({}))

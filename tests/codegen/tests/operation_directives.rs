@@ -332,7 +332,7 @@ fn context_factory_runs_after_coercion_and_observes_resolver_values() {
                 &Api,
                 &plan,
                 &vars,
-                gqlift::execution::ErrorBehavior::Propagate,
+                gqlift::execution::ExecutionOptions::default(),
                 context,
             ))
             .unwrap()
@@ -340,7 +340,7 @@ fn context_factory_runs_after_coercion_and_observes_resolver_values() {
             block_on(schema::operations::read::run_with_context(
                 &Api,
                 &vars,
-                gqlift::execution::ErrorBehavior::Propagate,
+                gqlift::execution::ExecutionOptions::default(),
                 context,
             ))
             .unwrap()
@@ -355,14 +355,14 @@ fn context_factory_runs_after_coercion_and_observes_resolver_values() {
     let result = block_on(schema::operations::invalid::run_with_context(
         &Api,
         &json!({}),
-        gqlift::execution::ErrorBehavior::Propagate,
+        gqlift::execution::ExecutionOptions::default(),
         |_| panic!("invalid directive must reject before factory"),
     ));
     assert!(result.is_err());
     let rejected = block_on(schema::operations::read::run_with_context(
         &Api,
         &json!({}),
-        gqlift::execution::ErrorBehavior::Propagate,
+        gqlift::execution::ExecutionOptions::default(),
         |_| Err(gqlift::ResolverError::from_code("context_denied")),
     ))
     .unwrap();

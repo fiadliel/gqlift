@@ -411,7 +411,7 @@ fn run(interpreted: bool, name: &str, role: Role) -> Value {
         block_on(
             schema::registered::Operation::by_name(name)
                 .unwrap()
-                .execute(&Api, &context, &variables, &mut output),
+                .run_into(&Api, &context, &variables, &mut output),
         )
         .unwrap();
     }

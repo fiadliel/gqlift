@@ -391,11 +391,11 @@ impl Event {
                 type Loaders = A::Loaders;
                 type Event = #prepared;
                 fn prepare(event: #output) -> Self::Event { #prepare }
-                async fn execute(&mut self, context: ::gqlift::wiring::ResolverContext<'_, A::Request, A::Loaders>, event: &::gqlift::Result<Self::Event>, budget: Option<&::gqlift::execution::ExecutionBudget>) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
+                async fn execute(&mut self, context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>, event: &::gqlift::Result<Self::Event>, budget: Option<&::gqlift::execution::ExecutionBudget>) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
                     let api = self.api;
                     if self.inputs.plan.uses_introspection() && !api.allow_introspection(context.request) {
                         let mut body = Vec::new();
-                        let result = ::gqlift::wiring::introspection_disabled::<::gqlift::dynamic::Data<Column<'_>>>().encode_into(&mut body)?;
+                        let result = ::gqlift::wiring::introspection_disabled::<::gqlift::dynamic::Data<Column<'_>>>().encode_into_budgeted(budget, &mut body)?;
                         return Ok(::gqlift::subscription::EncodedResponse { body, status: result.status });
                     }
                     let (destinations, response_policy) = self.storage.destinations(self.inputs.plan, &self.inputs.selected);

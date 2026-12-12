@@ -29,11 +29,9 @@ pub(super) fn disabled() -> TokenStream {
             pub use self::__RuntimeDispatchDisabled as Storage;
             pub use self::__RuntimeDispatchDisabled as decode;
             pub use self::__RuntimeDispatchDisabled as execute;
-            pub use self::__RuntimeDispatchDisabled as execute_budgeted;
             pub use self::__RuntimeDispatchDisabled as run;
-            pub use self::__RuntimeDispatchDisabled as run_budgeted;
             pub use self::__RuntimeDispatchDisabled as run_into;
-            pub use self::__RuntimeDispatchDisabled as run_into_budgeted;
+            pub use self::__RuntimeDispatchDisabled as run_with_context;
             pub use self::__RuntimeDispatchDisabled as run_into_with_context;
             pub use self::__RuntimeDispatchDisabled as subscribe_with_context;
             pub use self::__RuntimeDispatchDisabled as subscribe_with_options;

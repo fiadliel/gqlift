@@ -9,7 +9,7 @@ use axum::{
     http::request::Parts,
     response::{IntoResponse, Response},
 };
-use gqlift::{ResolverContext, contract::Execute, wiring::Serve};
+use gqlift::{ResolverContext, contract::Execute, execution::Serve};
 use gqlift_openapi::Endpoint;
 
 use super::EndpointRequest;

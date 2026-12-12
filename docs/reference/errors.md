@@ -165,17 +165,23 @@ mode; field errors do not terminate the source. Under `NULL`, an ordinary field
 error in a mutation root does not prevent later roots from executing. Execution
 budgets and timeouts still stop work independently of the selected mode.
 
-Rust callers select the mode on the borrowed execution context:
+Rust callers can borrow their `ResolverContext` with an explicit error mode.
+The resulting `gqlift::BorrowedResolverContext` applies to one execution.
+Pass the original resources directly for the default behavior.
 
 ```rust,ignore
-use gqlift::{execution::ErrorBehavior, wiring::IntoResolverContext};
+use gqlift::execution::ErrorBehavior;
 
-let context = (&resources).with_on_error(ErrorBehavior::Null);
+let context = resources.with_on_error(ErrorBehavior::Null);
 let response = schema::operations::read::execute(&api, &context, &mut storage).await;
 ```
 
-GraphQL context-factory runners (`run_with_context`, `run_into_with_context`, and
-`Resolved::execute_with_context`) take an explicit `ErrorBehavior` argument.
+GraphQL context-factory runners (`run_with_context`, `run_into_with_context`,
+`Resolved::run_with_context`, and `Resolved::run_into_with_context`) take
+`gqlift::execution::ExecutionOptions` before the output buffer or factory.
+Use `ExecutionOptions::default()` for standard propagation, or
+`ExecutionOptions::builder().on_error(ErrorBehavior::Null).build()`.
+The same builder accepts `.budget(&budget)` for execution and encoding.
 `GraphqlRequest::execute_with_context` reads that choice from the request envelope.
 
 For subscription runners, use `.with_on_error(ErrorBehavior::Null)` or set

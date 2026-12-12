@@ -58,7 +58,7 @@ fn encoding_returns_field_error_status_including_null_data() {
     use operation::ExecutionStatus;
 
     struct Data;
-    impl wiring::Completed<'_> for Data {
+    impl execution::Completed<'_> for Data {
         fn encode_data(
             &self,
             output: &mut output::Buffer<'_>,
@@ -996,7 +996,7 @@ fn encode_into_budgeted_discards_partial_output_and_records_response_bytes() {
     use operation::ExecutionStatus;
 
     struct Data(&'static str);
-    impl wiring::Completed<'_> for Data {
+    impl execution::Completed<'_> for Data {
         fn encode_data(
             &self,
             output: &mut output::Buffer<'_>,
@@ -1131,7 +1131,7 @@ fn encode_endpoint_into_overflow_truncates_and_returns_execution_limit() {
             None
         }
     }
-    impl wiring::Completed<'_> for Data {
+    impl execution::Completed<'_> for Data {
         fn encode_data(
             &self,
             output: &mut output::Buffer<'_>,

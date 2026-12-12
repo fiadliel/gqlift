@@ -12,10 +12,9 @@ use std::{
 use futures::{executor::block_on, stream};
 use gqlift::{
     ResolverContext, ResolverError,
-    execution::ErrorBehavior,
+    execution::{ErrorBehavior, ExecutionOptions},
     operation::Registered,
     subscription::{Source, SourceEvent},
-    wiring::IntoResolverContext,
 };
 use gqlift_server::{Resolved, Resolver};
 use serde_json::{Value, json};
@@ -188,10 +187,10 @@ fn execute(
 ) -> Value {
     block_on(async {
         let resources = ResolverContext::new((), ());
-        let context = (&resources).with_on_error(on_error);
+        let context = resources.with_on_error(on_error);
         let mut output = Vec::new();
         operation
-            .execute(api, &context, variables, &mut output)
+            .run_into(api, &context, variables, &mut output)
             .await
             .unwrap();
         serde_json::from_slice(&output).unwrap()
@@ -352,10 +351,10 @@ fn on_error_handles_guard_and_argument_errors_but_never_executes_invalid_variabl
         block_on(async {
             for operation in operations("Args") {
                 let resources = ResolverContext::new((), ());
-                let context = (&resources).with_on_error(on_error);
+                let context = resources.with_on_error(on_error);
                 let mut output = Vec::new();
                 let error = operation
-                    .execute(&api, &context, &json!({"value": null}), &mut output)
+                    .run_into(&api, &context, &json!({"value": null}), &mut output)
                     .await
                     .unwrap_err();
                 assert!(matches!(error, gqlift::operation::Error::Input { .. }));
@@ -373,16 +372,19 @@ fn on_error_applies_to_context_factories_and_budgeted_execution() {
             fail: true,
             ..Api::default()
         };
-        let budget =
-            gqlift::execution::ExecutionBudget::new(gqlift::execution::ExecutionLimits::default());
         for operation in operations("Read") {
+            let budget = gqlift::execution::ExecutionBudget::new(
+                gqlift::execution::ExecutionLimits::default(),
+            );
             let mut output = Vec::new();
             operation
-                .execute_with_context(
+                .run_into_with_context(
                     &api,
                     &json!({}),
-                    Some(&budget),
-                    ErrorBehavior::Null,
+                    ExecutionOptions::builder()
+                        .budget(&budget)
+                        .on_error(ErrorBehavior::Null)
+                        .build(),
                     &mut output,
                     |_| Ok(ResolverContext::new((), ())),
                 )
@@ -395,12 +397,26 @@ fn on_error_applies_to_context_factories_and_budgeted_execution() {
             );
             let variables = json!({});
             let resources = |_: schema::OperationContext<'_>| Ok(ResolverContext::new((), ()));
+            let owned = operation
+                .run_with_context(
+                    &api,
+                    &variables,
+                    ExecutionOptions::builder()
+                        .on_error(ErrorBehavior::Null)
+                        .build(),
+                    resources,
+                )
+                .await
+                .unwrap();
+            assert_eq!(owned.body, output);
             let encoded = match &operation {
                 Resolved::Registered(_) => {
                     schema::operations::read::run_with_context(
                         &api,
                         &variables,
-                        ErrorBehavior::Null,
+                        ExecutionOptions::builder()
+                            .on_error(ErrorBehavior::Null)
+                            .build(),
                         resources,
                     )
                     .await
@@ -410,7 +426,9 @@ fn on_error_applies_to_context_factories_and_budgeted_execution() {
                         &api,
                         plan,
                         &variables,
-                        ErrorBehavior::Null,
+                        ExecutionOptions::builder()
+                            .on_error(ErrorBehavior::Null)
+                            .build(),
                         resources,
                     )
                     .await
@@ -631,4 +649,117 @@ async fn on_error_sse_forwards_the_mode_for_queries_and_subscriptions() {
         assert!(responses[0]["data"].is_object(), "{body}");
         assert!(responses[0]["errors"].is_array(), "{body}");
     }
+}
+
+#[test]
+fn operation_runners_agree_on_bytes_metadata_and_budget_enforcement() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use gqlift::operation::ExecutionStatus;
+    let api = Api::default();
+    let context = ResolverContext::empty();
+    let vars = json!({});
+    let budget = || ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+    block_on(async {
+        for operation in operations("Read") {
+            let owned = operation.run(&api, &context, &vars).await.unwrap();
+            let mut output = b"prefix".to_vec();
+            let result = operation
+                .run_into(&api, &context, &vars, &mut output)
+                .await
+                .unwrap();
+            assert!(output.starts_with(b"prefix"));
+            assert_eq!(owned.body, &output[6..]);
+            assert_eq!(owned.status, result.status);
+            assert_eq!(owned.cache_policy, result.cache_policy);
+            assert_eq!(owned.vary, result.vary);
+
+            let limited = operation
+                .run(&api, context.with_budget(&budget()), &vars)
+                .await
+                .unwrap();
+            assert_eq!(limited.status, ExecutionStatus::FieldErrors);
+            let body: Value = serde_json::from_slice(&limited.body).unwrap();
+            assert_eq!(
+                body["errors"][0]["extensions"]["resource"],
+                "response_bytes"
+            );
+            if let Resolved::Registered(registered) = operation {
+                assert_eq!(
+                    registered.run(&api, &context, &vars).await.unwrap().body,
+                    owned.body
+                );
+                assert_eq!(
+                    registered
+                        .run(&api, context.with_budget(&budget()), &vars)
+                        .await
+                        .unwrap()
+                        .body,
+                    limited.body
+                );
+            }
+        }
+        for operation in operations("Watch") {
+            assert!(matches!(
+                operation.run(&api, &context, &vars).await,
+                Err(gqlift::operation::Error::SubscriptionRequiresStream)
+            ));
+        }
+    });
+}
+
+#[test]
+fn execution_options_are_local_and_apply_through_factory_encoding() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    let api = Api {
+        fail: true,
+        ..Api::default()
+    };
+    let context = ResolverContext::empty();
+    let variables = json!({});
+    block_on(async {
+        for operation in operations("Read") {
+            let budget = ExecutionBudget::new(ExecutionLimits::default());
+            let options = ExecutionOptions::builder()
+                .on_error(ErrorBehavior::Null)
+                .budget(&budget)
+                .build();
+            let response = operation
+                .run(&api, context.with_options(options), &variables)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&response.body).unwrap();
+            assert_eq!(body["data"]["item"], json!({"value":null,"score":4.0}));
+            let stats = budget.stats();
+            assert!(stats.resolver_calls > 0);
+            assert_eq!(stats.response_bytes, response.body.len());
+
+            let plain = operation.run(&api, &context, &variables).await.unwrap();
+            let body: Value = serde_json::from_slice(&plain.body).unwrap();
+            assert!(body["data"]["item"].is_null());
+            assert_eq!(budget.stats(), stats);
+
+            let tight =
+                ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+            let response = operation
+                .run_with_context(
+                    &api,
+                    &variables,
+                    ExecutionOptions::builder().budget(&tight).build(),
+                    |_| Err(ResolverError::from_code("denied")),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status,
+                gqlift::operation::ExecutionStatus::RequestError
+            );
+            let body: Value = serde_json::from_slice(&response.body).unwrap();
+            assert_eq!(
+                body["errors"][0]["extensions"]["resource"],
+                "response_bytes"
+            );
+            assert!(tight.stats().stopped);
+            assert_eq!(tight.stats().resolver_calls, 0);
+        }
+    });
 }

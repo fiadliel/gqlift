@@ -906,7 +906,7 @@ fn typed_endpoints_reject_cross_operation_wiring() {
     let valid_body = r"
         fn valid_request(bound: &Variables<'_, token::Op>) { let _ = bound.decode(); }
         fn valid_response(endpoint: &Endpoint<token::Op>, response: &gqlift::Response<token::Data<'_>>) { let _ = endpoint.encode(response, &mut Vec::new()); }
-        fn valid_execute<'a, A: schema::Schema + schema::objects::Query>(endpoint: &Endpoint<token::Op>, api: &'a A, context: gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Decoded<'a, token::Op>, storage: &'a mut token::Storage<A>) where A::Request: 'a, A::Loaders: 'a {
+        fn valid_execute<'a, A: schema::Schema + schema::objects::Query>(endpoint: &Endpoint<token::Op>, api: &'a A, context: gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Decoded<'a, token::Op>, storage: &'a mut token::Storage<A>) where A::Request: 'a, A::Loaders: 'a {
             let _ = endpoint.execute(api, &context, inputs, storage);
         }
     ";

@@ -776,7 +776,7 @@ fn schema_tokens(
             /// Request data such as identity, tenant, deadlines, or a transaction.
             type Request: ::std::marker::Sync;
             /// The application's participating loader set.
-            type Loaders: ::gqlift::wiring::Serve<Self::Request>;
+            type Loaders: ::gqlift::execution::Serve<Self::Request>;
             /// Permit schema introspection for this request (default: true).
             ///
             /// Checked before resolver execution for operations containing `__schema`

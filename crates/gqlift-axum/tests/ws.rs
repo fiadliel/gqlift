@@ -75,15 +75,15 @@ struct Api {
 impl Executable<Api> for Schema {
     type Request = String;
     type Loaders = ();
-    async fn execute_registered(
+    async fn run_registered_into(
         _: Saved,
         api: &Api,
-        context: gqlift::wiring::ResolverContext<'_, String, ()>,
+        context: gqlift::BorrowedResolverContext<'_, String, ()>,
         variables: &(impl VariableValues + ?Sized),
         output: &mut Vec<u8>,
     ) -> Result<ExecutionResult, operation::Error> {
         api.observed_behavior.store(
-            usize::from(context.on_error == gqlift::execution::ErrorBehavior::Null),
+            usize::from(context.options.on_error == gqlift::execution::ErrorBehavior::Null),
             Ordering::SeqCst,
         );
         if matches!(
@@ -114,18 +114,6 @@ impl Executable<Api> for Schema {
             cache_policy: gqlift::CachePolicy::NoStore,
             vary: gqlift::Vary::new(),
         })
-    }
-}
-impl gqlift::schema::BudgetedExecutable<Api> for Schema {
-    async fn execute_registered_budgeted(
-        operation: Saved,
-        api: &Api,
-        context: gqlift::wiring::ResolverContext<'_, String, ()>,
-        _: &gqlift::execution::ExecutionBudget,
-        variables: &(impl VariableValues + ?Sized),
-        output: &mut Vec<u8>,
-    ) -> Result<ExecutionResult, operation::Error> {
-        Self::execute_registered(operation, api, context, variables, output).await
     }
 }
 impl gqlift::subscription::Executable<Api> for Schema {

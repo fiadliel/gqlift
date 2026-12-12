@@ -121,6 +121,7 @@ The following entry points accept context factories:
 | --- | --- |
 | Compiled `run_with_context` and `run_into_with_context` | Runs once after GraphQL input binding. |
 | `dynamic::run_with_context` and `dynamic::run_into_with_context` | Runs once after runtime plan input binding. |
+| `Resolved::run_with_context` and `Resolved::run_into_with_context` | Runs after input binding for the selected registered operation or runtime plan. |
 | `GraphqlRequest::execute_with_context` | Can access HTTP metadata. Route timeouts, execution budgets, and response policies apply. |
 | `Endpoint::run_with_context` | Uses the path, query, body, and execution budget configured through the builder. |
 | `EndpointRequest::run_with_context` and `EndpointRequest::execute_with_context` | Can access HTTP metadata. Fixed-endpoint route policies apply. |

@@ -5,10 +5,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use gqlift::{
+    IntoResolverContext,
     contract::Execute,
     execution::ExecutionBudget,
     operation::{ExecutionResult, ExecutionStatus, Kind},
-    wiring::IntoResolverContext,
 };
 use gqlift_openapi::{Endpoint, EndpointOutput, ResponseOutput};
 

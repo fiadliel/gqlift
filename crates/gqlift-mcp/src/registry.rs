@@ -4,8 +4,8 @@ use gqlift::{
     ResolverContext,
     contract::{Execute, ExecutionError, Projection},
     execution::ExecutionBudget,
+    execution::Serve,
     input::VariableValues,
-    wiring::Serve,
 };
 use snafu::Snafu;
 
@@ -144,7 +144,7 @@ where
                     gqlift::__gqlift_operation!(O::CONTRACT.kind, Some(O::CONTRACT.name), {
                         O::run_into(
                             api,
-                            gqlift::wiring::IntoResolverContext::into_resolver_context(context),
+                            gqlift::IntoResolverContext::into_resolver_context(context),
                             arguments,
                             gqlift::contract::EndpointEncoding::builder(&mut body)
                                 .maybe_projection(projection)

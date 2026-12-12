@@ -5,12 +5,11 @@ use std::{borrow::Cow, sync::Mutex};
 
 use futures::{executor::block_on, stream};
 use gqlift::{
-    ResolverContext,
+    IntoResolverContext, ResolverContext,
     execution::{ExecutionBudget, ExecutionLimits},
     lookahead::Lookahead,
     operation::Registered,
-    schema::{BudgetedExecutable, Executable},
-    wiring::IntoResolverContext,
+    schema::Executable,
 };
 use serde_json::{Value, json};
 
@@ -174,23 +173,25 @@ fn execute(
             .unwrap();
         let context = (&context).into_resolver_context();
         if budgeted {
-            block_on(
-                <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                    &api, context, &budget, &plan, variables, &mut bytes,
-                ),
-            )
+            block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+                &api,
+                context.with_budget(&budget),
+                &plan,
+                variables,
+                &mut bytes,
+            ))
             .unwrap();
         } else {
-            block_on(<schema::Definition as Executable<Api>>::execute_dynamic(
+            block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
                 &api, context, &plan, variables, &mut bytes,
             ))
             .unwrap();
         }
     } else if budgeted {
-        block_on(operation.execute_budgeted(&api, &context, &budget, variables, &mut bytes))
+        block_on(operation.run_into(&api, context.with_budget(&budget), variables, &mut bytes))
             .unwrap();
     } else {
-        block_on(operation.execute(&api, &context, variables, &mut bytes)).unwrap();
+        block_on(operation.run_into(&api, &context, variables, &mut bytes)).unwrap();
     }
     let mut seen = api.seen.into_inner().unwrap();
     seen.sort_by_key(|entry| entry.0.clone());

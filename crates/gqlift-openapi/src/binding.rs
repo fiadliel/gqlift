@@ -389,7 +389,7 @@ impl<O: OperationType> Endpoint<O> {
     /// use gqlift_openapi::{Decoded, Endpoint};
     /// fn wrong_inputs<'a, A: 'a, O: Execute<A>, Other: OperationType>(
     ///     endpoint: &Endpoint<O>, api: &'a A,
-    ///     context: gqlift::wiring::ResolverContext<'a, O::Request, O::Loaders>,
+    ///     context: gqlift::BorrowedResolverContext<'a, O::Request, O::Loaders>,
     ///     inputs: &'a Decoded<'a, Other>, storage: &'a mut O::Storage,
     /// ) where O::Request: 'a, O::Loaders: 'a, O::Storage: 'a {
     ///     let _ = endpoint.execute(api, &context, inputs, storage);
@@ -398,14 +398,14 @@ impl<O: OperationType> Endpoint<O> {
     pub fn execute<'a, A>(
         &self,
         api: &'a A,
-        context: impl gqlift::wiring::IntoResolverContext<
+        context: impl gqlift::IntoResolverContext<
             'a,
             <O as Execute<A>>::Request,
             <O as Execute<A>>::Loaders,
         >,
         inputs: &'a Decoded<'a, O>,
         storage: &'a mut <O as Execute<A>>::Storage,
-    ) -> impl std::future::Future<Output = gqlift::Response<<O as Execute<A>>::Data<'a>>> + Send + 'a
+    ) -> impl std::future::Future<Output = gqlift::Response<'a, <O as Execute<A>>::Data<'a>>> + Send + 'a
     where
         O: Execute<A>,
         A: 'a,
@@ -429,7 +429,7 @@ impl<O: OperationType> Endpoint<O> {
     /// use gqlift::contract::{OperationType, ResponseFields};
     /// use gqlift_openapi::Endpoint;
     /// fn wrong_response<'a, O: OperationType, Other: OperationType,
-    ///     D: ResponseFields<Op = Other> + gqlift::wiring::Completed<'a>>(
+    ///     D: ResponseFields<Op = Other> + gqlift::execution::Completed<'a>>(
     ///     endpoint: &Endpoint<O>, response: &gqlift::Response<D>,
     /// ) {
     ///     let _ = endpoint.encode(response, &mut Vec::new());
@@ -438,7 +438,7 @@ impl<O: OperationType> Endpoint<O> {
     ///
     /// # Errors
     /// Rejects failed execution or serialization failures.
-    pub fn encode<'a, D: ResponseFields<Op = O> + gqlift::wiring::Completed<'a>>(
+    pub fn encode<'a, D: ResponseFields<Op = O> + gqlift::execution::Completed<'a>>(
         &self,
         response: &gqlift::Response<D>,
         output: &mut Vec<u8>,

@@ -109,7 +109,7 @@ fn request_policy_covers_registered_execution_and_registered_only_generation() {
         let status = block_on(
             registered_schema::registered::Operation::by_name(name)
                 .unwrap()
-                .execute(
+                .run_into(
                     &Api,
                     &ResolverContext::new(&request, &()),
                     &variables,
@@ -240,7 +240,7 @@ fn cached_registered_and_dynamic_operations_do_not_cache_request_permissions() {
             let request = Request::default();
             request.introspection.store(allowed, Ordering::Relaxed);
             let mut output = Vec::new();
-            let status = block_on(operation.execute(
+            let status = block_on(operation.run_into(
                 &Api,
                 &ResolverContext::new(&request, &()),
                 &json!({}),
@@ -296,7 +296,7 @@ fn introspection_can_be_disabled_without_disabling_typename_or_application_field
     block_on(
         disabled_schema::registered::Operation::by_name("Ordinary")
             .unwrap()
-            .execute(
+            .run_into(
                 &Api,
                 &ResolverContext::new(&calls, &()),
                 &variables,
@@ -347,7 +347,7 @@ fn registered(name: &str, variables: &Value, calls: &Request) -> Vec<u8> {
     block_on(
         schema::registered::Operation::by_name(name)
             .unwrap()
-            .execute(
+            .run_into(
                 &Api,
                 &ResolverContext::new(calls, &()),
                 variables,
@@ -389,7 +389,7 @@ fn introspection_full_schema_matches_apollo_and_registered_only_execution() {
     block_on(
         registered_schema::registered::Operation::by_name("IntrospectionQuery")
             .unwrap()
-            .execute(
+            .run_into(
                 &Api,
                 &ResolverContext::new(&calls, &()),
                 &json!({}),
@@ -409,10 +409,9 @@ fn introspection_full_schema_matches_apollo_and_registered_only_execution() {
     block_on(
         registered_schema::registered::Operation::by_name("IntrospectionQuery")
             .unwrap()
-            .execute_budgeted(
+            .run_into(
                 &Api,
-                &ResolverContext::new(&calls, &()),
-                &budget,
+                ResolverContext::new(&calls, &()).with_budget(&budget),
                 &json!({}),
                 &mut budgeted,
             ),
@@ -588,4 +587,58 @@ fn introspection_runtime_only_shapes_merge_fields_and_validate_before_execution(
         .unwrap();
     assert!(schema::dynamic::decode(&plan, &json!({})).is_err());
     assert_eq!(calls.calls.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn rejected_responses_retain_the_execution_budget() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use schema::{dynamic, operations::probe};
+
+    let request = Request::default();
+    request.introspection.store(false, Ordering::Relaxed);
+    let context = ResolverContext::new(&request, &());
+    let variables = json!({"name":"Root"});
+    for interpreted in [false, true] {
+        let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+        let mut output = Vec::new();
+        let result = if interpreted {
+            let plan = gqlift::interpreter::Interpreter::new(&dynamic::METADATA)
+                .unwrap()
+                .prepare("{ __schema { queryType { name } } }", None)
+                .unwrap();
+            let inputs = dynamic::decode(&plan, &variables).unwrap();
+            let mut storage = dynamic::Storage::default();
+            block_on(dynamic::execute(
+                &Api,
+                context.with_budget(&budget),
+                &inputs,
+                &mut storage,
+            ))
+            .encode_into(&mut output)
+            .unwrap()
+        } else {
+            let inputs = probe::decode(&variables).unwrap();
+            let mut storage = probe::Storage::default();
+            block_on(probe::execute(
+                &Api,
+                context.with_budget(&budget),
+                &inputs,
+                &mut storage,
+            ))
+            .encode_into(&mut output)
+            .unwrap()
+        };
+        assert_eq!(
+            result.status,
+            gqlift::operation::ExecutionStatus::RequestError
+        );
+        let body: Value = serde_json::from_slice(&output).unwrap();
+        assert!(body.get("data").is_none());
+        assert_eq!(
+            body["errors"][0]["extensions"]["resource"],
+            "response_bytes"
+        );
+        assert!(budget.stats().stopped);
+        assert_eq!(budget.stats().resolver_calls, 0);
+    }
 }

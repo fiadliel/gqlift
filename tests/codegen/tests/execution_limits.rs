@@ -294,7 +294,7 @@ fn execute(
     budget: &ExecutionBudget,
     variables: &Value,
 ) -> Value {
-    use gqlift::{operation::Registered, schema::BudgetedExecutable};
+    use gqlift::{operation::Registered, schema::Executable};
     let operation = schema::registered::Operation::by_name(name).unwrap();
     let request = ();
     let loaders = api.loaders();
@@ -306,23 +306,19 @@ fn execute(
         let plan = interpreter
             .prepare(operation.document(), Some(name))
             .unwrap();
-        block_on(
-            <schema::Definition as BudgetedExecutable<Api>>::execute_dynamic_budgeted(
-                api,
-                (&context).into_resolver_context(),
-                budget,
-                &plan,
-                variables,
-                &mut output,
-            ),
-        )
+        block_on(<schema::Definition as Executable<Api>>::run_dynamic_into(
+            api,
+            context.with_budget(budget),
+            &plan,
+            variables,
+            &mut output,
+        ))
         .unwrap()
     } else {
-        block_on(schema::Definition::execute_registered_budgeted(
+        block_on(schema::Definition::run_registered_into(
             operation,
             api,
-            (&context).into_resolver_context(),
-            budget,
+            context.with_budget(budget),
             variables,
             &mut output,
         ))
@@ -339,8 +335,6 @@ fn execute(
     );
     value
 }
-
-use gqlift::wiring::IntoResolverContext;
 
 #[test]
 fn exhausted_query_calls_cancel_pending_work_and_discard_completed_siblings() {
@@ -557,9 +551,13 @@ fn cached_dynamic_plans_accept_a_fresh_budget_for_each_request() {
                 .build(),
         );
         let mut bytes = vec![];
-        let status =
-            block_on(operation.execute_budgeted(&api, &context, &budget, &json!({}), &mut bytes))
-                .unwrap();
+        let status = block_on(operation.run_into(
+            &api,
+            context.with_budget(&budget),
+            &json!({}),
+            &mut bytes,
+        ))
+        .unwrap();
         assert_eq!(budget.stats().resolver_calls, maximum);
         assert_eq!(
             status.status,
@@ -717,15 +715,12 @@ fn budgets_also_apply_to_bindings_generated_without_runtime_dispatch() {
         let budget =
             ExecutionBudget::new(ExecutionLimits::builder().max_list_items(maximum).build());
         let mut bytes = vec![];
-        let status = block_on(
-            registered_only::operations::budget_probe::run_into_budgeted(
-                &RegisteredOnlyApi,
-                &context,
-                &budget,
-                &json!({}),
-                &mut bytes,
-            ),
-        )
+        let status = block_on(registered_only::operations::budget_probe::run_into(
+            &RegisteredOnlyApi,
+            context.with_budget(&budget),
+            &json!({}),
+            &mut bytes,
+        ))
         .unwrap();
         let output: Value = serde_json::from_slice(&bytes).unwrap();
         if maximum == 3 {
@@ -935,5 +930,58 @@ fn max_response_bytes_bounds_encoded_output_for_registered_and_dynamic_queries()
         );
         assert_eq!(output["errors"][0]["extensions"]["limit"], "20");
         assert!(tight_budget.stats().stopped);
+    }
+}
+
+#[test]
+fn reusable_storage_retains_budget_through_ordinary_encoding() {
+    use schema::{dynamic, operations::empty};
+    let api = Api::default();
+    let resources = ResolverContext::new((), api.loaders());
+    let context = resources.with_on_error(gqlift::execution::ErrorBehavior::Propagate);
+    let plan = gqlift::interpreter::Interpreter::new(&dynamic::METADATA)
+        .unwrap()
+        .prepare("query Empty { empty }", None)
+        .unwrap();
+    let variables = json!({});
+    let inputs = dynamic::decode(&plan, &variables).unwrap();
+    for interpreted in [false, true] {
+        for limit in [20, 21] {
+            let budget =
+                ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(limit).build());
+            let mut output = b"prefix".to_vec();
+            let result = if interpreted {
+                let mut storage = dynamic::Storage::default();
+                let response = block_on(dynamic::execute(
+                    &api,
+                    context.with_budget(&budget),
+                    &inputs,
+                    &mut storage,
+                ));
+                response.encode_into(&mut output).unwrap()
+            } else {
+                let mut storage = empty::Storage::default();
+                let response = block_on(empty::execute(
+                    &api,
+                    context.with_budget(&budget),
+                    &mut storage,
+                ));
+                response.encode_into(&mut output).unwrap()
+            };
+            assert!(output.starts_with(b"prefix"));
+            let body: Value = serde_json::from_slice(&output[6..]).unwrap();
+            if limit == 21 {
+                assert_eq!(body, json!({"data":{"empty":[]}}));
+                assert_eq!(budget.stats().response_bytes, 21);
+            } else {
+                assert_eq!(result.cache_policy, gqlift::CachePolicy::NoStore);
+                assert_eq!(
+                    body["errors"][0]["extensions"]["resource"],
+                    "response_bytes"
+                );
+                assert_eq!(budget.stats().response_bytes, 0);
+            }
+            assert_eq!(budget.stats().stopped, limit == 20);
+        }
     }
 }

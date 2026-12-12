@@ -366,7 +366,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                     fn prepare(event: #output) -> Self::Event { #prepare_event }
                     async fn execute(
                         &mut self,
-                        context: ::gqlift::wiring::ResolverContext<'_, A::Request, A::Loaders>,
+                        context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>,
                         event: &::gqlift::Result<Self::Event>,
                         budget: Option<&::gqlift::execution::ExecutionBudget>,
                     ) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
@@ -562,7 +562,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 fn prepare(event: #output) -> Self::Event { #prepare_event }
                 async fn execute(
                     &mut self,
-                    context: ::gqlift::wiring::ResolverContext<'_, A::Request, A::Loaders>,
+                    context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>,
                     event: &::gqlift::Result<Self::Event>,
                     budget: Option<&::gqlift::execution::ExecutionBudget>,
                 ) -> ::std::result::Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {

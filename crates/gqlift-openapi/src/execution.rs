@@ -1,11 +1,10 @@
 //! Complete fixed-endpoint execution, with operation-specific borrowing hidden.
 
 use gqlift::{
-    CachePolicy,
+    CachePolicy, IntoResolverContext,
     contract::{EncodedEndpoint, Execute, OperationType},
     execution::ExecutionBudget,
     input::VariableValues,
-    wiring::IntoResolverContext,
 };
 
 use crate::{Endpoint, ExecutionError, ParameterPairs};

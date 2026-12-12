@@ -1737,3 +1737,29 @@ fn application_components_validate_names_and_preserve_conflicts() {
         "object"
     );
 }
+
+#[test]
+fn budget_follows_response_into_projection_and_success_encoding() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use schema::operations::scalar;
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    let projection = Projection::field(&scalar::CONTRACT, "score").unwrap();
+    for projected in [false, true] {
+        let mut storage = scalar::Storage::default();
+        let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(0).build());
+        let response = block_on(scalar::execute(
+            &Api,
+            context.with_budget(&budget),
+            &mut storage,
+        ));
+        let mut output = b"prefix".to_vec();
+        let result = if projected {
+            response.encode_projected_into(&projection, &mut output)
+        } else {
+            response.encode_success_into(&mut output)
+        };
+        assert!(matches!(result, Err(ProjectionError::ResponseLimit)));
+        assert_eq!(output, b"prefix");
+        assert!(budget.stats().stopped);
+    }
+}

@@ -1079,7 +1079,7 @@ fn schema_definition_connects_generated_runtime_dispatch() {
         assert!(code.contains("pub struct Definition;"));
         assert!(code.contains("impl ::gqlift::schema::Definition for Definition"));
         assert_eq!(code.contains("&dynamic::METADATA"), enabled);
-        assert_eq!(code.contains("async fn execute_dynamic("), enabled);
+        assert_eq!(code.contains("async fn run_dynamic_into("), enabled);
         assert!(code.contains("pub mod dynamic {"));
         assert_eq!(code.contains("pub static METADATA:"), enabled);
         assert_eq!(
@@ -1822,7 +1822,7 @@ fn operation_modules_support_keywords_and_reject_ambiguous_names() {
     let schema = "type Query { type: String! }";
     let code = generate(schema, "query match { type }").unwrap();
     assert!(code.contains("pub mod r#match"));
-    assert!(code.contains("pub async fn execute<'a"));
+    assert!(code.contains("pub async fn run_into<'a"));
     let error = generate(schema, "query People { type } query people { type }").unwrap_err();
     let Error::Codegen {
         source:

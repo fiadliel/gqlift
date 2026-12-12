@@ -1,10 +1,9 @@
 //! Generated schema definitions and execution bridges, independent of transport.
 
 use crate::{
-    dynamic,
+    BorrowedResolverContext, dynamic,
     input::VariableValues,
     operation::{Error, ExecutionResult, Registered},
-    wiring::ResolverContext,
 };
 
 /// A generated schema's registered operations and optional runtime metadata.
@@ -18,10 +17,9 @@ pub trait Definition: Send + Sync + 'static {
     /// Metadata paired with this schema's generated runtime dispatch.
     /// `None` when bindings were generated without runtime dispatch.
     /// Handwritten definitions setting `Some` must also implement
-    /// [`Executable::execute_dynamic`]. Budgeted and subscription adapters must
-    /// implement [`BudgetedExecutable::execute_dynamic_budgeted`] and
-    /// [`crate::subscription::Executable::execute_dynamic_subscription_with_options`],
-    /// respectively. Generated definitions supply matching metadata and dispatch.
+    /// [`Executable::run_dynamic_into`]. Subscription adapters must implement
+    /// [`crate::subscription::Executable::execute_dynamic_subscription_with_options`].
+    /// Generated definitions supply matching metadata and dispatch.
     const RUNTIME_SCHEMA: Option<&'static dynamic::Metadata> = None;
 }
 
@@ -29,6 +27,7 @@ pub trait Definition: Send + Sync + 'static {
 ///
 /// Adapters use this contract without knowing the schema's concrete storage types.
 /// Request context, loaders, and variable values remain borrowed through encoding.
+/// Implementations must honor `context.options` through response encoding.
 pub trait Executable<A>: Definition {
     /// Application request state selected by the generated schema.
     type Request: Sync;
@@ -40,10 +39,10 @@ pub trait Executable<A>: Definition {
     ///
     /// # Errors
     /// Returns variable-coercion or response-encoding failures.
-    fn execute_registered(
+    fn run_registered_into(
         operation: Self::Operation,
         api: &A,
-        context: ResolverContext<'_, Self::Request, Self::Loaders>,
+        context: BorrowedResolverContext<'_, Self::Request, Self::Loaders>,
         variables: &(impl VariableValues + ?Sized),
         output: &mut Vec<u8>,
     ) -> impl Future<Output = Result<ExecutionResult, Error>> + Send;
@@ -55,39 +54,9 @@ pub trait Executable<A>: Definition {
     /// Returns binding or encoding failures, or [`Error::DynamicDisabled`] when
     /// this schema was generated without runtime dispatch. Server builders reject
     /// runtime documents when [`Definition::RUNTIME_SCHEMA`] is absent.
-    fn execute_dynamic(
+    fn run_dynamic_into(
         _api: &A,
-        _context: ResolverContext<'_, Self::Request, Self::Loaders>,
-        _plan: &dynamic::Plan,
-        _variables: &(impl VariableValues + ?Sized),
-        _output: &mut Vec<u8>,
-    ) -> impl Future<Output = Result<ExecutionResult, Error>> + Send {
-        async { Err(Error::DynamicDisabled) }
-    }
-}
-
-/// Budgeted execution supplied by generated schema adapters.
-pub trait BudgetedExecutable<A>: Executable<A> {
-    /// Execute a registered operation with an operation budget.
-    ///
-    /// # Errors
-    /// Returns variable-coercion or response-encoding failures.
-    fn execute_registered_budgeted(
-        operation: Self::Operation,
-        api: &A,
-        context: ResolverContext<'_, Self::Request, Self::Loaders>,
-        budget: &crate::execution::ExecutionBudget,
-        variables: &(impl VariableValues + ?Sized),
-        output: &mut Vec<u8>,
-    ) -> impl Future<Output = Result<ExecutionResult, Error>> + Send;
-    /// Execute an interpreted operation with an operation budget.
-    ///
-    /// # Errors
-    /// Returns binding/encoding failures or `DynamicDisabled`.
-    fn execute_dynamic_budgeted(
-        _api: &A,
-        _context: ResolverContext<'_, Self::Request, Self::Loaders>,
-        _budget: &crate::execution::ExecutionBudget,
+        _context: BorrowedResolverContext<'_, Self::Request, Self::Loaders>,
         _plan: &dynamic::Plan,
         _variables: &(impl VariableValues + ?Sized),
         _output: &mut Vec<u8>,
@@ -105,12 +74,11 @@ pub trait ContextualExecutable<A>: Executable<A> {
     ///
     /// # Errors
     /// Returns input or encoding failures. Context rejections are encoded request errors.
-    fn execute_registered_with_context<F>(
+    fn run_registered_into_with_context<F>(
         operation: Self::Operation,
         api: &A,
         variables: &(impl VariableValues + ?Sized),
-        budget: Option<&crate::execution::ExecutionBudget>,
-        on_error: crate::execution::ErrorBehavior,
+        options: crate::execution::ExecutionOptions<'_>,
         output: &mut Vec<u8>,
         context: F,
     ) -> impl Future<Output = Result<ExecutionResult, Error>> + Send
@@ -126,12 +94,11 @@ pub trait ContextualExecutable<A>: Executable<A> {
     ///
     /// # Errors
     /// Returns input, encoding, or disabled-dispatch failures.
-    fn execute_dynamic_with_context<F>(
+    fn run_dynamic_into_with_context<F>(
         _api: &A,
         _plan: &dynamic::Plan,
         _variables: &(impl VariableValues + ?Sized),
-        _budget: Option<&crate::execution::ExecutionBudget>,
-        _on_error: crate::execution::ErrorBehavior,
+        _options: crate::execution::ExecutionOptions<'_>,
         _output: &mut Vec<u8>,
         _context: F,
     ) -> impl Future<Output = Result<ExecutionResult, Error>> + Send

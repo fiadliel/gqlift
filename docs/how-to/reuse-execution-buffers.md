@@ -86,4 +86,4 @@ Both APIs return execution status and cache policy separately from the bytes.
 Resolver failures remain in the GraphQL response; a successful Rust `Result`
 doesn't imply that every field succeeded. See the
 [entry-point reference](../reference/compiler.md#registered-and-dynamic-entry-points)
-for the matching dynamic and budgeted APIs.
+for the dynamic APIs and execution options.

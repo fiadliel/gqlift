@@ -571,7 +571,7 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
             type Data<'a> = Data<'a> where A: 'a;
             fn run_into<'a>(
                 api: &'a A,
-                context: ::gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
+                context: ::gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
                 variables: &'a (impl ::gqlift::contract::EndpointInput + ?Sized),
                 encoding: ::gqlift::contract::EndpointEncoding<'a>,
             ) -> impl ::std::future::Future<Output = Result<::gqlift::contract::EncodedEndpoint, ::gqlift::contract::ExecutionError>> + Send + 'a
@@ -584,8 +584,8 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
                     response.encode_endpoint_into(encoding)
                 }
             }
-            fn execute<'a>(api: &'a A, context: ::gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>, inputs: &'a Self::Inputs<'a>, storage: &'a mut Self::Storage)
-                -> impl ::std::future::Future<Output = ::gqlift::Response<Self::Data<'a>>> + Send + 'a
+            fn execute<'a>(api: &'a A, context: ::gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>, inputs: &'a Self::Inputs<'a>, storage: &'a mut Self::Storage)
+                -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Self::Data<'a>>> + Send + 'a
                 where A: 'a, Self::Request: 'a, Self::Loaders: 'a, Self::Storage: 'a {
                 __gqlift_execute(api, context, ::std::option::Option::None, #input_arg storage)
             }

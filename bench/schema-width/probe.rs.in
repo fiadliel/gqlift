@@ -80,8 +80,8 @@ impl Sample {
     }
 }
 
-fn measure<'a, D: gqlift::wiring::Completed<'a>>(
-    future: impl Future<Output=gqlift::Response<D>> + Send,
+fn measure<'a, D: gqlift::execution::Completed<'a>>(
+    future: impl Future<Output=gqlift::Response<'a, D>> + Send,
     bytes: &mut Vec<u8>, expected: &[u8],
 ) -> Sample {
     let future_bytes = size_of_val(&future);

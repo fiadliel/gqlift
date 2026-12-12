@@ -552,10 +552,10 @@ mod enabled {
             gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         block_on(with_options(options(), async {
             let plan = interpreter.prepare("query AdHoc { alias: people { name value score(multiplier: 4) } lookup(id: 8) }", None).unwrap();
-            <schema::Definition as Executable<Api>>::execute_dynamic(
+            <schema::Definition as Executable<Api>>::run_dynamic_into(
                 &Api,
-                gqlift::wiring::ResolverContext {
-                    on_error: gqlift::execution::ErrorBehavior::default(),
+                gqlift::BorrowedResolverContext {
+                    options: gqlift::execution::ExecutionOptions::default(),
                     request: &(),
                     loaders: &(),
                 },
@@ -593,10 +593,10 @@ mod enabled {
             .unwrap();
         block_on(with_options(
             options(),
-            <schema::Definition as Executable<Api>>::execute_dynamic(
+            <schema::Definition as Executable<Api>>::run_dynamic_into(
                 &Api,
-                gqlift::wiring::ResolverContext {
-                    on_error: gqlift::execution::ErrorBehavior::default(),
+                gqlift::BorrowedResolverContext {
+                    options: gqlift::execution::ExecutionOptions::default(),
                     request: &(),
                     loaders: &(),
                 },
@@ -621,10 +621,10 @@ mod enabled {
         let anonymous = interpreter.prepare("{ lookup(id: 8) }", None).unwrap();
         block_on(with_options(
             options(),
-            <schema::Definition as Executable<Api>>::execute_dynamic(
+            <schema::Definition as Executable<Api>>::run_dynamic_into(
                 &Api,
-                gqlift::wiring::ResolverContext {
-                    on_error: gqlift::execution::ErrorBehavior::default(),
+                gqlift::BorrowedResolverContext {
+                    options: gqlift::execution::ExecutionOptions::default(),
                     request: &(),
                     loaders: &(),
                 },

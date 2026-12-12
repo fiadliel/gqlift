@@ -126,7 +126,7 @@ impl ResponseFields for GreetData {
     }
 }
 
-impl gqlift::wiring::Completed<'_> for GreetData {
+impl gqlift::execution::Completed<'_> for GreetData {
     fn encode_data(
         &self,
         output: &mut gqlift::wiring::output::Buffer<'_>,
@@ -151,7 +151,7 @@ impl Execute<TestApi> for GreetOp {
 
     async fn run_into<'a>(
         api: &'a TestApi,
-        context: gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
+        context: gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
         variables: &'a (impl EndpointInput + ?Sized),
         encoding: gqlift::contract::EndpointEncoding<'a>,
     ) -> Result<EncodedEndpoint, ExecutionError>
@@ -204,10 +204,10 @@ impl Execute<TestApi> for GreetOp {
 
     fn execute<'a>(
         _: &'a TestApi,
-        _: gqlift::wiring::ResolverContext<'a, Self::Request, Self::Loaders>,
+        _: gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
         _: &'a Self::Inputs<'a>,
         (): &'a mut Self::Storage,
-    ) -> impl std::future::Future<Output = gqlift::Response<Self::Data<'a>>> + Send + 'a
+    ) -> impl std::future::Future<Output = gqlift::Response<'a, Self::Data<'a>>> + Send + 'a
     where
         TestApi: 'a,
     {

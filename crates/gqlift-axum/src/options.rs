@@ -57,7 +57,7 @@ pub struct RouteOptions {
     /// Resolver-call, returned-list-item, and response-byte maxima.
     /// Defaults to `Some(ExecutionLimits::default())`.
     /// JSON and fixed endpoints get a fresh budget per request. SSE subscriptions
-    /// get a fresh budget per event and retry. An explicit `execute_budgeted`
+    /// get a fresh budget per event and retry. An explicit request
     /// budget or `GraphqlSseRequest::with_limits` overrides this setting.
     #[builder(required, default = Some(ExecutionLimits::default()), into)]
     pub limits: Option<ExecutionLimits>,

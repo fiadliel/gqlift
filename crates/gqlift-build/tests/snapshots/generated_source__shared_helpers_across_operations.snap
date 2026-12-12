@@ -443,7 +443,7 @@ pub trait Schema: ::std::marker::Sync {
     /// Request data such as identity, tenant, deadlines, or a transaction.
     type Request: ::std::marker::Sync;
     /// The application's participating loader set.
-    type Loaders: ::gqlift::wiring::Serve<Self::Request>;
+    type Loaders: ::gqlift::execution::Serve<Self::Request>;
     /// Permit schema introspection for this request (default: true).
     ///
     /// Checked before resolver execution for operations containing `__schema`
@@ -1527,7 +1527,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 ),
             ),
             on_error: ::gqlift::execution::ErrorBehavior,
-        ) -> ::gqlift::Response<Data<'a>> {
+        ) -> ::gqlift::Response<'a, Data<'a>> {
             let (
                 (
                     (
@@ -1654,7 +1654,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             column_33: ::gqlift::wiring::output::ScalarCell<'a>,
             _types: ::std::marker::PhantomData<&'a ()>,
         }
-        impl<'a> ::gqlift::wiring::Completed<'a> for Data<'a> {
+        impl<'a> ::gqlift::execution::Completed<'a> for Data<'a> {
             fn take_errors(
                 &mut self,
                 errors: &mut ::std::vec::Vec<::gqlift::FieldError>,
@@ -1914,16 +1914,16 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + ::std::marker::Send + 'a {
             storage.reset();
             let Storage { models_0, response, _types: _ } = storage;
             let response = &*response;
-            let on_error = context.on_error;
+            let on_error = context.options.on_error;
             let context = context.with_response(response);
             let work = ::gqlift::wiring::output::map(
                 async move {
@@ -2116,50 +2116,26 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
             A::Request: 'a,
             A::Loaders: 'a,
         {
-            async move {
-                ::gqlift::wiring::drive_with(
-                        move || ::gqlift::execution::optional_query(
-                            budget,
-                            __gqlift_work::<A>(api, context, budget, storage),
-                        ),
-                        context.loaders,
-                        context.request,
-                    )
-                    .await
-            }
-        }
-        ///Execute with an operation budget, cancelling at query or mutation-root boundaries.
-        pub fn execute_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &'a A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::Some(budget), storage)
+            let budget = budget.or(context.options.budget);
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
@@ -2167,14 +2143,10 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
             A::Request: 'a,
@@ -2195,11 +2167,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
@@ -2211,50 +2179,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
         {
             let mut body = ::std::vec::Vec::new();
             let result = run_into(api, context, variables, &mut body).await?;
-            Ok(::gqlift::operation::EncodedResponse {
-                body,
-                status: result.status,
-                cache_policy: result.cache_policy,
-                vary: result.vary,
-            })
-        }
-        /// Bind variables, execute, and return an owned encoded response.
-        /// Temporary inputs and model storage are released before returning.
-        /// Resolver errors remain in the response; inspect its status separately.
-        /// Use [`run_into_budgeted`] to reuse an output buffer, or [`execute_budgeted`] to reuse model storage.
-        /// Resolver and budget errors remain in the encoded GraphQL response.
-        ///
-        /// # Errors
-        /// Returns variable-coercion or response-encoding failures.
-        pub async fn run_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-        ) -> ::std::result::Result<
-            ::gqlift::operation::EncodedResponse,
-            ::gqlift::operation::Error,
-        >
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let mut body = ::std::vec::Vec::new();
-            let result = run_into_budgeted(api, context, budget, variables, &mut body)
-                .await?;
-            Ok(::gqlift::operation::EncodedResponse {
-                body,
-                status: result.status,
-                cache_policy: result.cache_policy,
-                vary: result.vary,
-            })
+            Ok(result.with_body(body))
         }
         /// Decode variables, execute with temporary storage, and append encoded response bytes.
         /// Request resources remain borrowed until encoding finishes.
@@ -2270,11 +2195,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -2294,48 +2215,6 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 Storage::default(); let response = execute(api, & context, & mut storage)
                 . await; response.encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
-            )
-        }
-        /// Decode variables, execute with an explicit budget and temporary storage,
-        /// and append encoded response bytes. Request resources remain borrowed
-        /// until encoding finishes. Returns the response's status and cache policy.
-        /// Resolver and budget errors are included in the GraphQL response.
-        /// Use [`run_budgeted`] for owned output.
-        /// Use [`execute_budgeted`] with caller-owned [`Storage`] to reuse model capacity.
-        ///
-        /// # Errors
-        /// Returns variable-coercion or response-encoding failures.
-        pub async fn run_into_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-            output: &mut ::std::vec::Vec<u8>,
-        ) -> ::std::result::Result<
-            ::gqlift::operation::ExecutionResult,
-            ::gqlift::operation::Error,
-        >
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let context = context.into_resolver_context();
-            ::gqlift::__gqlift_operation!(
-                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("First"), {
-                ::gqlift::__gqlift_phase!("variable_coercion",
-                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
-                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
-                Storage::default(); let response = execute_budgeted(api, & context,
-                budget, & mut storage). await; response
-                .encode_into_budgeted(::std::option::Option::Some(budget), output)
-                .map_err(| source | ::gqlift::operation::Error::Encoding { source }) }
             )
         }
     }
@@ -2516,7 +2395,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 ),
             ),
             on_error: ::gqlift::execution::ErrorBehavior,
-        ) -> ::gqlift::Response<Data<'a>> {
+        ) -> ::gqlift::Response<'a, Data<'a>> {
             let (
                 (
                     (
@@ -2645,7 +2524,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             column_34: ::gqlift::wiring::output::ScalarCell<'a>,
             _types: ::std::marker::PhantomData<&'a ()>,
         }
-        impl<'a> ::gqlift::wiring::Completed<'a> for Data<'a> {
+        impl<'a> ::gqlift::execution::Completed<'a> for Data<'a> {
             fn take_errors(
                 &mut self,
                 errors: &mut ::std::vec::Vec<::gqlift::FieldError>,
@@ -2915,16 +2794,16 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + ::std::marker::Send + 'a {
             storage.reset();
             let Storage { models_1, response, _types: _ } = storage;
             let response = &*response;
-            let on_error = context.on_error;
+            let on_error = context.options.on_error;
             let context = context.with_response(response);
             let work = ::gqlift::wiring::output::map(
                 async move {
@@ -3120,50 +2999,26 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
             A::Request: 'a,
             A::Loaders: 'a,
         {
-            async move {
-                ::gqlift::wiring::drive_with(
-                        move || ::gqlift::execution::optional_query(
-                            budget,
-                            __gqlift_work::<A>(api, context, budget, storage),
-                        ),
-                        context.loaders,
-                        context.request,
-                    )
-                    .await
-            }
-        }
-        ///Execute with an operation budget, cancelling at query or mutation-root boundaries.
-        pub fn execute_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &'a A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            storage: &'a mut Storage<A>,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
-        > + Send + 'a
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let context = context.into_resolver_context();
-            __gqlift_execute(api, context, ::std::option::Option::Some(budget), storage)
+            let budget = budget.or(context.options.budget);
+            let work = ::gqlift::wiring::drive_with(
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
+                context.loaders,
+                context.request,
+            );
+            ::gqlift::wiring::retain_budget(budget, work)
         }
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
@@ -3171,14 +3026,10 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &'a A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
-            Output = ::gqlift::Response<Data<'a>>,
+            Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
             A::Request: 'a,
@@ -3199,11 +3050,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
@@ -3215,50 +3062,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
         {
             let mut body = ::std::vec::Vec::new();
             let result = run_into(api, context, variables, &mut body).await?;
-            Ok(::gqlift::operation::EncodedResponse {
-                body,
-                status: result.status,
-                cache_policy: result.cache_policy,
-                vary: result.vary,
-            })
-        }
-        /// Bind variables, execute, and return an owned encoded response.
-        /// Temporary inputs and model storage are released before returning.
-        /// Resolver errors remain in the response; inspect its status separately.
-        /// Use [`run_into_budgeted`] to reuse an output buffer, or [`execute_budgeted`] to reuse model storage.
-        /// Resolver and budget errors remain in the encoded GraphQL response.
-        ///
-        /// # Errors
-        /// Returns variable-coercion or response-encoding failures.
-        pub async fn run_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-        ) -> ::std::result::Result<
-            ::gqlift::operation::EncodedResponse,
-            ::gqlift::operation::Error,
-        >
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let mut body = ::std::vec::Vec::new();
-            let result = run_into_budgeted(api, context, budget, variables, &mut body)
-                .await?;
-            Ok(::gqlift::operation::EncodedResponse {
-                body,
-                status: result.status,
-                cache_policy: result.cache_policy,
-                vary: result.vary,
-            })
+            Ok(result.with_body(body))
         }
         /// Decode variables, execute with temporary storage, and append encoded response bytes.
         /// Request resources remain borrowed until encoding finishes.
@@ -3274,11 +3078,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A: Schema + super::super::objects::Item + super::super::objects::Query,
         >(
             api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -3298,48 +3098,6 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 Storage::default(); let response = execute(api, & context, & mut storage)
                 . await; response.encode_into(output).map_err(| source |
                 ::gqlift::operation::Error::Encoding { source }) }
-            )
-        }
-        /// Decode variables, execute with an explicit budget and temporary storage,
-        /// and append encoded response bytes. Request resources remain borrowed
-        /// until encoding finishes. Returns the response's status and cache policy.
-        /// Resolver and budget errors are included in the GraphQL response.
-        /// Use [`run_budgeted`] for owned output.
-        /// Use [`execute_budgeted`] with caller-owned [`Storage`] to reuse model capacity.
-        ///
-        /// # Errors
-        /// Returns variable-coercion or response-encoding failures.
-        pub async fn run_into_budgeted<
-            'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
-        >(
-            api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-            output: &mut ::std::vec::Vec<u8>,
-        ) -> ::std::result::Result<
-            ::gqlift::operation::ExecutionResult,
-            ::gqlift::operation::Error,
-        >
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let context = context.into_resolver_context();
-            ::gqlift::__gqlift_operation!(
-                ::gqlift::operation::Kind::Query, ::std::option::Option::Some("Second"),
-                { ::gqlift::__gqlift_phase!("variable_coercion",
-                ::gqlift::input::VariableValues::validate(variables)) .map_err(| source |
-                ::gqlift::operation::Error::Input { source }) ?; let mut storage =
-                Storage::default(); let response = execute_budgeted(api, & context,
-                budget, & mut storage). await; response
-                .encode_into_budgeted(::std::option::Option::Some(budget), output)
-                .map_err(| source | ::gqlift::operation::Error::Encoding { source }) }
             )
         }
     }
@@ -3431,17 +3189,17 @@ pub mod registered {
     impl<A: super::Resolvers> ::gqlift::schema::Executable<A> for super::Definition {
         type Request = A::Request;
         type Loaders = A::Loaders;
-        async fn execute_registered(
+        async fn run_registered_into(
             operation: Self::Operation,
             api: &A,
-            context: ::gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<'_, Self::Request, Self::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
             ::gqlift::operation::ExecutionResult,
             ::gqlift::operation::Error,
         > {
-            operation.execute(api, &context, variables, output).await
+            operation.run_into(api, &context, variables, output).await
         }
     }
     impl<A: super::Resolvers> ::gqlift::subscription::Executable<A> for super::Definition
@@ -3470,22 +3228,6 @@ pub mod registered {
             Err(::gqlift::subscription::Error::NotSubscription)
         }
     }
-    impl<A: super::Resolvers> ::gqlift::schema::BudgetedExecutable<A>
-    for super::Definition {
-        async fn execute_registered_budgeted(
-            operation: Self::Operation,
-            api: &A,
-            context: ::gqlift::wiring::ResolverContext<'_, Self::Request, Self::Loaders>,
-            budget: &::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-            output: &mut ::std::vec::Vec<u8>,
-        ) -> ::std::result::Result<
-            ::gqlift::operation::ExecutionResult,
-            ::gqlift::operation::Error,
-        > {
-            operation.execute_budgeted(api, &context, budget, variables, output).await
-        }
-    }
     impl Operation {
         /// Look up an exact, case-sensitive operation name without query text.
         /// This convenience method scans the registry. Server resolvers can
@@ -3495,6 +3237,30 @@ pub mod registered {
             use ::gqlift::operation::Registered;
             Self::ALL.iter().copied().find(|operation| operation.name() == name)
         }
+        /// Bind variables, execute, and return an owned encoded response.
+        /// Temporary inputs and model storage are released before returning.
+        /// Resolver errors remain in the response; inspect its status separately.
+        /// Use [`Self::run_into`] to reuse an output buffer.
+        ///
+        /// # Errors
+        /// Returns variable-coercion or response-encoding failures. Subscriptions require streaming entry points.
+        pub async fn run<'a, A: super::Resolvers>(
+            self,
+            api: &A,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+        ) -> ::std::result::Result<
+            ::gqlift::operation::EncodedResponse,
+            ::gqlift::operation::Error,
+        >
+        where
+            A::Request: 'a,
+            A::Loaders: 'a,
+        {
+            let mut body = ::std::vec::Vec::new();
+            let result = self.run_into(api, context, variables, &mut body).await?;
+            Ok(result.with_body(body))
+        }
         /// Bind variables, execute with concrete storage, and append encoded response bytes.
         /// Request resources remain borrowed until encoding finishes.
         /// Returns the encoded response's status and cache policy.
@@ -3502,14 +3268,10 @@ pub mod registered {
         /// # Errors
         /// Returns variable-coercion or response-encoding failures.
         /// Subscriptions require their generated streaming entry points.
-        pub async fn execute<'a, A: super::Resolvers>(
+        pub async fn run_into<'a, A: super::Resolvers>(
             self,
             api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
+            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -3528,58 +3290,6 @@ pub mod registered {
                 }
                 1usize => {
                     super::operations::second::run_into(api, &context, variables, output)
-                        .await
-                }
-                _ => unreachable!("registered operation"),
-            }
-        }
-        /// Bind variables, execute with an explicit operation budget, and append
-        /// encoded response bytes. Request resources remain borrowed until
-        /// encoding finishes. Returns the response's execution status.
-        /// Resolver and budget errors are included in the GraphQL response.
-        ///
-        /// # Errors
-        /// Returns variable-coercion or response-encoding failures.
-        /// Subscriptions require their generated streaming entry points.
-        pub async fn execute_budgeted<'a, A: super::Resolvers>(
-            self,
-            api: &A,
-            context: impl ::gqlift::wiring::IntoResolverContext<
-                'a,
-                A::Request,
-                A::Loaders,
-            >,
-            budget: &'a ::gqlift::execution::ExecutionBudget,
-            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-            output: &mut ::std::vec::Vec<u8>,
-        ) -> ::std::result::Result<
-            ::gqlift::operation::ExecutionResult,
-            ::gqlift::operation::Error,
-        >
-        where
-            A::Request: 'a,
-            A::Loaders: 'a,
-        {
-            let context = context.into_resolver_context();
-            match self.0 {
-                0usize => {
-                    super::operations::first::run_into_budgeted(
-                            api,
-                            &context,
-                            budget,
-                            variables,
-                            output,
-                        )
-                        .await
-                }
-                1usize => {
-                    super::operations::second::run_into_budgeted(
-                            api,
-                            &context,
-                            budget,
-                            variables,
-                            output,
-                        )
                         .await
                 }
                 _ => unreachable!("registered operation"),
@@ -3613,11 +3323,9 @@ pub mod dynamic {
     pub use self::__RuntimeDispatchDisabled as Storage;
     pub use self::__RuntimeDispatchDisabled as decode;
     pub use self::__RuntimeDispatchDisabled as execute;
-    pub use self::__RuntimeDispatchDisabled as execute_budgeted;
     pub use self::__RuntimeDispatchDisabled as run;
-    pub use self::__RuntimeDispatchDisabled as run_budgeted;
     pub use self::__RuntimeDispatchDisabled as run_into;
-    pub use self::__RuntimeDispatchDisabled as run_into_budgeted;
+    pub use self::__RuntimeDispatchDisabled as run_with_context;
     pub use self::__RuntimeDispatchDisabled as run_into_with_context;
     pub use self::__RuntimeDispatchDisabled as subscribe_with_context;
     pub use self::__RuntimeDispatchDisabled as subscribe_with_options;

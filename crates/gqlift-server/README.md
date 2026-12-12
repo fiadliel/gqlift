@@ -37,13 +37,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let operation = resolver.resolve(OperationRequest::Registered { name: "Greet" })?;
     let context = ResolverContext::empty();
     let variables = serde_json::json!({"name": "Ada"});
-    let mut body = Vec::new();
-    futures::executor::block_on(operation.execute(&Api, &context, &variables, &mut body))?;
+    let response = futures::executor::block_on(operation.run(&Api, &context, &variables))?;
     assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&body)?,
+        serde_json::from_slice::<serde_json::Value>(&response.body)?,
         serde_json::json!({"data":{"greeting":"Hello, Ada!"}}),
     );
-    println!("{}", std::str::from_utf8(&body)?);
+    println!("{}", response.body_str()?);
     Ok(())
 }
 ```
@@ -89,7 +88,8 @@ for matching, caching, and configuration choices.
 | `http::Request` | Decode a GraphQL JSON envelope and provide borrowed variables. |
 | `http::get_envelope` | Decode GET query parameters. |
 | `http::MediaType` | Negotiate response formats and encode request errors. |
-| `Resolved::execute` | Execute a query or mutation and return execution metadata. |
+| `Resolved::run` | Return owned GraphQL bytes and execution metadata. |
+| `Resolved::run_into` | Append GraphQL bytes to a supplied buffer and return execution metadata. |
 | `Resolved::subscribe` | Execute a subscription with resources supplied for setup and each event. |
 | `sse`, `ws`, `streaming` | Validate streaming requests, manage protocol messages, and encode public errors. |
 

@@ -6,7 +6,7 @@ mod providers;
 use std::sync::{LazyLock, atomic::Ordering};
 
 use futures::executor::block_on;
-use gqlift::{ResolverContext, schema::Executable, wiring::IntoResolverContext};
+use gqlift::{IntoResolverContext, ResolverContext, schema::Executable};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -55,7 +55,7 @@ fn check(variables: &Value) {
             let context = ResolverContext::new(&state, &());
             let mut output = Vec::new();
             let result = if dynamic {
-                block_on(schema::Definition::execute_dynamic(
+                block_on(schema::Definition::run_dynamic_into(
                     &Api,
                     (&context).into_resolver_context(),
                     &PLAN,
@@ -63,7 +63,7 @@ fn check(variables: &Value) {
                     &mut output,
                 ))
             } else {
-                block_on(schema::Definition::execute_registered(
+                block_on(schema::Definition::run_registered_into(
                     schema::registered::Operation::by_name("Inspect").unwrap(),
                     &Api,
                     (&context).into_resolver_context(),

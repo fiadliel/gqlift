@@ -18,7 +18,7 @@ fn shared_runner_accepts_an_interpreted_plan_executor() {
         fn prepare((): ()) {}
         async fn execute(
             &mut self,
-            context: gqlift::wiring::ResolverContext<'_, Request, Loader<Records>>,
+            context: gqlift::BorrowedResolverContext<'_, Request, Loader<Records>>,
             _: &gqlift::Result<()>,
             _: Option<&gqlift::execution::ExecutionBudget>,
         ) -> Result<gqlift::subscription::EncodedResponse, gqlift::subscription::Error> {
@@ -78,10 +78,10 @@ fn dynamic_object_event_retries_without_cloning_models() {
         let variables = serde_json::json!({"id": 1, "fail": true});
         let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
         let request = Request::default();
-        let rejected = <schema::Definition as gqlift::schema::Executable<Api>>::execute_dynamic(
+        let rejected = <schema::Definition as gqlift::schema::Executable<Api>>::run_dynamic_into(
             &api,
-            gqlift::wiring::ResolverContext {
-                on_error: gqlift::execution::ErrorBehavior::default(),
+            gqlift::BorrowedResolverContext {
+                options: gqlift::execution::ExecutionOptions::default(),
                 request: &request,
                 loaders: &Loader::new(Records),
             },
@@ -262,7 +262,7 @@ fn direct_dynamic_execution_rejects_subscription_plans_without_panicking() {
         let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
         {
             let response =
-                schema::dynamic::execute_budgeted(&api, &context, &budget, &inputs, &mut storage)
+                schema::dynamic::execute(&api, context.with_budget(&budget), &inputs, &mut storage)
                     .await;
             assert!(response.request_error().is_some());
             let mut body = Vec::new();

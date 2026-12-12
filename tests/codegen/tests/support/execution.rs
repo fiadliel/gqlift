@@ -1,11 +1,10 @@
 //! Run fixture operations through the generated execution bridges.
 
 use gqlift::{
-    ResolverContext,
+    IntoResolverContext, ResolverContext,
     input::{InputError, VariableValues},
     operation::{Error, Registered},
     schema::Executable,
-    wiring::IntoResolverContext,
 };
 
 pub async fn run<D: Executable<A>, A>(
@@ -21,14 +20,14 @@ pub async fn run<D: Executable<A>, A>(
     let result = if interpreted {
         let schema = gqlift::interpreter::Interpreter::new(D::RUNTIME_SCHEMA.unwrap()).unwrap();
         let plan = schema.prepare(document, Some(name)).unwrap();
-        D::execute_dynamic(api, context, &plan, variables, &mut output).await
+        D::run_dynamic_into(api, context, &plan, variables, &mut output).await
     } else {
         let operation = D::Operation::ALL
             .iter()
             .copied()
             .find(|operation| operation.name() == name)
             .unwrap_or_else(|| panic!("unknown fixture operation: {name}"));
-        D::execute_registered(operation, api, context, variables, &mut output).await
+        D::run_registered_into(operation, api, context, variables, &mut output).await
     };
     match result {
         Ok(_) => Ok(output),

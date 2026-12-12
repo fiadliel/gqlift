@@ -283,7 +283,7 @@ impl Emitter<'_, '_> {
                 #(#data_fields)*
                 _types: ::std::marker::PhantomData<&'a ()>,
             }
-            impl<'a> ::gqlift::wiring::Completed<'a> for Data<'a> {
+            impl<'a> ::gqlift::execution::Completed<'a> for Data<'a> {
                 fn take_errors(&mut self, errors: &mut ::std::vec::Vec<::gqlift::FieldError>, #on_error_parameter: ::gqlift::execution::ErrorBehavior) -> ::gqlift::wiring::output::CompletionStatus {
                     #take_errors
                 }
@@ -403,17 +403,17 @@ impl Emitter<'_, '_> {
         let function = quote! {
             fn __gqlift_work<'a, A: #bounds>(
                 api: &'a A,
-                context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+                context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
                 budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
                 #input_parameter
                 #work_event_parameter
                 storage: &'a mut Storage<A>,
-            ) -> impl ::std::future::Future<Output = ::gqlift::Response<Data<'a>>> + ::std::marker::Send + 'a {
+            ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + ::std::marker::Send + 'a {
                 #selection_binding
                 storage.reset();
                 let Storage { #(#storage_names,)* response, _types: _ } = storage;
                 let response = &*response;
-                let on_error = context.on_error;
+                let on_error = context.options.on_error;
                 let context = context.with_response(response) #attach_operation;
                 let work = #work;
                 ::gqlift::wiring::output::map(work, move |result| ::gqlift::wiring::with_response_policy(result, response, #operation_kind))
@@ -453,12 +453,6 @@ impl Emitter<'_, '_> {
             .is_some_and(|field| subscriptions::shared_models(schema, &field.output().ty()))
             .then(|| quote!(let event = event.map(__gqlift_prepare_value::<A>);));
         let input_argument = self.has_inputs().then(|| quote!(inputs,));
-        let budgeted_docs = if subscription {
-            "Execute one supplied subscription event with an explicit budget, cancelling unfinished event work on exhaustion."
-        } else {
-            "Execute with an operation budget, cancelling at query or mutation-root boundaries."
-        };
-        let execute_budgeted = format_ident!("{execute}_budgeted");
         let work_call = quote!(__gqlift_work::<A>(api, context, budget, #input_argument #event_argument storage));
         let work_call = if self.serial() {
             work_call
@@ -468,33 +462,24 @@ impl Emitter<'_, '_> {
         quote! {
             fn __gqlift_execute<'a, A: #bounds>(
                 api: &'a A,
-                context: ::gqlift::wiring::ResolverContext<'a, A::Request, A::Loaders>,
+                context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
                 budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
                 #input_parameter #event_parameter
                 storage: &'a mut Storage<A>,
-            ) -> impl ::std::future::Future<Output = ::gqlift::Response<Data<'a>>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
+            ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
                 #prepare_event
-                async move { ::gqlift::wiring::drive_with(move || #work_call, context.loaders, context.request).await }
-            }
-            #[doc = #budgeted_docs]
-            pub fn #execute_budgeted<'a, A: #bounds>(
-                api: &'a A,
-                context: impl ::gqlift::wiring::IntoResolverContext<'a, A::Request, A::Loaders>,
-                budget: &'a ::gqlift::execution::ExecutionBudget,
-                #input_parameter #event_parameter
-                storage: &'a mut Storage<A>,
-            ) -> impl ::std::future::Future<Output = ::gqlift::Response<Data<'a>>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
-                let context = context.into_resolver_context();
-                __gqlift_execute(api, context, ::std::option::Option::Some(budget), #input_argument #event_argument storage)
+                let budget = budget.or(context.options.budget);
+                let work = ::gqlift::wiring::drive_with(move || #work_call, context.loaders, context.request);
+                ::gqlift::wiring::retain_budget(budget, work)
             }
             /// Execute with caller-owned model storage and explicit request context.
             pub fn #execute<'a, A: #bounds>(
                 api: &'a A,
-                context: impl ::gqlift::wiring::IntoResolverContext<'a, A::Request, A::Loaders>,
+                context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
                 #input_parameter
                 #event_parameter
                 storage: &'a mut Storage<A>,
-            ) -> impl ::std::future::Future<Output = ::gqlift::Response<Data<'a>>> + Send + 'a
+            ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + Send + 'a
             where A::Request: 'a, A::Loaders: 'a {
                 let context = context.into_resolver_context();
                 __gqlift_execute(api, context, ::std::option::Option::None, #input_argument #event_argument storage)

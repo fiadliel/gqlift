@@ -37,6 +37,19 @@ pub struct ExecutionResult {
     pub vary: crate::Vary,
 }
 
+impl ExecutionResult {
+    /// Pair this execution's metadata with its encoded GraphQL body.
+    #[must_use]
+    pub fn with_body(self, body: Vec<u8>) -> EncodedResponse {
+        EncodedResponse {
+            body,
+            status: self.status,
+            cache_policy: self.cache_policy,
+            vary: self.vary,
+        }
+    }
+}
+
 /// An owned GraphQL JSON response, independent of execution resources.
 #[derive(Clone)]
 pub struct EncodedResponse {

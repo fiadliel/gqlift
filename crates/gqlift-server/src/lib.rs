@@ -163,16 +163,37 @@ impl<S: Definition> Resolved<S> {
         }
     }
 
+    /// Bind variables and return an owned encoded response.
+    /// Use [`Self::run_into`] to append to an existing buffer.
+    ///
+    /// # Errors
+    /// Returns input or encoding failures. Subscriptions require streaming.
+    pub async fn run<'a, A>(
+        &self,
+        api: &A,
+        context: impl gqlift::IntoResolverContext<'a, S::Request, S::Loaders>,
+        variables: &(impl gqlift::input::VariableValues + ?Sized),
+    ) -> Result<operation::EncodedResponse, gqlift::operation::Error>
+    where
+        S: gqlift::schema::Executable<A>,
+        S::Request: 'a,
+        S::Loaders: 'a,
+    {
+        let mut body = Vec::new();
+        let result = self.run_into(api, context, variables, &mut body).await?;
+        Ok(result.with_body(body))
+    }
+
     /// Bind, execute, and encode with a generated schema's concrete dispatch.
     /// Returns the encoder's execution status without inspecting the bytes.
     ///
     /// # Errors
     /// Returns variable-coercion or encoding failures. A runtime plan requires
     /// bindings generated with runtime dispatch enabled.
-    pub async fn execute<'a, A>(
+    pub async fn run_into<'a, A>(
         &self,
         api: &A,
-        context: impl gqlift::wiring::IntoResolverContext<'a, S::Request, S::Loaders>,
+        context: impl gqlift::IntoResolverContext<'a, S::Request, S::Loaders>,
         variables: &(impl gqlift::input::VariableValues + ?Sized),
         output: &mut Vec<u8>,
     ) -> Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>
@@ -187,61 +208,55 @@ impl<S: Definition> Resolved<S> {
         }
         match self {
             Self::Registered(operation) => {
-                S::execute_registered(*operation, api, context, variables, output).await
+                S::run_registered_into(*operation, api, context, variables, output).await
             }
             #[cfg(gqlift_interpreter)]
-            Self::Dynamic(plan) => S::execute_dynamic(api, context, plan, variables, output).await,
+            Self::Dynamic(plan) => S::run_dynamic_into(api, context, plan, variables, output).await,
         }
     }
 
-    /// Bind, execute, and encode with an explicit operation budget.
-    /// Returns the encoder's execution status without inspecting the bytes.
+    /// Bind inputs before creating request resources and return an owned response.
+    /// Use [`Self::run_into_with_context`] to reuse an output buffer.
     ///
     /// # Errors
-    /// Returns variable-coercion or encoding failures. A runtime plan requires
-    /// bindings generated with runtime dispatch enabled.
-    pub async fn execute_budgeted<'a, A>(
+    /// Returns input or encoding failures. Context rejection is encoded as a request error.
+    #[cfg(feature = "operation-directives")]
+    pub async fn run_with_context<A, F>(
         &self,
         api: &A,
-        context: impl gqlift::wiring::IntoResolverContext<'a, S::Request, S::Loaders>,
-        budget: &gqlift::execution::ExecutionBudget,
         variables: &(impl gqlift::input::VariableValues + ?Sized),
-        output: &mut Vec<u8>,
-    ) -> Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>
+        options: gqlift::execution::ExecutionOptions<'_>,
+        context: F,
+    ) -> Result<operation::EncodedResponse, gqlift::operation::Error>
     where
-        S: gqlift::schema::BudgetedExecutable<A>,
-        S::Request: 'a,
-        S::Loaders: 'a,
+        S: gqlift::schema::ContextualExecutable<A>,
+        S::Request: Send,
+        S::Loaders: Send,
+        F: for<'a> FnOnce(
+                S::OperationContext<'a>,
+            )
+                -> gqlift::Result<gqlift::ResolverContext<S::Request, S::Loaders>>
+            + Send,
     {
-        let context = context.into_resolver_context();
-        if self.kind() == operation::Kind::Subscription {
-            return Err(operation::Error::SubscriptionRequiresStream);
-        }
-        match self {
-            Self::Registered(operation) => {
-                S::execute_registered_budgeted(*operation, api, context, budget, variables, output)
-                    .await
-            }
-            #[cfg(gqlift_interpreter)]
-            Self::Dynamic(plan) => {
-                S::execute_dynamic_budgeted(api, context, budget, plan, variables, output).await
-            }
-        }
+        let mut body = Vec::new();
+        let result = self
+            .run_into_with_context(api, variables, options, &mut body, context)
+            .await?;
+        Ok(result.with_body(body))
     }
 
     /// Binds inputs before the context factory constructs request resources from typed
     /// operation directives.
-    /// Executes the operation with the error behavior specified by `on_error`.
+    /// Executes the operation with the supplied options.
     ///
     /// # Errors
     /// Returns binding or encoding failures. Context rejection is an encoded request error.
     #[cfg(feature = "operation-directives")]
-    pub async fn execute_with_context<A, F>(
+    pub async fn run_into_with_context<A, F>(
         &self,
         api: &A,
         variables: &(impl gqlift::input::VariableValues + ?Sized),
-        budget: Option<&gqlift::execution::ExecutionBudget>,
-        on_error: gqlift::execution::ErrorBehavior,
+        options: gqlift::execution::ExecutionOptions<'_>,
         output: &mut Vec<u8>,
         context: F,
     ) -> Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>
@@ -260,17 +275,15 @@ impl<S: Definition> Resolved<S> {
         }
         match self {
             Self::Registered(operation) => {
-                S::execute_registered_with_context(
-                    *operation, api, variables, budget, on_error, output, context,
+                S::run_registered_into_with_context(
+                    *operation, api, variables, options, output, context,
                 )
                 .await
             }
             #[cfg(gqlift_interpreter)]
             Self::Dynamic(plan) => {
-                S::execute_dynamic_with_context(
-                    api, plan, variables, budget, on_error, output, context,
-                )
-                .await
+                S::run_dynamic_into_with_context(api, plan, variables, options, output, context)
+                    .await
             }
         }
     }

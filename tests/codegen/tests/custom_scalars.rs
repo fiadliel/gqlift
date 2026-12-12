@@ -521,7 +521,7 @@ fn invalid_variables_fail_before_resolvers_and_keep_nested_paths() {
         let error = block_on(
             schema::registered::Operation::by_name(name)
                 .unwrap()
-                .execute(
+                .run_into(
                     &Api,
                     &ResolverContext::new(&calls, &()),
                     &variables,

@@ -115,7 +115,7 @@ pub mod telemetry;
 mod telemetry_macros;
 mod vary;
 
-pub use context::ResolverContext;
+pub use context::{BorrowedResolverContext, IntoResolverContext, ResolverContext};
 pub use disclosure::ErrorDisclosure;
 pub use error::{
     ExtensionValue, FieldError, IntoResolverError, Location, ResolverError, ResolverErrorBuilder,
@@ -176,7 +176,8 @@ impl PartialEq<&str> for PathSegment {
 
 /// A completed response retaining borrowed scalar data, or a request policy error.
 #[derive(Debug)]
-pub struct Response<D> {
+pub struct Response<'budget, D> {
+    budget: Option<&'budget execution::ExecutionBudget>,
     outcome: ResponseOutcome<D>,
     cache_policy: CachePolicy,
     vary: Vary,
@@ -193,7 +194,7 @@ enum ResponseOutcome<D> {
     Aborted(Vec<FieldError>),
 }
 
-impl<D> Response<D> {
+impl<D> Response<'_, D> {
     /// Request header dependencies captured from this execution.
     #[must_use]
     pub fn vary(&self) -> &Vary {
@@ -218,7 +219,7 @@ impl<D> Response<D> {
     }
 }
 
-impl<'a, D: wiring::Completed<'a>> Response<D> {
+impl<'a, D: execution::Completed<'a>> Response<'_, D> {
     /// A request policy failure that prevented resolver execution, if any.
     pub fn request_error(&self) -> Option<&ResolverError> {
         match &self.outcome {
@@ -239,6 +240,8 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
 
     /// Appends the GraphQL response to a caller-owned buffer.
     ///
+    /// Responses from budgeted execution enforce the original response-byte
+    /// limit here, including when execution was rejected or cancelled.
     /// Encoding reads borrowed data directly without building a JSON object tree.
     /// Returns the execution status and its immutable response policy.
     ///
@@ -254,6 +257,7 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
     /// Appends the GraphQL response to a caller-owned buffer while enforcing an
     /// optional `max_response_bytes` execution budget incrementally during encoding.
     ///
+    /// An execution budget already attached to this response takes precedence.
     /// When the response exceeds `max_response_bytes`, any partial bytes written by
     /// this call are discarded and replaced with a `data: null` `execution_limit`
     /// error (`resource = "response_bytes"`), with `CachePolicy::NoStore`.
@@ -266,6 +270,7 @@ impl<'a, D: wiring::Completed<'a>> Response<D> {
         budget: Option<&execution::ExecutionBudget>,
         output: &mut Vec<u8>,
     ) -> std::result::Result<operation::ExecutionResult, serde_json::Error> {
+        let budget = self.budget.or(budget);
         let start = output.len();
         let encoded = {
             let mut buffer = match budget {

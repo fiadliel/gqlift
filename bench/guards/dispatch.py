@@ -68,7 +68,7 @@ fn throughput() {
             timed(&api, selected, expected, |bytes| {
                 if path == "registered-budgeted" {
                     let budget = gqlift::execution::ExecutionBudget::new(gqlift::execution::ExecutionLimits::default());
-                    encode!(schema::operations::$operation::execute_budgeted(&api, &context, &budget, &mut storage), bytes);
+                    encode!(schema::operations::$operation::execute(&api, context.with_budget(&budget), &mut storage), bytes);
                 } else {
                     encode!(schema::operations::$operation::execute(&api, &context, &mut storage), bytes);
                 }
@@ -88,7 +88,7 @@ fn throughput() {
             timed(&api, selected, expected, |bytes| {
                 if path == "interpreted-budgeted" {
                     let budget = gqlift::execution::ExecutionBudget::new(gqlift::execution::ExecutionLimits::default());
-                    encode!(schema::dynamic::execute_budgeted(&api, &context, &budget, &inputs, &mut storage), bytes);
+                    encode!(schema::dynamic::execute(&api, context.with_budget(&budget), &inputs, &mut storage), bytes);
                 } else {
                     encode!(schema::dynamic::execute(&api, &context, &inputs, &mut storage), bytes);
                 }

@@ -361,10 +361,9 @@ fn benchmark_budgeted(
             let budget = gqlift::execution::ExecutionBudget::new(Default::default());
             {
                 let response =
-                    futures::executor::block_on(schema::operations::$operation::execute_budgeted(
+                    futures::executor::block_on(schema::operations::$operation::execute(
                         api,
-                        &context,
-                        &budget,
+                        context.with_budget(&budget),
                         &inputs,
                         &mut storage,
                     ));
@@ -378,10 +377,9 @@ fn benchmark_budgeted(
             measure(warmup, sample, expected, |bytes| {
                 let budget = gqlift::execution::ExecutionBudget::new(Default::default());
                 let response =
-                    futures::executor::block_on(schema::operations::$operation::execute_budgeted(
+                    futures::executor::block_on(schema::operations::$operation::execute(
                         black_box(api),
-                        black_box(&context),
-                        black_box(&budget),
+                        black_box(context.with_budget(&budget)),
                         &inputs,
                         &mut storage,
                     ));
@@ -429,10 +427,9 @@ fn benchmark_dynamic_budgeted(
     let context = gqlift::ResolverContext::new(audit, &());
     let budget = gqlift::execution::ExecutionBudget::new(Default::default());
     let mut bytes = Vec::new();
-    futures::executor::block_on(schema::dynamic::execute_budgeted(
+    futures::executor::block_on(schema::dynamic::execute(
         api,
-        &context,
-        &budget,
+        context.with_budget(&budget),
         &inputs,
         &mut storage,
     ))
@@ -443,10 +440,9 @@ fn benchmark_dynamic_budgeted(
     let context = gqlift::ResolverContext::new(request, &());
     measure(warmup, sample, expected, |bytes| {
         let budget = gqlift::execution::ExecutionBudget::new(Default::default());
-        let response = futures::executor::block_on(schema::dynamic::execute_budgeted(
+        let response = futures::executor::block_on(schema::dynamic::execute(
             black_box(api),
-            black_box(&context),
-            black_box(&budget),
+            black_box(context.with_budget(&budget)),
             &inputs,
             &mut storage,
         ));

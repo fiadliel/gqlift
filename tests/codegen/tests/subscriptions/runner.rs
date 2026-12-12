@@ -262,7 +262,7 @@ fn encoding_failure_releases_models_and_terminates_the_runner() {
         fn prepare((): ()) {}
         async fn execute(
             &mut self,
-            _: gqlift::wiring::ResolverContext<'_, (), ()>,
+            _: gqlift::BorrowedResolverContext<'_, (), ()>,
             _: &gqlift::Result<()>,
             _: Option<&gqlift::execution::ExecutionBudget>,
         ) -> Result<gqlift::subscription::EncodedResponse, gqlift::subscription::Error> {
