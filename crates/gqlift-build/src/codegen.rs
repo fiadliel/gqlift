@@ -37,6 +37,7 @@ pub(crate) use types::required_output_name;
 use std::collections::{BTreeMap, BTreeSet};
 
 use apollo_compiler::{ExecutableDocument, Node, Schema, ast::Type};
+pub(crate) use names::is_rust_identifier;
 use names::{method, model, object_trait};
 use output::{Output, ParentCardinality};
 use proc_macro2::{Ident, TokenStream};

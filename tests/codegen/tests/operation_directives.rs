@@ -496,7 +496,7 @@ fn nested_resolvers_and_subscription_events_retain_operation_directives() {
                     Some("Rows"),
                 )
                 .unwrap();
-            block_on(schema::dynamic::subscribe_with_context(
+            block_on(schema::dynamic::stream_with_context(
                 &Api,
                 &plan,
                 &json!({}),

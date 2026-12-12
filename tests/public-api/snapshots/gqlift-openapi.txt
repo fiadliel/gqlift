@@ -1,0 +1,276 @@
+pub mod gqlift_openapi
+pub use gqlift_openapi::Branch
+pub use gqlift_openapi::ContractError
+pub use gqlift_openapi::EncodedEndpoint
+pub use gqlift_openapi::ExecutionError
+pub use gqlift_openapi::Method
+pub use gqlift_openapi::OperationKind
+pub use gqlift_openapi::Projection
+pub use gqlift_openapi::Response
+pub use gqlift_openapi::ResponseBody
+pub use gqlift_openapi::ScalarContract
+pub use gqlift_openapi::StreamFormat
+pub use gqlift_openapi::TextEncoding
+pub use gqlift_openapi::TextRepresentation
+pub enum gqlift_openapi::Binding<'a>
+pub gqlift_openapi::Binding::Body
+pub gqlift_openapi::Binding::Body::name: &'a str
+pub gqlift_openapi::Binding::Body::variable: &'a str
+pub gqlift_openapi::Binding::Path
+pub gqlift_openapi::Binding::Path::name: &'a str
+pub gqlift_openapi::Binding::Path::variable: &'a str
+pub gqlift_openapi::Binding::Query
+pub gqlift_openapi::Binding::Query::name: &'a str
+pub gqlift_openapi::Binding::Query::variable: &'a str
+pub gqlift_openapi::Binding::QueryJson
+pub gqlift_openapi::Binding::QueryJson::name: &'a str
+pub gqlift_openapi::Binding::QueryJson::variable: &'a str
+impl<'a> core::clone::Clone for gqlift_openapi::Binding<'a>
+pub fn gqlift_openapi::Binding<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for gqlift_openapi::Binding<'a>
+#[non_exhaustive] pub enum gqlift_openapi::EndpointErrorDetails
+pub gqlift_openapi::EndpointErrorDetails::ClientErrors
+pub gqlift_openapi::EndpointErrorDetails::None
+pub gqlift_openapi::EndpointErrorDetails::Public
+impl core::clone::Clone for gqlift_openapi::EndpointErrorDetails
+pub fn gqlift_openapi::EndpointErrorDetails::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_openapi::EndpointErrorDetails
+impl core::cmp::PartialEq for gqlift_openapi::EndpointErrorDetails
+pub fn gqlift_openapi::EndpointErrorDetails::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_openapi::EndpointErrorDetails
+pub fn gqlift_openapi::EndpointErrorDetails::default() -> Self
+impl core::fmt::Debug for gqlift_openapi::EndpointErrorDetails
+pub fn gqlift_openapi::EndpointErrorDetails::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_openapi::EndpointErrorDetails
+impl core::marker::StructuralPartialEq for gqlift_openapi::EndpointErrorDetails
+#[non_exhaustive] pub enum gqlift_openapi::EndpointErrorFormat
+pub gqlift_openapi::EndpointErrorFormat::ProblemDetails
+pub gqlift_openapi::EndpointErrorFormat::StatusOnly
+impl core::clone::Clone for gqlift_openapi::EndpointErrorFormat
+pub fn gqlift_openapi::EndpointErrorFormat::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_openapi::EndpointErrorFormat
+impl core::cmp::PartialEq for gqlift_openapi::EndpointErrorFormat
+pub fn gqlift_openapi::EndpointErrorFormat::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_openapi::EndpointErrorFormat
+pub fn gqlift_openapi::EndpointErrorFormat::default() -> Self
+impl core::fmt::Debug for gqlift_openapi::EndpointErrorFormat
+pub fn gqlift_openapi::EndpointErrorFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_openapi::EndpointErrorFormat
+impl core::marker::StructuralPartialEq for gqlift_openapi::EndpointErrorFormat
+#[non_exhaustive] pub enum gqlift_openapi::Error
+pub gqlift_openapi::Error::BranchRequiresProjection
+pub gqlift_openapi::Error::BranchResponseSelection
+pub gqlift_openapi::Error::Contract
+pub gqlift_openapi::Error::Contract::source: gqlift_http_contract::Error
+pub gqlift_openapi::Error::Description
+pub gqlift_openapi::Error::Description::message: alloc::string::String
+pub gqlift_openapi::Error::MissingBranch
+pub gqlift_openapi::Error::MissingBranch::type_name: alloc::string::String
+pub gqlift_openapi::Error::MissingBranchTypename
+pub gqlift_openapi::Error::MissingResponseHeader
+pub gqlift_openapi::Error::MissingResponseHeader::name: alloc::string::String
+pub gqlift_openapi::Error::MissingResponseHeader::status: u16
+pub gqlift_openapi::Error::OnNullRequiresNullableProjection
+pub gqlift_openapi::Error::ResponseOverride
+pub gqlift_openapi::Error::ResponseOverride::status: alloc::string::String
+pub gqlift_openapi::Error::ResponseSelection
+pub gqlift_openapi::Error::UndeclaredResponse
+pub gqlift_openapi::Error::UndeclaredResponse::status: u16
+pub gqlift_openapi::Error::UnknownBranch
+pub gqlift_openapi::Error::UnknownBranch::type_name: alloc::string::String
+pub gqlift_openapi::Error::UnknownErrorCode
+pub gqlift_openapi::Error::UnknownErrorCode::code: alloc::string::String
+impl core::convert::From<gqlift_http_contract::Error> for gqlift_openapi::Error where gqlift_http_contract::Error: core::convert::Into<gqlift_http_contract::Error>
+pub fn gqlift_openapi::Error::from(gqlift_http_contract::Error) -> Self
+impl core::error::Error for gqlift_openapi::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_openapi::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_openapi::Error
+pub fn gqlift_openapi::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_openapi::Error
+pub fn gqlift_openapi::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_openapi::Error
+pub fn gqlift_openapi::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift_openapi::ParameterPairs<'a>
+pub gqlift_openapi::ParameterPairs::Borrowed(&'a [(&'a str, &'a str)])
+pub gqlift_openapi::ParameterPairs::Strings(&'a [(compact_str::CompactString, compact_str::CompactString)])
+impl core::default::Default for gqlift_openapi::ParameterPairs<'_>
+pub fn gqlift_openapi::ParameterPairs<'_>::default() -> Self
+impl<'a, const N: usize> core::convert::From<&'a [(&'a str, &'a str); N]> for gqlift_openapi::ParameterPairs<'a>
+pub fn gqlift_openapi::ParameterPairs<'a>::from(&'a [(&'a str, &'a str); N]) -> Self
+impl<'a> core::clone::Clone for gqlift_openapi::ParameterPairs<'a>
+pub fn gqlift_openapi::ParameterPairs<'a>::clone(&self) -> Self
+impl<'a> core::convert::From<&'a [(&'a str, &'a str)]> for gqlift_openapi::ParameterPairs<'a>
+pub fn gqlift_openapi::ParameterPairs<'a>::from(&'a [(&'a str, &'a str)]) -> Self
+impl<'a> core::convert::From<&'a [(compact_str::CompactString, compact_str::CompactString)]> for gqlift_openapi::ParameterPairs<'a>
+pub fn gqlift_openapi::ParameterPairs<'a>::from(&'a [(compact_str::CompactString, compact_str::CompactString)]) -> Self
+impl<'a> core::convert::From<&'a alloc::vec::Vec<(&'a str, &'a str)>> for gqlift_openapi::ParameterPairs<'a>
+pub fn gqlift_openapi::ParameterPairs<'a>::from(&'a alloc::vec::Vec<(&'a str, &'a str)>) -> Self
+impl<'a> core::marker::Copy for gqlift_openapi::ParameterPairs<'a>
+pub enum gqlift_openapi::StreamError
+pub gqlift_openapi::StreamError::Contract
+pub gqlift_openapi::StreamError::Contract::source: gqlift_openapi::Error
+pub gqlift_openapi::StreamError::Subscription
+pub gqlift_openapi::StreamError::Subscription::source: gqlift::subscription::Error
+impl core::error::Error for gqlift_openapi::StreamError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_openapi::StreamError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_openapi::StreamError
+pub fn gqlift_openapi::StreamError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_openapi::StreamError
+pub fn gqlift_openapi::StreamError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_openapi::StreamError
+pub fn gqlift_openapi::StreamError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift_openapi::Decoded<'a, O: gqlift::contract::OperationType>
+impl<O: gqlift::contract::OperationType> core::fmt::Debug for gqlift_openapi::Decoded<'_, O>
+pub fn gqlift_openapi::Decoded<'_, O>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::Document
+impl gqlift_openapi::Document
+pub fn gqlift_openapi::Document::component(&mut self, &str, serde_json::value::Value) -> core::result::Result<&mut Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::description(&mut self, &str) -> &mut Self
+pub fn gqlift_openapi::Document::has_routes(&self) -> bool
+pub fn gqlift_openapi::Document::into_json(self) -> core::result::Result<serde_json::value::Value, gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::new(&str, &str) -> Self
+pub fn gqlift_openapi::Document::response_component(&mut self, &str, serde_json::value::Value) -> core::result::Result<&mut Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::route<O: gqlift::contract::OperationType>(&mut self, gqlift_http_contract::Method, &str, &gqlift_openapi::Endpoint<O>, gqlift_openapi::EndpointMetadata) -> core::result::Result<(), gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::route_stream<O: gqlift::contract::OperationType>(&mut self, gqlift_http_contract::Method, &str, &gqlift_openapi::Endpoint<O>, &serde_json::value::Value, gqlift_openapi::EndpointMetadata) -> core::result::Result<(), gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::security(&mut self, &[alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>]) -> core::result::Result<&mut Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::security_scheme(&mut self, &str, serde_json::value::Value) -> core::result::Result<&mut Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Document::server(&mut self, &str) -> &mut Self
+pub fn gqlift_openapi::Document::tag(&mut self, &str, &str) -> &mut Self
+impl core::clone::Clone for gqlift_openapi::Document
+pub fn gqlift_openapi::Document::clone(&self) -> Self
+pub struct gqlift_openapi::Endpoint<O: gqlift::contract::OperationType>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::bind<'a>(&'a self, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, core::option::Option<&'a dyn gqlift::input::value::VariableValues>) -> core::result::Result<gqlift_openapi::Variables<'a, O>, gqlift::input::error::InputError>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::branch(self, impl core::convert::Into<alloc::string::String>, gqlift_http_contract::Response) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::branches(&self) -> &[gqlift_http_contract::Branch]
+pub fn gqlift_openapi::Endpoint<O>::encode<'a, D: gqlift::contract::ResponseFields<Op = O> + gqlift::wiring::Completed<'a>>(&self, &gqlift::Response<'_, D>, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), gqlift::contract::ProjectionError>
+pub fn gqlift_openapi::Endpoint<O>::execute<'a, A>(&self, &'a A, impl gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute<A>>::Request, <O as gqlift::contract::Execute<A>>::Loaders>, &'a gqlift_openapi::Decoded<'a, O>, &'a mut <O as gqlift::contract::Execute<A>>::Storage) -> impl core::future::future::Future<Output = gqlift::Response<'a, <O as gqlift::contract::Execute<A>>::Data>> + core::marker::Send + 'a where O: gqlift::contract::Execute<A>, A: 'a, <O as gqlift::contract::Execute<A>>::Request: 'a, <O as gqlift::contract::Execute<A>>::Loaders: 'a, <O as gqlift::contract::Execute<A>>::Storage: 'a
+pub fn gqlift_openapi::Endpoint<O>::has_body(&self) -> bool
+pub fn gqlift_openapi::Endpoint<O>::method(&self) -> core::option::Option<gqlift_http_contract::Method>
+pub fn gqlift_openapi::Endpoint<O>::new(&str, &[gqlift_openapi::Binding<'_>]) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::on_null(&self) -> core::option::Option<&gqlift_http_contract::Response>
+pub fn gqlift_openapi::Endpoint<O>::path(&self) -> &str
+pub fn gqlift_openapi::Endpoint<O>::project(self, &str) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::reserves_response_status(&self, &str) -> bool
+pub fn gqlift_openapi::Endpoint<O>::responses(&self) -> &[gqlift_http_contract::Response]
+pub fn gqlift_openapi::Endpoint<O>::stream_format(&self) -> core::option::Option<gqlift_http_contract::StreamFormat>
+pub fn gqlift_openapi::Endpoint<O>::validate_http(&self) -> core::result::Result<(), gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::with_branches(self, alloc::vec::Vec<gqlift_http_contract::Branch>) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::with_method(self, gqlift_http_contract::Method) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::with_on_null(self, gqlift_http_contract::Response) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::with_request_headers(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::Endpoint<O>::with_responses(self, alloc::vec::Vec<gqlift_http_contract::Response>) -> core::result::Result<Self, gqlift_openapi::Error>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::has_automatic_response(&self) -> bool
+pub fn gqlift_openapi::Endpoint<O>::with_conditional_get(self) -> Self
+pub fn gqlift_openapi::Endpoint<O>::with_vary(self, &[&str]) -> core::result::Result<Self, gqlift_openapi::Error>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::input_diagnostic(&self, &gqlift::input::error::InputError) -> gqlift_openapi::InputDiagnostic
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::respond<'f1, 'f2>(&'f1 self, gqlift_openapi::EndpointOutput) -> gqlift_openapi::response::EndpointRespondBuilder<'f1, 'f2, O>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
+pub fn gqlift_openapi::Endpoint<O>::run<'a, A: core::marker::Sync + 'a, I1>(&'a self, &'a A, I1) -> gqlift_openapi::execution::EndpointRunBuilder<'a, O, A, I1> where O: gqlift::contract::Execute<A>, <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a, I1: gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a
+pub fn gqlift_openapi::Endpoint<O>::run_into<'a, A: core::marker::Sync + 'a, I1>(&'a self, &'a A, I1, &'a mut alloc::vec::Vec<u8>) -> gqlift_openapi::execution::EndpointRunIntoBuilder<'a, O, A, I1> where O: gqlift::contract::Execute<A>, <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a, I1: gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a
+pub fn gqlift_openapi::Endpoint<O>::run_with_context<'a, A: core::marker::Sync + 'a, F>(&'a self, &'a A, F) -> gqlift_openapi::execution::EndpointRunWithContextBuilder<'a, O, A, F> where O: gqlift::contract::ContextualExecute<A>, <O as gqlift::contract::Execute>::Request: core::marker::Send + 'a, <O as gqlift::contract::Execute>::Loaders: core::marker::Send + 'a, F: for<'input> core::ops::function::FnOnce(<O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>> + core::marker::Send + 'a
+pub fn gqlift_openapi::Endpoint<O>::stream<'f1, 'f2, 'f3, 'f4, 'f5, A: core::marker::Sync, F, Fut, S, SendFut>(&'f1 self, &'f2 A, F, S) -> gqlift_openapi::execution::EndpointStreamBuilder<'f1, 'f2, 'f3, 'f4, 'f5, O, A, F, Fut, S, SendFut> where O: gqlift::contract::Subscribe<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<O as gqlift::contract::Subscribe>::Request, <O as gqlift::contract::Subscribe>::Loaders)>> + core::marker::Send, S: core::ops::function::FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub fn gqlift_openapi::Endpoint<O>::stream_headers(&self) -> core::result::Result<http::header::map::HeaderMap, gqlift_openapi::Error>
+pub struct gqlift_openapi::EndpointErrorPolicy
+impl gqlift_openapi::EndpointErrorPolicy
+pub fn gqlift_openapi::EndpointErrorPolicy::builder() -> gqlift_openapi::problem::EndpointErrorPolicyBuilder
+pub fn gqlift_openapi::EndpointErrorPolicy::format(&self) -> gqlift_openapi::EndpointErrorFormat
+pub fn gqlift_openapi::EndpointErrorPolicy::include_not_acceptable(&self, &mut gqlift_openapi::Document, &mut serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> core::result::Result<(), gqlift_openapi::Error>
+pub fn gqlift_openapi::EndpointErrorPolicy::problem_for_code(&self, &str) -> core::option::Option<&gqlift_openapi::EndpointProblem>
+pub fn gqlift_openapi::EndpointErrorPolicy::responses<'f1, 'f2, 'f3, 'f4, 'f5>(&'f1 self, &'f2 mut gqlift_openapi::Document) -> gqlift_openapi::problem::EndpointErrorPolicyResponsesBuilder<'f1, 'f2, 'f3, 'f4, 'f5>
+pub fn gqlift_openapi::EndpointErrorPolicy::select_field_errors(&self, &[gqlift::error::FieldError]) -> core::option::Option<&gqlift_openapi::EndpointProblem>
+pub fn gqlift_openapi::EndpointErrorPolicy::select_resolver_error(&self, &gqlift::error::ResolverError) -> core::option::Option<&gqlift_openapi::EndpointProblem>
+pub fn gqlift_openapi::EndpointErrorPolicy::stream_problem_schema(&self, &mut gqlift_openapi::Document) -> core::result::Result<serde_json::value::Value, gqlift_openapi::Error>
+pub fn gqlift_openapi::EndpointErrorPolicy::stream_problem_schema_for<'a>(&self, &mut gqlift_openapi::Document, &str, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> core::result::Result<serde_json::value::Value, gqlift_openapi::Error>
+impl core::clone::Clone for gqlift_openapi::EndpointErrorPolicy
+pub fn gqlift_openapi::EndpointErrorPolicy::clone(&self) -> Self
+impl core::default::Default for gqlift_openapi::EndpointErrorPolicy
+pub fn gqlift_openapi::EndpointErrorPolicy::default() -> Self
+impl core::fmt::Debug for gqlift_openapi::EndpointErrorPolicy
+pub fn gqlift_openapi::EndpointErrorPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::EndpointMetadata
+pub gqlift_openapi::EndpointMetadata::deprecated: bool
+pub gqlift_openapi::EndpointMetadata::description: core::option::Option<alloc::string::String>
+pub gqlift_openapi::EndpointMetadata::request_examples: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub gqlift_openapi::EndpointMetadata::responses: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub gqlift_openapi::EndpointMetadata::security: core::option::Option<gqlift_openapi::SecurityRequirements>
+pub gqlift_openapi::EndpointMetadata::summary: core::option::Option<alloc::string::String>
+pub gqlift_openapi::EndpointMetadata::tags: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for gqlift_openapi::EndpointMetadata
+pub fn gqlift_openapi::EndpointMetadata::clone(&self) -> Self
+impl core::default::Default for gqlift_openapi::EndpointMetadata
+pub fn gqlift_openapi::EndpointMetadata::default() -> Self
+impl core::fmt::Debug for gqlift_openapi::EndpointMetadata
+pub fn gqlift_openapi::EndpointMetadata::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::EndpointOutput
+pub gqlift_openapi::EndpointOutput::body: alloc::vec::Vec<u8>
+pub gqlift_openapi::EndpointOutput::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_openapi::EndpointOutput::fields: gqlift::contract::ResponseFieldValues
+pub gqlift_openapi::EndpointOutput::is_null: bool
+pub gqlift_openapi::EndpointOutput::typename: core::option::Option<&'static str>
+pub gqlift_openapi::EndpointOutput::vary: gqlift::vary::Vary
+impl core::clone::Clone for gqlift_openapi::EndpointOutput
+pub fn gqlift_openapi::EndpointOutput::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_openapi::EndpointOutput
+pub fn gqlift_openapi::EndpointOutput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::EndpointPolicyError(_)
+impl core::error::Error for gqlift_openapi::EndpointPolicyError
+impl core::fmt::Debug for gqlift_openapi::EndpointPolicyError
+pub fn gqlift_openapi::EndpointPolicyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_openapi::EndpointPolicyError
+pub fn gqlift_openapi::EndpointPolicyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::EndpointProblem(_)
+impl gqlift_openapi::EndpointProblem
+pub fn gqlift_openapi::EndpointProblem::body(&self) -> serde_json::value::Value
+pub fn gqlift_openapi::EndpointProblem::builder() -> gqlift_openapi::problem::EndpointProblemBuilder
+pub fn gqlift_openapi::EndpointProblem::default_for(http::status::StatusCode) -> Self
+pub fn gqlift_openapi::EndpointProblem::detail(&self) -> core::option::Option<&str>
+pub fn gqlift_openapi::EndpointProblem::includes_errors(&self) -> bool
+pub fn gqlift_openapi::EndpointProblem::schema_with_codes(&self, core::option::Option<&[&str]>) -> serde_json::value::Value
+pub fn gqlift_openapi::EndpointProblem::status(&self) -> http::status::StatusCode
+pub fn gqlift_openapi::EndpointProblem::title(&self) -> &str
+pub fn gqlift_openapi::EndpointProblem::type_uri(&self) -> &str
+impl core::clone::Clone for gqlift_openapi::EndpointProblem
+pub fn gqlift_openapi::EndpointProblem::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_openapi::EndpointProblem
+impl core::cmp::PartialEq for gqlift_openapi::EndpointProblem
+pub fn gqlift_openapi::EndpointProblem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_openapi::EndpointProblem
+pub fn gqlift_openapi::EndpointProblem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_openapi::EndpointProblem
+pub struct gqlift_openapi::InputDiagnostic
+pub gqlift_openapi::InputDiagnostic::code: &'static str
+pub gqlift_openapi::InputDiagnostic::detail: alloc::string::String
+pub gqlift_openapi::InputDiagnostic::path: alloc::vec::Vec<gqlift::PathSegment>
+impl core::fmt::Debug for gqlift_openapi::InputDiagnostic
+pub fn gqlift_openapi::InputDiagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::OperationSchema
+pub gqlift_openapi::OperationSchema::data: serde_json::value::Value
+pub gqlift_openapi::OperationSchema::variables: serde_json::value::Value
+impl gqlift_openapi::OperationSchema
+pub fn gqlift_openapi::OperationSchema::new(&'static gqlift::contract::Operation) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::OperationSchema::with_projection(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>) -> core::result::Result<Self, gqlift_openapi::Error>
+pub struct gqlift_openapi::ResponseOutput
+impl gqlift_openapi::ResponseOutput
+pub fn gqlift_openapi::ResponseOutput::body(&self) -> &[u8]
+pub fn gqlift_openapi::ResponseOutput::cache_policy(&self) -> gqlift::response_policy::CachePolicy
+pub fn gqlift_openapi::ResponseOutput::headers(&self) -> &http::header::map::HeaderMap
+pub fn gqlift_openapi::ResponseOutput::into_parts(self) -> (http::status::StatusCode, http::header::map::HeaderMap, alloc::vec::Vec<u8>, gqlift::response_policy::CachePolicy)
+pub fn gqlift_openapi::ResponseOutput::status(&self) -> http::status::StatusCode
+impl core::fmt::Debug for gqlift_openapi::ResponseOutput
+pub fn gqlift_openapi::ResponseOutput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::Variables<'a, O: gqlift::contract::OperationType>
+impl<O: gqlift::contract::OperationType> gqlift_openapi::Variables<'_, O>
+pub fn gqlift_openapi::Variables<'_, O>::decode(&self) -> core::result::Result<gqlift_openapi::Decoded<'_, O>, gqlift::input::error::InputError>
+pub const gqlift_openapi::DEFAULT_ERROR_STATUSES: [http::status::StatusCode; 7]
+pub const gqlift_openapi::INPUT_ERROR_CODES: &[&str]
+pub const gqlift_openapi::STREAM_ERROR_STATUSES: [http::status::StatusCode; 2]
+pub fn gqlift_openapi::input_error_status(&str) -> http::status::StatusCode
+pub const fn gqlift_openapi::method_allows(gqlift_http_contract::Method, gqlift::operation::Kind) -> bool
+pub const fn gqlift_openapi::operation_kind(gqlift::operation::Kind) -> gqlift_http_contract::OperationKind
+pub fn gqlift_openapi::status_reason(http::status::StatusCode) -> &'static str
+pub type gqlift_openapi::SecurityRequirements = alloc::vec::Vec<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>>

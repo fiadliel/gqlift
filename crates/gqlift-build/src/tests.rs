@@ -79,12 +79,17 @@ fn endpoint_declarations_validate_operation_and_variable_names() {
         endpoint_kind(generate(&[endpoint.clone(), endpoint.clone()]).unwrap_err()),
         EndpointErrorKind::DuplicateConstructorName
     );
-    let mut invalid = endpoint;
-    invalid.name = "not-a-function".into();
-    assert_matches!(
-        endpoint_kind(generate(&[invalid]).unwrap_err()),
-        EndpointErrorKind::InvalidConstructorName
-    );
+    for name in ["not-a-function", "gen"] {
+        let mut invalid = endpoint.clone();
+        invalid.name = name.into();
+        assert_matches!(
+            endpoint_kind(generate(&[invalid]).unwrap_err()),
+            EndpointErrorKind::InvalidConstructorName
+        );
+    }
+    let mut escaped = endpoint;
+    escaped.name = "r#gen".into();
+    assert!(generate(&[escaped]).unwrap().contains("pub fn r#gen()"));
 }
 
 #[test]
@@ -1604,7 +1609,7 @@ fn operation_directives_are_opt_in_and_change_the_shared_schema_contract() {
         "OperationData",
         "ContextualExecutable",
         "run_with_context",
-        "subscribe_with_context",
+        "stream_with_context",
         "decode_policy",
     ] {
         assert!(

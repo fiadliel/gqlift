@@ -315,15 +315,14 @@ where
 - `into_router()` encodes `/openapi.json` once (override with `.openapi_path`).
 - All registrations on the same path share one `405` fallback with a combined
   `Allow` header (`GET` automatically includes `HEAD`).
-- A more local `Extension<RouteOptions>` replaces the entire configuration;
-  clone existing options before overriding a single field:
+- A more local `Extension<RouteOptions>` replaces the entire configuration.
+  Derive local options from the router’s options to retain its endpoint error policy.
 
 ```rust,no_run
 # use std::time::Duration;
 # use gqlift_axum::RouteOptions;
 # let options = RouteOptions::builder().allow_registered_names(true).build();
-let mut faster = options.clone();
-faster.timeout = Some(Duration::from_secs(2));
+let faster = options.clone().with_timeout(Duration::from_secs(2));
 // Attach `Extension(faster)` to the route with the shorter timeout.
 ```
 

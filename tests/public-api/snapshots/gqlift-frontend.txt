@@ -1,0 +1,75 @@
+pub mod gqlift_frontend
+pub mod gqlift_frontend::collect
+pub struct gqlift_frontend::collect::CollectedField
+pub gqlift_frontend::collect::CollectedField::children: alloc::vec::Vec<gqlift_frontend::collect::ConditionalSet>
+pub gqlift_frontend::collect::CollectedField::field: apollo_compiler::node::Node<apollo_compiler::executable::Field>
+pub gqlift_frontend::collect::CollectedField::locations: alloc::vec::Vec<gqlift_frontend::Location>
+pub gqlift_frontend::collect::CollectedField::occurrences: alloc::vec::Vec<gqlift_frontend::collect::Occurrence>
+pub struct gqlift_frontend::collect::ConditionalSet
+pub gqlift_frontend::collect::ConditionalSet::guard: gqlift_frontend::collect::Guard
+pub gqlift_frontend::collect::ConditionalSet::set: apollo_compiler::executable::SelectionSet
+impl gqlift_frontend::collect::ConditionalSet
+pub fn gqlift_frontend::collect::ConditionalSet::root(&apollo_compiler::executable::SelectionSet) -> Self
+impl core::clone::Clone for gqlift_frontend::collect::ConditionalSet
+pub fn gqlift_frontend::collect::ConditionalSet::clone(&self) -> Self
+pub struct gqlift_frontend::collect::Guard
+pub gqlift_frontend::collect::Guard::never: bool
+pub gqlift_frontend::collect::Guard::tests: alloc::vec::Vec<gqlift_frontend::collect::Test>
+impl core::clone::Clone for gqlift_frontend::collect::Guard
+pub fn gqlift_frontend::collect::Guard::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_frontend::collect::Guard
+impl core::cmp::PartialEq for gqlift_frontend::collect::Guard
+pub fn gqlift_frontend::collect::Guard::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_frontend::collect::Guard
+pub fn gqlift_frontend::collect::Guard::default() -> Self
+impl core::fmt::Debug for gqlift_frontend::collect::Guard
+pub fn gqlift_frontend::collect::Guard::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for gqlift_frontend::collect::Guard
+pub fn gqlift_frontend::collect::Guard::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for gqlift_frontend::collect::Guard
+pub struct gqlift_frontend::collect::Occurrence
+pub gqlift_frontend::collect::Occurrence::guard: gqlift_frontend::collect::Guard
+pub gqlift_frontend::collect::Occurrence::location: core::option::Option<gqlift_frontend::Location>
+pub gqlift_frontend::collect::Occurrence::position: usize
+pub struct gqlift_frontend::collect::Test
+pub gqlift_frontend::collect::Test::expected: bool
+pub gqlift_frontend::collect::Test::variable: alloc::string::String
+impl core::clone::Clone for gqlift_frontend::collect::Test
+pub fn gqlift_frontend::collect::Test::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_frontend::collect::Test
+impl core::cmp::PartialEq for gqlift_frontend::collect::Test
+pub fn gqlift_frontend::collect::Test::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_frontend::collect::Test
+pub fn gqlift_frontend::collect::Test::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for gqlift_frontend::collect::Test
+pub fn gqlift_frontend::collect::Test::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for gqlift_frontend::collect::Test
+pub fn gqlift_frontend::collect::concrete_types(&apollo_compiler::schema::Schema, &str) -> alloc::vec::Vec<alloc::string::String>
+pub fn gqlift_frontend::collect::condition_variables(&apollo_compiler::executable::ExecutableDocument, &apollo_compiler::executable::SelectionSet) -> alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub fn gqlift_frontend::collect::fields(&apollo_compiler::schema::Schema, &apollo_compiler::executable::ExecutableDocument, &[gqlift_frontend::collect::ConditionalSet], &str) -> core::result::Result<alloc::vec::Vec<gqlift_frontend::collect::CollectedField>, gqlift_frontend::Error>
+pub enum gqlift_frontend::Error
+pub gqlift_frontend::Error::Unsupported
+pub gqlift_frontend::Error::Unsupported::feature: alloc::string::String
+impl core::error::Error for gqlift_frontend::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_frontend::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_frontend::Error
+pub fn gqlift_frontend::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_frontend::Error
+pub fn gqlift_frontend::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_frontend::Error
+pub fn gqlift_frontend::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift_frontend::Location
+pub gqlift_frontend::Location::column: usize
+pub gqlift_frontend::Location::line: usize
+impl core::clone::Clone for gqlift_frontend::Location
+pub fn gqlift_frontend::Location::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_frontend::Location
+impl core::cmp::PartialEq for gqlift_frontend::Location
+pub fn gqlift_frontend::Location::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_frontend::Location
+pub fn gqlift_frontend::Location::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_frontend::Location
+impl core::marker::StructuralPartialEq for gqlift_frontend::Location
+pub fn gqlift_frontend::operation_document(&apollo_compiler::executable::ExecutableDocument, &apollo_compiler::executable::Operation) -> alloc::string::String
+pub fn gqlift_frontend::ordered_diagnostics(&apollo_compiler::validation::DiagnosticList) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = apollo_compiler::diagnostic::Diagnostic<'_, apollo_compiler::validation::DiagnosticData>>
+pub fn gqlift_frontend::uses_introspection(&apollo_compiler::executable::ExecutableDocument, &apollo_compiler::executable::Operation) -> bool

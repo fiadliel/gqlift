@@ -212,7 +212,7 @@ impl<O: OperationType> Endpoint<O> {
     /// Map a nullable root projection's error-free `null` result to an empty HTTP response
     /// (for example `Response::empty(404)` or `Response::empty(204)`).
     ///
-    /// Execution errors are still returned as [`ExecutionError`] and never trigger `on_null`.
+    /// Execution errors are still returned as [`crate::ExecutionError`] and never trigger `on_null`.
     /// When configured, the `OpenAPI` schema for non-null outcomes strips the top-level `null`.
     ///
     /// # Errors

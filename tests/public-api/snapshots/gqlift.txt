@@ -1,0 +1,1607 @@
+pub mod gqlift
+pub mod gqlift::contract
+pub use gqlift::contract::Aborted
+pub use gqlift::contract::Buffer
+pub use gqlift::contract::Expr
+pub use gqlift::contract::Variable
+#[non_exhaustive] pub enum gqlift::contract::ExecutionError
+pub gqlift::contract::ExecutionError::Encoding
+pub gqlift::contract::ExecutionError::Encoding::source: serde_json::error::Error
+pub gqlift::contract::ExecutionError::Fields
+pub gqlift::contract::ExecutionError::Fields::errors: alloc::vec::Vec<gqlift::FieldError>
+pub gqlift::contract::ExecutionError::Input
+pub gqlift::contract::ExecutionError::Input::source: gqlift::input::InputError
+pub gqlift::contract::ExecutionError::Projection
+pub gqlift::contract::ExecutionError::Projection::source: gqlift::contract::ProjectionError
+pub gqlift::contract::ExecutionError::Request
+pub gqlift::contract::ExecutionError::Request::source: gqlift::ResolverError
+impl core::convert::From<gqlift::input::InputError> for gqlift::contract::ExecutionError where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::contract::ExecutionError::from(gqlift::input::InputError) -> Self
+impl core::error::Error for gqlift::contract::ExecutionError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::contract::ExecutionError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::contract::ExecutionError
+pub fn gqlift::contract::ExecutionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::contract::ExecutionError
+pub fn gqlift::contract::ExecutionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::contract::ExecutionError
+pub fn gqlift::contract::ExecutionError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift::contract::FieldOutcome
+pub gqlift::contract::FieldOutcome::Abstract(&'static str)
+pub gqlift::contract::FieldOutcome::Null
+pub gqlift::contract::FieldOutcome::Value
+impl core::clone::Clone for gqlift::contract::FieldOutcome
+pub fn gqlift::contract::FieldOutcome::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::contract::FieldOutcome
+impl core::cmp::PartialEq for gqlift::contract::FieldOutcome
+pub fn gqlift::contract::FieldOutcome::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::contract::FieldOutcome
+pub fn gqlift::contract::FieldOutcome::default() -> Self
+impl core::fmt::Debug for gqlift::contract::FieldOutcome
+pub fn gqlift::contract::FieldOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::contract::FieldOutcome
+impl core::marker::StructuralPartialEq for gqlift::contract::FieldOutcome
+pub enum gqlift::contract::ProjectionError
+pub gqlift::contract::ProjectionError::Encoding
+pub gqlift::contract::ProjectionError::Encoding::source: serde_json::error::Error
+pub gqlift::contract::ProjectionError::Execution
+pub gqlift::contract::ProjectionError::InvalidField
+pub gqlift::contract::ProjectionError::ResponseLimit
+pub gqlift::contract::ProjectionError::WrongOperation
+impl core::error::Error for gqlift::contract::ProjectionError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::contract::ProjectionError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::contract::ProjectionError
+pub fn gqlift::contract::ProjectionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::contract::ProjectionError
+pub fn gqlift::contract::ProjectionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::contract::ProjectionError
+pub fn gqlift::contract::ProjectionError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift::contract::SubscriptionEvent
+pub gqlift::contract::SubscriptionEvent::Data(alloc::vec::Vec<u8>)
+pub gqlift::contract::SubscriptionEvent::Ready
+pub enum gqlift::contract::TextEncoding
+pub gqlift::contract::TextEncoding::Boolean
+pub gqlift::contract::TextEncoding::Integer
+pub gqlift::contract::TextEncoding::Number
+pub gqlift::contract::TextEncoding::String
+impl core::clone::Clone for gqlift::contract::TextEncoding
+pub fn gqlift::contract::TextEncoding::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::contract::TextEncoding
+impl core::cmp::PartialEq for gqlift::contract::TextEncoding
+pub fn gqlift::contract::TextEncoding::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::contract::TextEncoding
+pub fn gqlift::contract::TextEncoding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::contract::TextEncoding
+impl core::marker::StructuralPartialEq for gqlift::contract::TextEncoding
+pub enum gqlift::contract::Type
+pub gqlift::contract::Type::Enum
+pub gqlift::contract::Type::Enum::name: &'static str
+pub gqlift::contract::Type::Enum::values: &'static [&'static str]
+pub gqlift::contract::Type::List(&'static Self)
+pub gqlift::contract::Type::Nullable(&'static Self)
+pub gqlift::contract::Type::Object(&'static [gqlift::contract::Variant])
+pub gqlift::contract::Type::Scalar(&'static str)
+impl core::fmt::Debug for gqlift::contract::Type
+pub fn gqlift::contract::Type::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::contract::Documentation
+pub gqlift::contract::Documentation::types: &'static [gqlift::contract::TypeDocumentation]
+pub gqlift::contract::Documentation::variables: &'static [gqlift::contract::MemberDocumentation]
+impl gqlift::contract::Documentation
+pub const gqlift::contract::Documentation::EMPTY: Self
+impl core::default::Default for gqlift::contract::Documentation
+pub fn gqlift::contract::Documentation::default() -> Self
+impl core::fmt::Debug for gqlift::contract::Documentation
+pub fn gqlift::contract::Documentation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::contract::EncodedEndpoint
+pub gqlift::contract::EncodedEndpoint::cache_policy: gqlift::CachePolicy
+pub gqlift::contract::EncodedEndpoint::is_null: bool
+pub gqlift::contract::EncodedEndpoint::typename: core::option::Option<&'static str>
+pub gqlift::contract::EncodedEndpoint::vary: gqlift::Vary
+impl core::clone::Clone for gqlift::contract::EncodedEndpoint
+pub fn gqlift::contract::EncodedEndpoint::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::contract::EncodedEndpoint
+impl core::cmp::PartialEq for gqlift::contract::EncodedEndpoint
+pub fn gqlift::contract::EncodedEndpoint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::contract::EncodedEndpoint
+pub fn gqlift::contract::EncodedEndpoint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::contract::EncodedEndpoint
+pub struct gqlift::contract::EndpointEncoding<'a>
+pub gqlift::contract::EndpointEncoding::encoding_budget: core::option::Option<&'a gqlift::execution::ExecutionBudget>
+pub gqlift::contract::EndpointEncoding::fields: core::option::Option<&'a mut gqlift::contract::ResponseFieldValues>
+pub gqlift::contract::EndpointEncoding::output: &'a mut alloc::vec::Vec<u8>
+pub gqlift::contract::EndpointEncoding::projection: core::option::Option<&'a gqlift::contract::Projection>
+impl<'a> gqlift::contract::EndpointEncoding<'a>
+pub fn gqlift::contract::EndpointEncoding<'a>::builder(&'a mut alloc::vec::Vec<u8>) -> gqlift::contract::EndpointEncodingBuilder<'a>
+pub struct gqlift::contract::EndpointEncodingBuilder<'a, S: gqlift::contract::endpoint_encoding_builder::State>
+impl<'a, S: gqlift::contract::endpoint_encoding_builder::State> gqlift::contract::EndpointEncodingBuilder<'a, S>
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::build(self) -> gqlift::contract::EndpointEncoding<'a> where S: gqlift::contract::endpoint_encoding_builder::IsComplete
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::encoding_budget(self, &'a gqlift::execution::ExecutionBudget) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetEncodingBudget<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::EncodingBudget: bon::builder_state::IsUnset
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::fields(self, &'a mut gqlift::contract::ResponseFieldValues) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetFields<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::Fields: bon::builder_state::IsUnset
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::maybe_encoding_budget(self, core::option::Option<&'a gqlift::execution::ExecutionBudget>) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetEncodingBudget<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::EncodingBudget: bon::builder_state::IsUnset
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::maybe_fields(self, core::option::Option<&'a mut gqlift::contract::ResponseFieldValues>) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetFields<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::Fields: bon::builder_state::IsUnset
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::maybe_projection(self, core::option::Option<&'a gqlift::contract::Projection>) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetProjection<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::Projection: bon::builder_state::IsUnset
+pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::projection(self, &'a gqlift::contract::Projection) -> gqlift::contract::EndpointEncodingBuilder<'a, gqlift::contract::endpoint_encoding_builder::SetProjection<S>> where <S as gqlift::contract::endpoint_encoding_builder::State>::Projection: bon::builder_state::IsUnset
+pub struct gqlift::contract::Field
+pub gqlift::contract::Field::conditional: bool
+pub gqlift::contract::Field::constant: core::option::Option<&'static str>
+pub gqlift::contract::Field::deprecated: bool
+pub gqlift::contract::Field::deprecation_reason: core::option::Option<&'static str>
+pub gqlift::contract::Field::description: core::option::Option<&'static str>
+pub gqlift::contract::Field::name: &'static str
+pub gqlift::contract::Field::ty: gqlift::contract::Type
+impl core::fmt::Debug for gqlift::contract::Field
+pub fn gqlift::contract::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::contract::MemberDocumentation
+pub gqlift::contract::MemberDocumentation::deprecated: bool
+pub gqlift::contract::MemberDocumentation::deprecation_reason: core::option::Option<&'static str>
+pub gqlift::contract::MemberDocumentation::description: core::option::Option<&'static str>
+pub gqlift::contract::MemberDocumentation::name: &'static str
+impl core::fmt::Debug for gqlift::contract::MemberDocumentation
+pub fn gqlift::contract::MemberDocumentation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::contract::Operation
+pub gqlift::contract::Operation::description: core::option::Option<&'static str>
+pub gqlift::contract::Operation::documentation: gqlift::contract::Documentation
+pub gqlift::contract::Operation::fields: &'static [gqlift::contract::Field]
+pub gqlift::contract::Operation::kind: gqlift::operation::Kind
+pub gqlift::contract::Operation::name: &'static str
+pub gqlift::contract::Operation::request_policy: bool
+pub gqlift::contract::Operation::scalars: &'static [gqlift::contract::Scalar]
+pub gqlift::contract::Operation::variables: &'static [Variable]
+pub struct gqlift::contract::Projection
+impl gqlift::contract::Projection
+pub fn gqlift::contract::Projection::descriptor(&self) -> &'static gqlift::contract::Field
+pub fn gqlift::contract::Projection::field(&'static gqlift::contract::Operation, &str) -> core::result::Result<Self, gqlift::contract::ProjectionError>
+pub fn gqlift::contract::Projection::operation(&self) -> &'static gqlift::contract::Operation
+impl core::clone::Clone for gqlift::contract::Projection
+pub fn gqlift::contract::Projection::clone(&self) -> Self
+impl core::marker::Copy for gqlift::contract::Projection
+pub struct gqlift::contract::Scalar
+pub gqlift::contract::Scalar::json_input: fn() -> serde_json::value::Value
+pub gqlift::contract::Scalar::json_output: fn() -> serde_json::value::Value
+pub gqlift::contract::Scalar::name: &'static str
+pub gqlift::contract::Scalar::text: fn() -> core::option::Option<gqlift::contract::TextRepresentation>
+pub struct gqlift::contract::TextRepresentation
+pub gqlift::contract::TextRepresentation::encoding: gqlift::contract::TextEncoding
+pub gqlift::contract::TextRepresentation::schema: serde_json::value::Value
+pub struct gqlift::contract::TypeDocumentation
+pub gqlift::contract::TypeDocumentation::description: core::option::Option<&'static str>
+pub gqlift::contract::TypeDocumentation::members: &'static [gqlift::contract::MemberDocumentation]
+pub gqlift::contract::TypeDocumentation::name: &'static str
+impl core::fmt::Debug for gqlift::contract::TypeDocumentation
+pub fn gqlift::contract::TypeDocumentation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::contract::Variant
+pub gqlift::contract::Variant::fields: &'static [gqlift::contract::Field]
+pub gqlift::contract::Variant::fragment: core::option::Option<&'static str>
+pub gqlift::contract::Variant::name: &'static str
+impl core::fmt::Debug for gqlift::contract::Variant
+pub fn gqlift::contract::Variant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift::contract::ContextualExecute<A>: gqlift::contract::Execute<A>
+pub type gqlift::contract::ContextualExecute::OperationContext<'a>: core::marker::Copy + core::marker::Send + core::marker::Sync
+pub fn gqlift::contract::ContextualExecute::run_into_with_context<F>(&A, &impl gqlift::contract::EndpointInput + ?core::marker::Sized, gqlift::execution::ExecutionOptions<'_>, gqlift::contract::EndpointEncoding<'_>, F) -> impl core::future::future::Future<Output = core::result::Result<gqlift::contract::EncodedEndpoint, gqlift::contract::ExecutionError>> + core::marker::Send where Self::Request: core::marker::Send, Self::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(Self::OperationContext) -> gqlift::Result<gqlift::ResolverContext<Self::Request, Self::Loaders>> + core::marker::Send
+pub trait gqlift::contract::EndpointInput: core::marker::Sync
+pub fn gqlift::contract::EndpointInput::get_at(&self, usize, &str) -> core::result::Result<gqlift::input::Input<gqlift::input::Value<'_>>, gqlift::input::InputError>
+pub fn gqlift::contract::EndpointInput::validate_for(&self, &[Variable]) -> core::result::Result<(), gqlift::input::InputError>
+impl<V: gqlift::input::VariableValues + ?core::marker::Sized> gqlift::contract::EndpointInput for V
+pub fn V::get_at(&self, usize, &str) -> core::result::Result<gqlift::input::Input<gqlift::input::Value<'_>>, gqlift::input::InputError>
+pub fn V::validate_for(&self, &[Variable]) -> core::result::Result<(), gqlift::input::InputError>
+pub trait gqlift::contract::Execute<A>: gqlift::contract::OperationType
+pub type gqlift::contract::Execute::Data<'a> where A: 'a: gqlift::contract::ResponseFields<Op = Self> + crate::execution::Completed<'a>
+pub type gqlift::contract::Execute::Loaders: gqlift_loader::source::Serve<Self::Request>
+pub type gqlift::contract::Execute::Request: core::marker::Sync
+pub type gqlift::contract::Execute::Storage: core::default::Default
+pub fn gqlift::contract::Execute::execute<'a>(&'a A, gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>, &'a Self::Inputs, &'a mut Self::Storage) -> impl core::future::future::Future<Output = gqlift::Response<'a, Self::Data>> + core::marker::Send + 'a where A: 'a, Self::Request: 'a, Self::Loaders: 'a, Self::Storage: 'a
+pub fn gqlift::contract::Execute::run_into<'a>(&'a A, gqlift::BorrowedResolverContext<'a, Self::Request, Self::Loaders>, &'a impl gqlift::contract::EndpointInput + ?core::marker::Sized, gqlift::contract::EndpointEncoding<'a>) -> impl core::future::future::Future<Output = core::result::Result<gqlift::contract::EncodedEndpoint, gqlift::contract::ExecutionError>> + core::marker::Send + 'a where A: 'a, Self::Request: 'a, Self::Loaders: 'a
+pub trait gqlift::contract::OperationType: core::marker::Sized + core::marker::Send + core::marker::Sync + 'static
+pub type gqlift::contract::OperationType::Inputs<'a>: core::marker::Sync
+pub const gqlift::contract::OperationType::CONTRACT: &'static gqlift::contract::Operation
+pub fn gqlift::contract::OperationType::decode(&impl gqlift::contract::EndpointInput + ?core::marker::Sized) -> core::result::Result<Self::Inputs, gqlift::input::InputError>
+pub trait gqlift::contract::ResponseFields
+pub type gqlift::contract::ResponseFields::Op: gqlift::contract::OperationType
+pub const gqlift::contract::ResponseFields::CONTRACT: &'static gqlift::contract::Operation
+pub fn gqlift::contract::ResponseFields::encode_field(&self, &str, &mut Buffer<'_>) -> core::option::Option<core::result::Result<(), Aborted>>
+pub fn gqlift::contract::ResponseFields::field_outcome(&self, &str) -> gqlift::contract::FieldOutcome
+pub fn gqlift::contract::ResponseFields::projected_field_text(&self, &str, &str) -> core::option::Option<alloc::string::String>
+pub trait gqlift::contract::ScalarContract: gqlift::scalar::Scalar
+pub fn gqlift::contract::ScalarContract::json_input() -> serde_json::value::Value
+pub fn gqlift::contract::ScalarContract::json_output() -> serde_json::value::Value
+pub fn gqlift::contract::ScalarContract::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for core::num::nonzero::NonZeroU32
+pub fn core::num::nonzero::NonZeroU32::json_input() -> serde_json::value::Value
+pub fn core::num::nonzero::NonZeroU32::json_output() -> serde_json::value::Value
+pub fn core::num::nonzero::NonZeroU32::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for gqlift::scalars::serde_json::JsonObject
+pub fn gqlift::scalars::serde_json::JsonObject::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::serde_json::JsonObject::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::serde_json::JsonObject::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for jiff::civil::date::Date
+pub fn jiff::civil::date::Date::json_input() -> serde_json::value::Value
+pub fn jiff::civil::date::Date::json_output() -> serde_json::value::Value
+pub fn jiff::civil::date::Date::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for jiff::civil::datetime::DateTime
+pub fn jiff::civil::datetime::DateTime::json_input() -> serde_json::value::Value
+pub fn jiff::civil::datetime::DateTime::json_output() -> serde_json::value::Value
+pub fn jiff::civil::datetime::DateTime::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for jiff::civil::time::Time
+pub fn jiff::civil::time::Time::json_input() -> serde_json::value::Value
+pub fn jiff::civil::time::Time::json_output() -> serde_json::value::Value
+pub fn jiff::civil::time::Time::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for jiff::span::Span
+pub fn jiff::span::Span::json_input() -> serde_json::value::Value
+pub fn jiff::span::Span::json_output() -> serde_json::value::Value
+pub fn jiff::span::Span::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for jiff::timestamp::Timestamp
+pub fn jiff::timestamp::Timestamp::json_input() -> serde_json::value::Value
+pub fn jiff::timestamp::Timestamp::json_output() -> serde_json::value::Value
+pub fn jiff::timestamp::Timestamp::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for serde_json::value::Value
+pub fn serde_json::value::Value::json_input() -> serde_json::value::Value
+pub fn serde_json::value::Value::json_output() -> serde_json::value::Value
+pub fn serde_json::value::Value::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for uuid::Uuid
+pub fn uuid::Uuid::json_input() -> serde_json::value::Value
+pub fn uuid::Uuid::json_output() -> serde_json::value::Value
+pub fn uuid::Uuid::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl gqlift::contract::ScalarContract for uuid::non_nil::NonNilUuid
+pub fn uuid::non_nil::NonNilUuid::json_input() -> serde_json::value::Value
+pub fn uuid::non_nil::NonNilUuid::json_output() -> serde_json::value::Value
+pub fn uuid::non_nil::NonNilUuid::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<P: gqlift::scalars::regexp::Pattern> gqlift::contract::ScalarContract for gqlift::scalars::regexp::RegularExpression<P>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::regexp::RegularExpression<P>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::regexp::RegularExpression<P>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: i32, const MAX: i32> gqlift::contract::ScalarContract for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: i64, const MAX: i64> gqlift::contract::ScalarContract for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: u32, const MAX: u32> gqlift::contract::ScalarContract for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: u64, const MAX: u64> gqlift::contract::ScalarContract for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: usize, const MAX: usize> gqlift::contract::ScalarContract for gqlift::scalars::BoundedString<MIN, MAX>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+pub trait gqlift::contract::Subscribe<A>: gqlift::contract::OperationType
+pub type gqlift::contract::Subscribe::Loaders: core::marker::Send + core::marker::Sync
+pub type gqlift::contract::Subscribe::Request: core::marker::Send + core::marker::Sync
+pub fn gqlift::contract::Subscribe::stream<F, Fut, S, SendFut>(&A, &impl gqlift::contract::EndpointInput + ?core::marker::Sized, core::option::Option<gqlift::contract::Projection>, gqlift::subscription::Options, F, S) -> impl core::future::future::Future<Output = core::result::Result<(), gqlift::subscription::Error>> + core::marker::Send where F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(Self::Request, Self::Loaders)>> + core::marker::Send, S: core::ops::function::FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub type gqlift::contract::ResponseFieldValues = alloc::collections::btree::map::BTreeMap<alloc::string::String, core::option::Option<alloc::string::String>>
+pub mod gqlift::dynamic
+pub enum gqlift::dynamic::Expr
+pub gqlift::dynamic::Expr::Boolean(bool)
+pub gqlift::dynamic::Expr::Enum(alloc::string::String)
+pub gqlift::dynamic::Expr::Float(f64)
+pub gqlift::dynamic::Expr::Int(alloc::string::String)
+pub gqlift::dynamic::Expr::List(alloc::vec::Vec<gqlift::dynamic::Expr>)
+pub gqlift::dynamic::Expr::Missing
+pub gqlift::dynamic::Expr::Null
+pub gqlift::dynamic::Expr::Object(alloc::vec::Vec<(alloc::string::String, gqlift::dynamic::Expr)>)
+pub gqlift::dynamic::Expr::Text(alloc::string::String)
+pub gqlift::dynamic::Expr::Variable(usize)
+impl core::fmt::Debug for gqlift::dynamic::Expr
+pub fn gqlift::dynamic::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum gqlift::dynamic::InputType
+pub gqlift::dynamic::InputType::Custom(&'static input::CustomScalar)
+pub gqlift::dynamic::InputType::Enum(&'static input::Enum)
+pub gqlift::dynamic::InputType::List(alloc::boxed::Box<gqlift::dynamic::InputType>)
+pub gqlift::dynamic::InputType::Nullable(alloc::boxed::Box<gqlift::dynamic::InputType>)
+pub gqlift::dynamic::InputType::Object(&'static input::Object)
+pub gqlift::dynamic::InputType::Scalar(input::Scalar)
+impl core::fmt::Debug for gqlift::dynamic::InputType
+pub fn gqlift::dynamic::InputType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::Data<C>
+pub struct gqlift::dynamic::Field
+pub gqlift::dynamic::Field::arguments: &'static [input::Argument]
+pub gqlift::dynamic::Field::name: &'static str
+pub gqlift::dynamic::Field::objects: &'static [usize]
+pub gqlift::dynamic::Field::output: core::option::Option<usize>
+pub gqlift::dynamic::Field::owner: usize
+impl core::fmt::Debug for gqlift::dynamic::Field
+pub fn gqlift::dynamic::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::Metadata
+pub gqlift::dynamic::Metadata::enums: &'static [input::Enum]
+pub gqlift::dynamic::Metadata::fields: &'static [gqlift::dynamic::Field]
+pub gqlift::dynamic::Metadata::input_objects: &'static [&'static input::Object]
+pub gqlift::dynamic::Metadata::introspection: bool
+pub gqlift::dynamic::Metadata::mutation: core::option::Option<usize>
+pub gqlift::dynamic::Metadata::objects: &'static [&'static str]
+pub gqlift::dynamic::Metadata::operation_directives: bool
+pub gqlift::dynamic::Metadata::query: usize
+pub gqlift::dynamic::Metadata::scalars: &'static [input::CustomScalar]
+pub gqlift::dynamic::Metadata::sdl: &'static str
+pub gqlift::dynamic::Metadata::subscription: core::option::Option<usize>
+impl core::fmt::Debug for gqlift::dynamic::Metadata
+pub fn gqlift::dynamic::Metadata::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::OperationDirective
+pub gqlift::dynamic::OperationDirective::arguments: alloc::vec::Vec<gqlift::dynamic::Expr>
+pub gqlift::dynamic::OperationDirective::name: alloc::string::String
+impl core::fmt::Debug for gqlift::dynamic::OperationDirective
+pub fn gqlift::dynamic::OperationDirective::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::Plan
+impl gqlift::dynamic::Plan
+pub fn gqlift::dynamic::Plan::arguments<'a>(&'a self, usize, &[gqlift::input::Input<gqlift::input::Value<'a>>]) -> core::result::Result<alloc::vec::Vec<gqlift::input::Input<gqlift::input::Value<'a>>>, gqlift::input::InputError>
+pub fn gqlift::dynamic::Plan::decode_variables<'a>(&'a self, &'a impl gqlift::input::VariableValues + ?core::marker::Sized) -> core::result::Result<alloc::vec::Vec<gqlift::input::Input<gqlift::input::Value<'a>>>, gqlift::input::InputError>
+pub fn gqlift::dynamic::Plan::kind(&self) -> gqlift::operation::Kind
+pub fn gqlift::dynamic::Plan::new(&'static gqlift::dynamic::Metadata, gqlift::operation::Kind, alloc::vec::Vec<gqlift::dynamic::Variable>, alloc::vec::Vec<gqlift::dynamic::Selection>, alloc::vec::Vec<usize>, bool) -> core::result::Result<Self, gqlift::dynamic::PlanError>
+pub fn gqlift::dynamic::Plan::operation_directives(&self) -> &[gqlift::dynamic::OperationDirective]
+pub fn gqlift::dynamic::Plan::operation_name(&self) -> core::option::Option<&str>
+pub fn gqlift::dynamic::Plan::roots(&self) -> &[usize]
+pub fn gqlift::dynamic::Plan::schema(&self) -> &'static gqlift::dynamic::Metadata
+pub fn gqlift::dynamic::Plan::select(&self, &[gqlift::input::Input<gqlift::input::Value<'_>>]) -> gqlift::dynamic::Selected<'_>
+pub fn gqlift::dynamic::Plan::selections(&self) -> &[gqlift::dynamic::Selection]
+pub fn gqlift::dynamic::Plan::uses_introspection(&self) -> bool
+pub fn gqlift::dynamic::Plan::with_operation_directives(self, alloc::vec::Vec<gqlift::dynamic::OperationDirective>) -> core::result::Result<Self, gqlift::dynamic::PlanError>
+pub fn gqlift::dynamic::Plan::with_operation_name(self, core::option::Option<alloc::string::String>) -> Self
+impl core::fmt::Debug for gqlift::dynamic::Plan
+pub fn gqlift::dynamic::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::PlanError
+pub gqlift::dynamic::PlanError::code: &'static str
+impl core::error::Error for gqlift::dynamic::PlanError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::dynamic::PlanError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::dynamic::PlanError
+pub fn gqlift::dynamic::PlanError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::dynamic::PlanError
+pub fn gqlift::dynamic::PlanError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::dynamic::PlanError
+pub fn gqlift::dynamic::PlanError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift::dynamic::Publication<C, P>
+pub gqlift::dynamic::Publication::column: C
+pub gqlift::dynamic::Publication::parents: core::option::Option<P>
+pub struct gqlift::dynamic::Selected<'a>
+pub struct gqlift::dynamic::Selection
+pub gqlift::dynamic::Selection::arguments: alloc::vec::Vec<gqlift::dynamic::Expr>
+pub gqlift::dynamic::Selection::children: alloc::vec::Vec<usize>
+pub gqlift::dynamic::Selection::field: usize
+pub gqlift::dynamic::Selection::key: alloc::rcs::arc::Arc<str>
+pub gqlift::dynamic::Selection::locations: alloc::rcs::arc::Arc<[gqlift::Location]>
+pub gqlift::dynamic::Selection::occurrences: alloc::vec::Vec<crate::wiring::selection::Occurrence>
+impl core::fmt::Debug for gqlift::dynamic::Selection
+pub fn gqlift::dynamic::Selection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::Variable
+pub gqlift::dynamic::Variable::default: gqlift::dynamic::Expr
+pub gqlift::dynamic::Variable::name: alloc::string::String
+pub gqlift::dynamic::Variable::ty: gqlift::dynamic::InputType
+impl core::fmt::Debug for gqlift::dynamic::Variable
+pub fn gqlift::dynamic::Variable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift::dynamic::Column<'a>
+pub fn gqlift::dynamic::Column::complete(&mut self, usize, &mut Completion<'_>, impl core::ops::function::FnMut(crate::wiring::output::ObjectRow, &mut Completion<'_>) -> CompletionStatus) -> CompletionStatus
+pub fn gqlift::dynamic::Column::is_clean(&self) -> bool
+pub fn gqlift::dynamic::Column::write(&self, usize, &mut Buffer<'_>, impl core::ops::function::FnMut(crate::wiring::output::ObjectRow, &mut Buffer<'_>) -> core::result::Result<(), Aborted>) -> core::result::Result<(), Aborted>
+pub trait gqlift::dynamic::Dispatch: core::marker::Send + core::marker::Sync
+pub type gqlift::dynamic::Dispatch::Arguments<'a> where Self: 'a: core::marker::Send + core::marker::Sync
+pub type gqlift::dynamic::Dispatch::Column<'a> where Self: 'a: gqlift::dynamic::Column<'a> + core::marker::Send
+pub type gqlift::dynamic::Dispatch::Context<'a> where Self: 'a: core::marker::Copy + core::marker::Send + core::marker::Sync
+pub type gqlift::dynamic::Dispatch::Destination<'a> where Self: 'a: core::marker::Send
+pub type gqlift::dynamic::Dispatch::Parents<'a> where Self: 'a: core::clone::Clone + core::marker::Send + core::marker::Sync
+pub fn gqlift::dynamic::Dispatch::aborted_root<'a>(usize, core::option::Option<gqlift::ResolverError>) -> Self::Column where Self: 'a
+pub fn gqlift::dynamic::Dispatch::budget<'a>(Self::Context) -> core::option::Option<&'a gqlift::execution::ExecutionBudget> where Self: 'a
+pub fn gqlift::dynamic::Dispatch::on_error(Self::Context) -> gqlift::execution::ErrorBehavior
+pub fn gqlift::dynamic::Dispatch::resolve<'a>(Self::Context, usize, Self::Parents, &'a core::result::Result<Self::Arguments, gqlift::input::InputError>, core::option::Option<Self::Destination>) -> gqlift::dynamic::Resolve<'a, gqlift::dynamic::Publication<Self::Column, Self::Parents>> where Self: 'a
+pub fn gqlift::dynamic::Dispatch::root<'a>() -> Self::Parents where Self: 'a
+pub fn gqlift::dynamic::Dispatch::root_required(usize) -> bool
+pub fn gqlift::dynamic::Dispatch::selection_context<'a>(Self::Context, &'a gqlift::dynamic::Selected<'a>, usize) -> Self::Context where Self: 'a
+pub fn gqlift::dynamic::execute<'a, D: gqlift::dynamic::Dispatch + 'a>(<D as gqlift::dynamic::Dispatch>::Context, &'a gqlift::dynamic::Plan, &'a gqlift::dynamic::Selected<'a>, &'a [core::result::Result<<D as gqlift::dynamic::Dispatch>::Arguments, gqlift::input::InputError>], alloc::vec::Vec<core::option::Option<<D as gqlift::dynamic::Dispatch>::Destination>>) -> impl core::future::future::Future<Output = gqlift::Response<'a, gqlift::dynamic::Data<<D as gqlift::dynamic::Dispatch>::Column>>> + core::marker::Send + 'a
+pub type gqlift::dynamic::Resolve<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = T> + core::marker::Send + 'a)>>
+pub mod gqlift::execution
+pub use gqlift::execution::Completed
+pub use gqlift::execution::CompletionStatus
+pub use gqlift::execution::Serve
+pub enum gqlift::execution::ErrorBehavior
+pub gqlift::execution::ErrorBehavior::Null
+pub gqlift::execution::ErrorBehavior::Propagate
+impl core::clone::Clone for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::execution::ErrorBehavior
+impl core::cmp::PartialEq for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::default() -> Self
+impl core::fmt::Debug for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::execution::ErrorBehavior
+impl core::marker::StructuralPartialEq for gqlift::execution::ErrorBehavior
+impl serde_core::ser::Serialize for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for gqlift::execution::ErrorBehavior
+pub fn gqlift::execution::ErrorBehavior::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+pub struct gqlift::execution::ExecutionBudget
+impl gqlift::execution::ExecutionBudget
+pub fn gqlift::execution::ExecutionBudget::max_response_bytes(&self) -> usize
+pub fn gqlift::execution::ExecutionBudget::new(gqlift::execution::ExecutionLimits) -> Self
+pub fn gqlift::execution::ExecutionBudget::stats(&self) -> gqlift::execution::ExecutionStats
+impl core::fmt::Debug for gqlift::execution::ExecutionBudget
+pub fn gqlift::execution::ExecutionBudget::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct gqlift::execution::ExecutionLimits
+pub gqlift::execution::ExecutionLimits::max_list_items: usize
+pub gqlift::execution::ExecutionLimits::max_resolver_calls: usize
+pub gqlift::execution::ExecutionLimits::max_response_bytes: usize
+impl core::clone::Clone for gqlift::execution::ExecutionLimits
+pub fn gqlift::execution::ExecutionLimits::clone(&self) -> Self
+impl core::default::Default for gqlift::execution::ExecutionLimits
+pub fn gqlift::execution::ExecutionLimits::default() -> Self
+impl core::fmt::Debug for gqlift::execution::ExecutionLimits
+pub fn gqlift::execution::ExecutionLimits::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::execution::ExecutionLimits
+impl gqlift::execution::ExecutionLimits
+pub fn gqlift::execution::ExecutionLimits::builder() -> gqlift::execution::ExecutionLimitsBuilder
+pub struct gqlift::execution::ExecutionLimitsBuilder<S: gqlift::execution::execution_limits_builder::State>
+impl<S: gqlift::execution::execution_limits_builder::State> gqlift::execution::ExecutionLimitsBuilder<S>
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::build(self) -> gqlift::execution::ExecutionLimits where S: gqlift::execution::execution_limits_builder::IsComplete
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::max_list_items(self, usize) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxListItems<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxListItems: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::max_resolver_calls(self, usize) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxResolverCalls<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxResolverCalls: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::max_response_bytes(self, usize) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxResponseBytes<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxResponseBytes: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::maybe_max_list_items(self, core::option::Option<usize>) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxListItems<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxListItems: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::maybe_max_resolver_calls(self, core::option::Option<usize>) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxResolverCalls<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxResolverCalls: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionLimitsBuilder<S>::maybe_max_response_bytes(self, core::option::Option<usize>) -> gqlift::execution::ExecutionLimitsBuilder<gqlift::execution::execution_limits_builder::SetMaxResponseBytes<S>> where <S as gqlift::execution::execution_limits_builder::State>::MaxResponseBytes: bon::builder_state::IsUnset
+pub struct gqlift::execution::ExecutionOptions<'a>
+pub gqlift::execution::ExecutionOptions::budget: core::option::Option<&'a gqlift::execution::ExecutionBudget>
+pub gqlift::execution::ExecutionOptions::on_error: gqlift::execution::ErrorBehavior
+impl<'a> core::clone::Clone for gqlift::execution::ExecutionOptions<'a>
+pub fn gqlift::execution::ExecutionOptions<'a>::clone(&self) -> Self
+impl<'a> core::default::Default for gqlift::execution::ExecutionOptions<'a>
+pub fn gqlift::execution::ExecutionOptions<'a>::default() -> Self
+impl<'a> core::fmt::Debug for gqlift::execution::ExecutionOptions<'a>
+pub fn gqlift::execution::ExecutionOptions<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift::execution::ExecutionOptions<'a>
+impl<'a> gqlift::execution::ExecutionOptions<'a>
+pub fn gqlift::execution::ExecutionOptions<'a>::builder() -> gqlift::execution::ExecutionOptionsBuilder<'a>
+pub struct gqlift::execution::ExecutionOptionsBuilder<'a, S: gqlift::execution::execution_options_builder::State>
+impl<'a, S: gqlift::execution::execution_options_builder::State> gqlift::execution::ExecutionOptionsBuilder<'a, S>
+pub fn gqlift::execution::ExecutionOptionsBuilder<'a, S>::budget(self, &'a gqlift::execution::ExecutionBudget) -> gqlift::execution::ExecutionOptionsBuilder<'a, gqlift::execution::execution_options_builder::SetBudget<S>> where <S as gqlift::execution::execution_options_builder::State>::Budget: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionOptionsBuilder<'a, S>::build(self) -> gqlift::execution::ExecutionOptions<'a> where S: gqlift::execution::execution_options_builder::IsComplete
+pub fn gqlift::execution::ExecutionOptionsBuilder<'a, S>::maybe_budget(self, core::option::Option<&'a gqlift::execution::ExecutionBudget>) -> gqlift::execution::ExecutionOptionsBuilder<'a, gqlift::execution::execution_options_builder::SetBudget<S>> where <S as gqlift::execution::execution_options_builder::State>::Budget: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionOptionsBuilder<'a, S>::maybe_on_error(self, core::option::Option<gqlift::execution::ErrorBehavior>) -> gqlift::execution::ExecutionOptionsBuilder<'a, gqlift::execution::execution_options_builder::SetOnError<S>> where <S as gqlift::execution::execution_options_builder::State>::OnError: bon::builder_state::IsUnset
+pub fn gqlift::execution::ExecutionOptionsBuilder<'a, S>::on_error(self, gqlift::execution::ErrorBehavior) -> gqlift::execution::ExecutionOptionsBuilder<'a, gqlift::execution::execution_options_builder::SetOnError<S>> where <S as gqlift::execution::execution_options_builder::State>::OnError: bon::builder_state::IsUnset
+#[non_exhaustive] pub struct gqlift::execution::ExecutionStats
+pub gqlift::execution::ExecutionStats::list_items: usize
+pub gqlift::execution::ExecutionStats::resolver_calls: usize
+pub gqlift::execution::ExecutionStats::response_bytes: usize
+pub gqlift::execution::ExecutionStats::stopped: bool
+impl core::clone::Clone for gqlift::execution::ExecutionStats
+pub fn gqlift::execution::ExecutionStats::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::execution::ExecutionStats
+impl core::cmp::PartialEq for gqlift::execution::ExecutionStats
+pub fn gqlift::execution::ExecutionStats::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::execution::ExecutionStats
+pub fn gqlift::execution::ExecutionStats::default() -> Self
+impl core::fmt::Debug for gqlift::execution::ExecutionStats
+pub fn gqlift::execution::ExecutionStats::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::execution::ExecutionStats
+impl core::marker::StructuralPartialEq for gqlift::execution::ExecutionStats
+pub mod gqlift::input
+pub enum gqlift::input::Input<T>
+pub gqlift::input::Input::Missing
+pub gqlift::input::Input::Null
+pub gqlift::input::Input::Value(T)
+impl<T> gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::as_ref(&self) -> gqlift::input::Input<&T>
+pub fn gqlift::input::Input<T>::into_option(self) -> core::option::Option<T>
+pub fn gqlift::input::Input<T>::map<U>(self, impl core::ops::function::FnOnce(T) -> U) -> gqlift::input::Input<U>
+pub fn gqlift::input::Input<T>::reject_null<E>(self, impl core::ops::function::FnOnce() -> E) -> core::result::Result<core::option::Option<T>, E>
+impl core::convert::From<alloc::string::String> for gqlift::input::Input<alloc::borrow::Cow<'_, str>>
+pub fn gqlift::input::Input<alloc::borrow::Cow<'_, str>>::from(alloc::string::String) -> Self
+impl<'a> core::convert::From<&'a alloc::string::String> for gqlift::input::Input<alloc::borrow::Cow<'a, str>>
+pub fn gqlift::input::Input<alloc::borrow::Cow<'a, str>>::from(&'a alloc::string::String) -> Self
+impl<'a> core::convert::From<&'a str> for gqlift::input::Input<alloc::borrow::Cow<'a, str>>
+pub fn gqlift::input::Input<alloc::borrow::Cow<'a, str>>::from(&'a str) -> Self
+impl<T: core::clone::Clone> core::clone::Clone for gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::clone(&self) -> Self
+impl<T: core::cmp::Eq> core::cmp::Eq for gqlift::input::Input<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for gqlift::input::Input<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: core::marker::Copy> core::marker::Copy for gqlift::input::Input<T>
+impl<T> core::convert::From<T> for gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::from(T) -> Self
+impl<T> core::default::Default for gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::default() -> Self
+#[non_exhaustive] pub enum gqlift::input::InputErrorKind
+pub gqlift::input::InputErrorKind::Conversion
+pub gqlift::input::InputErrorKind::Conversion::code: &'static str
+pub gqlift::input::InputErrorKind::Conversion::source: gqlift::ResolverError
+pub gqlift::input::InputErrorKind::DuplicateField
+pub gqlift::input::InputErrorKind::EnumValue
+pub gqlift::input::InputErrorKind::IntRange
+pub gqlift::input::InputErrorKind::Invalid
+pub gqlift::input::InputErrorKind::Invalid::code: &'static str
+pub gqlift::input::InputErrorKind::InvalidJson
+pub gqlift::input::InputErrorKind::MissingDefault
+pub gqlift::input::InputErrorKind::NonNull
+pub gqlift::input::InputErrorKind::OneOf
+pub gqlift::input::InputErrorKind::Required
+pub gqlift::input::InputErrorKind::ScalarRange
+pub gqlift::input::InputErrorKind::ScalarType
+pub gqlift::input::InputErrorKind::SchemaMismatch
+pub gqlift::input::InputErrorKind::Type
+pub gqlift::input::InputErrorKind::TypeMismatch(alloc::boxed::Box<gqlift::input::InputTypeMismatch>)
+pub gqlift::input::InputErrorKind::UnknownField
+pub gqlift::input::InputErrorKind::UnknownVariable
+pub gqlift::input::InputErrorKind::UnsupportedOperationDirective
+pub gqlift::input::InputErrorKind::VariablesObject
+impl gqlift::input::InputErrorKind
+pub const fn gqlift::input::InputErrorKind::code(&self) -> &'static str
+impl core::clone::Clone for gqlift::input::InputErrorKind
+pub fn gqlift::input::InputErrorKind::clone(&self) -> Self
+impl core::convert::From<gqlift::input::InputErrorKind> for gqlift::input::InputError
+pub fn gqlift::input::InputError::from(gqlift::input::InputErrorKind) -> Self
+impl core::fmt::Debug for gqlift::input::InputErrorKind
+pub fn gqlift::input::InputErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum gqlift::input::Value<'a>
+pub gqlift::input::Value::Boolean(bool)
+pub gqlift::input::Value::Enum(alloc::borrow::Cow<'a, str>)
+pub gqlift::input::Value::Float(f64)
+pub gqlift::input::Value::FloatLiteral(f64)
+pub gqlift::input::Value::Int(i128)
+pub gqlift::input::Value::IntegerText(alloc::borrow::Cow<'a, str>)
+pub gqlift::input::Value::Invalid
+pub gqlift::input::Value::JsonNumber(alloc::borrow::Cow<'a, str>)
+pub gqlift::input::Value::List(alloc::vec::Vec<gqlift::input::Value<'a>>)
+pub gqlift::input::Value::Null
+pub gqlift::input::Value::Object(alloc::vec::Vec<(alloc::borrow::Cow<'a, str>, gqlift::input::Input<gqlift::input::Value<'a>>)>)
+pub gqlift::input::Value::StringLiteral(alloc::borrow::Cow<'a, str>)
+pub gqlift::input::Value::Text(alloc::borrow::Cow<'a, str>)
+impl gqlift::input::Value<'_>
+pub fn gqlift::input::Value<'_>::into_owned(self) -> gqlift::input::Value<'static>
+impl<'a> core::clone::Clone for gqlift::input::Value<'a>
+pub fn gqlift::input::Value<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift::input::Value<'a>
+pub fn gqlift::input::Value<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'de> serde_core::de::Deserialize<'de> for gqlift::input::Value<'de>
+pub fn gqlift::input::Value<'de>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+pub struct gqlift::input::EnumParseError
+pub gqlift::input::EnumParseError::enum_name: &'static str
+pub gqlift::input::EnumParseError::value: alloc::string::String
+impl gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::new(&'static str, &str) -> Self
+impl core::clone::Clone for gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::input::EnumParseError
+impl core::cmp::PartialEq for gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::eq(&self, &Self) -> bool
+impl core::error::Error for gqlift::input::EnumParseError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::input::EnumParseError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::input::EnumParseError
+impl snafu::ErrorCompat for gqlift::input::EnumParseError
+pub fn gqlift::input::EnumParseError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift::input::InputError
+impl gqlift::input::InputError
+pub const fn gqlift::input::InputError::code(&self) -> &'static str
+pub fn gqlift::input::InputError::encode_into(&self, &mut alloc::vec::Vec<u8>)
+pub fn gqlift::input::InputError::from_scalar(gqlift::scalar::Error) -> Self
+pub const fn gqlift::input::InputError::invalid(&'static str) -> Self
+pub const fn gqlift::input::InputError::kind(&self) -> &gqlift::input::InputErrorKind
+pub fn gqlift::input::InputError::message(&self) -> alloc::borrow::Cow<'_, str>
+pub const fn gqlift::input::InputError::new(gqlift::input::InputErrorKind) -> Self
+pub fn gqlift::input::InputError::path(&self) -> &[gqlift::PathSegment]
+pub fn gqlift::input::InputError::rebind_variable(self, &str, &'static str) -> Self
+pub fn gqlift::input::InputError::resolver_error(&self) -> gqlift::ResolverError
+pub fn gqlift::input::InputError::under(self, gqlift::PathSegment) -> Self
+impl core::clone::Clone for gqlift::input::InputError
+pub fn gqlift::input::InputError::clone(&self) -> Self
+impl core::convert::From<gqlift::input::InputError> for gqlift::contract::ExecutionError where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::contract::ExecutionError::from(gqlift::input::InputError) -> Self
+impl core::convert::From<gqlift::input::InputError> for gqlift::operation::Error where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::operation::Error::from(gqlift::input::InputError) -> Self
+impl core::convert::From<gqlift::input::InputError> for gqlift::subscription::Error where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::subscription::Error::from(gqlift::input::InputError) -> Self
+impl core::convert::From<gqlift::input::InputErrorKind> for gqlift::input::InputError
+pub fn gqlift::input::InputError::from(gqlift::input::InputErrorKind) -> Self
+impl core::error::Error for gqlift::input::InputError
+pub fn gqlift::input::InputError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::input::InputError
+pub fn gqlift::input::InputError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::input::InputError
+pub fn gqlift::input::InputError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::input::InputTypeMismatch
+pub gqlift::input::InputTypeMismatch::actual: &'static str
+pub gqlift::input::InputTypeMismatch::expected: alloc::string::String
+impl core::clone::Clone for gqlift::input::InputTypeMismatch
+pub fn gqlift::input::InputTypeMismatch::clone(&self) -> Self
+impl core::error::Error for gqlift::input::InputTypeMismatch where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::input::InputTypeMismatch::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::input::InputTypeMismatch
+pub fn gqlift::input::InputTypeMismatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::input::InputTypeMismatch
+pub fn gqlift::input::InputTypeMismatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::input::InputTypeMismatch
+pub fn gqlift::input::InputTypeMismatch::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub trait gqlift::input::VariableValues: core::marker::Sync
+pub fn gqlift::input::VariableValues::get(&self, &str) -> core::result::Result<gqlift::input::Input<gqlift::input::Value<'_>>, gqlift::input::InputError>
+pub fn gqlift::input::VariableValues::validate(&self) -> core::result::Result<(), gqlift::input::InputError>
+pub fn gqlift::input::VariableValues::visit_names(&self, &mut dyn core::ops::function::FnMut(&str) -> core::result::Result<(), gqlift::input::InputError>) -> core::result::Result<(), gqlift::input::InputError>
+impl gqlift::input::VariableValues for serde_json::value::Value
+pub fn serde_json::value::Value::get(&self, &str) -> core::result::Result<gqlift::input::Input<gqlift::input::Value<'_>>, gqlift::input::InputError>
+pub fn serde_json::value::Value::validate(&self) -> core::result::Result<(), gqlift::input::InputError>
+pub fn serde_json::value::Value::visit_names(&self, &mut dyn core::ops::function::FnMut(&str) -> core::result::Result<(), gqlift::input::InputError>) -> core::result::Result<(), gqlift::input::InputError>
+pub fn gqlift::input::from_json(&serde_json::value::Value) -> gqlift::input::Value<'_>
+pub fn gqlift::input::parse_json(&[u8]) -> core::result::Result<serde_json::value::Value, serde_json::error::Error>
+pub mod gqlift::interpreter
+pub enum gqlift::interpreter::Error
+pub gqlift::interpreter::Error::IntrospectionDisabled
+pub gqlift::interpreter::Error::LimitExceeded
+pub gqlift::interpreter::Error::LimitExceeded::limit: usize
+pub gqlift::interpreter::Error::LimitExceeded::resource: &'static str
+pub gqlift::interpreter::Error::Operation
+pub gqlift::interpreter::Error::Operation::source: gqlift::interpreter::OperationError
+pub gqlift::interpreter::Error::Parse
+pub gqlift::interpreter::Error::Parse::source: gqlift::interpreter::Diagnostics
+pub gqlift::interpreter::Error::Plan
+pub gqlift::interpreter::Error::Plan::source: gqlift::dynamic::PlanError
+pub gqlift::interpreter::Error::Unsupported
+pub gqlift::interpreter::Error::Unsupported::feature: alloc::string::String
+pub gqlift::interpreter::Error::Validation
+pub gqlift::interpreter::Error::Validation::source: gqlift::interpreter::Diagnostics
+impl gqlift::interpreter::Error
+pub const fn gqlift::interpreter::Error::code(&self) -> &'static str
+impl core::convert::From<gqlift_frontend::Error> for gqlift::interpreter::Error
+pub fn gqlift::interpreter::Error::from(gqlift_frontend::Error) -> Self
+impl core::error::Error for gqlift::interpreter::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::interpreter::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::interpreter::Error
+pub fn gqlift::interpreter::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::interpreter::Error
+pub fn gqlift::interpreter::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::interpreter::Error
+pub fn gqlift::interpreter::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift::interpreter::ErrorDisclosure
+pub gqlift::interpreter::ErrorDisclosure::Detailed
+pub gqlift::interpreter::ErrorDisclosure::Redacted
+impl core::clone::Clone for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::ErrorDisclosure
+impl core::cmp::PartialEq for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::default() -> Self
+impl core::fmt::Debug for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::ErrorDisclosure
+impl core::marker::StructuralPartialEq for gqlift::ErrorDisclosure
+pub struct gqlift::interpreter::Diagnostic
+pub gqlift::interpreter::Diagnostic::locations: alloc::vec::Vec<gqlift::Location>
+pub gqlift::interpreter::Diagnostic::message: alloc::string::String
+impl core::fmt::Debug for gqlift::interpreter::Diagnostic
+pub fn gqlift::interpreter::Diagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::interpreter::Diagnostics
+impl gqlift::interpreter::Diagnostics
+pub fn gqlift::interpreter::Diagnostics::errors(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = gqlift::interpreter::Diagnostic> + '_
+impl core::error::Error for gqlift::interpreter::Diagnostics
+impl core::fmt::Debug for gqlift::interpreter::Diagnostics
+pub fn gqlift::interpreter::Diagnostics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::interpreter::Diagnostics
+pub fn gqlift::interpreter::Diagnostics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::interpreter::Interpreter
+impl gqlift::interpreter::Interpreter
+pub fn gqlift::interpreter::Interpreter::new(&'static gqlift::dynamic::Metadata) -> core::result::Result<Self, gqlift::interpreter::Error>
+pub fn gqlift::interpreter::Interpreter::parse(&self, &str, core::option::Option<&str>) -> core::result::Result<gqlift::interpreter::ParsedOperation<'_>, gqlift::interpreter::Error>
+pub fn gqlift::interpreter::Interpreter::prepare(&self, &str, core::option::Option<&str>) -> core::result::Result<gqlift::dynamic::Plan, gqlift::interpreter::Error>
+pub fn gqlift::interpreter::Interpreter::with_error_disclosure(self, gqlift::ErrorDisclosure) -> Self
+pub fn gqlift::interpreter::Interpreter::with_limits(&'static gqlift::dynamic::Metadata, gqlift::interpreter::Limits) -> core::result::Result<Self, gqlift::interpreter::Error>
+impl core::fmt::Debug for gqlift::interpreter::Interpreter
+pub fn gqlift::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct gqlift::interpreter::Limits
+pub gqlift::interpreter::Limits::max_aliases: usize
+pub gqlift::interpreter::Limits::max_depth: usize
+pub gqlift::interpreter::Limits::max_directives: usize
+pub gqlift::interpreter::Limits::max_document_bytes: usize
+pub gqlift::interpreter::Limits::max_plan_selections: usize
+pub gqlift::interpreter::Limits::max_root_fields: usize
+pub gqlift::interpreter::Limits::max_selections: usize
+pub gqlift::interpreter::Limits::max_tokens: usize
+impl core::clone::Clone for gqlift::interpreter::Limits
+pub fn gqlift::interpreter::Limits::clone(&self) -> Self
+impl core::default::Default for gqlift::interpreter::Limits
+pub fn gqlift::interpreter::Limits::default() -> Self
+impl core::fmt::Debug for gqlift::interpreter::Limits
+pub fn gqlift::interpreter::Limits::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::interpreter::Limits
+impl gqlift::interpreter::Limits
+pub fn gqlift::interpreter::Limits::builder() -> gqlift::interpreter::LimitsBuilder
+pub struct gqlift::interpreter::LimitsBuilder<S: gqlift::interpreter::limits::limits_builder::State>
+impl<S: gqlift::interpreter::limits::limits_builder::State> gqlift::interpreter::LimitsBuilder<S>
+pub fn gqlift::interpreter::LimitsBuilder<S>::build(self) -> gqlift::interpreter::Limits where S: gqlift::interpreter::limits::limits_builder::IsComplete
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_aliases(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxAliases<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxAliases: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_depth(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDepth<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDepth: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_directives(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDirectives<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDirectives: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_document_bytes(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDocumentBytes<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDocumentBytes: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_plan_selections(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxPlanSelections<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxPlanSelections: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_root_fields(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxRootFields<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxRootFields: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_selections(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxSelections<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxSelections: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::max_tokens(self, usize) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxTokens<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxTokens: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_aliases(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxAliases<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxAliases: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_depth(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDepth<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDepth: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_directives(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDirectives<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDirectives: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_document_bytes(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxDocumentBytes<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxDocumentBytes: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_plan_selections(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxPlanSelections<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxPlanSelections: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_root_fields(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxRootFields<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxRootFields: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_selections(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxSelections<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxSelections: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::LimitsBuilder<S>::maybe_max_tokens(self, core::option::Option<usize>) -> gqlift::interpreter::LimitsBuilder<gqlift::interpreter::limits::limits_builder::SetMaxTokens<S>> where <S as gqlift::interpreter::limits::limits_builder::State>::MaxTokens: bon::builder_state::IsUnset
+pub struct gqlift::interpreter::OperationError
+impl core::error::Error for gqlift::interpreter::OperationError
+impl core::fmt::Debug for gqlift::interpreter::OperationError
+pub fn gqlift::interpreter::OperationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::interpreter::OperationError
+pub fn gqlift::interpreter::OperationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::interpreter::ParsedOperation<'a>
+impl<'a> gqlift::interpreter::ParsedOperation<'a>
+pub fn gqlift::interpreter::ParsedOperation<'a>::normalized(&self) -> alloc::string::String
+pub fn gqlift::interpreter::ParsedOperation<'a>::prepare(&self) -> core::result::Result<gqlift::dynamic::Plan, gqlift::interpreter::Error>
+impl<'a> core::fmt::Debug for gqlift::interpreter::ParsedOperation<'a>
+pub fn gqlift::interpreter::ParsedOperation<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub mod gqlift::lookahead
+pub struct gqlift::lookahead::Field<'a>
+impl<'a> gqlift::lookahead::Field<'a>
+pub fn gqlift::lookahead::Field<'a>::lookahead(self) -> gqlift::lookahead::Lookahead<'a>
+pub fn gqlift::lookahead::Field<'a>::name(self) -> &'a str
+pub fn gqlift::lookahead::Field<'a>::owner(self) -> &'a str
+pub fn gqlift::lookahead::Field<'a>::response_key(self) -> &'a str
+impl<'a> core::clone::Clone for gqlift::lookahead::Field<'a>
+pub fn gqlift::lookahead::Field<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for gqlift::lookahead::Field<'a>
+pub struct gqlift::lookahead::Lookahead<'a>
+impl<'a> gqlift::lookahead::Lookahead<'a>
+pub fn gqlift::lookahead::Lookahead<'a>::children(self) -> impl core::iter::traits::iterator::Iterator<Item = gqlift::lookahead::Field<'a>> + 'a
+pub fn gqlift::lookahead::Lookahead<'a>::has_field(self, &str) -> bool
+pub fn gqlift::lookahead::Lookahead<'a>::has_path(self, &[&str]) -> bool
+impl<'a> core::clone::Clone for gqlift::lookahead::Lookahead<'a>
+pub fn gqlift::lookahead::Lookahead<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for gqlift::lookahead::Lookahead<'a>
+pub mod gqlift::operation
+pub enum gqlift::operation::Error
+pub gqlift::operation::Error::DynamicDisabled
+pub gqlift::operation::Error::Encoding
+pub gqlift::operation::Error::Encoding::source: serde_json::error::Error
+pub gqlift::operation::Error::Input
+pub gqlift::operation::Error::Input::source: gqlift::input::InputError
+pub gqlift::operation::Error::SubscriptionRequiresStream
+impl core::convert::From<gqlift::input::InputError> for gqlift::operation::Error where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::operation::Error::from(gqlift::input::InputError) -> Self
+impl core::error::Error for gqlift::operation::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::operation::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::operation::Error
+pub fn gqlift::operation::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::operation::Error
+pub fn gqlift::operation::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::operation::Error
+pub fn gqlift::operation::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift::operation::ExecutionStatus
+pub gqlift::operation::ExecutionStatus::FieldErrors
+pub gqlift::operation::ExecutionStatus::RequestError
+pub gqlift::operation::ExecutionStatus::Success
+impl core::clone::Clone for gqlift::operation::ExecutionStatus
+pub fn gqlift::operation::ExecutionStatus::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::operation::ExecutionStatus
+impl core::cmp::PartialEq for gqlift::operation::ExecutionStatus
+pub fn gqlift::operation::ExecutionStatus::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::operation::ExecutionStatus
+pub fn gqlift::operation::ExecutionStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::operation::ExecutionStatus
+impl core::marker::StructuralPartialEq for gqlift::operation::ExecutionStatus
+pub enum gqlift::operation::Kind
+pub gqlift::operation::Kind::Mutation
+pub gqlift::operation::Kind::Query
+pub gqlift::operation::Kind::Subscription
+impl core::clone::Clone for gqlift::operation::Kind
+pub fn gqlift::operation::Kind::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::operation::Kind
+impl core::cmp::PartialEq for gqlift::operation::Kind
+pub fn gqlift::operation::Kind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::operation::Kind
+pub fn gqlift::operation::Kind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::operation::Kind
+impl core::marker::StructuralPartialEq for gqlift::operation::Kind
+pub struct gqlift::operation::EncodedResponse
+pub gqlift::operation::EncodedResponse::body: alloc::vec::Vec<u8>
+pub gqlift::operation::EncodedResponse::cache_policy: gqlift::CachePolicy
+pub gqlift::operation::EncodedResponse::status: gqlift::operation::ExecutionStatus
+pub gqlift::operation::EncodedResponse::vary: gqlift::Vary
+impl gqlift::operation::EncodedResponse
+pub fn gqlift::operation::EncodedResponse::body_str(&self) -> core::result::Result<&str, core::str::error::Utf8Error>
+impl core::clone::Clone for gqlift::operation::EncodedResponse
+pub fn gqlift::operation::EncodedResponse::clone(&self) -> Self
+impl core::fmt::Debug for gqlift::operation::EncodedResponse
+pub fn gqlift::operation::EncodedResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::operation::ExecutionResult
+pub gqlift::operation::ExecutionResult::cache_policy: gqlift::CachePolicy
+pub gqlift::operation::ExecutionResult::status: gqlift::operation::ExecutionStatus
+pub gqlift::operation::ExecutionResult::vary: gqlift::Vary
+impl gqlift::operation::ExecutionResult
+pub fn gqlift::operation::ExecutionResult::with_body(self, alloc::vec::Vec<u8>) -> gqlift::operation::EncodedResponse
+impl core::clone::Clone for gqlift::operation::ExecutionResult
+pub fn gqlift::operation::ExecutionResult::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::operation::ExecutionResult
+impl core::cmp::PartialEq for gqlift::operation::ExecutionResult
+pub fn gqlift::operation::ExecutionResult::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::operation::ExecutionResult
+pub fn gqlift::operation::ExecutionResult::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::operation::ExecutionResult
+pub trait gqlift::operation::Registered: core::marker::Copy + core::marker::Send + core::marker::Sync + 'static
+pub const gqlift::operation::Registered::ALL: &'static [Self]
+pub fn gqlift::operation::Registered::document(self) -> &'static str
+pub fn gqlift::operation::Registered::kind(self) -> gqlift::operation::Kind
+pub fn gqlift::operation::Registered::name(self) -> &'static str
+pub mod gqlift::scalar
+pub enum gqlift::scalar::Error
+pub gqlift::scalar::Error::At
+pub gqlift::scalar::Error::At::segment: gqlift::PathSegment
+pub gqlift::scalar::Error::At::source: alloc::boxed::Box<gqlift::scalar::Error>
+pub gqlift::scalar::Error::Custom
+pub gqlift::scalar::Error::Custom::source: alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>
+pub gqlift::scalar::Error::DuplicateField
+pub gqlift::scalar::Error::DuplicateField::name: alloc::string::String
+pub gqlift::scalar::Error::IntegerEncodingRange
+pub gqlift::scalar::Error::IntegerEncodingRange::value: i128
+pub gqlift::scalar::Error::IntegerTextEncodingRange
+pub gqlift::scalar::Error::IntegerTextEncodingRange::value: alloc::string::String
+pub gqlift::scalar::Error::NonfiniteFloat
+pub gqlift::scalar::Error::Null
+pub gqlift::scalar::Error::Range
+pub gqlift::scalar::Error::Range::maximum: i128
+pub gqlift::scalar::Error::Range::minimum: i128
+pub gqlift::scalar::Error::Range::value: i128
+pub gqlift::scalar::Error::Type
+pub gqlift::scalar::Error::Type::actual: gqlift::scalar::Kind
+pub gqlift::scalar::Error::Type::expected: gqlift::scalar::Kind
+impl gqlift::scalar::Error
+pub fn gqlift::scalar::Error::code(&self) -> &'static str
+pub fn gqlift::scalar::Error::under(self, gqlift::PathSegment) -> Self
+impl core::error::Error for gqlift::scalar::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::scalar::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::scalar::Error
+pub fn gqlift::scalar::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalar::Error
+pub fn gqlift::scalar::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::scalar::Error
+pub fn gqlift::scalar::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift::scalar::Kind
+pub gqlift::scalar::Kind::Boolean
+pub gqlift::scalar::Kind::Float
+pub gqlift::scalar::Kind::Integer
+pub gqlift::scalar::Kind::List
+pub gqlift::scalar::Kind::Null
+pub gqlift::scalar::Kind::Object
+pub gqlift::scalar::Kind::String
+impl core::clone::Clone for gqlift::scalar::Kind
+pub fn gqlift::scalar::Kind::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::scalar::Kind
+impl core::cmp::PartialEq for gqlift::scalar::Kind
+pub fn gqlift::scalar::Kind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::scalar::Kind
+pub fn gqlift::scalar::Kind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalar::Kind
+pub fn gqlift::scalar::Kind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::scalar::Kind
+impl core::marker::StructuralPartialEq for gqlift::scalar::Kind
+pub enum gqlift::scalar::Value<'a>
+pub gqlift::scalar::Value::Boolean(bool)
+pub gqlift::scalar::Value::Float(f64)
+pub gqlift::scalar::Value::Integer(i128)
+pub gqlift::scalar::Value::List(alloc::vec::Vec<gqlift::scalar::Value<'a>>)
+pub gqlift::scalar::Value::Null
+pub gqlift::scalar::Value::Object(alloc::vec::Vec<(alloc::borrow::Cow<'a, str>, gqlift::scalar::Value<'a>)>)
+pub gqlift::scalar::Value::String(alloc::borrow::Cow<'a, str>)
+impl gqlift::scalar::Value<'_>
+pub fn gqlift::scalar::Value<'_>::as_borrowed(&self) -> gqlift::scalar::Value<'_>
+pub fn gqlift::scalar::Value<'_>::integer(self) -> core::result::Result<i128, gqlift::scalar::Error>
+pub const fn gqlift::scalar::Value<'_>::kind(&self) -> gqlift::scalar::Kind
+impl<'a> core::clone::Clone for gqlift::scalar::Value<'a>
+pub fn gqlift::scalar::Value<'a>::clone(&self) -> Self
+impl<'a> core::cmp::PartialEq for gqlift::scalar::Value<'a>
+pub fn gqlift::scalar::Value<'a>::eq(&self, &Self) -> bool
+impl<'a> core::fmt::Debug for gqlift::scalar::Value<'a>
+pub fn gqlift::scalar::Value<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for gqlift::scalar::Value<'a>
+pub trait gqlift::scalar::Scalar
+pub type gqlift::scalar::Scalar::Value<'a>: core::clone::Clone + core::fmt::Debug + core::marker::Send + core::marker::Sync
+pub fn gqlift::scalar::Scalar::borrow<'a, 'input: 'a>(&'a Self::Value) -> Self::Value
+pub fn gqlift::scalar::Scalar::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalar::Scalar::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalar::Scalar::serialize(Self::Value) -> core::result::Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for core::num::nonzero::NonZeroU32
+pub type core::num::nonzero::NonZeroU32::Value<'a> = core::num::nonzero::NonZero<u32>
+pub fn core::num::nonzero::NonZeroU32::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn core::num::nonzero::NonZeroU32::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn core::num::nonzero::NonZeroU32::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn core::num::nonzero::NonZeroU32::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for gqlift::scalars::serde_json::JsonObject
+pub type gqlift::scalars::serde_json::JsonObject::Value<'a> = serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub fn gqlift::scalars::serde_json::JsonObject::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::serde_json::JsonObject::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::serde_json::JsonObject::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::serde_json::JsonObject::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for jiff::civil::date::Date
+pub type jiff::civil::date::Date::Value<'a> = jiff::civil::date::Date
+pub fn jiff::civil::date::Date::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn jiff::civil::date::Date::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn jiff::civil::date::Date::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn jiff::civil::date::Date::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for jiff::civil::datetime::DateTime
+pub type jiff::civil::datetime::DateTime::Value<'a> = jiff::civil::datetime::DateTime
+pub fn jiff::civil::datetime::DateTime::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn jiff::civil::datetime::DateTime::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn jiff::civil::datetime::DateTime::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn jiff::civil::datetime::DateTime::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for jiff::civil::time::Time
+pub type jiff::civil::time::Time::Value<'a> = jiff::civil::time::Time
+pub fn jiff::civil::time::Time::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn jiff::civil::time::Time::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn jiff::civil::time::Time::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn jiff::civil::time::Time::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for jiff::span::Span
+pub type jiff::span::Span::Value<'a> = jiff::span::Span
+pub fn jiff::span::Span::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn jiff::span::Span::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn jiff::span::Span::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn jiff::span::Span::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for jiff::timestamp::Timestamp
+pub type jiff::timestamp::Timestamp::Value<'a> = jiff::timestamp::Timestamp
+pub fn jiff::timestamp::Timestamp::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn jiff::timestamp::Timestamp::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn jiff::timestamp::Timestamp::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn jiff::timestamp::Timestamp::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for serde_json::value::Value
+pub type serde_json::value::Value::Value<'a> = serde_json::value::Value
+pub fn serde_json::value::Value::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn serde_json::value::Value::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn serde_json::value::Value::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn serde_json::value::Value::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for uuid::Uuid
+pub type uuid::Uuid::Value<'a> = uuid::Uuid
+pub fn uuid::Uuid::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn uuid::Uuid::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn uuid::Uuid::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn uuid::Uuid::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl gqlift::scalar::Scalar for uuid::non_nil::NonNilUuid
+pub type uuid::non_nil::NonNilUuid::Value<'a> = uuid::non_nil::NonNilUuid
+pub fn uuid::non_nil::NonNilUuid::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn uuid::non_nil::NonNilUuid::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn uuid::non_nil::NonNilUuid::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn uuid::non_nil::NonNilUuid::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl<P: gqlift::scalars::regexp::Pattern> gqlift::scalar::Scalar for gqlift::scalars::regexp::RegularExpression<P>
+pub type gqlift::scalars::regexp::RegularExpression<P>::Value<'a> = alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::borrow<'a, 'input: 'a>(&'a alloc::borrow::Cow<'input, str>) -> alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<alloc::borrow::Cow<'_, str>, gqlift::scalar::Error>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::serialize(Self::Value) -> core::result::Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error>
+impl<const MIN: i32, const MAX: i32> gqlift::scalar::Scalar for gqlift::scalars::BoundedI32<MIN, MAX>
+pub type gqlift::scalars::BoundedI32<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl<const MIN: i64, const MAX: i64> gqlift::scalar::Scalar for gqlift::scalars::BoundedI64<MIN, MAX>
+pub type gqlift::scalars::BoundedI64<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl<const MIN: u32, const MAX: u32> gqlift::scalar::Scalar for gqlift::scalars::BoundedU32<MIN, MAX>
+pub type gqlift::scalars::BoundedU32<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl<const MIN: u64, const MAX: u64> gqlift::scalar::Scalar for gqlift::scalars::BoundedU64<MIN, MAX>
+pub type gqlift::scalars::BoundedU64<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+impl<const MIN: usize, const MAX: usize> gqlift::scalar::Scalar for gqlift::scalars::BoundedString<MIN, MAX>
+pub type gqlift::scalars::BoundedString<MIN, MAX>::Value<'a> = alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self::Value) -> Self::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::serialize(Self::Value) -> core::result::Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error>
+pub mod gqlift::scalars
+pub use gqlift::scalars::NonZeroU32
+pub mod gqlift::scalars::jiff
+pub use gqlift::scalars::jiff::Date
+pub use gqlift::scalars::jiff::LocalDateTime
+pub use gqlift::scalars::jiff::LocalTime
+pub use gqlift::scalars::jiff::Span
+pub use gqlift::scalars::jiff::Timestamp
+pub struct gqlift::scalars::jiff::InvalidFormat
+pub gqlift::scalars::jiff::InvalidFormat::expected: &'static str
+impl core::error::Error for gqlift::scalars::jiff::InvalidFormat where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::scalars::jiff::InvalidFormat::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::scalars::jiff::InvalidFormat
+pub fn gqlift::scalars::jiff::InvalidFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalars::jiff::InvalidFormat
+pub fn gqlift::scalars::jiff::InvalidFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::scalars::jiff::InvalidFormat
+pub fn gqlift::scalars::jiff::InvalidFormat::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub mod gqlift::scalars::regexp
+pub enum gqlift::scalars::regexp::CompileError
+pub gqlift::scalars::regexp::CompileError::Backend
+pub gqlift::scalars::regexp::CompileError::Backend::source: regex::error::Error
+pub gqlift::scalars::regexp::CompileError::Syntax
+pub gqlift::scalars::regexp::CompileError::Syntax::offset: usize
+impl core::error::Error for gqlift::scalars::regexp::CompileError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::scalars::regexp::CompileError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::scalars::regexp::CompileError
+pub fn gqlift::scalars::regexp::CompileError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalars::regexp::CompileError
+pub fn gqlift::scalars::regexp::CompileError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::scalars::regexp::CompileError
+pub fn gqlift::scalars::regexp::CompileError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift::scalars::regexp::IRegexp
+impl gqlift::scalars::regexp::IRegexp
+pub fn gqlift::scalars::regexp::IRegexp::as_str(&self) -> &str
+pub fn gqlift::scalars::regexp::IRegexp::is_match(&self, &str) -> bool
+pub fn gqlift::scalars::regexp::IRegexp::new(&str) -> core::result::Result<Self, gqlift::scalars::regexp::CompileError>
+impl core::clone::Clone for gqlift::scalars::regexp::IRegexp
+pub fn gqlift::scalars::regexp::IRegexp::clone(&self) -> Self
+impl core::fmt::Debug for gqlift::scalars::regexp::IRegexp
+pub fn gqlift::scalars::regexp::IRegexp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::scalars::regexp::Mismatch
+impl core::error::Error for gqlift::scalars::regexp::Mismatch where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::scalars::regexp::Mismatch::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::scalars::regexp::Mismatch
+pub fn gqlift::scalars::regexp::Mismatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalars::regexp::Mismatch
+pub fn gqlift::scalars::regexp::Mismatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::scalars::regexp::Mismatch
+pub fn gqlift::scalars::regexp::Mismatch::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift::scalars::regexp::RegularExpression<P>(_)
+impl<P: gqlift::scalars::regexp::Pattern> gqlift::contract::ScalarContract for gqlift::scalars::regexp::RegularExpression<P>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::regexp::RegularExpression<P>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::regexp::RegularExpression<P>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<P: gqlift::scalars::regexp::Pattern> gqlift::scalar::Scalar for gqlift::scalars::regexp::RegularExpression<P>
+pub type gqlift::scalars::regexp::RegularExpression<P>::Value<'a> = alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::borrow<'a, 'input: 'a>(&'a alloc::borrow::Cow<'input, str>) -> alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<alloc::borrow::Cow<'_, str>, gqlift::scalar::Error>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::regexp::RegularExpression<P>::serialize(Self::Value) -> core::result::Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error>
+pub trait gqlift::scalars::regexp::Pattern
+pub fn gqlift::scalars::regexp::Pattern::regexp() -> &'static gqlift::scalars::regexp::IRegexp
+pub mod gqlift::scalars::serde_json
+pub use gqlift::scalars::serde_json::Json
+pub struct gqlift::scalars::serde_json::NestingLimit
+impl core::error::Error for gqlift::scalars::serde_json::NestingLimit where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::scalars::serde_json::NestingLimit::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::scalars::serde_json::NestingLimit
+pub fn gqlift::scalars::serde_json::NestingLimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::scalars::serde_json::NestingLimit
+pub fn gqlift::scalars::serde_json::NestingLimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::scalars::serde_json::NestingLimit
+pub fn gqlift::scalars::serde_json::NestingLimit::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub const gqlift::scalars::serde_json::MAX_DEPTH: usize
+pub type gqlift::scalars::serde_json::JsonObject = serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub mod gqlift::scalars::uuid
+pub use gqlift::scalars::uuid::NonNilUuid
+pub use gqlift::scalars::uuid::Uuid
+pub struct gqlift::scalars::BoundedI32<const MIN: i32, const MAX: i32>(_)
+impl<const MIN: i32, const MAX: i32> gqlift::scalars::BoundedI32<MIN, MAX>
+pub const gqlift::scalars::BoundedI32<MIN, MAX>::MAX: i32
+pub const gqlift::scalars::BoundedI32<MIN, MAX>::MIN: i32
+pub const fn gqlift::scalars::BoundedI32<MIN, MAX>::get(self) -> i32
+pub const fn gqlift::scalars::BoundedI32<MIN, MAX>::new(i32) -> core::option::Option<Self>
+impl<const MIN: i32, const MAX: i32> core::clone::Clone for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::clone(&self) -> Self
+impl<const MIN: i32, const MAX: i32> core::cmp::Eq for gqlift::scalars::BoundedI32<MIN, MAX>
+impl<const MIN: i32, const MAX: i32> core::cmp::Ord for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::cmp(&self, &Self) -> core::cmp::Ordering
+impl<const MIN: i32, const MAX: i32> core::cmp::PartialEq for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::eq(&self, &Self) -> bool
+impl<const MIN: i32, const MAX: i32> core::cmp::PartialOrd for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl<const MIN: i32, const MAX: i32> core::convert::TryFrom<i32> for gqlift::scalars::BoundedI32<MIN, MAX>
+pub type gqlift::scalars::BoundedI32<MIN, MAX>::Error = gqlift::scalar::Error
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::try_from(i32) -> core::result::Result<Self, gqlift::scalar::Error>
+impl<const MIN: i32, const MAX: i32> core::fmt::Debug for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<const MIN: i32, const MAX: i32> core::hash::Hash for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl<const MIN: i32, const MAX: i32> core::marker::Copy for gqlift::scalars::BoundedI32<MIN, MAX>
+impl<const MIN: i32, const MAX: i32> core::marker::StructuralPartialEq for gqlift::scalars::BoundedI32<MIN, MAX>
+impl<const MIN: i32, const MAX: i32> gqlift::contract::ScalarContract for gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: i32, const MAX: i32> gqlift::scalar::Scalar for gqlift::scalars::BoundedI32<MIN, MAX>
+pub type gqlift::scalars::BoundedI32<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedI32<MIN, MAX>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI32<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+pub struct gqlift::scalars::BoundedI64<const MIN: i64, const MAX: i64>(_)
+impl<const MIN: i64, const MAX: i64> gqlift::scalars::BoundedI64<MIN, MAX>
+pub const gqlift::scalars::BoundedI64<MIN, MAX>::MAX: i64
+pub const gqlift::scalars::BoundedI64<MIN, MAX>::MIN: i64
+pub const fn gqlift::scalars::BoundedI64<MIN, MAX>::get(self) -> i64
+pub const fn gqlift::scalars::BoundedI64<MIN, MAX>::new(i64) -> core::option::Option<Self>
+impl<const MIN: i64, const MAX: i64> core::clone::Clone for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::clone(&self) -> Self
+impl<const MIN: i64, const MAX: i64> core::cmp::Eq for gqlift::scalars::BoundedI64<MIN, MAX>
+impl<const MIN: i64, const MAX: i64> core::cmp::Ord for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::cmp(&self, &Self) -> core::cmp::Ordering
+impl<const MIN: i64, const MAX: i64> core::cmp::PartialEq for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::eq(&self, &Self) -> bool
+impl<const MIN: i64, const MAX: i64> core::cmp::PartialOrd for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl<const MIN: i64, const MAX: i64> core::convert::TryFrom<i64> for gqlift::scalars::BoundedI64<MIN, MAX>
+pub type gqlift::scalars::BoundedI64<MIN, MAX>::Error = gqlift::scalar::Error
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::try_from(i64) -> core::result::Result<Self, gqlift::scalar::Error>
+impl<const MIN: i64, const MAX: i64> core::fmt::Debug for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<const MIN: i64, const MAX: i64> core::hash::Hash for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl<const MIN: i64, const MAX: i64> core::marker::Copy for gqlift::scalars::BoundedI64<MIN, MAX>
+impl<const MIN: i64, const MAX: i64> core::marker::StructuralPartialEq for gqlift::scalars::BoundedI64<MIN, MAX>
+impl<const MIN: i64, const MAX: i64> gqlift::contract::ScalarContract for gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: i64, const MAX: i64> gqlift::scalar::Scalar for gqlift::scalars::BoundedI64<MIN, MAX>
+pub type gqlift::scalars::BoundedI64<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedI64<MIN, MAX>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedI64<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+pub struct gqlift::scalars::BoundedString<const MIN: usize, const MAX: usize>
+impl<const MIN: usize, const MAX: usize> gqlift::scalars::BoundedString<MIN, MAX>
+pub const gqlift::scalars::BoundedString<MIN, MAX>::MAX: usize
+pub const gqlift::scalars::BoundedString<MIN, MAX>::MIN: usize
+impl<const MIN: usize, const MAX: usize> gqlift::contract::ScalarContract for gqlift::scalars::BoundedString<MIN, MAX>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: usize, const MAX: usize> gqlift::scalar::Scalar for gqlift::scalars::BoundedString<MIN, MAX>
+pub type gqlift::scalars::BoundedString<MIN, MAX>::Value<'a> = alloc::borrow::Cow<'a, str>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self::Value) -> Self::Value
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedString<MIN, MAX>::serialize(Self::Value) -> core::result::Result<gqlift::scalar::Value<'_>, gqlift::scalar::Error>
+pub struct gqlift::scalars::BoundedU32<const MIN: u32, const MAX: u32>(_)
+impl<const MIN: u32, const MAX: u32> gqlift::scalars::BoundedU32<MIN, MAX>
+pub const gqlift::scalars::BoundedU32<MIN, MAX>::MAX: u32
+pub const gqlift::scalars::BoundedU32<MIN, MAX>::MIN: u32
+pub const fn gqlift::scalars::BoundedU32<MIN, MAX>::get(self) -> u32
+pub const fn gqlift::scalars::BoundedU32<MIN, MAX>::new(u32) -> core::option::Option<Self>
+impl<const MIN: u32, const MAX: u32> core::clone::Clone for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::clone(&self) -> Self
+impl<const MIN: u32, const MAX: u32> core::cmp::Eq for gqlift::scalars::BoundedU32<MIN, MAX>
+impl<const MIN: u32, const MAX: u32> core::cmp::Ord for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::cmp(&self, &Self) -> core::cmp::Ordering
+impl<const MIN: u32, const MAX: u32> core::cmp::PartialEq for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::eq(&self, &Self) -> bool
+impl<const MIN: u32, const MAX: u32> core::cmp::PartialOrd for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl<const MIN: u32, const MAX: u32> core::convert::TryFrom<u32> for gqlift::scalars::BoundedU32<MIN, MAX>
+pub type gqlift::scalars::BoundedU32<MIN, MAX>::Error = gqlift::scalar::Error
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::try_from(u32) -> core::result::Result<Self, gqlift::scalar::Error>
+impl<const MIN: u32, const MAX: u32> core::fmt::Debug for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<const MIN: u32, const MAX: u32> core::hash::Hash for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl<const MIN: u32, const MAX: u32> core::marker::Copy for gqlift::scalars::BoundedU32<MIN, MAX>
+impl<const MIN: u32, const MAX: u32> core::marker::StructuralPartialEq for gqlift::scalars::BoundedU32<MIN, MAX>
+impl<const MIN: u32, const MAX: u32> gqlift::contract::ScalarContract for gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: u32, const MAX: u32> gqlift::scalar::Scalar for gqlift::scalars::BoundedU32<MIN, MAX>
+pub type gqlift::scalars::BoundedU32<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedU32<MIN, MAX>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU32<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+pub struct gqlift::scalars::BoundedU64<const MIN: u64, const MAX: u64>(_)
+impl<const MIN: u64, const MAX: u64> gqlift::scalars::BoundedU64<MIN, MAX>
+pub const gqlift::scalars::BoundedU64<MIN, MAX>::MAX: u64
+pub const gqlift::scalars::BoundedU64<MIN, MAX>::MIN: u64
+pub const fn gqlift::scalars::BoundedU64<MIN, MAX>::get(self) -> u64
+pub const fn gqlift::scalars::BoundedU64<MIN, MAX>::new(u64) -> core::option::Option<Self>
+impl<const MIN: u64, const MAX: u64> core::clone::Clone for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::clone(&self) -> Self
+impl<const MIN: u64, const MAX: u64> core::cmp::Eq for gqlift::scalars::BoundedU64<MIN, MAX>
+impl<const MIN: u64, const MAX: u64> core::cmp::Ord for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::cmp(&self, &Self) -> core::cmp::Ordering
+impl<const MIN: u64, const MAX: u64> core::cmp::PartialEq for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::eq(&self, &Self) -> bool
+impl<const MIN: u64, const MAX: u64> core::cmp::PartialOrd for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl<const MIN: u64, const MAX: u64> core::convert::TryFrom<u64> for gqlift::scalars::BoundedU64<MIN, MAX>
+pub type gqlift::scalars::BoundedU64<MIN, MAX>::Error = gqlift::scalar::Error
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::try_from(u64) -> core::result::Result<Self, gqlift::scalar::Error>
+impl<const MIN: u64, const MAX: u64> core::fmt::Debug for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<const MIN: u64, const MAX: u64> core::hash::Hash for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl<const MIN: u64, const MAX: u64> core::marker::Copy for gqlift::scalars::BoundedU64<MIN, MAX>
+impl<const MIN: u64, const MAX: u64> core::marker::StructuralPartialEq for gqlift::scalars::BoundedU64<MIN, MAX>
+impl<const MIN: u64, const MAX: u64> gqlift::contract::ScalarContract for gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::json_input() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::json_output() -> serde_json::value::Value
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::text() -> core::option::Option<gqlift::contract::TextRepresentation>
+impl<const MIN: u64, const MAX: u64> gqlift::scalar::Scalar for gqlift::scalars::BoundedU64<MIN, MAX>
+pub type gqlift::scalars::BoundedU64<MIN, MAX>::Value<'a> = gqlift::scalars::BoundedU64<MIN, MAX>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::borrow<'a, 'input: 'a>(&'a Self) -> Self
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::parse(gqlift::scalar::Value<'_>) -> core::result::Result<Self, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::parse_number<'a>(f64) -> core::result::Result<Self::Value, gqlift::scalar::Error>
+pub fn gqlift::scalars::BoundedU64<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
+pub type gqlift::scalars::MaxLengthString<const MAX: usize> = gqlift::scalars::BoundedString<0, MAX>
+pub type gqlift::scalars::MinLengthString<const MIN: usize> = gqlift::scalars::BoundedString<MIN, { usize::MAX }>
+pub mod gqlift::schema
+pub trait gqlift::schema::ContextualExecutable<A>: gqlift::schema::Executable<A>
+pub type gqlift::schema::ContextualExecutable::OperationContext<'a>: core::marker::Copy + core::marker::Send + core::marker::Sync
+pub fn gqlift::schema::ContextualExecutable::run_dynamic_into_with_context<F>(&A, &gqlift::dynamic::Plan, &impl gqlift::input::VariableValues + ?core::marker::Sized, gqlift::execution::ExecutionOptions<'_>, &mut alloc::vec::Vec<u8>, F) -> impl core::future::future::Future<Output = core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>> + core::marker::Send where Self::Request: core::marker::Send, Self::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(Self::OperationContext) -> gqlift::Result<gqlift::ResolverContext<Self::Request, Self::Loaders>> + core::marker::Send
+pub fn gqlift::schema::ContextualExecutable::run_registered_into_with_context<F>(Self::Operation, &A, &impl gqlift::input::VariableValues + ?core::marker::Sized, gqlift::execution::ExecutionOptions<'_>, &mut alloc::vec::Vec<u8>, F) -> impl core::future::future::Future<Output = core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>> + core::marker::Send where Self::Request: core::marker::Send, Self::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(Self::OperationContext) -> gqlift::Result<gqlift::ResolverContext<Self::Request, Self::Loaders>> + core::marker::Send
+pub trait gqlift::schema::Definition: core::marker::Send + core::marker::Sync + 'static
+pub type gqlift::schema::Definition::Operation: gqlift::operation::Registered
+pub const gqlift::schema::Definition::RUNTIME_SCHEMA: core::option::Option<&'static gqlift::dynamic::Metadata>
+pub trait gqlift::schema::Executable<A>: gqlift::schema::Definition
+pub type gqlift::schema::Executable::Loaders: core::marker::Sync
+pub type gqlift::schema::Executable::Request: core::marker::Sync
+pub fn gqlift::schema::Executable::run_dynamic_into(&A, gqlift::BorrowedResolverContext<'_, Self::Request, Self::Loaders>, &gqlift::dynamic::Plan, &impl gqlift::input::VariableValues + ?core::marker::Sized, &mut alloc::vec::Vec<u8>) -> impl core::future::future::Future<Output = core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>> + core::marker::Send
+pub fn gqlift::schema::Executable::run_registered_into(Self::Operation, &A, gqlift::BorrowedResolverContext<'_, Self::Request, Self::Loaders>, &impl gqlift::input::VariableValues + ?core::marker::Sized, &mut alloc::vec::Vec<u8>) -> impl core::future::future::Future<Output = core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error>> + core::marker::Send
+pub mod gqlift::subscription
+#[non_exhaustive] pub enum gqlift::subscription::Error
+pub gqlift::subscription::Error::Context
+pub gqlift::subscription::Error::Context::source: gqlift::ResolverError
+pub gqlift::subscription::Error::Encoding
+pub gqlift::subscription::Error::Encoding::source: serde_json::error::Error
+pub gqlift::subscription::Error::Endpoint
+pub gqlift::subscription::Error::Endpoint::source: gqlift::contract::ExecutionError
+pub gqlift::subscription::Error::Input
+pub gqlift::subscription::Error::Input::source: gqlift::input::InputError
+pub gqlift::subscription::Error::NotSubscription
+pub gqlift::subscription::Error::Request
+pub gqlift::subscription::Error::Request::source: gqlift::ResolverError
+pub gqlift::subscription::Error::Source
+pub gqlift::subscription::Error::Source::source: gqlift::ResolverError
+pub gqlift::subscription::Error::Stream
+pub gqlift::subscription::Error::Stream::source: gqlift::ResolverError
+pub gqlift::subscription::Error::Timeout
+impl core::convert::From<gqlift::input::InputError> for gqlift::subscription::Error where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
+pub fn gqlift::subscription::Error::from(gqlift::input::InputError) -> Self
+impl core::convert::From<serde_json::error::Error> for gqlift::subscription::Error
+pub fn gqlift::subscription::Error::from(serde_json::error::Error) -> Self
+impl core::error::Error for gqlift::subscription::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::subscription::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::subscription::Error
+pub fn gqlift::subscription::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::subscription::Error
+pub fn gqlift::subscription::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::subscription::Error
+pub fn gqlift::subscription::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift::subscription::SourceEvent<T>
+pub gqlift::subscription::SourceEvent::Event(gqlift::Result<T>)
+pub gqlift::subscription::SourceEvent::Failed(gqlift::ResolverError)
+pub struct gqlift::subscription::EncodedResponse
+pub gqlift::subscription::EncodedResponse::body: alloc::vec::Vec<u8>
+pub gqlift::subscription::EncodedResponse::status: gqlift::operation::ExecutionStatus
+impl core::fmt::Debug for gqlift::subscription::EncodedResponse
+pub fn gqlift::subscription::EncodedResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct gqlift::subscription::Options
+pub gqlift::subscription::Options::limits: core::option::Option<gqlift::execution::ExecutionLimits>
+pub gqlift::subscription::Options::on_error: gqlift::execution::ErrorBehavior
+pub gqlift::subscription::Options::timeout: core::option::Option<gqlift::subscription::Timeout>
+impl core::clone::Clone for gqlift::subscription::Options
+pub fn gqlift::subscription::Options::clone(&self) -> Self
+impl core::default::Default for gqlift::subscription::Options
+pub fn gqlift::subscription::Options::default() -> Self
+impl core::fmt::Debug for gqlift::subscription::Options
+pub fn gqlift::subscription::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift::subscription::Options
+pub fn gqlift::subscription::Options::builder() -> gqlift::subscription::OptionsBuilder
+pub struct gqlift::subscription::OptionsBuilder<S: gqlift::subscription::options_builder::State>
+impl<S: gqlift::subscription::options_builder::State> gqlift::subscription::OptionsBuilder<S>
+pub fn gqlift::subscription::OptionsBuilder<S>::build(self) -> gqlift::subscription::Options where S: gqlift::subscription::options_builder::IsComplete
+pub fn gqlift::subscription::OptionsBuilder<S>::limits(self, gqlift::execution::ExecutionLimits) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetLimits<S>> where <S as gqlift::subscription::options_builder::State>::Limits: bon::builder_state::IsUnset
+pub fn gqlift::subscription::OptionsBuilder<S>::maybe_limits(self, core::option::Option<gqlift::execution::ExecutionLimits>) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetLimits<S>> where <S as gqlift::subscription::options_builder::State>::Limits: bon::builder_state::IsUnset
+pub fn gqlift::subscription::OptionsBuilder<S>::maybe_on_error(self, core::option::Option<gqlift::execution::ErrorBehavior>) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetOnError<S>> where <S as gqlift::subscription::options_builder::State>::OnError: bon::builder_state::IsUnset
+pub fn gqlift::subscription::OptionsBuilder<S>::maybe_timeout(self, core::option::Option<gqlift::subscription::Timeout>) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetTimeout<S>> where <S as gqlift::subscription::options_builder::State>::Timeout: bon::builder_state::IsUnset
+pub fn gqlift::subscription::OptionsBuilder<S>::on_error(self, gqlift::execution::ErrorBehavior) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetOnError<S>> where <S as gqlift::subscription::options_builder::State>::OnError: bon::builder_state::IsUnset
+pub fn gqlift::subscription::OptionsBuilder<S>::timeout(self, gqlift::subscription::Timeout) -> gqlift::subscription::OptionsBuilder<gqlift::subscription::options_builder::SetTimeout<S>> where <S as gqlift::subscription::options_builder::State>::Timeout: bon::builder_state::IsUnset
+pub struct gqlift::subscription::Timeout(_)
+impl gqlift::subscription::Timeout
+pub fn gqlift::subscription::Timeout::new<F, Fut>(F) -> Self where F: core::ops::function::Fn() -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
+pub fn gqlift::subscription::Timeout::start(&self) -> gqlift::subscription::Deadline
+impl core::clone::Clone for gqlift::subscription::Timeout
+pub fn gqlift::subscription::Timeout::clone(&self) -> Self
+impl core::fmt::Debug for gqlift::subscription::Timeout
+pub fn gqlift::subscription::Timeout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift::subscription::Executable<A>: gqlift::schema::Executable<A>
+pub fn gqlift::subscription::Executable::execute_dynamic_subscription_with_options<F, Fut, SendResponse, SendFut>(&A, &gqlift::dynamic::Plan, &impl gqlift::input::VariableValues + ?core::marker::Sized, gqlift::subscription::Options, F, SendResponse) -> impl core::future::future::Future<Output = core::result::Result<(), gqlift::subscription::Error>> + core::marker::Send where F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(Self::Request, Self::Loaders)>> + core::marker::Send, SendResponse: core::ops::function::FnMut(gqlift::subscription::EncodedResponse) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub fn gqlift::subscription::Executable::execute_subscription<F, Fut, SendResponse, SendFut>(Self::Operation, &A, &impl gqlift::input::VariableValues + ?core::marker::Sized, F, SendResponse) -> impl core::future::future::Future<Output = core::result::Result<(), gqlift::subscription::Error>> + core::marker::Send where F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(Self::Request, Self::Loaders)>> + core::marker::Send, SendResponse: core::ops::function::FnMut(gqlift::subscription::EncodedResponse) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub fn gqlift::subscription::Executable::execute_subscription_with_options<F, Fut, SendResponse, SendFut>(Self::Operation, &A, &impl gqlift::input::VariableValues + ?core::marker::Sized, gqlift::subscription::Options, F, SendResponse) -> impl core::future::future::Future<Output = core::result::Result<(), gqlift::subscription::Error>> + core::marker::Send where F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(Self::Request, Self::Loaders)>> + core::marker::Send, SendResponse: core::ops::function::FnMut(gqlift::subscription::EncodedResponse) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub type gqlift::subscription::Deadline = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = ()> + core::marker::Send)>>
+pub type gqlift::subscription::Source<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item = gqlift::subscription::SourceEvent<T>> + core::marker::Send + 'a)>>
+pub mod gqlift::telemetry
+pub struct gqlift::telemetry::Options
+pub gqlift::telemetry::Options::max_resolver_spans: usize
+pub gqlift::telemetry::Options::operations: bool
+pub gqlift::telemetry::Options::phases: bool
+pub gqlift::telemetry::Options::resolvers: bool
+impl core::clone::Clone for gqlift::telemetry::Options
+pub fn gqlift::telemetry::Options::clone(&self) -> Self
+impl core::default::Default for gqlift::telemetry::Options
+pub fn gqlift::telemetry::Options::default() -> Self
+impl core::fmt::Debug for gqlift::telemetry::Options
+pub fn gqlift::telemetry::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::telemetry::Options
+pub fn gqlift::telemetry::with_options<F: core::future::future::Future>(gqlift::telemetry::Options, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
+pub macro gqlift::include_schema!
+pub enum gqlift::CachePolicy
+pub gqlift::CachePolicy::NoStore
+pub gqlift::CachePolicy::PrivateOnly
+pub gqlift::CachePolicy::Store
+pub gqlift::CachePolicy::Store::max_age: core::time::Duration
+pub gqlift::CachePolicy::Store::scope: gqlift::CacheScope
+pub gqlift::CachePolicy::Unspecified
+impl gqlift::CachePolicy
+pub fn gqlift::CachePolicy::join(self, Self) -> Self
+pub const fn gqlift::CachePolicy::private(core::time::Duration) -> Self
+pub const fn gqlift::CachePolicy::public(core::time::Duration) -> Self
+impl core::clone::Clone for gqlift::CachePolicy
+pub fn gqlift::CachePolicy::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::CachePolicy
+impl core::cmp::PartialEq for gqlift::CachePolicy
+pub fn gqlift::CachePolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::CachePolicy
+pub fn gqlift::CachePolicy::default() -> Self
+impl core::fmt::Debug for gqlift::CachePolicy
+pub fn gqlift::CachePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::CachePolicy
+impl core::marker::StructuralPartialEq for gqlift::CachePolicy
+pub enum gqlift::CacheScope
+pub gqlift::CacheScope::Private
+pub gqlift::CacheScope::Public
+impl core::clone::Clone for gqlift::CacheScope
+pub fn gqlift::CacheScope::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::CacheScope
+impl core::cmp::PartialEq for gqlift::CacheScope
+pub fn gqlift::CacheScope::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift::CacheScope
+pub fn gqlift::CacheScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::CacheScope
+impl core::marker::StructuralPartialEq for gqlift::CacheScope
+#[non_exhaustive] pub enum gqlift::ErrorDisclosure
+pub gqlift::ErrorDisclosure::Detailed
+pub gqlift::ErrorDisclosure::Redacted
+impl core::clone::Clone for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::ErrorDisclosure
+impl core::cmp::PartialEq for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::default() -> Self
+impl core::fmt::Debug for gqlift::ErrorDisclosure
+pub fn gqlift::ErrorDisclosure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::ErrorDisclosure
+impl core::marker::StructuralPartialEq for gqlift::ErrorDisclosure
+pub enum gqlift::ExtensionValue
+pub gqlift::ExtensionValue::Boolean(bool)
+pub gqlift::ExtensionValue::Float(f64)
+pub gqlift::ExtensionValue::Int(i64)
+pub gqlift::ExtensionValue::List(alloc::vec::Vec<Self>)
+pub gqlift::ExtensionValue::Map(alloc::collections::btree::map::BTreeMap<alloc::string::String, Self>)
+pub gqlift::ExtensionValue::Null
+pub gqlift::ExtensionValue::String(alloc::borrow::Cow<'static, str>)
+impl core::clone::Clone for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::clone(&self) -> Self
+impl core::cmp::PartialEq for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::eq(&self, &Self) -> bool
+impl core::convert::From<&'static str> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(&'static str) -> Self
+impl core::convert::From<alloc::string::String> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(alloc::string::String) -> Self
+impl core::convert::From<bool> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(bool) -> Self
+impl core::convert::From<f64> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(f64) -> Self
+impl core::convert::From<i32> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(i32) -> Self
+impl core::convert::From<i64> for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::from(i64) -> Self
+impl core::fmt::Debug for gqlift::ExtensionValue
+pub fn gqlift::ExtensionValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::ExtensionValue
+pub enum gqlift::PathSegment
+pub gqlift::PathSegment::Field(&'static str)
+pub gqlift::PathSegment::Index(usize)
+pub gqlift::PathSegment::OwnedField(alloc::string::String)
+impl core::clone::Clone for gqlift::PathSegment
+pub fn gqlift::PathSegment::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::PathSegment
+impl core::cmp::PartialEq for gqlift::PathSegment
+pub fn gqlift::PathSegment::eq(&self, &Self) -> bool
+impl core::cmp::PartialEq<&str> for gqlift::PathSegment
+pub fn gqlift::PathSegment::eq(&self, &&str) -> bool
+impl core::fmt::Debug for gqlift::PathSegment
+pub fn gqlift::PathSegment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for gqlift::PathSegment
+pub fn gqlift::PathSegment::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift::BorrowedResolverContext<'a, C, L>
+pub gqlift::BorrowedResolverContext::loaders: &'a L
+pub gqlift::BorrowedResolverContext::options: gqlift::execution::ExecutionOptions<'a>
+pub gqlift::BorrowedResolverContext::request: &'a C
+impl<'a, C, L> gqlift::BorrowedResolverContext<'a, C, L>
+pub fn gqlift::BorrowedResolverContext<'a, C, L>::with_budget(self, &'a gqlift::execution::ExecutionBudget) -> Self
+pub fn gqlift::BorrowedResolverContext<'a, C, L>::with_on_error(self, gqlift::execution::ErrorBehavior) -> Self
+pub fn gqlift::BorrowedResolverContext<'a, C, L>::with_options(self, gqlift::execution::ExecutionOptions<'a>) -> Self
+impl<'a, 'b: 'a, C: core::marker::Sync + 'b, L: core::marker::Sync + 'b> gqlift::IntoResolverContext<'a, C, L> for &gqlift::BorrowedResolverContext<'b, C, L>
+pub fn &gqlift::BorrowedResolverContext<'b, C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, 'b: 'a, C: core::marker::Sync + 'b, L: core::marker::Sync + 'b> gqlift::IntoResolverContext<'a, C, L> for gqlift::BorrowedResolverContext<'b, C, L>
+pub fn gqlift::BorrowedResolverContext<'b, C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<C, L> core::clone::Clone for gqlift::BorrowedResolverContext<'_, C, L>
+pub fn gqlift::BorrowedResolverContext<'_, C, L>::clone(&self) -> Self
+impl<C, L> core::marker::Copy for gqlift::BorrowedResolverContext<'_, C, L>
+pub struct gqlift::FieldError
+pub gqlift::FieldError::error: gqlift::ResolverError
+pub gqlift::FieldError::locations: alloc::vec::Vec<gqlift::Location>
+pub gqlift::FieldError::path: alloc::vec::Vec<gqlift::PathSegment>
+impl gqlift::FieldError
+pub fn gqlift::FieldError::encode_into(&self, &mut alloc::vec::Vec<u8>)
+pub fn gqlift::FieldError::message(&self) -> &str
+impl core::clone::Clone for gqlift::FieldError
+pub fn gqlift::FieldError::clone(&self) -> Self
+impl core::error::Error for gqlift::FieldError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift::FieldError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::FieldError
+pub fn gqlift::FieldError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::FieldError
+pub fn gqlift::FieldError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift::FieldError
+pub fn gqlift::FieldError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift::InvalidVaryField
+pub gqlift::InvalidVaryField::name: alloc::string::String
+impl core::clone::Clone for gqlift::InvalidVaryField
+pub fn gqlift::InvalidVaryField::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::InvalidVaryField
+impl core::cmp::PartialEq for gqlift::InvalidVaryField
+pub fn gqlift::InvalidVaryField::eq(&self, &Self) -> bool
+impl core::error::Error for gqlift::InvalidVaryField
+impl core::fmt::Debug for gqlift::InvalidVaryField
+pub fn gqlift::InvalidVaryField::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::InvalidVaryField
+pub fn gqlift::InvalidVaryField::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::InvalidVaryField
+pub struct gqlift::Location
+pub gqlift::Location::column: usize
+pub gqlift::Location::line: usize
+impl core::clone::Clone for gqlift::Location
+pub fn gqlift::Location::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::Location
+impl core::cmp::PartialEq for gqlift::Location
+pub fn gqlift::Location::eq(&self, &Self) -> bool
+impl core::convert::From<gqlift_frontend::Location> for gqlift::Location
+pub fn gqlift::Location::from(gqlift_frontend::Location) -> Self
+impl core::fmt::Debug for gqlift::Location
+pub fn gqlift::Location::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift::Location
+impl core::marker::StructuralPartialEq for gqlift::Location
+impl serde_core::ser::Serialize for gqlift::Location
+pub fn gqlift::Location::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift::ResolverContext<C, L>
+pub gqlift::ResolverContext::loaders: L
+pub gqlift::ResolverContext::request: C
+impl gqlift::ResolverContext<(), ()>
+pub const fn gqlift::ResolverContext<(), ()>::empty() -> Self
+impl<C, L> gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::as_borrowed(&self) -> gqlift::BorrowedResolverContext<'_, C, L>
+pub fn gqlift::ResolverContext<C, L>::borrowed<'a>(&'a C, &'a L) -> gqlift::BorrowedResolverContext<'a, C, L>
+pub const fn gqlift::ResolverContext<C, L>::new(C, L) -> Self
+pub fn gqlift::ResolverContext<C, L>::with_budget<'a>(&'a self, &'a gqlift::execution::ExecutionBudget) -> gqlift::BorrowedResolverContext<'a, C, L>
+pub fn gqlift::ResolverContext<C, L>::with_on_error(&self, gqlift::execution::ErrorBehavior) -> gqlift::BorrowedResolverContext<'_, C, L>
+pub fn gqlift::ResolverContext<C, L>::with_options<'a>(&'a self, gqlift::execution::ExecutionOptions<'a>) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, C: core::marker::Sync + 'a, L: core::marker::Sync + 'a> gqlift::IntoResolverContext<'a, C, L> for &'a gqlift::ResolverContext<C, L>
+pub fn &'a gqlift::ResolverContext<C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<C: core::default::Default, L: core::default::Default> core::default::Default for gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::default() -> Self
+impl<C: core::fmt::Debug, L: core::fmt::Debug> core::fmt::Debug for gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::ResolverError
+impl gqlift::ResolverError
+pub fn gqlift::ResolverError::builder() -> gqlift::ResolverErrorBuilder
+pub fn gqlift::ResolverError::code(&self) -> core::option::Option<&str>
+pub fn gqlift::ResolverError::encode_into(&self, &mut alloc::vec::Vec<u8>)
+pub fn gqlift::ResolverError::extensions(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, gqlift::ExtensionValue>
+pub fn gqlift::ResolverError::from_code(impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> Self
+pub fn gqlift::ResolverError::message(&self) -> &str
+pub fn gqlift::ResolverError::new(impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> Self
+impl gqlift::ResolverError
+pub fn gqlift::ResolverError::from_load_error<E>(gqlift_loader::error::LoadError<E>, impl core::ops::function::FnOnce(alloc::rcs::arc::Arc<E>) -> Self) -> Self
+impl core::clone::Clone for gqlift::ResolverError
+pub fn gqlift::ResolverError::clone(&self) -> Self
+impl core::error::Error for gqlift::ResolverError
+pub fn gqlift::ResolverError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift::ResolverError
+pub fn gqlift::ResolverError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift::ResolverError
+pub fn gqlift::ResolverError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift::IntoResolverError for gqlift::ResolverError
+pub fn gqlift::ResolverError::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
+impl snafu::ErrorCompat for gqlift::ResolverError
+impl<E: ResolverErrorConversion> core::convert::From<E> for gqlift::ResolverError
+pub fn gqlift::ResolverError::from(E) -> Self
+pub struct gqlift::ResolverErrorBuilder<S: gqlift::error::resolver_error_builder::State>
+impl<S: gqlift::error::resolver_error_builder::State> gqlift::ResolverErrorBuilder<S>
+pub fn gqlift::ResolverErrorBuilder<S>::code(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> Self
+pub fn gqlift::ResolverErrorBuilder<S>::extension(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<gqlift::ExtensionValue>) -> Self
+impl<S: gqlift::error::resolver_error_builder::State> gqlift::ResolverErrorBuilder<S>
+pub fn gqlift::ResolverErrorBuilder<S>::build(self) -> gqlift::ResolverError where S: gqlift::error::resolver_error_builder::IsComplete
+pub fn gqlift::ResolverErrorBuilder<S>::maybe_source(self, core::option::Option<impl core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>>) -> gqlift::ResolverErrorBuilder<gqlift::error::resolver_error_builder::SetSource<S>> where <S as gqlift::error::resolver_error_builder::State>::Source: bon::builder_state::IsUnset
+pub fn gqlift::ResolverErrorBuilder<S>::message(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::ResolverErrorBuilder<gqlift::error::resolver_error_builder::SetMessage<S>> where <S as gqlift::error::resolver_error_builder::State>::Message: bon::builder_state::IsUnset
+pub fn gqlift::ResolverErrorBuilder<S>::source(self, impl core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>) -> gqlift::ResolverErrorBuilder<gqlift::error::resolver_error_builder::SetSource<S>> where <S as gqlift::error::resolver_error_builder::State>::Source: bon::builder_state::IsUnset
+pub struct gqlift::Response<'budget, D>
+impl<'a, D: execution::Completed<'a>> gqlift::Response<'_, D>
+pub fn gqlift::Response<'_, D>::encode_into(&self, &mut alloc::vec::Vec<u8>) -> core::result::Result<gqlift::operation::ExecutionResult, serde_json::error::Error>
+pub fn gqlift::Response<'_, D>::encode_into_budgeted(&self, core::option::Option<&gqlift::execution::ExecutionBudget>, &mut alloc::vec::Vec<u8>) -> core::result::Result<gqlift::operation::ExecutionResult, serde_json::error::Error>
+pub fn gqlift::Response<'_, D>::errors(&self) -> &[gqlift::FieldError]
+pub fn gqlift::Response<'_, D>::request_error(&self) -> core::option::Option<&gqlift::ResolverError>
+impl<D: gqlift::contract::ResponseFields> gqlift::Response<'_, D>
+pub fn gqlift::Response<'_, D>::encode_endpoint_into<'a>(self, gqlift::contract::EndpointEncoding<'_>) -> core::result::Result<gqlift::contract::EncodedEndpoint, gqlift::contract::ExecutionError> where D: crate::execution::Completed<'a>
+pub fn gqlift::Response<'_, D>::encode_projected_into(&self, &gqlift::contract::Projection, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), gqlift::contract::ProjectionError>
+pub fn gqlift::Response<'_, D>::encode_success_into<'a>(&self, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), gqlift::contract::ProjectionError> where D: crate::execution::Completed<'a>
+impl<D> gqlift::Response<'_, D>
+pub fn gqlift::Response<'_, D>::cache_policy(&self) -> gqlift::CachePolicy
+pub fn gqlift::Response<'_, D>::vary(&self) -> &gqlift::Vary
+impl<'budget, D: core::fmt::Debug> core::fmt::Debug for gqlift::Response<'budget, D>
+pub fn gqlift::Response<'budget, D>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::ResponsePolicy
+impl gqlift::ResponsePolicy
+pub const gqlift::ResponsePolicy::STREAM: Self
+pub fn gqlift::ResponsePolicy::cache(&self) -> gqlift::CachePolicy
+pub fn gqlift::ResponsePolicy::constrain_cache(&self, gqlift::CachePolicy)
+pub const fn gqlift::ResponsePolicy::new() -> Self
+pub fn gqlift::ResponsePolicy::vary(&self, &str) -> core::result::Result<(), gqlift::InvalidVaryField>
+pub fn gqlift::ResponsePolicy::vary_fields(&self) -> gqlift::Vary
+impl core::default::Default for gqlift::ResponsePolicy
+pub fn gqlift::ResponsePolicy::default() -> Self
+impl core::fmt::Debug for gqlift::ResponsePolicy
+pub fn gqlift::ResponsePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::Vary
+impl gqlift::Vary
+pub fn gqlift::Vary::insert(&mut self, &str) -> core::result::Result<(), gqlift::InvalidVaryField>
+pub fn gqlift::Vary::is_empty(&self) -> bool
+pub fn gqlift::Vary::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+pub fn gqlift::Vary::merge(&mut self, &Self)
+pub const fn gqlift::Vary::new() -> Self
+impl core::clone::Clone for gqlift::Vary
+pub fn gqlift::Vary::clone(&self) -> Self
+impl core::cmp::Eq for gqlift::Vary
+impl core::cmp::PartialEq for gqlift::Vary
+pub fn gqlift::Vary::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift::Vary
+pub fn gqlift::Vary::default() -> Self
+impl core::fmt::Debug for gqlift::Vary
+pub fn gqlift::Vary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift::Vary
+pub trait gqlift::IntoResolverContext<'a, C: core::marker::Sync + 'a, L: core::marker::Sync + 'a>: core::marker::Send
+pub fn gqlift::IntoResolverContext::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, 'b: 'a, C: core::marker::Sync + 'b, L: core::marker::Sync + 'b> gqlift::IntoResolverContext<'a, C, L> for &gqlift::BorrowedResolverContext<'b, C, L>
+pub fn &gqlift::BorrowedResolverContext<'b, C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, 'b: 'a, C: core::marker::Sync + 'b, L: core::marker::Sync + 'b> gqlift::IntoResolverContext<'a, C, L> for gqlift::BorrowedResolverContext<'b, C, L>
+pub fn gqlift::BorrowedResolverContext<'b, C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, C: core::marker::Sync + 'a, L: core::marker::Sync + 'a> gqlift::IntoResolverContext<'a, C, L> for &'a gqlift::ResolverContext<C, L>
+pub fn &'a gqlift::ResolverContext<C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+pub trait gqlift::IntoResolverError
+pub fn gqlift::IntoResolverError::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
+impl gqlift::IntoResolverError for gqlift::ResolverError
+pub fn gqlift::ResolverError::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
+impl gqlift::IntoResolverError for never
+pub fn never::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
+pub trait gqlift::ResolverResultExt<T>: core::marker::Sized
+pub fn gqlift::ResolverResultExt::internal(self) -> gqlift::Result<T>
+pub fn gqlift::ResolverResultExt::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
+impl<T, E> gqlift::ResolverResultExt<T> for core::result::Result<T, E> where E: core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
+pub fn core::result::Result<T, E>::internal(self) -> gqlift::Result<T>
+pub fn core::result::Result<T, E>::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
+pub type gqlift::Result<T> = core::result::Result<T, gqlift::ResolverError>

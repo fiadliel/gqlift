@@ -1,4 +1,4 @@
-enum Status { ACTIVE IN_PROGRESS archived }
+enum Status { ACTIVE IN_PROGRESS archived ERR ERROR }
 type Query {
   current: Status!
   accept(value: Status!): Boolean!

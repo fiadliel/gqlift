@@ -157,13 +157,19 @@ async fn run(
 fn generated_enum_helpers_round_trip_exact_names_and_preserve_parse_errors() {
     assert_eq!(
         Status::ALL,
-        &[Status::Active, Status::InProgress, Status::Archived]
+        &[
+            Status::Active,
+            Status::InProgress,
+            Status::Archived,
+            Status::Err,
+            Status::Error
+        ]
     );
     let names = Status::ALL
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
-    assert_eq!(names, ["ACTIVE", "IN_PROGRESS", "archived"]);
+    assert_eq!(names, ["ACTIVE", "IN_PROGRESS", "archived", "ERR", "ERROR"]);
     for &value in Status::ALL {
         assert_eq!(value.as_str().parse::<Status>().unwrap(), value);
         assert_eq!(Status::try_from(value.as_str()).unwrap(), value);

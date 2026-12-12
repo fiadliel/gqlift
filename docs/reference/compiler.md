@@ -124,7 +124,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
 | `schema::directives` | Typed schema directive views (`metadata()?`, `DEFINITIONS`, `Directive`). |
 | `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
-| `schema::operations::<op>` | Per-operation `Variables`, `Inputs`, `Storage`, `Data`, `bind`, `decode`, `execute`, `run`, `run_into`, and context options. |
+| `schema::operations::<op>` | Per-operation `Storage`, `Data`, and [input APIs when needed](#when-registered-operations-have-inputs). Queries and mutations expose `execute`, `run`, and `run_into`. Subscriptions have [separate entry points](#subscription-entry-points). |
 | `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |
 | `schema::registered::Operation` | Compiled operation identifier with `by_name`, `document()`, `run`, `run_into`, and context options. |
 | `schema::dynamic` | Generated `METADATA`, `Storage`, `Inputs`, `decode`, `execute`, `run`, `run_into`, and subscription dispatch (when runtime dispatch is enabled). |
@@ -324,30 +324,84 @@ Fields configured with `.lookahead("Object.field")` gain `cx.lookahead`:
 Directive conditions (`@include`/`@skip`) are evaluated with request variables,
 and merged fragments are included.
 
+## When registered operations have inputs
+
+The compiler generates `Variables`, `Inputs`, `bind`, and `decode` together in
+`schema::operations::<op>` when any of these conditions holds:
+
+- The operation declares variables or has directives on the operation itself.
+- A selected field declares arguments, even if the operation supplies only
+  literals or omits every optional argument.
+- A selection needs conditional execution or a selected resolver uses lookahead.
+
+For example, given `type Query { version: String! greeting(name: String): String! }`,
+neither query below declares variables. Only `Greeting` needs inputs.
+
+| Registered query | Call with reusable storage |
+| --- | --- |
+| `query Version { version }` | `version::execute(&api, &context, &mut storage).await` |
+| `query Greeting { greeting }` | `greeting::execute(&api, &context, &inputs, &mut storage).await` |
+
+For `Greeting`, use `greeting::bind(greeting::Variables::default())?` or
+`greeting::decode(&vars)?` with an empty JSON object. For `Version`, skip
+binding entirely. Each operation has its own `Storage` type.
+
+## Subscription entry points
+
+Registered subscriptions in `schema::operations::<op>` and runtime subscriptions
+in `schema::dynamic` share three callback-based entry points. For runtime
+subscriptions, insert `&plan` immediately after `&api`.
+
+| Entry point | Behavior |
+| --- | --- |
+| `stream(&api, &vars, resources, send)` | Uses default subscription options. |
+| `stream_with_options(&api, &vars, options, resources, send)` | Applies `gqlift::subscription::Options` during setup and event execution. |
+| `stream_with_context(&api, &vars, options, resources, send)` | Passes the operation context to the resource factory when generated with `.operation_directives(true)`. |
+
+The resource factory runs for setup and each event. The stream awaits each
+`send` callback before polling for the next event. Return `ControlFlow::Break(())`
+to stop. For manual control, a registered subscription's `run` returns a runner
+with `next()`, and `subscribe` opens the source for use with `execute_event`.
+When the registered subscription has `Inputs`, pass `&inputs` after the request
+in `run` and `subscribe`, and before the event in `execute_event`. Otherwise
+omit that argument. The callback-based entry points always take `&vars`.
+
 ## Registered and dynamic entry points
 
-Custom operation directives and context factories are described in
-[Read operation directives](../how-to/operation-directives.md).
+For registered queries and mutations, `run` and `run_into` always take a
+variables object. Pass an empty object such as `serde_json::json!({})` when
+there are no variables to supply. The same applies to `operation.run` and
+`operation.run_into` after looking up a compiled operation by name.
 
 | Entry point | Behavior |
 | --- | --- |
 | `run(&api, &context, &vars)` | Bind variables, execute with temporary storage, return owned `EncodedResponse` (`body`, `status`, `cache_policy`). |
 | `run_into(&api, &context, &vars, &mut buf)` | Same as `run`, appending JSON into a caller-owned `Vec<u8>`. |
-| `decode(&vars)` / `bind(Variables)` | Validate variables and produce request-owned `Inputs`. |
-| `execute(&api, &context, &inputs, &mut storage)` | Execute with reusable `Storage`; keep inputs, context, and storage alive until `Response::encode_into` finishes. |
+| `decode(&vars)` / `bind(variables)` | When generated, coerce JSON or native `Variables` into request-owned `Inputs`. |
+| `execute(&api, &context, &inputs, &mut storage)` | Execute with reusable storage when the module defines `Inputs`. |
+| `execute(&api, &context, &mut storage)` | Execute directly when the module omits `Inputs`. |
 
-`schema::dynamic` exposes matching runners taking `&dynamic::Plan` before
-variables. When selecting a compiled operation by name, call
-`operation.run(&api, &context, &vars)` or
-`operation.run_into(&api, &context, &vars, &mut buf)`. These runners manage
-storage internally. Use the operation module's `execute` for direct access
-to reusable typed storage.
+With runtime dispatch enabled, `schema::dynamic::run` and `run_into` take
+`&plan` immediately before `&vars`. For reusable storage, always call
+`dynamic::decode(&plan, &vars)?` followed by
+`dynamic::execute(&api, &context, &inputs, &mut storage).await`, even for a
+plan without variables. Native `Variables` and `bind` are specific to registered
+operations.
+
+Keep the API, context, storage, and any borrowed plan, variables, and inputs
+alive through response encoding. For context factories, see
+[Read operation directives](../how-to/operation-directives.md).
 
 Pass `context.with_budget(&budget)` in place of `&context` to apply a budget
-to any of these entry points. To combine limits and error behavior, use
+to `run`, `run_into`, or `execute`. To combine limits and error behavior, use
 `gqlift::execution::ExecutionOptions`.
 
-```rust,ignore
+```rust
+# use hello_api::{Api, schema::operations::greet};
+# futures::executor::block_on(async {
+# let api = Api;
+# let context = gqlift::ResolverContext::empty();
+# let vars = serde_json::json!({});
 use gqlift::execution::{ErrorBehavior, ExecutionBudget, ExecutionLimits, ExecutionOptions};
 
 let budget = ExecutionBudget::new(ExecutionLimits::default());
@@ -356,6 +410,9 @@ let options = ExecutionOptions::builder()
     .on_error(ErrorBehavior::Null)
     .build();
 let response = greet::run(&api, context.with_options(options), &vars).await?;
+# assert_eq!(response.status, gqlift::operation::ExecutionStatus::Success);
+# Ok::<_, gqlift::operation::Error>(())
+# }).unwrap();
 ```
 
 Create a fresh budget for each operation. The original context stays unchanged.

@@ -138,7 +138,7 @@ pub(crate) fn validate(
             .map_err(|_| ConfigError::MissingOperation {
                 name: endpoint.operation.clone(),
             })?;
-        if syn::parse_str::<syn::Ident>(&endpoint.name).is_err() {
+        if !crate::codegen::is_rust_identifier(&endpoint.name) {
             return Err(wrap(EndpointErrorKind::InvalidConstructorName));
         }
         if !names.insert((&endpoint.operation, &endpoint.name)) {

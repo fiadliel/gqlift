@@ -33,8 +33,9 @@ pub(super) fn disabled() -> TokenStream {
             pub use self::__RuntimeDispatchDisabled as run_into;
             pub use self::__RuntimeDispatchDisabled as run_with_context;
             pub use self::__RuntimeDispatchDisabled as run_into_with_context;
-            pub use self::__RuntimeDispatchDisabled as subscribe_with_context;
-            pub use self::__RuntimeDispatchDisabled as subscribe_with_options;
+            pub use self::__RuntimeDispatchDisabled as stream;
+            pub use self::__RuntimeDispatchDisabled as stream_with_context;
+            pub use self::__RuntimeDispatchDisabled as stream_with_options;
         }
     }
 }

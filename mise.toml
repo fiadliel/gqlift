@@ -56,6 +56,16 @@ run = "go tool gqlgen generate"
 description = "Run workspace tests"
 run = "cargo nextest run --workspace"
 
+[tasks."test:api"]
+description = "Compare public Rust APIs with reviewed snapshots"
+tools = { "cargo:cargo-public-api" = "0.53.0" }
+run = "python3 tests/public-api/check.py"
+
+[tasks."api:update"]
+description = "Refresh public Rust API snapshots for review"
+tools = { "cargo:cargo-public-api" = "0.53.0" }
+run = "python3 tests/public-api/check.py --update"
+
 [tasks."test:diesel"]
 description = "Run the Diesel integration tests with a local PostgreSQL daemon"
 run = "mise -C tests/postgres run integration"

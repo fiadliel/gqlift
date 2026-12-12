@@ -221,6 +221,39 @@ pub(super) struct Subscription<'a> {
     pub bounds: &'a TokenStream,
 }
 
+/// Keep the default callback API identical apart from the runtime plan.
+pub(super) fn default_stream(bounds: &TokenStream, dynamic: bool) -> TokenStream {
+    let plan_parameter = dynamic.then(|| quote!(plan: &::gqlift::dynamic::Plan,));
+    let plan_argument = dynamic.then(|| quote!(plan,));
+    quote! {
+        /// Decode variables and forward events with owned setup and event resources.
+        /// The factory runs for setup and each event. Awaiting `send` applies
+        /// backpressure; returning `ControlFlow::Break(())` unsubscribes.
+        /// Drop this future to cancel setup, source polling, or event execution.
+        ///
+        /// # Errors
+        /// Returns request policy, input, resource, source, or encoding failures.
+        pub async fn stream<A, F, Fut, S, SendFut>(
+            api: &A,
+            #plan_parameter
+            variables: &(impl ::gqlift::input::VariableValues + ?Sized),
+            resources: F,
+            send: S,
+        ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
+        where
+            A: #bounds,
+            A::Request: ::std::marker::Send,
+            A::Loaders: ::std::marker::Send,
+            F: FnMut() -> Fut + ::std::marker::Send,
+            Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
+            S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + ::std::marker::Send,
+            SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>> + ::std::marker::Send,
+        {
+            stream_with_options(api, #plan_argument variables, ::gqlift::subscription::Options::default(), resources, send).await
+        }
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Keep source setup and the typed runner's generated contract together."
@@ -427,6 +460,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 }
                 Ok(())
     };
+    let default_stream = default_stream(bounds, false);
     let stream_body = if operation_directives {
         quote!(stream_with_context(api, variables, options, move |_| resources(), send).await)
     } else {
@@ -472,30 +506,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
 
             #prepare_function
 
-            /// Decode variables and forward events with owned setup and event resources.
-            /// The factory runs for setup and each event. Awaiting `send` applies
-            /// backpressure; returning `ControlFlow::Break(())` unsubscribes.
-            /// Drop this future to cancel setup, source polling, or event execution.
-            ///
-            /// # Errors
-            /// Returns request policy, input, resource, source, or encoding failures.
-            pub async fn stream<A, F, Fut, S, SendFut>(
-                api: &A,
-                variables: &(impl ::gqlift::input::VariableValues + ?Sized),
-                resources: F,
-                send: S,
-            ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
-            where
-                A: #bounds,
-                A::Request: ::std::marker::Send,
-                A::Loaders: ::std::marker::Send,
-                F: FnMut() -> Fut + ::std::marker::Send,
-                Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
-                S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + ::std::marker::Send,
-                SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>> + ::std::marker::Send,
-            {
-                stream_with_options(api, variables, ::gqlift::subscription::Options::default(), resources, send).await
-            }
+            #default_stream
             /// Stream with optional fresh execution limits and setup/event timeouts.
             ///
             /// # Errors

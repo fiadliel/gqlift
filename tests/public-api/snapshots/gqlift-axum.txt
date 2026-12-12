@@ -1,0 +1,283 @@
+pub mod gqlift_axum
+pub use gqlift_axum::EndpointErrorDetails
+pub use gqlift_axum::EndpointErrorFormat
+pub use gqlift_axum::EndpointErrorPolicy
+pub use gqlift_axum::EndpointPolicyError
+pub use gqlift_axum::EndpointProblem
+#[non_exhaustive] pub enum gqlift_axum::EndpointConfigurationError
+pub gqlift_axum::EndpointConfigurationError::Method
+pub gqlift_axum::EndpointConfigurationError::Method::declared: gqlift_http_contract::Method
+pub gqlift_axum::EndpointConfigurationError::Method::route: core::option::Option<gqlift_http_contract::Method>
+pub gqlift_axum::EndpointConfigurationError::Operation
+pub gqlift_axum::EndpointConfigurationError::Operation::kind: gqlift::operation::Kind
+pub gqlift_axum::EndpointConfigurationError::Operation::method: core::option::Option<gqlift_http_contract::Method>
+pub gqlift_axum::EndpointConfigurationError::Response
+pub gqlift_axum::EndpointConfigurationError::Response::source: gqlift_openapi::Error
+pub gqlift_axum::EndpointConfigurationError::ResponseHandler
+pub gqlift_axum::EndpointConfigurationError::UnsupportedStreamFormat
+pub gqlift_axum::EndpointConfigurationError::UnsupportedStreamFormat::format: core::option::Option<gqlift_http_contract::StreamFormat>
+impl core::error::Error for gqlift_axum::EndpointConfigurationError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_axum::EndpointConfigurationError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_axum::EndpointConfigurationError
+pub fn gqlift_axum::EndpointConfigurationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_axum::EndpointConfigurationError
+pub fn gqlift_axum::EndpointConfigurationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_axum::EndpointConfigurationError
+pub fn gqlift_axum::EndpointConfigurationError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_axum::EndpointErrorKind
+pub gqlift_axum::EndpointErrorKind::Application
+pub gqlift_axum::EndpointErrorKind::Application::source: gqlift::error::ResolverError
+pub gqlift_axum::EndpointErrorKind::BodyRead(axum_core::error::Error)
+pub gqlift_axum::EndpointErrorKind::BodyTooLarge
+pub gqlift_axum::EndpointErrorKind::Configuration
+pub gqlift_axum::EndpointErrorKind::Configuration::source: gqlift_axum::EndpointConfigurationError
+pub gqlift_axum::EndpointErrorKind::Execution(gqlift::contract::ExecutionError)
+pub gqlift_axum::EndpointErrorKind::Json(serde_json::error::Error)
+pub gqlift_axum::EndpointErrorKind::MethodNotAllowed
+pub gqlift_axum::EndpointErrorKind::MethodNotAllowed::allow: alloc::borrow::Cow<'static, str>
+pub gqlift_axum::EndpointErrorKind::NotAcceptable
+pub gqlift_axum::EndpointErrorKind::Path(axum::extract::rejection::PathRejection)
+pub gqlift_axum::EndpointErrorKind::PathEncoding
+pub gqlift_axum::EndpointErrorKind::QueryEncoding
+pub gqlift_axum::EndpointErrorKind::Timeout
+pub gqlift_axum::EndpointErrorKind::UnsupportedMediaType
+impl core::convert::From<gqlift_axum::EndpointErrorKind> for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::from(gqlift_axum::EndpointErrorKind) -> Self
+impl core::error::Error for gqlift_axum::EndpointErrorKind
+pub fn gqlift_axum::EndpointErrorKind::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_axum::EndpointErrorKind
+pub fn gqlift_axum::EndpointErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_axum::EndpointErrorKind
+pub fn gqlift_axum::EndpointErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum gqlift_axum::EndpointRegistrationError
+pub gqlift_axum::EndpointRegistrationError::Document
+pub gqlift_axum::EndpointRegistrationError::Document::source: gqlift_openapi::Error
+pub gqlift_axum::EndpointRegistrationError::DocumentPath
+pub gqlift_axum::EndpointRegistrationError::DocumentPath::path: alloc::string::String
+pub gqlift_axum::EndpointRegistrationError::Encoding
+pub gqlift_axum::EndpointRegistrationError::Encoding::source: serde_json::error::Error
+pub gqlift_axum::EndpointRegistrationError::ErrorResponse
+pub gqlift_axum::EndpointRegistrationError::ErrorResponse::status: alloc::string::String
+pub gqlift_axum::EndpointRegistrationError::ExistingRoutes
+pub gqlift_axum::EndpointRegistrationError::InvalidDefaultResponse
+pub gqlift_axum::EndpointRegistrationError::InvalidDefaultResponse::reason: &'static str
+pub gqlift_axum::EndpointRegistrationError::InvalidDefaultResponse::status: alloc::string::String
+pub gqlift_axum::EndpointRegistrationError::MissingMethod
+pub gqlift_axum::EndpointRegistrationError::ResponseHandler
+impl core::convert::From<gqlift_openapi::Error> for gqlift_axum::EndpointRegistrationError
+pub fn gqlift_axum::EndpointRegistrationError::from(gqlift_openapi::Error) -> Self
+impl core::convert::From<serde_json::error::Error> for gqlift_axum::EndpointRegistrationError
+pub fn gqlift_axum::EndpointRegistrationError::from(serde_json::error::Error) -> Self
+impl core::error::Error for gqlift_axum::EndpointRegistrationError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_axum::EndpointRegistrationError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_axum::EndpointRegistrationError
+pub fn gqlift_axum::EndpointRegistrationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_axum::EndpointRegistrationError
+pub fn gqlift_axum::EndpointRegistrationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_axum::EndpointRegistrationError
+pub fn gqlift_axum::EndpointRegistrationError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_axum::McpHostPolicy
+pub gqlift_axum::McpHostPolicy::AllowAny
+pub gqlift_axum::McpHostPolicy::AllowList(alloc::vec::Vec<alloc::string::String>)
+pub gqlift_axum::McpHostPolicy::LoopbackOnly
+impl core::clone::Clone for gqlift_axum::McpHostPolicy
+pub fn gqlift_axum::McpHostPolicy::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_axum::McpHostPolicy
+impl core::cmp::PartialEq for gqlift_axum::McpHostPolicy
+pub fn gqlift_axum::McpHostPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_axum::McpHostPolicy
+pub fn gqlift_axum::McpHostPolicy::default() -> Self
+impl core::fmt::Debug for gqlift_axum::McpHostPolicy
+pub fn gqlift_axum::McpHostPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_axum::McpHostPolicy
+#[non_exhaustive] pub enum gqlift_axum::McpOriginPolicy
+pub gqlift_axum::McpOriginPolicy::AllowAny
+pub gqlift_axum::McpOriginPolicy::AllowList(alloc::vec::Vec<alloc::string::String>)
+pub gqlift_axum::McpOriginPolicy::DenyAll
+impl core::clone::Clone for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_axum::McpOriginPolicy
+impl core::cmp::PartialEq for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::default() -> Self
+impl core::fmt::Debug for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_axum::McpOriginPolicy
+pub struct gqlift_axum::EndpointError
+impl gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::from_policy(&gqlift_openapi::problem::EndpointErrorPolicy, gqlift_axum::EndpointErrorKind) -> Self
+pub fn gqlift_axum::EndpointError::into_kind(self) -> gqlift_axum::EndpointErrorKind
+pub fn gqlift_axum::EndpointError::kind(&self) -> &gqlift_axum::EndpointErrorKind
+pub fn gqlift_axum::EndpointError::problem(&self) -> &gqlift_openapi::problem::EndpointProblem
+pub fn gqlift_axum::EndpointError::status(&self) -> http::status::StatusCode
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::into_response(self) -> axum_core::response::Response
+impl core::convert::From<gqlift_axum::EndpointErrorKind> for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::from(gqlift_axum::EndpointErrorKind) -> Self
+impl core::error::Error for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_axum::EndpointError
+pub fn gqlift_axum::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_axum::EndpointHandler<GetApi, Context>
+impl<GetApi, Context> gqlift_axum::EndpointHandler<GetApi, Context>
+pub fn gqlift_axum::EndpointHandler<GetApi, Context>::new<S, A, C, L, E>(GetApi, Context) -> Self where GetApi: for<'a> core::ops::function::Fn(&'a S) -> &'a A, Context: core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext<C, L>, E>
+impl<GetApi: core::clone::Clone, Context: core::clone::Clone> core::clone::Clone for gqlift_axum::EndpointHandler<GetApi, Context>
+pub fn gqlift_axum::EndpointHandler<GetApi, Context>::clone(&self) -> Self
+impl<S, A, C, L, GetApi, Context, Rejection> axum::handler::Handler<(Erased<A, C, L>), S> for gqlift_axum::EndpointHandler<GetApi, Context> where S: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, A: core::marker::Sync + 'static, C: core::marker::Send + core::marker::Sync + 'static, L: gqlift_loader::source::Serve<C> + core::marker::Send + 'static, GetApi: for<'a> core::ops::function::Fn(&'a S) -> &'a A + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Context: core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext<C, L>, Rejection> + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Rejection: axum_core::response::into_response::IntoResponse + core::marker::Send + 'static
+pub type gqlift_axum::EndpointHandler<GetApi, Context>::Future = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send)>>
+pub fn gqlift_axum::EndpointHandler<GetApi, Context>::call(self, axum_core::extract::Request, S) -> Self::Future
+pub struct gqlift_axum::EndpointRequest
+impl gqlift_axum::EndpointRequest
+pub fn gqlift_axum::EndpointRequest::body(&self) -> core::option::Option<&[u8]>
+pub fn gqlift_axum::EndpointRequest::parts(&self) -> &http::request::Parts
+pub fn gqlift_axum::EndpointRequest::path(&self) -> &[(compact_str::CompactString, compact_str::CompactString)]
+pub fn gqlift_axum::EndpointRequest::query(&self) -> &[(compact_str::CompactString, compact_str::CompactString)]
+impl gqlift_axum::EndpointRequest
+pub async fn gqlift_axum::EndpointRequest::execute<'a, A: core::marker::Sync + 'a, O: gqlift::contract::Execute<A>>(&'a self, &'a gqlift_openapi::binding::Endpoint<O>, &'a A, impl gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a) -> core::result::Result<gqlift_axum::EndpointResponse, gqlift_axum::EndpointError> where <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a
+pub async fn gqlift_axum::EndpointRequest::execute_with_context<A: core::marker::Sync, O, F>(&self, &gqlift_openapi::binding::Endpoint<O>, &A, F) -> core::result::Result<gqlift_axum::EndpointResponse, gqlift_axum::EndpointError> where O: gqlift::contract::ContextualExecute<A>, <O as gqlift::contract::Execute>::Request: core::marker::Send, <O as gqlift::contract::Execute>::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(<O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>> + core::marker::Send
+pub fn gqlift_axum::EndpointRequest::respond<'f1, 'f2, O: gqlift::contract::OperationType>(&'f1 self, &'f2 gqlift_openapi::binding::Endpoint<O>, gqlift_openapi::execution::EndpointOutput) -> gqlift_axum::endpoint::execution::EndpointRequestRespondBuilder<'f1, 'f2, O>
+pub fn gqlift_axum::EndpointRequest::run<'a, A: core::marker::Sync + 'a, O: gqlift::contract::Execute<A>>(&'a self, &'a gqlift_openapi::binding::Endpoint<O>, &'a A, impl gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a) -> impl core::future::future::Future<Output = core::result::Result<gqlift_openapi::execution::EndpointOutput, gqlift_axum::EndpointError>> + core::marker::Send + 'a where <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a
+pub async fn gqlift_axum::EndpointRequest::run_with_context<A: core::marker::Sync, O, F>(&self, &gqlift_openapi::binding::Endpoint<O>, &A, F) -> core::result::Result<gqlift_openapi::execution::EndpointOutput, gqlift_axum::EndpointError> where O: gqlift::contract::ContextualExecute<A>, <O as gqlift::contract::Execute>::Request: core::marker::Send, <O as gqlift::contract::Execute>::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(<O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>> + core::marker::Send
+impl gqlift_axum::EndpointRequest
+pub async fn gqlift_axum::EndpointRequest::execute_stream<A, O, F, Fut>(self, alloc::rcs::arc::Arc<gqlift_openapi::binding::Endpoint<O>>, alloc::rcs::arc::Arc<A>, F) -> core::result::Result<gqlift_axum::EndpointStreamResponse, gqlift_axum::EndpointError> where A: core::marker::Send + core::marker::Sync + 'static, O: gqlift::contract::Subscribe<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send + 'static, Fut: core::future::future::Future<Output = gqlift::Result<(<O as gqlift::contract::Subscribe>::Request, <O as gqlift::contract::Subscribe>::Loaders)>> + core::marker::Send
+impl core::fmt::Debug for gqlift_axum::EndpointRequest
+pub fn gqlift_axum::EndpointRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequest<S> for gqlift_axum::EndpointRequest
+pub type gqlift_axum::EndpointRequest::Rejection = gqlift_axum::EndpointError
+pub async fn gqlift_axum::EndpointRequest::from_request(axum_core::extract::Request, &S) -> core::result::Result<Self, Self::Rejection>
+pub struct gqlift_axum::EndpointResponse(_)
+impl gqlift_axum::EndpointResponse
+pub fn gqlift_axum::EndpointResponse::body(&self) -> &[u8]
+pub fn gqlift_axum::EndpointResponse::headers(&self) -> &http::header::map::HeaderMap
+pub fn gqlift_axum::EndpointResponse::into_inner(self) -> axum_core::response::Response
+pub fn gqlift_axum::EndpointResponse::into_output(self) -> gqlift_openapi::response::ResponseOutput
+pub fn gqlift_axum::EndpointResponse::status(&self) -> http::status::StatusCode
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::EndpointResponse
+pub fn gqlift_axum::EndpointResponse::into_response(self) -> axum_core::response::Response
+impl core::fmt::Debug for gqlift_axum::EndpointResponse
+pub fn gqlift_axum::EndpointResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_axum::EndpointRouter<S>
+impl<S: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static> gqlift_axum::EndpointRouter<S>
+pub fn gqlift_axum::EndpointRouter<S>::builder() -> gqlift_axum::endpoint::registration::EndpointRouterBuilder<S>
+pub fn gqlift_axum::EndpointRouter<S>::into_parts(self) -> (axum::routing::Router<S>, gqlift_openapi::document::Document)
+pub fn gqlift_axum::EndpointRouter<S>::into_router(self) -> core::result::Result<axum::routing::Router<S>, gqlift_axum::EndpointRegistrationError>
+pub fn gqlift_axum::EndpointRouter<S>::route<'f1, 'f2, 'f3, 'f4, O, H, T>(&'f1 mut self, gqlift_openapi::binding::Endpoint<O>, H) -> gqlift_axum::endpoint::registration::EndpointRouterRouteBuilder<'f1, 'f2, 'f3, 'f4, S, O, H, T> where O: gqlift::contract::OperationType + 'static, H: axum::handler::Handler<T, S>, T: 'static
+pub fn gqlift_axum::EndpointRouter<S>::route_with<'f1, 'f2, 'f3, 'f4, 'f5, O, A, GetApi, Context, Rejection>(&'f1 mut self, gqlift_openapi::binding::Endpoint<O>, &'f2 gqlift_axum::EndpointHandler<GetApi, Context>) -> gqlift_axum::endpoint::registration::EndpointRouterRouteWithBuilder<'f1, 'f2, 'f3, 'f4, 'f5, S, O, A, GetApi, Context, Rejection> where O: gqlift::contract::Execute<A>, A: core::marker::Sync + 'static, <O as gqlift::contract::Execute>::Request: core::marker::Send + 'static, <O as gqlift::contract::Execute>::Loaders: core::marker::Send + 'static, GetApi: for<'a> core::ops::function::Fn(&'a S) -> &'a A + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Context: core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>, Rejection> + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Rejection: axum_core::response::into_response::IntoResponse + core::marker::Send + 'static
+pub struct gqlift_axum::EndpointStreamResponse
+impl gqlift_axum::EndpointStreamResponse
+pub fn gqlift_axum::EndpointStreamResponse::keep_alive(self, axum::response::sse::KeepAlive) -> Self
+pub fn gqlift_axum::EndpointStreamResponse::with_shutdown(self, impl core::future::future::Future<Output = ()> + core::marker::Send + 'static) -> Self
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::EndpointStreamResponse
+pub fn gqlift_axum::EndpointStreamResponse::into_response(self) -> axum_core::response::Response
+impl core::fmt::Debug for gqlift_axum::EndpointStreamResponse
+pub fn gqlift_axum::EndpointStreamResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_axum::GraphqlRequest
+impl gqlift_axum::GraphqlRequest
+pub fn gqlift_axum::GraphqlRequest::decode(&self) -> core::result::Result<gqlift_server::http::Request<'_>, gqlift_axum::GraphqlResponse>
+pub async fn gqlift_axum::GraphqlRequest::execute<'a, A: core::marker::Sync, R: gqlift::schema::Executable<A>>(&self, &gqlift_server::Resolver<R>, &A, impl gqlift::context::IntoResolverContext<'a, <R as gqlift::schema::Executable>::Request, <R as gqlift::schema::Executable>::Loaders>) -> gqlift_axum::GraphqlResponse where <R as gqlift::schema::Executable>::Request: 'a, <R as gqlift::schema::Executable>::Loaders: 'a
+pub async fn gqlift_axum::GraphqlRequest::execute_with_context<A: core::marker::Sync, R, F>(&self, &gqlift_server::Resolver<R>, &A, F) -> gqlift_axum::GraphqlResponse where R: gqlift::schema::ContextualExecutable<A>, <R as gqlift::schema::Executable>::Request: core::marker::Send, <R as gqlift::schema::Executable>::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(<R as gqlift::schema::ContextualExecutable>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<R as gqlift::schema::Executable>::Request, <R as gqlift::schema::Executable>::Loaders>> + core::marker::Send
+pub fn gqlift_axum::GraphqlRequest::media(&self) -> gqlift_server::http::MediaType
+pub fn gqlift_axum::GraphqlRequest::parts(&self) -> &http::request::Parts
+impl core::fmt::Debug for gqlift_axum::GraphqlRequest
+pub fn gqlift_axum::GraphqlRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequest<S> for gqlift_axum::GraphqlRequest
+pub type gqlift_axum::GraphqlRequest::Rejection = gqlift_axum::GraphqlResponse
+pub async fn gqlift_axum::GraphqlRequest::from_request(axum_core::extract::Request, &S) -> core::result::Result<Self, Self::Rejection>
+pub struct gqlift_axum::GraphqlResponse(pub gqlift_server::http::Response)
+impl gqlift_axum::GraphqlResponse
+pub fn gqlift_axum::GraphqlResponse::into_inner(self) -> gqlift_server::http::Response
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::GraphqlResponse
+pub fn gqlift_axum::GraphqlResponse::into_response(self) -> axum_core::response::Response
+impl core::convert::From<gqlift_server::http::Response> for gqlift_axum::GraphqlResponse
+pub fn gqlift_axum::GraphqlResponse::from(gqlift_server::http::Response) -> Self
+impl core::fmt::Debug for gqlift_axum::GraphqlResponse
+pub fn gqlift_axum::GraphqlResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_axum::GraphqlSseRequest
+impl gqlift_axum::GraphqlSseRequest
+pub fn gqlift_axum::GraphqlSseRequest::execute<A, R, F, Fut>(self, alloc::rcs::arc::Arc<gqlift_server::Resolver<R>>, alloc::rcs::arc::Arc<A>, F) -> gqlift_axum::GraphqlSseResponse where A: core::marker::Send + core::marker::Sync + 'static, R: gqlift::subscription::Executable<A>, <R as gqlift::schema::Executable>::Request: core::marker::Send, <R as gqlift::schema::Executable>::Loaders: core::marker::Send, F: core::ops::function::FnMut() -> Fut + core::marker::Send + 'static, Fut: core::future::future::Future<Output = gqlift::Result<(<R as gqlift::schema::Executable>::Request, <R as gqlift::schema::Executable>::Loaders)>> + core::marker::Send
+pub fn gqlift_axum::GraphqlSseRequest::parts(&self) -> &http::request::Parts
+pub fn gqlift_axum::GraphqlSseRequest::with_limits(self, gqlift::execution::ExecutionLimits) -> Self
+impl core::fmt::Debug for gqlift_axum::GraphqlSseRequest
+pub fn gqlift_axum::GraphqlSseRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequest<S> for gqlift_axum::GraphqlSseRequest
+pub type gqlift_axum::GraphqlSseRequest::Rejection = gqlift_axum::GraphqlResponse
+pub async fn gqlift_axum::GraphqlSseRequest::from_request(axum_core::extract::Request, &S) -> core::result::Result<Self, Self::Rejection>
+pub struct gqlift_axum::GraphqlSseResponse
+impl gqlift_axum::GraphqlSseResponse
+pub fn gqlift_axum::GraphqlSseResponse::keep_alive(self, axum::response::sse::KeepAlive) -> Self
+pub fn gqlift_axum::GraphqlSseResponse::with_shutdown(self, impl core::future::future::Future<Output = ()> + core::marker::Send + 'static) -> Self
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::GraphqlSseResponse
+pub fn gqlift_axum::GraphqlSseResponse::into_response(self) -> axum_core::response::Response
+pub struct gqlift_axum::GraphqlWebSocket
+impl gqlift_axum::GraphqlWebSocket
+pub fn gqlift_axum::GraphqlWebSocket::execute<A, R, C, Auth, AuthFut, F, Fut>(self, alloc::rcs::arc::Arc<gqlift_server::Resolver<R>>, alloc::rcs::arc::Arc<A>, Auth, F) -> axum_core::response::Response where A: core::marker::Send + core::marker::Sync + 'static, R: gqlift::subscription::Executable<A> + 'static, <R as gqlift::schema::Executable>::Request: core::marker::Send, <R as gqlift::schema::Executable>::Loaders: core::marker::Send, C: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Auth: core::ops::function::FnOnce(core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>) -> AuthFut + core::marker::Send + 'static, AuthFut: core::future::future::Future<Output = core::result::Result<C, gqlift_server::ws::Close>> + core::marker::Send + 'static, F: core::ops::function::Fn(C, alloc::rcs::arc::Arc<gqlift_server::ws::Operation>) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = gqlift::Result<(<R as gqlift::schema::Executable>::Request, <R as gqlift::schema::Executable>::Loaders)>> + core::marker::Send + 'static
+pub fn gqlift_axum::GraphqlWebSocket::parts(&self) -> &http::request::Parts
+pub fn gqlift_axum::GraphqlWebSocket::with_options(self, gqlift_axum::WebSocketOptions) -> Self
+pub fn gqlift_axum::GraphqlWebSocket::with_shutdown(self, impl core::future::future::Future<Output = ()> + core::marker::Send + 'static) -> Self
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequestParts<S> for gqlift_axum::GraphqlWebSocket
+pub type gqlift_axum::GraphqlWebSocket::Rejection = http::response::Response<axum_core::body::Body>
+pub async fn gqlift_axum::GraphqlWebSocket::from_request_parts(&mut http::request::Parts, &S) -> core::result::Result<Self, Self::Rejection>
+pub struct gqlift_axum::McpRequest
+impl gqlift_axum::McpRequest
+pub async fn gqlift_axum::McpRequest::execute<'a, A, C, L>(&self, &gqlift_mcp::registry::McpServer<A, C, L>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_axum::McpResponse where C: core::marker::Sync + 'a, L: core::marker::Sync + 'a
+pub fn gqlift_axum::McpRequest::parts(&self) -> &http::request::Parts
+impl core::fmt::Debug for gqlift_axum::McpRequest
+pub fn gqlift_axum::McpRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequest<S> for gqlift_axum::McpRequest
+pub type gqlift_axum::McpRequest::Rejection = gqlift_axum::McpResponse
+pub async fn gqlift_axum::McpRequest::from_request(axum_core::extract::Request, &S) -> core::result::Result<Self, Self::Rejection>
+pub struct gqlift_axum::McpResponse
+impl axum_core::response::into_response::IntoResponse for gqlift_axum::McpResponse
+pub fn gqlift_axum::McpResponse::into_response(self) -> axum_core::response::Response
+impl core::fmt::Debug for gqlift_axum::McpResponse
+pub fn gqlift_axum::McpResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct gqlift_axum::RouteOptions
+pub gqlift_axum::RouteOptions::allow_registered_names: bool
+pub gqlift_axum::RouteOptions::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_axum::RouteOptions::endpoint_errors: gqlift_openapi::problem::EndpointErrorPolicy
+pub gqlift_axum::RouteOptions::limits: core::option::Option<gqlift::execution::ExecutionLimits>
+pub gqlift_axum::RouteOptions::mcp_hosts: gqlift_axum::McpHostPolicy
+pub gqlift_axum::RouteOptions::mcp_origins: gqlift_axum::McpOriginPolicy
+pub gqlift_axum::RouteOptions::timeout: core::option::Option<core::time::Duration>
+impl gqlift_axum::RouteOptions
+pub const gqlift_axum::RouteOptions::DEFAULT_TIMEOUT: core::time::Duration
+pub fn gqlift_axum::RouteOptions::with_cache_policy(self, gqlift::response_policy::CachePolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_endpoint_errors(self, gqlift_openapi::problem::EndpointErrorPolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_limits(self, impl core::convert::Into<core::option::Option<gqlift::execution::ExecutionLimits>>) -> Self
+pub fn gqlift_axum::RouteOptions::with_mcp_hosts(self, gqlift_axum::McpHostPolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_mcp_origins(self, gqlift_axum::McpOriginPolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_registered_names(self, bool) -> Self
+pub fn gqlift_axum::RouteOptions::with_timeout(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
+pub fn gqlift_axum::RouteOptions::without_limits_and_timeout() -> Self
+impl core::clone::Clone for gqlift_axum::RouteOptions
+pub fn gqlift_axum::RouteOptions::clone(&self) -> Self
+impl core::default::Default for gqlift_axum::RouteOptions
+pub fn gqlift_axum::RouteOptions::default() -> Self
+impl core::fmt::Debug for gqlift_axum::RouteOptions
+pub fn gqlift_axum::RouteOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_axum::RouteOptions
+pub fn gqlift_axum::RouteOptions::builder() -> gqlift_axum::options::RouteOptionsBuilder
+#[non_exhaustive] pub struct gqlift_axum::WebSocketOptions
+pub gqlift_axum::WebSocketOptions::heartbeat: core::option::Option<core::time::Duration>
+pub gqlift_axum::WebSocketOptions::init_timeout: core::time::Duration
+pub gqlift_axum::WebSocketOptions::max_message_bytes: core::num::nonzero::NonZeroUsize
+pub gqlift_axum::WebSocketOptions::max_operations: core::num::nonzero::NonZeroUsize
+pub gqlift_axum::WebSocketOptions::pong_timeout: core::time::Duration
+pub gqlift_axum::WebSocketOptions::write_timeout: core::time::Duration
+impl core::clone::Clone for gqlift_axum::WebSocketOptions
+pub fn gqlift_axum::WebSocketOptions::clone(&self) -> Self
+impl core::default::Default for gqlift_axum::WebSocketOptions
+pub fn gqlift_axum::WebSocketOptions::default() -> Self
+impl core::fmt::Debug for gqlift_axum::WebSocketOptions
+pub fn gqlift_axum::WebSocketOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_axum::WebSocketOptions
+pub fn gqlift_axum::WebSocketOptions::builder() -> gqlift_axum::ws::WebSocketOptionsBuilder
+pub trait gqlift_axum::EndpointErrorPolicyExt
+pub fn gqlift_axum::EndpointErrorPolicyExt::error(&self, gqlift_axum::EndpointErrorKind) -> gqlift_axum::EndpointError
+impl gqlift_axum::EndpointErrorPolicyExt for gqlift_openapi::problem::EndpointErrorPolicy
+pub fn gqlift_openapi::problem::EndpointErrorPolicy::error(&self, gqlift_axum::EndpointErrorKind) -> gqlift_axum::EndpointError
+pub fn gqlift_axum::endpoint_route<H, T, S>(gqlift_http_contract::Method, H) -> axum::routing::method_routing::MethodRouter<S> where H: axum::handler::Handler<T, S>, T: 'static, S: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn gqlift_axum::router<A, R>(A, gqlift_server::Resolver<R>) -> axum::routing::Router where A: core::marker::Send + core::marker::Sync + 'static, R: gqlift::schema::Executable<A, Request = (), Loaders = ()>

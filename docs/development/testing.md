@@ -11,6 +11,7 @@ application or transport.
 
 | Suite | Owns |
 | --- | --- |
+| [Public API snapshots](#public-api-snapshots) | Changes to exported Rust items and signatures across the library crates. |
 | [Generated-code integration](../../tests/codegen/README.md) | Typed binding and coercion matrices, native/wire and registered/interpreted parity, generated resolver contracts, and response metadata. |
 | [Server tests](../../crates/gqlift-server/tests) | Operation lookup, normalization, cache policy, whole-document validation, and shared HTTP request/response policy. |
 | [Adapter tests](../../crates/gqlift-axum/tests) | HTTP extraction, route wiring, negotiation, response framing, and cancellation through the framework adapter. |
@@ -32,6 +33,24 @@ supply status lists and invalid response declarations to build-time and runtime
 endpoint tests. Each boundary retains its own construction and error assertions;
 response metadata and atomic-registration checks stay with the tests that own
 those behaviors.
+
+## Public API snapshots
+
+Run `mise run test:api` before merging a public Rust API change. The task
+requires a nightly Rust toolchain (`rustup toolchain install nightly`).
+Mise supplies the pinned `cargo-public-api` tool. The check builds rustdoc JSON
+for all libraries under `crates/` together with all features enabled, then
+prints a unified diff and exits unsuccessfully if the API changed.
+
+For intentional changes, run `mise run api:update`, review the diff under
+[`tests/public-api/snapshots`](../../tests/public-api/snapshots), and commit
+the updated snapshots alongside the change. Rerun `mise run test:api` to verify.
+
+Snapshots include derived implementations and omit blanket and auto-trait
+implementations. They cover the documented surface for the host target.
+Keep caller tests for feature-specific availability, methods on types reached
+through private modules, and generated schema APIs. If a toolchain update
+changes the output, review that diff separately from application changes.
 
 ## Running tests
 

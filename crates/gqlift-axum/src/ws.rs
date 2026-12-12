@@ -30,7 +30,10 @@ use gqlift_server::{
     http::MediaType,
     ws::{self, ClientMessage, Close, Operation, ServerMessage},
 };
-use tokio::sync::mpsc;
+use tokio::{
+    sync::{mpsc, oneshot},
+    time::Instant,
+};
 
 use crate::{RouteOptions, streaming::execute_single};
 
@@ -54,7 +57,7 @@ pub struct WebSocketOptions {
     /// Protocol ping interval; defaults to 15s. `None` disables server probes.
     #[builder(required, default = Some(Duration::from_secs(15)), into)]
     pub heartbeat: Option<Duration>,
-    /// Maximum wait for a protocol pong after a probe; defaults to 30s.
+    /// Maximum wait for a protocol pong after the ping is flushed; defaults to 30s.
     #[builder(default = Duration::from_secs(30))]
     pub pong_timeout: Duration,
 }
@@ -194,6 +197,7 @@ struct Outgoing {
     frame: Message,
     operation: Option<(String, Arc<OperationState>)>,
     terminal: bool,
+    ping_flushed: Option<oneshot::Sender<Instant>>,
 }
 
 impl Outgoing {
@@ -202,6 +206,53 @@ impl Outgoing {
             frame: Message::Text(message.encode().into()),
             operation: None,
             terminal: false,
+            ping_flushed: None,
+        }
+    }
+}
+
+// Keep at most one probe outstanding, including time spent waiting for the
+// writer. The write timeout covers flushing. Only then can a pong be due.
+enum Probe {
+    Idle,
+    Queued(oneshot::Receiver<Instant>),
+    AwaitingPong(Instant),
+}
+
+impl Probe {
+    fn queue(&mut self, controls: &mpsc::Sender<Outgoing>) -> Result<(), Close> {
+        if matches!(self, Self::Idle) {
+            let (tx, rx) = oneshot::channel();
+            let mut ping = Outgoing::control(ServerMessage::Ping);
+            ping.ping_flushed = Some(tx);
+            controls.try_send(ping).map_err(|_| Close::OVERLOADED)?;
+            *self = Self::Queued(rx);
+        }
+        Ok(())
+    }
+
+    fn pong(&mut self) {
+        // Input can win select! after the writer flushed but before expired()
+        // consumed the receipt. Ignore unsolicited pongs before the flush.
+        if let Self::Queued(rx) = self
+            && rx.try_recv().is_err()
+        {
+            return;
+        }
+        *self = Self::Idle;
+    }
+
+    async fn expired(&mut self, timeout: Duration) {
+        if let Self::Queued(rx) = self {
+            let Ok(flushed) = rx.await else {
+                // A failed write terminates the connection through the writer.
+                return std::future::pending().await;
+            };
+            *self = Self::AwaitingPong(flushed + timeout);
+        }
+        match self {
+            Self::AwaitingPong(deadline) => tokio::time::sleep_until(*deadline).await,
+            _ => std::future::pending().await,
         }
     }
 }
@@ -237,6 +288,9 @@ async fn write_messages(
             Ok(Ok(()))
         ) {
             return;
+        }
+        if let Some(flushed) = message.ping_flushed {
+            let _ = flushed.send(Instant::now());
         }
         if message.terminal
             && let Some(operation) = message.operation
@@ -289,7 +343,7 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
     tokio::pin!(init_deadline);
     let heartbeat = options.heartbeat.filter(|duration| !duration.is_zero());
     let mut next_ping = heartbeat.map(|duration| tokio::time::Instant::now() + duration);
-    let mut pong_deadline = None;
+    let mut probe = Probe::Idle;
     let close = {
         let writer = write_messages(
             &mut sink,
@@ -324,15 +378,12 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
                         Err(close) => break Some(close),
                     }
                 }
-                () = wait_until(pong_deadline), if pong_deadline.is_some() => break Some(Close::PONG_TIMEOUT),
+                () = probe.expired(options.pong_timeout) => break Some(Close::PONG_TIMEOUT),
                 () = wait_until(next_ping), if next_ping.is_some() && identity.is_some() => {
                     let now = tokio::time::Instant::now();
                     next_ping = heartbeat.map(|duration| now + duration);
-                    if pong_deadline.is_none() {
-                        if controls_tx.try_send(Outgoing::control(ServerMessage::Ping)).is_err() {
-                            break Some(Close::OVERLOADED);
-                        }
-                        pong_deadline = Some(now + options.pong_timeout);
+                    if let Err(close) = probe.queue(&controls_tx) {
+                        break Some(close);
                     }
                 }
                 frame = input.next() => {
@@ -358,7 +409,7 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
                                 break Some(Close::OVERLOADED);
                             }
                         }
-                        ClientMessage::Pong { .. } => pong_deadline = None,
+                        ClientMessage::Pong { .. } => probe.pong(),
                         ClientMessage::Complete { id } => {
                             if let Some(operation) = active.remove(&id) {
                                 operation.state.cancelled.store(true, Ordering::Relaxed);
@@ -444,6 +495,7 @@ async fn run_operation<A, R, C, F, Fut>(
             frame: Message::Text(message.encode().into()),
             operation: Some((operation.id.clone(), state.clone())),
             terminal,
+            ping_flushed: None,
         };
         let outgoing = outgoing.clone();
         async move { outgoing.send(message).await.is_ok() }
@@ -549,6 +601,7 @@ mod tests {
     struct TestSink {
         frames: Vec<Message>,
         blocked: bool,
+        flush_after: Option<Instant>,
     }
 
     impl Sink<Message> for TestSink {
@@ -565,6 +618,9 @@ mod tests {
             Ok(())
         }
         fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            if self.flush_after.is_some_and(|at| Instant::now() < at) {
+                return Poll::Pending;
+            }
             Poll::Ready(Ok(()))
         }
         fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
@@ -584,6 +640,7 @@ mod tests {
                     frame: Message::Text(ServerMessage::Complete { id: "same" }.encode().into()),
                     operation: Some(("same".to_owned(), state.clone())),
                     terminal: true,
+                    ping_flushed: None,
                 })
                 .await
                 .unwrap();
@@ -643,6 +700,58 @@ mod tests {
         writer.await;
         assert!(outgoing.is_closed());
         assert_eq!(sink.frames.len(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pong_timeout_starts_at_flush_even_when_the_receipt_is_read_late() {
+        let timeout = Duration::from_secs(5);
+        let mut sink = TestSink {
+            flush_after: Some(Instant::now() + timeout * 3),
+            ..TestSink::default()
+        };
+        let (_outgoing, incoming) = mpsc::channel(1);
+        let (controls, control_rx) = mpsc::channel(1);
+        let (finished, _) = mpsc::channel(1);
+        let mut writer = Box::pin(write_messages(
+            &mut sink,
+            incoming,
+            control_rx,
+            finished,
+            timeout * 4,
+        ));
+        let mut probe = Probe::Idle;
+        probe.queue(&controls).unwrap();
+        tokio::time::advance(timeout * 2).await;
+        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
+        probe.pong();
+        probe.queue(&controls).unwrap();
+        assert!(poll!(&mut writer).is_pending());
+        tokio::time::advance(timeout).await;
+        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
+        assert!(poll!(&mut writer).is_pending());
+        tokio::time::advance(Duration::from_secs(4)).await;
+        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(poll!(Box::pin(probe.expired(timeout))).is_ready());
+        drop(writer);
+        assert_eq!(sink.frames.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pong_can_arrive_before_the_reader_observes_the_flush() {
+        let (controls, mut rx) = mpsc::channel(1);
+        let mut probe = Probe::Idle;
+        probe.queue(&controls).unwrap();
+        rx.try_recv()
+            .unwrap()
+            .ping_flushed
+            .unwrap()
+            .send(Instant::now())
+            .unwrap();
+        probe.pong();
+        assert!(matches!(probe, Probe::Idle));
+        probe.queue(&controls).unwrap();
+        assert!(rx.try_recv().is_ok());
     }
 
     #[tokio::test]

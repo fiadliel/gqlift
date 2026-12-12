@@ -35,6 +35,10 @@ impl schema::Schema for Api {
 }
 
 impl schema::objects::_1 for Api {
+    async fn resolve_gen(&self, cx: schema::objects::_1_::Gen<'_, Self>) -> gqlift::Result<i32> {
+        Ok(cx.args.r#gen)
+    }
+
     async fn resolve_1_object(
         &self,
         cx: schema::objects::_1_::_1Object<'_, Self>,
@@ -90,6 +94,25 @@ impl schema::objects::_1Subscription for Api {
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         Ok(Box::pin(futures::stream::empty()))
     }
+}
+
+#[test]
+fn rust_2024_keywords_keep_their_graphql_spelling() {
+    use schema::operations::r#gen;
+
+    let variables = r#gen::Variables::builder().r#gen(42).build();
+    assert_eq!(variables.r#gen, 42);
+    let operation = schema::registered::Operation::by_name("Gen").unwrap();
+    let response = block_on(operation.run(
+        &Api,
+        ResolverContext::borrowed(&(), &()),
+        &json!({"gen": 42}),
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&response.body).unwrap(),
+        json!({"data": {"gen": 42}})
+    );
 }
 
 #[test]

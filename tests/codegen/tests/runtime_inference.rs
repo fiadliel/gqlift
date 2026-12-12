@@ -28,6 +28,8 @@ fn interpreter_feature_controls_capabilities_without_enabling_server_policy() {
                 let result = resolver.resolve(OperationRequest::Document { text, name: None });
                 assert!(matches!(result, Err(Error::DocumentsDisabled)), "{result:?}");
             }
+            let subscriptions_only = Resolver::<schema::Definition>::builder().runtime_subscriptions(true).build();
+            assert!(matches!(subscriptions_only, Err(Error::RuntimeSubscriptionsRequireDocuments)));
             #[cfg(feature = "runtime")]
             if enabled {
                 let queries = Resolver::<schema::Definition>::builder().runtime_documents(true).build().unwrap();
@@ -35,8 +37,6 @@ fn interpreter_feature_controls_capabilities_without_enabling_server_policy() {
                 assert!(matches!(queries.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Err(Error::RuntimeSubscriptionsDisabled)));
                 let subscriptions = Resolver::<schema::Definition>::builder().runtime_documents(true).runtime_subscriptions(true).build().unwrap();
                 assert!(matches!(subscriptions.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Ok(Resolved::Dynamic(_))));
-                let subscriptions_only = Resolver::<schema::Definition>::builder().runtime_subscriptions(true).build().unwrap();
-                assert!(matches!(subscriptions_only.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Err(Error::DocumentsDisabled)));
                 let registered = Resolver::<schema::Definition>::builder().runtime_documents(false).runtime_subscriptions(false).build().unwrap();
                 assert!(matches!(registered.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Err(Error::DocumentsDisabled)));
             } else {

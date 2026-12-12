@@ -686,6 +686,13 @@ impl MediaType {
     #[must_use]
     pub fn resolution_error(self, error: &Error) -> Response {
         let (code, message) = match error {
+            Error::RuntimeSubscriptionsRequireDocuments => {
+                return self.error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal_error",
+                    "Internal server error.",
+                );
+            }
             Error::DynamicDisabled => {
                 return self.error(
                     StatusCode::INTERNAL_SERVER_ERROR,

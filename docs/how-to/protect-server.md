@@ -35,7 +35,7 @@ resolver runs. Exact registered documents bypass preparation limits.
 Every `gqlift-axum` route enforces `RouteOptions::default()` automatically
 (a 30-second timeout and `ExecutionLimits::default()`). Attach one
 `axum::Extension<gqlift_axum::RouteOptions>` to override those defaults (or
-`RouteOptions::unrestricted()` to disable them):
+`RouteOptions::without_limits_and_timeout()` to disable them):
 
 ```rust,no_run
 use std::time::Duration;

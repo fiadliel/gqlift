@@ -1011,7 +1011,7 @@ async fn configured_timeouts_preserve_success_errors_cache_policy_and_method_che
 }
 
 #[tokio::test(start_paused = true)]
-async fn default_route_options_enforce_timeout_and_limits_unless_unrestricted() {
+async fn default_route_options_enforce_timeout_and_limits_unless_disabled() {
     // Without any RouteOptions extension, the default 30-second timeout and
     // ExecutionLimits::default() apply automatically.
     let (default_router, calls) = app(1024);
@@ -1041,10 +1041,11 @@ async fn default_route_options_enforce_timeout_and_limits_unless_unrestricted() 
         "execution_limit"
     );
 
-    // RouteOptions::unrestricted() disables both the timeout and the budget.
-    let (unrestricted_router, calls) = app(1024);
-    let unrestricted_router = unrestricted_router.layer(Extension(RouteOptions::unrestricted()));
-    let slow = unrestricted_router
+    // RouteOptions::without_limits_and_timeout() disables both the timeout and the budget.
+    let (uncapped_router, calls) = app(1024);
+    let uncapped_router =
+        uncapped_router.layer(Extension(RouteOptions::without_limits_and_timeout()));
+    let slow = uncapped_router
         .clone()
         .oneshot(request(
             r#"{"query":"query Saved { value }","variables":{"value":"slow"}}"#,
@@ -1054,7 +1055,7 @@ async fn default_route_options_enforce_timeout_and_limits_unless_unrestricted() 
     assert_eq!(slow.status(), StatusCode::OK);
     assert_eq!(json(slow).await["data"]["value"], "Ada: slow!");
 
-    let unlimited = unrestricted_router
+    let unlimited = uncapped_router
         .oneshot(request(
             r#"{"query":"query Saved { value }","variables":{"value":"budget_probe"}}"#,
         ))

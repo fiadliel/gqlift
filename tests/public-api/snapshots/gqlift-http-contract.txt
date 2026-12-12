@@ -1,0 +1,216 @@
+pub mod gqlift_http_contract
+#[non_exhaustive] pub enum gqlift_http_contract::Error
+pub gqlift_http_contract::Error::BodylessResponseExamples
+pub gqlift_http_contract::Error::BodylessResponseExamples::status: u16
+pub gqlift_http_contract::Error::BranchExampleConflict
+pub gqlift_http_contract::Error::BranchExampleConflict::name: alloc::string::String
+pub gqlift_http_contract::Error::BranchExampleConflict::status: u16
+pub gqlift_http_contract::Error::BranchHeaderConflict
+pub gqlift_http_contract::Error::BranchHeaderConflict::name: alloc::string::String
+pub gqlift_http_contract::Error::BranchHeaderConflict::status: u16
+pub gqlift_http_contract::Error::BranchStatusBodyConflict
+pub gqlift_http_contract::Error::BranchStatusBodyConflict::status: u16
+pub gqlift_http_contract::Error::ConditionalGetPolicy
+pub gqlift_http_contract::Error::DuplicateBranch
+pub gqlift_http_contract::Error::DuplicateBranch::type_name: alloc::string::String
+pub gqlift_http_contract::Error::DuplicateHeader
+pub gqlift_http_contract::Error::DuplicateHeader::name: alloc::string::String
+pub gqlift_http_contract::Error::DuplicatePathPlaceholder
+pub gqlift_http_contract::Error::DuplicatePathPlaceholder::name: alloc::string::String
+pub gqlift_http_contract::Error::DuplicatePathPlaceholder::path: alloc::string::String
+pub gqlift_http_contract::Error::DuplicateResponseStatus
+pub gqlift_http_contract::Error::DuplicateResponseStatus::status: u16
+pub gqlift_http_contract::Error::EmptyResponses
+pub gqlift_http_contract::Error::GetBody
+pub gqlift_http_contract::Error::HeaderNotObject
+pub gqlift_http_contract::Error::HeaderNotObject::name: alloc::string::String
+pub gqlift_http_contract::Error::InvalidHeaderDefinition
+pub gqlift_http_contract::Error::InvalidHeaderDefinition::name: alloc::string::String
+pub gqlift_http_contract::Error::InvalidHeaderName
+pub gqlift_http_contract::Error::InvalidHeaderName::name: alloc::string::String
+pub gqlift_http_contract::Error::InvalidPathPlaceholder
+pub gqlift_http_contract::Error::InvalidPathPlaceholder::path: alloc::string::String
+pub gqlift_http_contract::Error::InvalidPathPlaceholder::segment: alloc::string::String
+pub gqlift_http_contract::Error::InvalidPathTemplate
+pub gqlift_http_contract::Error::InvalidPathTemplate::path: alloc::string::String
+pub gqlift_http_contract::Error::InvalidVaryField
+pub gqlift_http_contract::Error::InvalidVaryField::name: alloc::string::String
+pub gqlift_http_contract::Error::LocationTemplate
+pub gqlift_http_contract::Error::LocationTemplate::reason: alloc::string::String
+pub gqlift_http_contract::Error::MethodConflict
+pub gqlift_http_contract::Error::MethodConflict::declared: gqlift_http_contract::Method
+pub gqlift_http_contract::Error::MethodConflict::requested: gqlift_http_contract::Method
+pub gqlift_http_contract::Error::MethodOperation
+pub gqlift_http_contract::Error::MethodOperation::kind: gqlift_http_contract::OperationKind
+pub gqlift_http_contract::Error::MethodOperation::method: gqlift_http_contract::Method
+pub gqlift_http_contract::Error::NotModifiedRequiresGet
+pub gqlift_http_contract::Error::OnNullRequiresEmptyBody
+pub gqlift_http_contract::Error::OnNullRequiresEmptyBody::status: u16
+pub gqlift_http_contract::Error::PathPlaceholderMismatch
+pub gqlift_http_contract::Error::PathPlaceholderMismatch::unbound: alloc::vec::Vec<alloc::string::String>
+pub gqlift_http_contract::Error::PathPlaceholderMismatch::unused: alloc::vec::Vec<alloc::string::String>
+pub gqlift_http_contract::Error::ReservedHeader
+pub gqlift_http_contract::Error::ReservedHeader::name: alloc::string::String
+pub gqlift_http_contract::Error::ResponseStatus
+pub gqlift_http_contract::Error::ResponseStatus::status: u16
+pub gqlift_http_contract::Error::StreamingPolicy
+impl gqlift_http_contract::Error
+pub const fn gqlift_http_contract::Error::code(&self) -> &'static str
+pub const fn gqlift_http_contract::Error::detail(&self) -> gqlift_http_contract::ErrorDetail<'_>
+impl core::error::Error for gqlift_http_contract::Error
+impl core::fmt::Debug for gqlift_http_contract::Error
+pub fn gqlift_http_contract::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_http_contract::Error
+pub fn gqlift_http_contract::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum gqlift_http_contract::HeaderLocation
+pub gqlift_http_contract::HeaderLocation::Request
+pub gqlift_http_contract::HeaderLocation::Response
+impl core::clone::Clone for gqlift_http_contract::HeaderLocation
+pub fn gqlift_http_contract::HeaderLocation::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::HeaderLocation
+impl core::cmp::PartialEq for gqlift_http_contract::HeaderLocation
+pub fn gqlift_http_contract::HeaderLocation::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::HeaderLocation
+pub fn gqlift_http_contract::HeaderLocation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::HeaderLocation
+impl core::marker::StructuralPartialEq for gqlift_http_contract::HeaderLocation
+pub enum gqlift_http_contract::Method
+pub gqlift_http_contract::Method::Delete
+pub gqlift_http_contract::Method::Get
+pub gqlift_http_contract::Method::Patch
+pub gqlift_http_contract::Method::Post
+pub gqlift_http_contract::Method::Put
+impl gqlift_http_contract::Method
+pub const fn gqlift_http_contract::Method::allows(self, gqlift_http_contract::OperationKind) -> bool
+pub const fn gqlift_http_contract::Method::allows_mutation(self) -> bool
+pub const fn gqlift_http_contract::Method::allows_query(self) -> bool
+pub const fn gqlift_http_contract::Method::as_str(self) -> &'static str
+pub const fn gqlift_http_contract::Method::openapi_key(self) -> &'static str
+impl core::clone::Clone for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::Method
+impl core::cmp::Ord for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_http_contract::Method
+pub fn gqlift_http_contract::Method::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::Method
+impl core::marker::StructuralPartialEq for gqlift_http_contract::Method
+pub enum gqlift_http_contract::OperationKind
+pub gqlift_http_contract::OperationKind::Mutation
+pub gqlift_http_contract::OperationKind::Query
+pub gqlift_http_contract::OperationKind::Subscription
+impl gqlift_http_contract::OperationKind
+pub const fn gqlift_http_contract::OperationKind::as_str(self) -> &'static str
+impl core::clone::Clone for gqlift_http_contract::OperationKind
+pub fn gqlift_http_contract::OperationKind::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::OperationKind
+impl core::cmp::PartialEq for gqlift_http_contract::OperationKind
+pub fn gqlift_http_contract::OperationKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::OperationKind
+pub fn gqlift_http_contract::OperationKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_http_contract::OperationKind
+pub fn gqlift_http_contract::OperationKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::OperationKind
+impl core::marker::StructuralPartialEq for gqlift_http_contract::OperationKind
+pub enum gqlift_http_contract::ResponseBody
+pub gqlift_http_contract::ResponseBody::Empty
+pub gqlift_http_contract::ResponseBody::Json
+pub gqlift_http_contract::ResponseBody::Stream(gqlift_http_contract::StreamFormat)
+impl core::clone::Clone for gqlift_http_contract::ResponseBody
+pub fn gqlift_http_contract::ResponseBody::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::ResponseBody
+impl core::cmp::PartialEq for gqlift_http_contract::ResponseBody
+pub fn gqlift_http_contract::ResponseBody::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::ResponseBody
+pub fn gqlift_http_contract::ResponseBody::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::ResponseBody
+impl core::marker::StructuralPartialEq for gqlift_http_contract::ResponseBody
+pub enum gqlift_http_contract::Source
+pub gqlift_http_contract::Source::Body
+pub gqlift_http_contract::Source::Path
+pub gqlift_http_contract::Source::Query
+pub gqlift_http_contract::Source::QueryJson
+impl gqlift_http_contract::Source
+pub const fn gqlift_http_contract::Source::location(self) -> &'static str
+impl core::clone::Clone for gqlift_http_contract::Source
+pub fn gqlift_http_contract::Source::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::Source
+impl core::cmp::PartialEq for gqlift_http_contract::Source
+pub fn gqlift_http_contract::Source::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::Source
+pub fn gqlift_http_contract::Source::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_http_contract::Source
+pub fn gqlift_http_contract::Source::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::Source
+impl core::marker::StructuralPartialEq for gqlift_http_contract::Source
+#[non_exhaustive] pub enum gqlift_http_contract::StreamFormat
+pub gqlift_http_contract::StreamFormat::ServerSentEvents
+impl gqlift_http_contract::StreamFormat
+pub const fn gqlift_http_contract::StreamFormat::media_type(self) -> &'static str
+impl core::clone::Clone for gqlift_http_contract::StreamFormat
+pub fn gqlift_http_contract::StreamFormat::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::StreamFormat
+impl core::cmp::PartialEq for gqlift_http_contract::StreamFormat
+pub fn gqlift_http_contract::StreamFormat::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::StreamFormat
+pub fn gqlift_http_contract::StreamFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::StreamFormat
+impl core::marker::StructuralPartialEq for gqlift_http_contract::StreamFormat
+pub struct gqlift_http_contract::Branch
+pub gqlift_http_contract::Branch::response: gqlift_http_contract::Response
+pub gqlift_http_contract::Branch::type_name: alloc::string::String
+impl gqlift_http_contract::Branch
+pub fn gqlift_http_contract::Branch::new(impl core::convert::Into<alloc::string::String>, gqlift_http_contract::Response) -> Self
+impl core::clone::Clone for gqlift_http_contract::Branch
+pub fn gqlift_http_contract::Branch::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_http_contract::Branch
+pub fn gqlift_http_contract::Branch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_http_contract::ErrorDetail<'a>(_)
+impl core::fmt::Display for gqlift_http_contract::ErrorDetail<'_>
+pub fn gqlift_http_contract::ErrorDetail<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::clone::Clone for gqlift_http_contract::ErrorDetail<'a>
+pub fn gqlift_http_contract::ErrorDetail<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_http_contract::ErrorDetail<'a>
+pub fn gqlift_http_contract::ErrorDetail<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_http_contract::ErrorDetail<'a>
+pub struct gqlift_http_contract::Response
+pub gqlift_http_contract::Response::body: gqlift_http_contract::ResponseBody
+pub gqlift_http_contract::Response::description: alloc::string::String
+pub gqlift_http_contract::Response::examples: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub gqlift_http_contract::Response::headers: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub gqlift_http_contract::Response::location: core::option::Option<alloc::string::String>
+pub gqlift_http_contract::Response::status: u16
+impl gqlift_http_contract::Response
+pub fn gqlift_http_contract::Response::description(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_http_contract::Response::empty(u16) -> Self
+pub fn gqlift_http_contract::Response::example(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn gqlift_http_contract::Response::header(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn gqlift_http_contract::Response::json(u16) -> Self
+pub fn gqlift_http_contract::Response::location(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_http_contract::Response::location_fields(&self) -> core::result::Result<alloc::collections::btree::set::BTreeSet<&str>, gqlift_http_contract::Error>
+pub fn gqlift_http_contract::Response::stream(gqlift_http_contract::StreamFormat) -> Self
+pub fn gqlift_http_contract::Response::validate(&self) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::Response::validate_branch(&self) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::Response::validate_on_null(&self) -> core::result::Result<(), gqlift_http_contract::Error>
+impl core::clone::Clone for gqlift_http_contract::Response
+pub fn gqlift_http_contract::Response::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_http_contract::Response
+pub fn gqlift_http_contract::Response::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn gqlift_http_contract::check_declared_method(core::option::Option<gqlift_http_contract::Method>, gqlift_http_contract::Method) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::infer_path_bindings<'a, 'b>(&alloc::collections::btree::set::BTreeSet<&str>, impl core::iter::traits::collect::IntoIterator<Item = &'a str>, impl core::iter::traits::collect::IntoIterator<Item = (&'b str, &'b str)>) -> alloc::vec::Vec<&'a str>
+pub fn gqlift_http_contract::placeholders(&str) -> core::result::Result<alloc::collections::btree::set::BTreeSet<&str>, gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_branches(&[gqlift_http_contract::Branch]) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_headers(&serde_json::map::Map<alloc::string::String, serde_json::value::Value>, gqlift_http_contract::HeaderLocation) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_method(gqlift_http_contract::Method, gqlift_http_contract::OperationKind, bool) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_path_bindings<'a>(&alloc::collections::btree::set::BTreeSet<&str>, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_response_policy(&[gqlift_http_contract::Response], &serde_json::map::Map<alloc::string::String, serde_json::value::Value>, bool, bool) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_responses(&[gqlift_http_contract::Response]) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_streaming(gqlift_http_contract::OperationKind, &[gqlift_http_contract::Response], bool, bool) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_subscription_method(gqlift_http_contract::Method, bool) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::vary_fields<'a>(impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> core::result::Result<alloc::collections::btree::set::BTreeSet<alloc::string::String>, gqlift_http_contract::Error>

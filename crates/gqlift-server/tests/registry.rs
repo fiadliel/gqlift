@@ -116,6 +116,25 @@ fn registered_documents_require_exact_text_and_matching_operation_selection() {
     }
 }
 
+#[test]
+fn runtime_subscriptions_require_explicit_runtime_documents() {
+    for result in [
+        Resolver::<TestSchema>::builder()
+            .runtime_subscriptions(true)
+            .build(),
+        Resolver::<TestSchema>::builder()
+            .runtime_documents(false)
+            .runtime_subscriptions(true)
+            .build(),
+    ] {
+        let error = result
+            .err()
+            .expect("contradictory runtime policy must fail at startup");
+        std::assert_matches!(error, Error::RuntimeSubscriptionsRequireDocuments);
+        assert!(error.to_string().contains(".runtime_documents(true)"));
+    }
+}
+
 #[cfg(not(gqlift_interpreter))]
 #[test]
 fn runtime_options_compile_without_the_interpreter_and_name_the_feature() {
@@ -123,7 +142,6 @@ fn runtime_options_compile_without_the_interpreter_and_name_the_feature() {
 
     let resolver = Resolver::<TestSchema>::builder()
         .runtime_documents(false)
-        .runtime_subscriptions(true)
         .error_disclosure(ErrorDisclosure::Detailed)
         .build()
         .unwrap();
@@ -357,29 +375,29 @@ mod interpreter {
 
     #[test]
     fn generated_metadata_does_not_enable_runtime_documents() {
-        for resolver in [
-            Resolver::<TestSchema<true>>::builder().build().unwrap(),
+        let resolver = Resolver::<TestSchema<true>>::builder().build().unwrap();
+        std::assert_matches!(
             Resolver::<TestSchema<true>>::builder()
                 .runtime_subscriptions(true)
                 .build()
-                .unwrap(),
-        ] {
-            for text in ["{ alias: a }", "subscription { alias: a }"] {
-                std::assert_matches!(
-                    resolver.resolve(OperationRequest::Document { text, name: None }),
-                    Err(Error::DocumentsDisabled)
-                );
-            }
+                .err(),
+            Some(Error::RuntimeSubscriptionsRequireDocuments)
+        );
+        for text in ["{ alias: a }", "subscription { alias: a }"] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text: "query Saved { a }",
-                    name: None,
-                }),
-                Ok(Resolved::Registered(Saved::Query))
+                resolver.resolve(OperationRequest::Document { text, name: None }),
+                Err(Error::DocumentsDisabled)
             );
-            assert_eq!(resolver.cache_stats().misses, 0);
-            assert_eq!(resolver.cache_stats().entries, 0);
         }
+        std::assert_matches!(
+            resolver.resolve(OperationRequest::Document {
+                text: "query Saved { a }",
+                name: None,
+            }),
+            Ok(Resolved::Registered(Saved::Query))
+        );
+        assert_eq!(resolver.cache_stats().misses, 0);
+        assert_eq!(resolver.cache_stats().entries, 0);
     }
 
     #[test]

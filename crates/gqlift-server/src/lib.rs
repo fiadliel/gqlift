@@ -299,7 +299,7 @@ impl<S: Definition> Resolved<S> {
     }
 }
 
-/// Operation selection or preparation failed before execution.
+/// Resolver configuration, operation selection, or preparation failed before execution.
 #[derive(Debug, Snafu)]
 pub enum Error {
     /// Runtime documents were enabled without the interpreter or generated
@@ -308,6 +308,11 @@ pub enum Error {
         "Runtime documents require the `interpreter` Cargo feature, which also generates runtime dispatch. Enable it on `gqlift`, `gqlift-server`, or `gqlift-axum`, remove any `.runtime_dispatch(false)` from build.rs, and rebuild."
     ))]
     DynamicDisabled,
+    /// Runtime subscriptions were enabled without runtime document preparation.
+    #[snafu(display(
+        "Setting .runtime_subscriptions(true) requires .runtime_documents(true) on the same resolver."
+    ))]
+    RuntimeSubscriptionsRequireDocuments,
     /// No operation has this registered name.
     #[snafu(display("Unknown registered operation {name:?}."))]
     UnknownOperation {
@@ -392,7 +397,8 @@ impl<S: Definition> Resolver<S> {
     /// clients. This policy is independent of introspection access.
     ///
     /// # Errors
-    /// Returns [`Error::DynamicDisabled`] when runtime documents are enabled
+    /// Returns [`Error::RuntimeSubscriptionsRequireDocuments`] if runtime subscriptions
+    /// are enabled without runtime documents, [`Error::DynamicDisabled`] for runtime documents
     /// without the `interpreter` Cargo feature or generated runtime dispatch, and
     /// an error for invalid generated metadata.
     #[builder]
@@ -418,6 +424,9 @@ impl<S: Definition> Resolver<S> {
         #[builder(default)]
         error_disclosure: ErrorDisclosure,
     ) -> Result<Self, Error> {
+        if runtime_subscriptions && !runtime_documents {
+            return Err(Error::RuntimeSubscriptionsRequireDocuments);
+        }
         #[cfg(gqlift_interpreter)]
         let interpreter = if runtime_documents {
             let schema = S::RUNTIME_SCHEMA.ok_or(Error::DynamicDisabled)?;
@@ -431,8 +440,7 @@ impl<S: Definition> Resolver<S> {
         };
         #[cfg(not(gqlift_interpreter))]
         {
-            // Without a parser, these settings can only be rejected or ignored.
-            let _ = (runtime_subscriptions, error_disclosure);
+            let _ = error_disclosure;
             if runtime_documents {
                 return Err(Error::DynamicDisabled);
             }

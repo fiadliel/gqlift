@@ -64,6 +64,10 @@ of this HTTP policy.
 | `.capacity(n)` | Bounds successful cached entries; default `1024`, `0` disables caching. |
 | `.error_disclosure(ErrorDisclosure::Detailed)` | Includes schema names and expected types in validation messages. Default is `Redacted`. |
 
+`.build()` returns `Error::RuntimeSubscriptionsRequireDocuments` if
+`.runtime_subscriptions(true)` is set without `.runtime_documents(true)`.
+Registered subscriptions work with both flags off.
+
 `.build()` rejects runtime documents when dispatch wasn't generated. Its error
 names `.runtime_dispatch(true)` and `build.rs`. Direct uses of disabled
 `schema::dynamic` entry points also produce a compiler note with that setting;

@@ -50,10 +50,11 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
     let inputs = inputs(&parts.field_table, cx.operation_directives);
     let dispatch = dispatch(cx, parts);
     let entrypoints = entrypoints::generate(cx);
-    let subscribe = subscribe(&parts.subscriptions, cx.operation_directives);
+    let stream = stream(&parts.subscriptions, cx.operation_directives);
     let subscription_helpers = &parts.subscriptions.helpers;
     quote! {
-        /// Runtime queries and mutations using validated plans.
+        /// Runtime operations using validated plans.
+        /// Use [`stream`](dynamic::stream) for subscription events.
         /// Call [`run`](dynamic::run) for an owned encoded response, or
         /// [`run_into`](dynamic::run_into) to reuse an output buffer.
         ///
@@ -78,7 +79,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
             #dispatch
             #entrypoints
             #(#subscription_helpers)*
-            #subscribe
+            #stream
         }
     }
 }
@@ -429,7 +430,7 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
     }
 }
 
-fn subscribe(subscriptions: &subscriptions::Generated, operation_directives: bool) -> TokenStream {
+fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) -> TokenStream {
     let subscription_dispatch = &subscriptions.dispatch;
     let subscription_dispatch = if subscription_dispatch.is_empty() {
         quote!(Err(::gqlift::subscription::Error::NotSubscription))
@@ -445,19 +446,18 @@ fn subscribe(subscriptions: &subscriptions::Generated, operation_directives: boo
             if plan.kind() != ::gqlift::operation::Kind::Subscription { return Err(::gqlift::subscription::Error::NotSubscription); }
             let inputs = decode(plan, variables)?;
     };
-    let subscribe_body = if operation_directives {
-        quote!(
-            subscribe_with_context(api, plan, variables, options, move |_| resources(), send).await
-        )
+    let default_stream = codegen::subscriptions::default_stream(&quote!(Resolvers), true);
+    let stream_body = if operation_directives {
+        quote!(stream_with_context(api, plan, variables, options, move |_| resources(), send).await)
     } else {
         quote!(#subscription_binding #subscription_dispatch)
     };
-    let contextual_subscribe = operation_directives.then(|| quote! {
+    let contextual_stream = operation_directives.then(|| quote! {
         /// Bind a subscription and pass typed operation directives to each resource factory call.
         ///
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
-        pub async fn subscribe_with_context<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> Result<(), ::gqlift::subscription::Error>
+        pub async fn stream_with_context<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> Result<(), ::gqlift::subscription::Error>
         where A: Resolvers, A::Request: Send, A::Loaders: Send,
             F: for<'input> FnMut(super::OperationContext<'input>) -> Fut + Send,
             Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
@@ -469,20 +469,21 @@ fn subscribe(subscriptions: &subscriptions::Generated, operation_directives: boo
             #subscription_dispatch
         }    });
     quote! {
+        #default_stream
         /// Bind a runtime subscription and dispatch its source with backpressure.
         ///
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
-        pub fn subscribe_with_options<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> impl Future<Output = Result<(), ::gqlift::subscription::Error>> + Send
+        pub fn stream_with_options<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> impl Future<Output = Result<(), ::gqlift::subscription::Error>> + Send
         where A: Resolvers, A::Request: Send, A::Loaders: Send,
             F: FnMut() -> Fut + Send,
             Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
             SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send {
           async move {
-            #subscribe_body
+            #stream_body
           }
         }
-        #contextual_subscribe
+        #contextual_stream
     }
 }

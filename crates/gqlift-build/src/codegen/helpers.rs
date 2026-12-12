@@ -218,9 +218,7 @@ fn typo_arms(schema: &Schema, owner: &str) -> Vec<TokenStream> {
                 return None;
             }
             let correct = matches.into_iter().next()?;
-            let member = syn::parse_str::<Ident>(&typo)
-                .or_else(|_| syn::parse_str(&format!("r#{typo}")))
-                .ok()?;
+            let member = syn::parse_str::<Ident>(&names::escape_keyword(typo.clone())).ok()?;
             let (name, field) = fields[correct];
             let ty = OutputType::from_field(schema, field);
             let resolver = Resolver {

@@ -305,11 +305,10 @@ fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
             .prepare("subscription ($min: Score) { ticks(min: $min) }", None)
             .unwrap();
         let mut dyn_events = Vec::new();
-        dynamic_shard::dynamic::subscribe_with_options(
+        dynamic_shard::dynamic::stream(
             &api,
             &sub_plan,
             &json_vars(r#"{"min": 20}"#),
-            gqlift::subscription::Options::default(),
             || async { Ok((true, ())) },
             |encoded| {
                 let value: serde_json::Value = serde_json::from_slice(&encoded.body).unwrap();

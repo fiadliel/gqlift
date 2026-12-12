@@ -128,12 +128,24 @@ fn object_module_name(name: &str) -> String {
     identifier_name(name)
 }
 
+pub(crate) fn is_rust_identifier(name: &str) -> bool {
+    // syn accepts `gen` as a plain identifier, but Rust 2024 reserves it.
+    name != "gen" && syn::parse_str::<Ident>(name).is_ok()
+}
+
+pub(super) fn escape_keyword(name: String) -> String {
+    if is_rust_identifier(&name) {
+        name
+    } else {
+        format!("r#{name}")
+    }
+}
+
 fn identifier_name(name: &str) -> String {
     let name = escape(name, snake_case(name));
     match name.as_str() {
         "self" | "super" | "crate" => format!("{name}_"),
-        _ if syn::parse_str::<Ident>(&name).is_ok() => name,
-        _ => format!("r#{name}"),
+        _ => escape_keyword(name),
     }
 }
 
@@ -157,13 +169,11 @@ pub(super) fn field_context(name: &str) -> Ident {
 }
 
 pub(super) fn operation(name: &str) -> Result<Ident, Error> {
-    let name_rust = escape(name, snake_case(name));
-    Ok(syn::parse_str(&name_rust)
-        .or_else(|_| syn::parse_str(&format!("r#{name_rust}")))
-        .context(InvalidRustNameSnafu {
-            graphql_name: format!("operation {name}"),
-            rust_name: name_rust,
-        })?)
+    let rust_name = escape_keyword(escape(name, snake_case(name)));
+    Ok(syn::parse_str(&rust_name).context(InvalidRustNameSnafu {
+        graphql_name: format!("operation {name}"),
+        rust_name,
+    })?)
 }
 
 pub(super) fn validate_operations(document: &ExecutableDocument) -> Result<(), Error> {

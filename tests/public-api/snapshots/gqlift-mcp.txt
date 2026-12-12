@@ -1,0 +1,136 @@
+pub mod gqlift_mcp
+pub use gqlift_mcp::ExecutionError
+pub use gqlift_mcp::Projection
+pub use gqlift_mcp::ProjectionError
+#[non_exhaustive] pub enum gqlift_mcp::CallError
+pub gqlift_mcp::CallError::Execution
+pub gqlift_mcp::CallError::Execution::source: gqlift::contract::ExecutionError
+pub gqlift_mcp::CallError::InvalidArguments
+pub gqlift_mcp::CallError::UnknownTool
+pub gqlift_mcp::CallError::UnknownTool::name: alloc::string::String
+impl core::convert::From<gqlift::contract::ExecutionError> for gqlift_mcp::CallError where gqlift::contract::ExecutionError: core::convert::Into<gqlift::contract::ExecutionError>
+pub fn gqlift_mcp::CallError::from(gqlift::contract::ExecutionError) -> Self
+impl core::error::Error for gqlift_mcp::CallError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_mcp::CallError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_mcp::CallError
+pub fn gqlift_mcp::CallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_mcp::CallError
+pub fn gqlift_mcp::CallError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_mcp::CallError
+pub fn gqlift_mcp::CallError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_mcp::Error
+pub gqlift_mcp::Error::DuplicateTool
+pub gqlift_mcp::Error::DuplicateTool::name: alloc::string::String
+pub gqlift_mcp::Error::EmptyName
+pub gqlift_mcp::Error::Projection
+pub gqlift_mcp::Error::Projection::source: gqlift::contract::ProjectionError
+pub gqlift_mcp::Error::Schema
+pub gqlift_mcp::Error::Schema::source: gqlift_openapi::Error
+pub gqlift_mcp::Error::UnsupportedOperationKind
+pub gqlift_mcp::Error::UnsupportedOperationKind::operation: &'static str
+impl core::convert::From<gqlift::contract::ProjectionError> for gqlift_mcp::Error where gqlift::contract::ProjectionError: core::convert::Into<gqlift::contract::ProjectionError>
+pub fn gqlift_mcp::Error::from(gqlift::contract::ProjectionError) -> Self
+impl core::convert::From<gqlift_openapi::Error> for gqlift_mcp::Error where gqlift_openapi::Error: core::convert::Into<gqlift_openapi::Error>
+pub fn gqlift_mcp::Error::from(gqlift_openapi::Error) -> Self
+impl core::error::Error for gqlift_mcp::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_mcp::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_mcp::Error
+pub fn gqlift_mcp::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_mcp::Error
+pub fn gqlift_mcp::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_mcp::Error
+pub fn gqlift_mcp::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift_mcp::JsonRpcOutcome<T>
+pub gqlift_mcp::JsonRpcOutcome::Accepted
+pub gqlift_mcp::JsonRpcOutcome::ProtocolError(serde_json::value::Value)
+pub gqlift_mcp::JsonRpcOutcome::Response(T)
+impl<T: core::fmt::Debug> core::fmt::Debug for gqlift_mcp::JsonRpcOutcome<T>
+pub fn gqlift_mcp::JsonRpcOutcome<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_mcp::McpServer<A, C, L>
+impl<A, C, L> gqlift_mcp::McpServer<A, C, L>
+pub fn gqlift_mcp::McpServer<A, C, L>::cache_ttl_ms(&self) -> u64
+pub fn gqlift_mcp::McpServer<A, C, L>::instructions(&self) -> core::option::Option<&str>
+pub fn gqlift_mcp::McpServer<A, C, L>::name(&self) -> &str
+pub fn gqlift_mcp::McpServer<A, C, L>::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_mcp::McpServer<A, C, L>::register<O>(&mut self, gqlift_mcp::Tool<O>) -> core::result::Result<&mut Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Sync, L: core::marker::Sync, O: gqlift::contract::Execute<A, Request = C, Loaders = L>
+pub fn gqlift_mcp::McpServer<A, C, L>::register_with_context<O, F>(&mut self, gqlift_mcp::Tool<O>, F) -> core::result::Result<&mut Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Send + core::marker::Sync, L: core::marker::Send + core::marker::Sync, O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>, F: for<'a> core::ops::function::Fn(gqlift::context::BorrowedResolverContext<'_, C, L>, <O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<C, L>> + core::marker::Send + core::marker::Sync + 'static
+pub fn gqlift_mcp::McpServer<A, C, L>::tools(&self) -> impl core::iter::traits::iterator::Iterator<Item = &gqlift_mcp::ToolDefinition>
+pub fn gqlift_mcp::McpServer<A, C, L>::version(&self) -> &str
+pub fn gqlift_mcp::McpServer<A, C, L>::with_cache_ttl(self, core::time::Duration) -> Self
+pub fn gqlift_mcp::McpServer<A, C, L>::with_instructions(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<A, C: core::marker::Sync, L: core::marker::Sync> gqlift_mcp::McpServer<A, C, L>
+pub async fn gqlift_mcp::McpServer<A, C, L>::call_tool<'a>(&self, &str, &dyn gqlift::input::value::VariableValues, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> core::result::Result<gqlift_mcp::ToolOutput, gqlift_mcp::CallError> where C: 'a, L: 'a
+pub async fn gqlift_mcp::McpServer<A, C, L>::encode_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome<alloc::vec::Vec<u8>> where C: 'a, L: 'a
+pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc<'a>(&self, &[u8], &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
+pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
+pub struct gqlift_mcp::RequestMetadata<'a>
+pub gqlift_mcp::RequestMetadata::method: core::option::Option<&'a str>
+pub gqlift_mcp::RequestMetadata::name: core::option::Option<&'a str>
+pub gqlift_mcp::RequestMetadata::protocol_version: core::option::Option<&'a str>
+pub gqlift_mcp::RequestMetadata::require_routing_headers: bool
+impl<'a> core::clone::Clone for gqlift_mcp::RequestMetadata<'a>
+pub fn gqlift_mcp::RequestMetadata<'a>::clone(&self) -> Self
+impl<'a> core::default::Default for gqlift_mcp::RequestMetadata<'a>
+pub fn gqlift_mcp::RequestMetadata<'a>::default() -> Self
+impl<'a> core::fmt::Debug for gqlift_mcp::RequestMetadata<'a>
+pub fn gqlift_mcp::RequestMetadata<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_mcp::Tool<O: gqlift::contract::OperationType>
+impl<O: gqlift::contract::OperationType> gqlift_mcp::Tool<O>
+pub fn gqlift_mcp::Tool<O>::description(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_mcp::Tool<O>::destructive(self, bool) -> Self
+pub fn gqlift_mcp::Tool<O>::idempotent(self, bool) -> Self
+pub fn gqlift_mcp::Tool<O>::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_mcp::Tool<O>::new() -> Self
+pub fn gqlift_mcp::Tool<O>::open_world(self, bool) -> Self
+pub fn gqlift_mcp::Tool<O>::project(self, &str) -> core::result::Result<Self, gqlift_mcp::Error>
+pub fn gqlift_mcp::Tool<O>::read_only(self, bool) -> Self
+pub fn gqlift_mcp::Tool<O>::title(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<O: gqlift::contract::OperationType> core::default::Default for gqlift_mcp::Tool<O>
+pub fn gqlift_mcp::Tool<O>::default() -> Self
+pub struct gqlift_mcp::ToolAnnotations
+pub gqlift_mcp::ToolAnnotations::destructive_hint: core::option::Option<bool>
+pub gqlift_mcp::ToolAnnotations::idempotent_hint: core::option::Option<bool>
+pub gqlift_mcp::ToolAnnotations::open_world_hint: core::option::Option<bool>
+pub gqlift_mcp::ToolAnnotations::read_only_hint: core::option::Option<bool>
+pub gqlift_mcp::ToolAnnotations::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for gqlift_mcp::ToolAnnotations
+pub fn gqlift_mcp::ToolAnnotations::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_mcp::ToolAnnotations
+impl core::cmp::PartialEq for gqlift_mcp::ToolAnnotations
+pub fn gqlift_mcp::ToolAnnotations::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_mcp::ToolAnnotations
+pub fn gqlift_mcp::ToolAnnotations::default() -> Self
+impl core::fmt::Debug for gqlift_mcp::ToolAnnotations
+pub fn gqlift_mcp::ToolAnnotations::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_mcp::ToolAnnotations
+impl serde_core::ser::Serialize for gqlift_mcp::ToolAnnotations
+pub fn gqlift_mcp::ToolAnnotations::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift_mcp::ToolDefinition
+pub gqlift_mcp::ToolDefinition::annotations: gqlift_mcp::ToolAnnotations
+pub gqlift_mcp::ToolDefinition::description: core::option::Option<alloc::string::String>
+pub gqlift_mcp::ToolDefinition::input_schema: serde_json::value::Value
+pub gqlift_mcp::ToolDefinition::name: alloc::string::String
+pub gqlift_mcp::ToolDefinition::output_schema: serde_json::value::Value
+pub gqlift_mcp::ToolDefinition::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for gqlift_mcp::ToolDefinition
+pub fn gqlift_mcp::ToolDefinition::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_mcp::ToolDefinition
+pub fn gqlift_mcp::ToolDefinition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Serialize for gqlift_mcp::ToolDefinition
+pub fn gqlift_mcp::ToolDefinition::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift_mcp::ToolOutput
+pub gqlift_mcp::ToolOutput::body: alloc::vec::Vec<u8>
+pub gqlift_mcp::ToolOutput::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_mcp::ToolOutput::is_null: bool
+pub gqlift_mcp::ToolOutput::typename: core::option::Option<&'static str>
+impl core::clone::Clone for gqlift_mcp::ToolOutput
+pub fn gqlift_mcp::ToolOutput::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_mcp::ToolOutput
+pub fn gqlift_mcp::ToolOutput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub const gqlift_mcp::HEADER_MISMATCH_ERROR: i64
+pub const gqlift_mcp::METHOD_NOT_FOUND_ERROR: i64
+pub const gqlift_mcp::PROTOCOL_VERSION: &str
+pub const gqlift_mcp::SUPPORTED_PROTOCOL_VERSIONS: &[&str]
+pub const gqlift_mcp::UNSUPPORTED_PROTOCOL_VERSION_ERROR: i64
+pub fn gqlift_mcp::request_id(&[u8]) -> core::option::Option<serde_json::value::Value>
+pub fn gqlift_mcp::unsupported_version_error_body(&serde_json::value::Value, &str) -> serde_json::value::Value

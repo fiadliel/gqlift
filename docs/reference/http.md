@@ -269,7 +269,12 @@ The HTTP `allow_registered_names` extension does not apply to WebSockets.
 | `init_timeout` | 10 seconds | Upgrade through initialization and application authentication |
 | `write_timeout` | 10 seconds | Sending each operation, control, or close frame |
 | `heartbeat` | 15 seconds | Protocol `ping` interval; `None` disables probes |
-| `pong_timeout` | 30 seconds | Response deadline after a protocol ping |
+| `pong_timeout` | 30 seconds | Response deadline starting when the writer flushes the protocol ping |
+
+Only one heartbeat probe can be outstanding. Queueing and writing the ping
+do not consume the peer's pong allowance. The write timeout still applies to
+each frame. An unsolicited pong received before the ping is flushed cannot
+satisfy that probe.
 
 The operation output queue holds at most 16 frames, alongside one frame being
 sent and one pending result per operation. A separate eight-frame control queue

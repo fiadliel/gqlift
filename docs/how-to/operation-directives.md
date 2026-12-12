@@ -126,7 +126,7 @@ The following entry points accept context factories:
 | `Endpoint::run_with_context` | Uses the path, query, body, and execution options configured through the builder. |
 | `EndpointRequest::run_with_context` and `EndpointRequest::execute_with_context` | Can access HTTP metadata. Fixed-endpoint route policies apply. |
 | `McpServer::register_with_context(tool, factory)` | Receives a borrowed base context and typed operation. The returned resources inherit the base execution options. |
-| Compiled `stream_with_context` and `dynamic::subscribe_with_context` | Receives the operation for subscription setup and each event. Returns a future that provides fresh resources each time. |
+| Compiled `stream_with_context` and `dynamic::stream_with_context` | Receives the operation for subscription setup and each event. Returns a future that provides fresh resources each time. |
 
 For operations that return one response, factories run synchronously and can
 return an error. Streaming factories return a future. If you retain directive

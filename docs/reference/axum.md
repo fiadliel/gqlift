@@ -157,7 +157,7 @@ Route options apply through `request.execute(...)`:
 | --- | --- |
 | Default | A fresh `ExecutionLimits::default()` budget and a 30-second timeout. |
 | `.limits(None)` or `.timeout(None)` | Disables that control. |
-| `RouteOptions::unrestricted()` | Disables both. |
+| `RouteOptions::without_limits_and_timeout()` | Starts with both disabled and all other policies at their defaults. |
 | A more local extension | Replaces the whole configuration. |
 | `context.with_budget(&budget)` | Uses the caller's budget, overriding route limits while retaining the timeout. |
 
@@ -486,8 +486,8 @@ empty error bodies, including extraction and method fallback errors.
 `error.kind()` retains the original failures. Accept
 `Result<EndpointRequest, EndpointError>` to customize extraction failures too.
 Response components use document-wide `EndpointError{code}` names; separate policies
-must agree on schemas for shared statuses. Clone existing `RouteOptions` before
-changing a timeout to retain its error policy and registered-name setting.
+must agree on schemas for shared statuses. Use `options.clone().with_timeout(duration)`
+to retain the error policy and registered-name setting on a route with its own timeout.
 See [error definitions and matching](openapi.md#error-definitions-and-matching).
 
 ## Model Context Protocol (MCP)

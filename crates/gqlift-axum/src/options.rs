@@ -17,12 +17,11 @@ use crate::GraphqlResponse;
 /// items, 16 MiB response bytes), and apply a 30-second execution timeout.
 /// Because the default timeout uses Tokio timers, routes require a Tokio runtime
 /// with its time driver enabled unless `timeout` is cleared or
-/// [`Self::unrestricted`] is attached.
-/// More local extensions replace the complete configuration rather than merging
-/// individual fields.
+/// [`Self::without_limits_and_timeout`] is attached.
+/// More local extensions replace the complete configuration.
 ///
-/// Clone existing options before applying a local override to retain their
-/// registered-name setting and endpoint error policy:
+/// Each `with_*` method changes one setting and preserves all other policies.
+/// Clone the options first to keep the original configuration for other routes.
 ///
 /// ```
 /// use std::time::Duration;
@@ -30,8 +29,7 @@ use crate::GraphqlResponse;
 /// use gqlift_axum::RouteOptions;
 ///
 /// let options = RouteOptions::builder().allow_registered_names(true).build();
-/// let mut faster = options.clone();
-/// faster.timeout = Some(Duration::from_secs(2));
+/// let faster = options.clone().with_timeout(Duration::from_secs(2));
 /// assert!(faster.allow_registered_names);
 /// // Attach `faster` to the route that needs the shorter timeout.
 /// ```
@@ -60,9 +58,8 @@ pub struct RouteOptions {
     /// Resolver-call, returned-list-item, and response-byte maxima.
     /// Defaults to `Some(ExecutionLimits::default())`.
     /// GraphQL JSON, fixed endpoints, and MCP get a fresh budget per request.
-    /// SSE subscriptions
-    /// get a fresh budget per event and retry. An explicit request
-    /// budget or `GraphqlSseRequest::with_limits` overrides this setting.
+    /// SSE subscriptions get a fresh budget per event and retry. An explicit
+    /// request budget or `GraphqlSseRequest::with_limits` overrides this setting.
     #[builder(required, default = Some(ExecutionLimits::default()), into)]
     pub limits: Option<ExecutionLimits>,
     /// Accept `operationName` without `query` as an exact registered-name lookup.
@@ -128,10 +125,63 @@ impl RouteOptions {
     /// Default execution timeout applied when no explicit timeout is configured.
     pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
-    /// Construct route options with no execution budget and no timeout.
+    /// Start with default policies except for the route execution limits and timeout.
+    /// Caller-supplied budgets and request body limits still apply.
     #[must_use]
-    pub fn unrestricted() -> Self {
+    pub fn without_limits_and_timeout() -> Self {
         Self::builder().timeout(None).limits(None).build()
+    }
+
+    /// Set the execution timeout or pass `None` to disable it.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: impl Into<Option<Duration>>) -> Self {
+        self.timeout = timeout.into();
+        self
+    }
+
+    /// Set route execution limits or pass `None` to disable them.
+    #[must_use]
+    pub fn with_limits(mut self, limits: impl Into<Option<ExecutionLimits>>) -> Self {
+        self.limits = limits.into();
+        self
+    }
+
+    /// Choose whether an operation name alone can select a registered operation.
+    #[must_use]
+    pub fn with_registered_names(mut self, allow_registered_names: bool) -> Self {
+        self.allow_registered_names = allow_registered_names;
+        self
+    }
+
+    /// Set the route-wide cache floor.
+    #[must_use]
+    pub fn with_cache_policy(mut self, cache_policy: gqlift::CachePolicy) -> Self {
+        self.cache_policy = cache_policy;
+        self
+    }
+
+    /// Set the fixed endpoint error policy.
+    #[cfg(feature = "openapi")]
+    #[must_use]
+    pub fn with_endpoint_errors(mut self, endpoint_errors: crate::EndpointErrorPolicy) -> Self {
+        self.endpoint_errors = endpoint_errors;
+        self
+    }
+
+    /// Set the MCP origin policy.
+    #[cfg(feature = "mcp")]
+    #[must_use]
+    pub fn with_mcp_origins(mut self, mcp_origins: crate::McpOriginPolicy) -> Self {
+        self.mcp_origins = mcp_origins;
+        self
+    }
+
+    /// Set the MCP host policy.
+    #[cfg(feature = "mcp")]
+    #[must_use]
+    pub fn with_mcp_hosts(mut self, mcp_hosts: crate::McpHostPolicy) -> Self {
+        self.mcp_hosts = mcp_hosts;
+        self
     }
 
     pub(crate) fn from_extensions(extensions: &axum::http::Extensions) -> Self {
@@ -208,9 +258,11 @@ mod tests {
         assert!(default.limits.is_some());
         assert!(built.limits.is_some());
 
-        let unrestricted = RouteOptions::unrestricted();
-        assert_eq!(unrestricted.timeout, None);
-        assert!(unrestricted.limits.is_none());
+        let uncapped = RouteOptions::without_limits_and_timeout();
+        assert_eq!(uncapped.timeout, None);
+        assert!(uncapped.limits.is_none());
+        assert!(!uncapped.allow_registered_names);
+        assert_eq!(uncapped.cache_policy, default.cache_policy);
 
         let custom = RouteOptions::builder()
             .timeout(Duration::from_secs(5))
@@ -222,6 +274,36 @@ mod tests {
         let cleared = RouteOptions::builder().timeout(None).limits(None).build();
         assert_eq!(cleared.timeout, None);
         assert!(cleared.limits.is_none());
+    }
+
+    #[test]
+    fn local_overrides_preserve_other_policies_and_the_original() {
+        let base = RouteOptions::default()
+            .with_registered_names(true)
+            .with_cache_policy(gqlift::CachePolicy::NoStore)
+            .with_limits(ExecutionLimits::builder().max_list_items(10).build());
+        let local = base.clone().with_timeout(Duration::from_secs(2));
+        assert_eq!(base.timeout, Some(RouteOptions::DEFAULT_TIMEOUT));
+        assert_eq!(local.timeout, Some(Duration::from_secs(2)));
+        assert_eq!(local.limits.unwrap().max_list_items, 10);
+        let cleared = local.with_limits(None).with_timeout(None);
+        assert!(cleared.limits.is_none());
+        assert!(cleared.timeout.is_none());
+        assert!(cleared.allow_registered_names);
+        assert_eq!(cleared.cache_policy, gqlift::CachePolicy::NoStore);
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn mcp_overrides_survive_timeout_changes() {
+        use crate::{McpHostPolicy, McpOriginPolicy};
+
+        let options = RouteOptions::default()
+            .with_mcp_hosts(McpHostPolicy::LoopbackOnly)
+            .with_mcp_origins(McpOriginPolicy::AllowAny)
+            .with_timeout(None);
+        assert!(matches!(options.mcp_hosts, McpHostPolicy::LoopbackOnly));
+        assert!(matches!(options.mcp_origins, McpOriginPolicy::AllowAny));
     }
 
     #[cfg(feature = "sse")]

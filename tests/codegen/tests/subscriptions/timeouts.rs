@@ -89,9 +89,9 @@ async fn graphql_sse_setup_timeout_emits_execution_timeout_and_completes(
 
 #[rstest::rstest]
 #[case::default(None, true)]
-#[case::unrestricted(Some(RouteOptions::unrestricted()), false)]
+#[case::disabled(Some(RouteOptions::without_limits_and_timeout()), false)]
 #[tokio::test(start_paused = true)]
-async fn graphql_sse_default_route_options_enforce_timeout_unless_unrestricted(
+async fn graphql_sse_default_route_options_enforce_timeout_unless_disabled(
     #[case] options: Option<RouteOptions>,
     #[case] times_out: bool,
 ) {

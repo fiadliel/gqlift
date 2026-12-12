@@ -99,22 +99,38 @@ fn documented<const BODY: bool, const POLICY: bool>(
 fn default_error_responses_follow_body_bindings_request_policies_and_timeouts() {
     for (spec, method, expected) in [
         (
-            documented::<false, false>(Method::Get, RouteOptions::unrestricted(), None),
+            documented::<false, false>(
+                Method::Get,
+                RouteOptions::without_limits_and_timeout(),
+                None,
+            ),
             "get",
             vec!["200", "400", "422", "500"],
         ),
         (
-            documented::<false, false>(Method::Post, RouteOptions::unrestricted(), None),
+            documented::<false, false>(
+                Method::Post,
+                RouteOptions::without_limits_and_timeout(),
+                None,
+            ),
             "post",
             vec!["200", "400", "422", "500"],
         ),
         (
-            documented::<true, false>(Method::Post, RouteOptions::unrestricted(), None),
+            documented::<true, false>(
+                Method::Post,
+                RouteOptions::without_limits_and_timeout(),
+                None,
+            ),
             "post",
             vec!["200", "400", "413", "415", "422", "500"],
         ),
         (
-            documented::<false, true>(Method::Get, RouteOptions::unrestricted(), None),
+            documented::<false, true>(
+                Method::Get,
+                RouteOptions::without_limits_and_timeout(),
+                None,
+            ),
             "get",
             vec!["200", "400", "403", "422", "500"],
         ),
@@ -165,8 +181,7 @@ fn mapped_error_statuses_remain_when_the_transport_default_does_not_apply() {
         )
         .build()
         .unwrap();
-    let mut options = RouteOptions::unrestricted();
-    options.endpoint_errors = policy;
+    let options = RouteOptions::without_limits_and_timeout().with_endpoint_errors(policy);
     for (codes, expected) in [
         (None, vec!["200", "400", "403", "422", "500", "504"]),
         (
@@ -257,7 +272,7 @@ async fn ordinary_handlers_use_route_local_endpoint_extensions() {
 
     let mut routes = EndpointRouter::<()>::builder()
         .document(Document::new("Ordinary handlers", "1"))
-        .options(RouteOptions::unrestricted())
+        .options(RouteOptions::without_limits_and_timeout())
         .build()
         .unwrap();
     for (uri, id) in [("/first", "First"), ("/second", "Second")] {

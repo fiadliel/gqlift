@@ -208,7 +208,7 @@ fn subscription_execution(subscriptions: &[TokenStream], runtime_dispatch: bool)
                 Fut: Future<Output = ::gqlift::Result<(Self::Request, Self::Loaders)>> + Send,
                 S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
                 SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send {
-                super::dynamic::subscribe_with_options(api, plan, variables, options, resources, send).await
+                super::dynamic::stream_with_options(api, plan, variables, options, resources, send).await
             }
         }
     });

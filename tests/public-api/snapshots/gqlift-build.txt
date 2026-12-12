@@ -1,0 +1,339 @@
+pub mod gqlift_build
+pub mod gqlift_build::endpoints
+pub use gqlift_build::endpoints::ContractError
+pub use gqlift_build::endpoints::Method
+pub use gqlift_build::endpoints::OperationKind
+pub use gqlift_build::endpoints::Response
+pub use gqlift_build::endpoints::ResponseBody
+pub use gqlift_build::endpoints::Source
+pub use gqlift_build::endpoints::StreamFormat
+#[non_exhaustive] pub struct gqlift_build::endpoints::Binding
+pub gqlift_build::endpoints::Binding::name: alloc::string::String
+pub gqlift_build::endpoints::Binding::source: gqlift_http_contract::Source
+pub gqlift_build::endpoints::Binding::variable: alloc::string::String
+impl gqlift_build::endpoints::Binding
+pub fn gqlift_build::endpoints::Binding::body(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::endpoints::Binding::path(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::endpoints::Binding::query(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::endpoints::Binding::query_json(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::endpoints::Binding::variable(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for gqlift_build::endpoints::Binding
+pub fn gqlift_build::endpoints::Binding::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_build::endpoints::Binding
+pub fn gqlift_build::endpoints::Binding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_build::endpoints::Binding
+pub fn gqlift_build::endpoints::Binding::builder() -> gqlift_build::endpoints::BindingBuilder
+pub struct gqlift_build::endpoints::BindingBuilder<S: gqlift_build::endpoints::binding_builder::State>
+impl<S: gqlift_build::endpoints::binding_builder::State> gqlift_build::endpoints::BindingBuilder<S>
+pub fn gqlift_build::endpoints::BindingBuilder<S>::build(self) -> gqlift_build::endpoints::Binding where S: gqlift_build::endpoints::binding_builder::IsComplete
+pub fn gqlift_build::endpoints::BindingBuilder<S>::name(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::BindingBuilder<gqlift_build::endpoints::binding_builder::SetName<S>> where <S as gqlift_build::endpoints::binding_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::BindingBuilder<S>::source(self, gqlift_http_contract::Source) -> gqlift_build::endpoints::BindingBuilder<gqlift_build::endpoints::binding_builder::SetSource<S>> where <S as gqlift_build::endpoints::binding_builder::State>::Source: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::BindingBuilder<S>::variable(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::BindingBuilder<gqlift_build::endpoints::binding_builder::SetVariable<S>> where <S as gqlift_build::endpoints::binding_builder::State>::Variable: bon::builder_state::IsUnset
+#[non_exhaustive] pub struct gqlift_build::endpoints::Endpoint
+pub gqlift_build::endpoints::Endpoint::bindings: alloc::vec::Vec<gqlift_build::endpoints::Binding>
+pub gqlift_build::endpoints::Endpoint::conditional_get: bool
+pub gqlift_build::endpoints::Endpoint::method: gqlift_http_contract::Method
+pub gqlift_build::endpoints::Endpoint::name: alloc::string::String
+pub gqlift_build::endpoints::Endpoint::operation: alloc::string::String
+pub gqlift_build::endpoints::Endpoint::path: alloc::string::String
+pub gqlift_build::endpoints::Endpoint::projection: core::option::Option<alloc::string::String>
+pub gqlift_build::endpoints::Endpoint::request_headers: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub gqlift_build::endpoints::Endpoint::responses: alloc::vec::Vec<gqlift_http_contract::Response>
+pub gqlift_build::endpoints::Endpoint::vary: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for gqlift_build::endpoints::Endpoint
+pub fn gqlift_build::endpoints::Endpoint::clone(&self) -> Self
+impl core::fmt::Debug for gqlift_build::endpoints::Endpoint
+pub fn gqlift_build::endpoints::Endpoint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_build::endpoints::Endpoint
+pub fn gqlift_build::endpoints::Endpoint::builder() -> gqlift_build::endpoints::EndpointBuilder
+pub struct gqlift_build::endpoints::EndpointBuilder<S: gqlift_build::endpoints::endpoint_builder::State>
+impl<S: gqlift_build::endpoints::endpoint_builder::State> gqlift_build::endpoints::EndpointBuilder<S>
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::bindings(self, alloc::vec::Vec<gqlift_build::endpoints::Binding>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetBindings<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Bindings: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::build(self) -> gqlift_build::endpoints::Endpoint where S: gqlift_build::endpoints::endpoint_builder::IsComplete
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::conditional_get(self, bool) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_bindings(self, core::option::Option<alloc::vec::Vec<gqlift_build::endpoints::Binding>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetBindings<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Bindings: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_conditional_get(self, core::option::Option<bool>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_projection(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetProjection<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Projection: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_request_headers(self, core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetRequestHeaders<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::RequestHeaders: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_responses(self, core::option::Option<alloc::vec::Vec<gqlift_http_contract::Response>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetResponses<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Responses: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_vary(self, core::option::Option<alloc::vec::Vec<alloc::string::String>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetVary<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Vary: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::method(self, gqlift_http_contract::Method) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetMethod<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Method: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::name(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetName<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::operation(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetOperation<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Operation: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::path(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetPath<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Path: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::projection(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetProjection<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Projection: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::request_headers(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetRequestHeaders<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::RequestHeaders: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::responses(self, alloc::vec::Vec<gqlift_http_contract::Response>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetResponses<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Responses: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::vary(self, alloc::vec::Vec<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetVary<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Vary: bon::builder_state::IsUnset
+#[non_exhaustive] pub enum gqlift_build::CodegenError
+pub gqlift_build::CodegenError::ContractNameCollision
+pub gqlift_build::CodegenError::ContractNameCollision::fragment: alloc::string::String
+pub gqlift_build::CodegenError::ContractNameCollision::kind: &'static str
+pub gqlift_build::CodegenError::ContractNameCollision::operation: alloc::string::String
+pub gqlift_build::CodegenError::GeneratedSyntax
+pub gqlift_build::CodegenError::GeneratedSyntax::source: syn::error::Error
+pub gqlift_build::CodegenError::InvalidRustName
+pub gqlift_build::CodegenError::InvalidRustName::graphql_name: alloc::string::String
+pub gqlift_build::CodegenError::InvalidRustName::rust_name: alloc::string::String
+pub gqlift_build::CodegenError::InvalidRustName::source: syn::error::Error
+pub gqlift_build::CodegenError::MissingIntrospectionField
+pub gqlift_build::CodegenError::MissingIntrospectionField::field: alloc::string::String
+pub gqlift_build::CodegenError::MissingIntrospectionField::object: alloc::string::String
+pub gqlift_build::CodegenError::NameCollision
+pub gqlift_build::CodegenError::NameCollision::first: alloc::string::String
+pub gqlift_build::CodegenError::NameCollision::namespace: alloc::string::String
+pub gqlift_build::CodegenError::NameCollision::rust_name: alloc::string::String
+pub gqlift_build::CodegenError::NameCollision::second: alloc::string::String
+pub gqlift_build::CodegenError::SemanticNonNull
+pub gqlift_build::CodegenError::SemanticNonNull::reason: gqlift_build::SemanticNonNullReason
+pub gqlift_build::CodegenError::SemanticNonNull::target: alloc::string::String
+pub gqlift_build::CodegenError::Unsupported
+pub gqlift_build::CodegenError::Unsupported::feature: alloc::string::String
+impl gqlift_build::CodegenError
+pub const fn gqlift_build::CodegenError::code(&self) -> &'static str
+impl core::convert::From<gqlift_build::CodegenError> for gqlift_build::Error where gqlift_build::CodegenError: core::convert::Into<gqlift_build::CodegenError>
+pub fn gqlift_build::Error::from(gqlift_build::CodegenError) -> Self
+impl core::error::Error for gqlift_build::CodegenError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::CodegenError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::CodegenError
+pub fn gqlift_build::CodegenError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::CodegenError
+pub fn gqlift_build::CodegenError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::CodegenError
+pub fn gqlift_build::CodegenError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_build::ConfigError
+pub gqlift_build::ConfigError::Instrumentation
+pub gqlift_build::ConfigError::Instrumentation::coordinate: alloc::string::String
+pub gqlift_build::ConfigError::Instrumentation::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::InvalidSchemaModule
+pub gqlift_build::ConfigError::InvalidSchemaModule::path: alloc::string::String
+pub gqlift_build::ConfigError::InvalidSchemaModule::source: syn::error::Error
+pub gqlift_build::ConfigError::Lookahead
+pub gqlift_build::ConfigError::Lookahead::coordinate: alloc::string::String
+pub gqlift_build::ConfigError::Lookahead::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::MissingOperation
+pub gqlift_build::ConfigError::MissingOperation::name: alloc::string::String
+pub gqlift_build::ConfigError::MissingOutDir
+pub gqlift_build::ConfigError::ScalarBinding
+pub gqlift_build::ConfigError::ScalarBinding::reason: gqlift_build::ScalarBindingReason
+pub gqlift_build::ConfigError::ScalarBinding::scalar: alloc::string::String
+pub gqlift_build::ConfigError::SchemaModuleRequiresOperations
+impl gqlift_build::ConfigError
+pub const fn gqlift_build::ConfigError::code(&self) -> &'static str
+impl core::convert::From<gqlift_build::ConfigError> for gqlift_build::Error where gqlift_build::ConfigError: core::convert::Into<gqlift_build::ConfigError>
+pub fn gqlift_build::Error::from(gqlift_build::ConfigError) -> Self
+impl core::error::Error for gqlift_build::ConfigError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::ConfigError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::ConfigError
+pub fn gqlift_build::ConfigError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::ConfigError
+pub fn gqlift_build::ConfigError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::ConfigError
+pub fn gqlift_build::ConfigError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_build::CoordinateReason
+pub gqlift_build::CoordinateReason::Introspection
+pub gqlift_build::CoordinateReason::LeafOutput
+pub gqlift_build::CoordinateReason::Malformed
+pub gqlift_build::CoordinateReason::NotObjectType
+pub gqlift_build::CoordinateReason::SubscriptionSource
+pub gqlift_build::CoordinateReason::UnknownField
+pub gqlift_build::CoordinateReason::UnknownType
+impl core::clone::Clone for gqlift_build::CoordinateReason
+pub fn gqlift_build::CoordinateReason::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_build::CoordinateReason
+impl core::cmp::PartialEq for gqlift_build::CoordinateReason
+pub fn gqlift_build::CoordinateReason::eq(&self, &Self) -> bool
+impl core::error::Error for gqlift_build::CoordinateReason where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::CoordinateReason::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::CoordinateReason
+pub fn gqlift_build::CoordinateReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::CoordinateReason
+pub fn gqlift_build::CoordinateReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_build::CoordinateReason
+impl core::marker::StructuralPartialEq for gqlift_build::CoordinateReason
+impl snafu::ErrorCompat for gqlift_build::CoordinateReason
+pub fn gqlift_build::CoordinateReason::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_build::EndpointErrorKind
+pub gqlift_build::EndpointErrorKind::Contract
+pub gqlift_build::EndpointErrorKind::Contract::source: gqlift_http_contract::Error
+pub gqlift_build::EndpointErrorKind::DuplicateConstructorName
+pub gqlift_build::EndpointErrorKind::DuplicateExternalBinding
+pub gqlift_build::EndpointErrorKind::DuplicateExternalBinding::location: &'static str
+pub gqlift_build::EndpointErrorKind::DuplicateExternalBinding::name: alloc::string::String
+pub gqlift_build::EndpointErrorKind::DuplicateVariableBinding
+pub gqlift_build::EndpointErrorKind::DuplicateVariableBinding::variable: alloc::string::String
+pub gqlift_build::EndpointErrorKind::EmptyBindingName
+pub gqlift_build::EndpointErrorKind::EmptyBindingName::variable: alloc::string::String
+pub gqlift_build::EndpointErrorKind::InvalidBindingType
+pub gqlift_build::EndpointErrorKind::InvalidBindingType::binding_source: gqlift_http_contract::Source
+pub gqlift_build::EndpointErrorKind::InvalidBindingType::ty: alloc::string::String
+pub gqlift_build::EndpointErrorKind::InvalidBindingType::variable: alloc::string::String
+pub gqlift_build::EndpointErrorKind::InvalidConstructorName
+pub gqlift_build::EndpointErrorKind::Projection
+pub gqlift_build::EndpointErrorKind::Projection::key: alloc::string::String
+pub gqlift_build::EndpointErrorKind::UnknownVariable
+pub gqlift_build::EndpointErrorKind::UnknownVariable::variable: alloc::string::String
+impl gqlift_build::EndpointErrorKind
+pub const fn gqlift_build::EndpointErrorKind::code(&self) -> &'static str
+impl core::fmt::Debug for gqlift_build::EndpointErrorKind
+pub fn gqlift_build::EndpointErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum gqlift_build::Error
+pub gqlift_build::Error::Codegen
+pub gqlift_build::Error::Codegen::source: gqlift_build::CodegenError
+pub gqlift_build::Error::Config
+pub gqlift_build::Error::Config::source: gqlift_build::ConfigError
+pub gqlift_build::Error::Endpoint
+pub gqlift_build::Error::Endpoint::source: gqlift_build::EndpointError
+pub gqlift_build::Error::File
+pub gqlift_build::Error::File::source: gqlift_build::FileError
+pub gqlift_build::Error::Validation
+pub gqlift_build::Error::Validation::source: gqlift_build::Diagnostics
+impl gqlift_build::Error
+pub const fn gqlift_build::Error::code(&self) -> &'static str
+impl core::convert::From<gqlift_build::CodegenError> for gqlift_build::Error where gqlift_build::CodegenError: core::convert::Into<gqlift_build::CodegenError>
+pub fn gqlift_build::Error::from(gqlift_build::CodegenError) -> Self
+impl core::convert::From<gqlift_build::ConfigError> for gqlift_build::Error where gqlift_build::ConfigError: core::convert::Into<gqlift_build::ConfigError>
+pub fn gqlift_build::Error::from(gqlift_build::ConfigError) -> Self
+impl core::convert::From<gqlift_build::EndpointError> for gqlift_build::Error where gqlift_build::EndpointError: core::convert::Into<gqlift_build::EndpointError>
+pub fn gqlift_build::Error::from(gqlift_build::EndpointError) -> Self
+impl core::convert::From<gqlift_build::FileError> for gqlift_build::Error where gqlift_build::FileError: core::convert::Into<gqlift_build::FileError>
+pub fn gqlift_build::Error::from(gqlift_build::FileError) -> Self
+impl core::convert::From<gqlift_frontend::Error> for gqlift_build::Error
+pub fn gqlift_build::Error::from(gqlift_frontend::Error) -> Self
+impl core::error::Error for gqlift_build::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::Error
+pub fn gqlift_build::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::Error
+pub fn gqlift_build::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::Error
+pub fn gqlift_build::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_build::FileError
+pub gqlift_build::FileError::Io
+pub gqlift_build::FileError::Io::path: std::path::PathBuf
+pub gqlift_build::FileError::Io::source: core::io::error::Error
+pub gqlift_build::FileError::OutputRollback
+pub gqlift_build::FileError::OutputRollback::recovery: std::path::PathBuf
+pub gqlift_build::FileError::OutputRollback::rollback: alloc::boxed::Box<gqlift_build::FileError>
+pub gqlift_build::FileError::OutputRollback::source: alloc::boxed::Box<gqlift_build::FileError>
+impl gqlift_build::FileError
+pub const fn gqlift_build::FileError::code(&self) -> &'static str
+impl core::convert::From<gqlift_build::FileError> for gqlift_build::Error where gqlift_build::FileError: core::convert::Into<gqlift_build::FileError>
+pub fn gqlift_build::Error::from(gqlift_build::FileError) -> Self
+impl core::error::Error for gqlift_build::FileError where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::FileError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::FileError
+pub fn gqlift_build::FileError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::FileError
+pub fn gqlift_build::FileError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::FileError
+pub fn gqlift_build::FileError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift_build::ScalarBindingReason
+pub gqlift_build::ScalarBindingReason::Duplicate
+pub gqlift_build::ScalarBindingReason::InvalidCodec
+pub gqlift_build::ScalarBindingReason::InvalidCodec::codec: alloc::string::String
+pub gqlift_build::ScalarBindingReason::InvalidCodec::source: syn::error::Error
+pub gqlift_build::ScalarBindingReason::InvalidTarget
+pub gqlift_build::ScalarBindingReason::Missing
+impl core::error::Error for gqlift_build::ScalarBindingReason where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::ScalarBindingReason::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::ScalarBindingReason
+pub fn gqlift_build::ScalarBindingReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::ScalarBindingReason
+pub fn gqlift_build::ScalarBindingReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::ScalarBindingReason
+pub fn gqlift_build::ScalarBindingReason::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+#[non_exhaustive] pub enum gqlift_build::SemanticNonNullReason
+pub gqlift_build::SemanticNonNullReason::AlreadyNonNull
+pub gqlift_build::SemanticNonNullReason::AlreadyNonNull::level: usize
+pub gqlift_build::SemanticNonNullReason::AlreadyNonNull::ty: alloc::string::String
+pub gqlift_build::SemanticNonNullReason::DuplicateLevel
+pub gqlift_build::SemanticNonNullReason::DuplicateLevel::level: usize
+pub gqlift_build::SemanticNonNullReason::EmptyLevels
+pub gqlift_build::SemanticNonNullReason::InterfaceCovariance
+pub gqlift_build::SemanticNonNullReason::InterfaceCovariance::field: alloc::string::String
+pub gqlift_build::SemanticNonNullReason::InterfaceCovariance::interface: alloc::string::String
+pub gqlift_build::SemanticNonNullReason::InterfaceCovariance::level: usize
+pub gqlift_build::SemanticNonNullReason::InvalidLevel
+pub gqlift_build::SemanticNonNullReason::InvalidLevel::level: alloc::string::String
+pub gqlift_build::SemanticNonNullReason::InvalidLevels
+pub gqlift_build::SemanticNonNullReason::InvalidLocations
+pub gqlift_build::SemanticNonNullReason::InvalidSignature
+pub gqlift_build::SemanticNonNullReason::LevelOutOfBounds
+pub gqlift_build::SemanticNonNullReason::LevelOutOfBounds::level: usize
+pub gqlift_build::SemanticNonNullReason::LevelOutOfBounds::max_depth: usize
+pub gqlift_build::SemanticNonNullReason::LevelOutOfBounds::ty: alloc::string::String
+pub gqlift_build::SemanticNonNullReason::Repeatable
+impl core::clone::Clone for gqlift_build::SemanticNonNullReason
+pub fn gqlift_build::SemanticNonNullReason::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_build::SemanticNonNullReason
+impl core::cmp::PartialEq for gqlift_build::SemanticNonNullReason
+pub fn gqlift_build::SemanticNonNullReason::eq(&self, &Self) -> bool
+impl core::error::Error for gqlift_build::SemanticNonNullReason where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::SemanticNonNullReason::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::SemanticNonNullReason
+pub fn gqlift_build::SemanticNonNullReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::SemanticNonNullReason
+pub fn gqlift_build::SemanticNonNullReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_build::SemanticNonNullReason
+impl snafu::ErrorCompat for gqlift_build::SemanticNonNullReason
+pub fn gqlift_build::SemanticNonNullReason::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub struct gqlift_build::Compiler
+impl gqlift_build::Compiler
+pub fn gqlift_build::Compiler::compile(&self) -> core::result::Result<(), gqlift_build::Error>
+pub fn gqlift_build::Compiler::compile_or_exit(&self)
+impl core::fmt::Debug for gqlift_build::Compiler
+pub fn gqlift_build::Compiler::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_build::Compiler
+pub fn gqlift_build::Compiler::builder() -> gqlift_build::CompilerBuilder
+pub struct gqlift_build::CompilerBuilder<S: gqlift_build::compiler_builder::State>
+impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
+pub fn gqlift_build::CompilerBuilder<S>::instrument_resolver(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::CompilerBuilder<S>::lookahead(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::CompilerBuilder<S>::scalar(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
+pub fn gqlift_build::CompilerBuilder<S>::authorize_field(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetAuthorizeField<S>> where <S as gqlift_build::compiler_builder::State>::AuthorizeField: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::build(self) -> gqlift_build::Compiler where S: gqlift_build::compiler_builder::IsComplete
+pub fn gqlift_build::CompilerBuilder<S>::contract_operations(self, alloc::vec::Vec<alloc::string::String>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetContractOperations<S>> where <S as gqlift_build::compiler_builder::State>::ContractOperations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::endpoints(self, alloc::vec::Vec<gqlift_build::endpoints::Endpoint>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetEndpoints<S>> where <S as gqlift_build::compiler_builder::State>::Endpoints: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::introspection(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetIntrospection<S>> where <S as gqlift_build::compiler_builder::State>::Introspection: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_authorize_field(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetAuthorizeField<S>> where <S as gqlift_build::compiler_builder::State>::AuthorizeField: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_contract_operations(self, core::option::Option<alloc::vec::Vec<alloc::string::String>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetContractOperations<S>> where <S as gqlift_build::compiler_builder::State>::ContractOperations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_endpoints(self, core::option::Option<alloc::vec::Vec<gqlift_build::endpoints::Endpoint>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetEndpoints<S>> where <S as gqlift_build::compiler_builder::State>::Endpoints: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_introspection(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetIntrospection<S>> where <S as gqlift_build::compiler_builder::State>::Introspection: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_contracts(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationContracts<S>> where <S as gqlift_build::compiler_builder::State>::OperationContracts: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_operation_directives(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationDirectives<S>> where <S as gqlift_build::compiler_builder::State>::OperationDirectives: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_operations(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_output(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOutput<S>> where <S as gqlift_build::compiler_builder::State>::Output: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_runtime_dispatch(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetRuntimeDispatch<S>> where <S as gqlift_build::compiler_builder::State>::RuntimeDispatch: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_schema_module(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchemaModule<S>> where <S as gqlift_build::compiler_builder::State>::SchemaModule: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::maybe_split_files(self, core::option::Option<bool>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSplitFiles<S>> where <S as gqlift_build::compiler_builder::State>::SplitFiles: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::operation_contracts(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationContracts<S>> where <S as gqlift_build::compiler_builder::State>::OperationContracts: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::operation_directives(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperationDirectives<S>> where <S as gqlift_build::compiler_builder::State>::OperationDirectives: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::operations(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::output(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOutput<S>> where <S as gqlift_build::compiler_builder::State>::Output: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::runtime_dispatch(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetRuntimeDispatch<S>> where <S as gqlift_build::compiler_builder::State>::RuntimeDispatch: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::schema(self, impl core::convert::Into<std::path::PathBuf>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchema<S>> where <S as gqlift_build::compiler_builder::State>::Schema: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::schema_module(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSchemaModule<S>> where <S as gqlift_build::compiler_builder::State>::SchemaModule: bon::builder_state::IsUnset
+pub fn gqlift_build::CompilerBuilder<S>::split_files(self, bool) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetSplitFiles<S>> where <S as gqlift_build::compiler_builder::State>::SplitFiles: bon::builder_state::IsUnset
+pub struct gqlift_build::Diagnostics
+impl core::error::Error for gqlift_build::Diagnostics
+impl core::fmt::Debug for gqlift_build::Diagnostics
+pub fn gqlift_build::Diagnostics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::Diagnostics
+pub fn gqlift_build::Diagnostics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_build::EndpointError
+pub gqlift_build::EndpointError::endpoint: alloc::string::String
+pub gqlift_build::EndpointError::kind: gqlift_build::EndpointErrorKind
+pub gqlift_build::EndpointError::operation: alloc::string::String
+impl core::convert::From<gqlift_build::EndpointError> for gqlift_build::Error where gqlift_build::EndpointError: core::convert::Into<gqlift_build::EndpointError>
+pub fn gqlift_build::Error::from(gqlift_build::EndpointError) -> Self
+impl core::error::Error for gqlift_build::EndpointError
+pub fn gqlift_build::EndpointError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::EndpointError
+pub fn gqlift_build::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::EndpointError
+pub fn gqlift_build::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn gqlift_build::generate(&str, &str) -> core::result::Result<alloc::string::String, gqlift_build::Error>
+pub fn gqlift_build::generate_with_paths(&str, impl core::convert::AsRef<std::path::Path>, &str, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<alloc::string::String, gqlift_build::Error>
+pub fn gqlift_build::write_if_changed(impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::result::Result<(), gqlift_build::Error>

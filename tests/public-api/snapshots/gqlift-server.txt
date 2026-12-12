@@ -1,0 +1,271 @@
+pub mod gqlift_server
+pub use gqlift_server::ErrorDisclosure
+pub mod gqlift_server::http
+pub enum gqlift_server::http::MediaType
+pub gqlift_server::http::MediaType::Graphql
+pub gqlift_server::http::MediaType::Json
+impl gqlift_server::http::MediaType
+pub fn gqlift_server::http::MediaType::content_type(self) -> &'static str
+pub fn gqlift_server::http::MediaType::error(self, http::status::StatusCode, &str, &str) -> gqlift_server::http::Response
+pub fn gqlift_server::http::MediaType::execution_error(self, &gqlift::operation::Error) -> gqlift_server::http::Response
+pub fn gqlift_server::http::MediaType::for_get(&http::header::map::HeaderMap) -> core::result::Result<Self, gqlift_server::http::Response>
+pub fn gqlift_server::http::MediaType::for_post(&http::header::map::HeaderMap) -> core::result::Result<Self, gqlift_server::http::Response>
+pub fn gqlift_server::http::MediaType::input_error(self, &gqlift::input::error::InputError) -> gqlift_server::http::Response
+pub fn gqlift_server::http::MediaType::invalid_request(self, &str) -> gqlift_server::http::Response
+pub fn gqlift_server::http::MediaType::resolution_error(self, &gqlift_server::Error) -> gqlift_server::http::Response
+pub fn gqlift_server::http::MediaType::success(self, alloc::vec::Vec<u8>, gqlift::operation::ExecutionStatus) -> gqlift_server::http::Response
+impl core::clone::Clone for gqlift_server::http::MediaType
+pub fn gqlift_server::http::MediaType::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_server::http::MediaType
+impl core::cmp::PartialEq for gqlift_server::http::MediaType
+pub fn gqlift_server::http::MediaType::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_server::http::MediaType
+pub fn gqlift_server::http::MediaType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_server::http::MediaType
+impl core::marker::StructuralPartialEq for gqlift_server::http::MediaType
+pub struct gqlift_server::http::InvalidVaryHeader
+impl core::error::Error for gqlift_server::http::InvalidVaryHeader
+impl core::fmt::Debug for gqlift_server::http::InvalidVaryHeader
+pub fn gqlift_server::http::InvalidVaryHeader::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_server::http::InvalidVaryHeader
+pub fn gqlift_server::http::InvalidVaryHeader::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_server::http::Request<'a>
+pub gqlift_server::http::Request::on_error: gqlift::execution::ErrorBehavior
+pub gqlift_server::http::Request::operation_name: core::option::Option<alloc::borrow::Cow<'a, str>>
+pub gqlift_server::http::Request::query: core::option::Option<alloc::borrow::Cow<'a, str>>
+pub gqlift_server::http::Request::variables: gqlift_server::JsonVariables<'a>
+impl<'a> gqlift_server::http::Request<'a>
+pub fn gqlift_server::http::Request<'a>::decode(&'a [u8], gqlift_server::http::MediaType) -> core::result::Result<Self, gqlift_server::http::Response>
+pub fn gqlift_server::http::Request<'a>::decode_with_options(&'a [u8], gqlift_server::http::MediaType, gqlift_server::http::RequestOptions) -> core::result::Result<Self, gqlift_server::http::Response>
+pub fn gqlift_server::http::Request<'a>::operation(&self) -> core::result::Result<gqlift_server::OperationRequest<'_>, &'static str>
+pub fn gqlift_server::http::Request<'a>::resolve_get_with_options<R: gqlift::schema::Definition>(&'a [u8], gqlift_server::http::MediaType, gqlift_server::http::RequestOptions, &gqlift_server::Resolver<R>) -> core::result::Result<(gqlift_server::Resolved<R>, Self), gqlift_server::http::Response>
+pub fn gqlift_server::http::Request<'a>::resolve_with_options<R: gqlift::schema::Definition>(&'a [u8], gqlift_server::http::MediaType, gqlift_server::http::RequestOptions, &gqlift_server::Resolver<R>) -> core::result::Result<(gqlift_server::Resolved<R>, Self), gqlift_server::http::Response>
+impl<'a> core::fmt::Debug for gqlift_server::http::Request<'a>
+pub fn gqlift_server::http::Request<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'de: 'a, 'a> serde_core::de::Deserialize<'de> for gqlift_server::http::Request<'a>
+pub fn gqlift_server::http::Request<'a>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl<'yoke> yoke::yokeable::Yokeable<'yoke> for gqlift_server::http::Request<'static>
+pub type gqlift_server::http::Request<'static>::Output = gqlift_server::http::Request<'yoke>
+pub unsafe fn gqlift_server::http::Request<'static>::make(Self::Output) -> Self
+pub fn gqlift_server::http::Request<'static>::transform(&'yoke self) -> &'yoke Self::Output
+pub fn gqlift_server::http::Request<'static>::transform_mut<F>(&'yoke mut self, F) where F: 'static + for<'_yoke> core::ops::function::FnOnce(&'_yoke mut Self::Output)
+pub fn gqlift_server::http::Request<'static>::transform_owned(self) -> Self::Output
+pub struct gqlift_server::http::RequestOptions
+pub gqlift_server::http::RequestOptions::allow_registered_names: bool
+pub gqlift_server::http::RequestOptions::cache_policy: gqlift::response_policy::CachePolicy
+impl gqlift_server::http::RequestOptions
+pub fn gqlift_server::http::RequestOptions::constrain_response(self, &http::header::map::HeaderMap, &mut gqlift::operation::ExecutionResult)
+impl core::clone::Clone for gqlift_server::http::RequestOptions
+pub fn gqlift_server::http::RequestOptions::clone(&self) -> Self
+impl core::default::Default for gqlift_server::http::RequestOptions
+pub fn gqlift_server::http::RequestOptions::default() -> Self
+impl core::fmt::Debug for gqlift_server::http::RequestOptions
+pub fn gqlift_server::http::RequestOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_server::http::RequestOptions
+impl gqlift_server::http::RequestOptions
+pub fn gqlift_server::http::RequestOptions::builder() -> gqlift_server::http::RequestOptionsBuilder
+pub struct gqlift_server::http::RequestOptionsBuilder<S: gqlift_server::http::request_options_builder::State>
+impl<S: gqlift_server::http::request_options_builder::State> gqlift_server::http::RequestOptionsBuilder<S>
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::allow_registered_names(self, bool) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetAllowRegisteredNames<S>> where <S as gqlift_server::http::request_options_builder::State>::AllowRegisteredNames: bon::builder_state::IsUnset
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::build(self) -> gqlift_server::http::RequestOptions where S: gqlift_server::http::request_options_builder::IsComplete
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::cache_policy(self, gqlift::response_policy::CachePolicy) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetCachePolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::CachePolicy: bon::builder_state::IsUnset
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::maybe_allow_registered_names(self, core::option::Option<bool>) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetAllowRegisteredNames<S>> where <S as gqlift_server::http::request_options_builder::State>::AllowRegisteredNames: bon::builder_state::IsUnset
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::maybe_cache_policy(self, core::option::Option<gqlift::response_policy::CachePolicy>) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetCachePolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::CachePolicy: bon::builder_state::IsUnset
+pub struct gqlift_server::http::Response
+pub gqlift_server::http::Response::allow: core::option::Option<&'static str>
+pub gqlift_server::http::Response::body: alloc::vec::Vec<u8>
+pub gqlift_server::http::Response::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_server::http::Response::execution_status: gqlift::operation::ExecutionStatus
+pub gqlift_server::http::Response::media: gqlift_server::http::MediaType
+pub gqlift_server::http::Response::status: http::status::StatusCode
+pub gqlift_server::http::Response::vary: gqlift::vary::Vary
+impl gqlift_server::http::Response
+pub fn gqlift_server::http::Response::body_str(&self) -> core::result::Result<&str, core::str::error::Utf8Error>
+pub fn gqlift_server::http::Response::cache_control(&self) -> alloc::string::String
+impl core::fmt::Debug for gqlift_server::http::Response
+pub fn gqlift_server::http::Response::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn gqlift_server::http::cache_control(gqlift::response_policy::CachePolicy) -> alloc::string::String
+pub fn gqlift_server::http::get_envelope(&str, gqlift_server::http::MediaType) -> core::result::Result<alloc::vec::Vec<u8>, gqlift_server::http::Response>
+pub fn gqlift_server::http::merge_vary(&mut http::header::map::HeaderMap, &gqlift::vary::Vary) -> core::result::Result<(), gqlift_server::http::InvalidVaryHeader>
+pub mod gqlift_server::sse
+pub fn gqlift_server::sse::accept(&http::header::map::HeaderMap) -> core::result::Result<(), gqlift_server::http::Response>
+pub fn gqlift_server::sse::for_post(&http::header::map::HeaderMap) -> core::result::Result<(), gqlift_server::http::Response>
+pub fn gqlift_server::sse::subscription_error(&gqlift::subscription::Error) -> alloc::vec::Vec<u8>
+pub mod gqlift_server::streaming
+pub fn gqlift_server::streaming::subscription_error(&gqlift::subscription::Error) -> alloc::vec::Vec<u8>
+pub mod gqlift_server::ws
+pub enum gqlift_server::ws::ClientMessage
+pub gqlift_server::ws::ClientMessage::Complete
+pub gqlift_server::ws::ClientMessage::Complete::id: alloc::string::String
+pub gqlift_server::ws::ClientMessage::ConnectionInit
+pub gqlift_server::ws::ClientMessage::ConnectionInit::payload: core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+pub gqlift_server::ws::ClientMessage::Ping
+pub gqlift_server::ws::ClientMessage::Ping::payload: core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+pub gqlift_server::ws::ClientMessage::Pong
+pub gqlift_server::ws::ClientMessage::Pong::payload: core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+pub gqlift_server::ws::ClientMessage::Subscribe(gqlift_server::ws::Operation)
+impl gqlift_server::ws::ClientMessage
+pub fn gqlift_server::ws::ClientMessage::decode(&str) -> core::result::Result<Self, gqlift_server::ws::Close>
+impl core::fmt::Debug for gqlift_server::ws::ClientMessage
+pub fn gqlift_server::ws::ClientMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum gqlift_server::ws::ServerMessage<'a>
+pub gqlift_server::ws::ServerMessage::Complete
+pub gqlift_server::ws::ServerMessage::Complete::id: &'a str
+pub gqlift_server::ws::ServerMessage::ConnectionAck
+pub gqlift_server::ws::ServerMessage::Error
+pub gqlift_server::ws::ServerMessage::Error::id: &'a str
+pub gqlift_server::ws::ServerMessage::Error::payload: &'a serde_json::raw::RawValue
+pub gqlift_server::ws::ServerMessage::Next
+pub gqlift_server::ws::ServerMessage::Next::id: &'a str
+pub gqlift_server::ws::ServerMessage::Next::payload: &'a serde_json::raw::RawValue
+pub gqlift_server::ws::ServerMessage::Ping
+pub gqlift_server::ws::ServerMessage::Pong
+pub gqlift_server::ws::ServerMessage::Pong::payload: core::option::Option<&'a serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+impl gqlift_server::ws::ServerMessage<'_>
+pub fn gqlift_server::ws::ServerMessage<'_>::encode(&self) -> alloc::string::String
+impl<'a> core::clone::Clone for gqlift_server::ws::ServerMessage<'a>
+pub fn gqlift_server::ws::ServerMessage<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_server::ws::ServerMessage<'a>
+pub fn gqlift_server::ws::ServerMessage<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_server::ws::ServerMessage<'a>
+impl<'a> serde_core::ser::Serialize for gqlift_server::ws::ServerMessage<'a>
+pub fn gqlift_server::ws::ServerMessage<'a>::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift_server::ws::Close
+pub gqlift_server::ws::Close::code: u16
+pub gqlift_server::ws::Close::reason: &'static str
+impl gqlift_server::ws::Close
+pub const gqlift_server::ws::Close::DUPLICATE_ID: Self
+pub const gqlift_server::ws::Close::FORBIDDEN: Self
+pub const gqlift_server::ws::Close::INIT_TIMEOUT: Self
+pub const gqlift_server::ws::Close::INVALID: Self
+pub const gqlift_server::ws::Close::OVERLOADED: Self
+pub const gqlift_server::ws::Close::PONG_TIMEOUT: Self
+pub const gqlift_server::ws::Close::SHUTDOWN: Self
+pub const gqlift_server::ws::Close::TOO_MANY_INIT: Self
+pub const gqlift_server::ws::Close::UNAUTHORIZED: Self
+impl core::clone::Clone for gqlift_server::ws::Close
+pub fn gqlift_server::ws::Close::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_server::ws::Close
+impl core::cmp::PartialEq for gqlift_server::ws::Close
+pub fn gqlift_server::ws::Close::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_server::ws::Close
+pub fn gqlift_server::ws::Close::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_server::ws::Close
+impl core::marker::StructuralPartialEq for gqlift_server::ws::Close
+pub struct gqlift_server::ws::Connection
+impl gqlift_server::ws::Connection
+pub fn gqlift_server::ws::Connection::acknowledge(&mut self)
+pub fn gqlift_server::ws::Connection::complete(&mut self, &str)
+pub fn gqlift_server::ws::Connection::initialize(&mut self) -> core::result::Result<(), gqlift_server::ws::Close>
+pub fn gqlift_server::ws::Connection::subscribe(&mut self, &str) -> core::result::Result<(), gqlift_server::ws::Close>
+impl core::default::Default for gqlift_server::ws::Connection
+pub fn gqlift_server::ws::Connection::default() -> Self
+impl core::fmt::Debug for gqlift_server::ws::Connection
+pub fn gqlift_server::ws::Connection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_server::ws::Operation
+pub gqlift_server::ws::Operation::id: alloc::string::String
+impl gqlift_server::ws::Operation
+pub fn gqlift_server::ws::Operation::payload(&self) -> &serde_json::raw::RawValue
+pub fn gqlift_server::ws::Operation::request(&self) -> &gqlift_server::http::Request<'_>
+impl core::fmt::Debug for gqlift_server::ws::Operation
+pub fn gqlift_server::ws::Operation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub const gqlift_server::ws::PROTOCOL: &str
+pub fn gqlift_server::ws::errors(&[u8]) -> core::result::Result<&serde_json::raw::RawValue, serde_json::error::Error>
+pub enum gqlift_server::Error
+pub gqlift_server::Error::DocumentsDisabled
+pub gqlift_server::Error::DynamicDisabled
+pub gqlift_server::Error::Preparation
+pub gqlift_server::Error::Preparation::source: gqlift::interpreter::Error
+pub gqlift_server::Error::RuntimeSubscriptionsDisabled
+pub gqlift_server::Error::RuntimeSubscriptionsRequireDocuments
+pub gqlift_server::Error::UnknownOperation
+pub gqlift_server::Error::UnknownOperation::name: alloc::string::String
+impl core::error::Error for gqlift_server::Error where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_server::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_server::Error
+pub fn gqlift_server::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_server::Error
+pub fn gqlift_server::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_server::Error
+pub fn gqlift_server::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
+pub enum gqlift_server::OperationRequest<'a>
+pub gqlift_server::OperationRequest::Document
+pub gqlift_server::OperationRequest::Document::name: core::option::Option<&'a str>
+pub gqlift_server::OperationRequest::Document::text: &'a str
+pub gqlift_server::OperationRequest::Registered
+pub gqlift_server::OperationRequest::Registered::name: &'a str
+impl<'a> core::clone::Clone for gqlift_server::OperationRequest<'a>
+pub fn gqlift_server::OperationRequest<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_server::OperationRequest<'a>
+pub fn gqlift_server::OperationRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_server::OperationRequest<'a>
+pub enum gqlift_server::Resolved<S: gqlift::schema::Definition>
+pub gqlift_server::Resolved::Dynamic(alloc::rcs::arc::Arc<gqlift::dynamic::plan::Plan>)
+pub gqlift_server::Resolved::Registered(<S as gqlift::schema::Definition>::Operation)
+impl<S: gqlift::schema::Definition> gqlift_server::Resolved<S>
+pub fn gqlift_server::Resolved<S>::kind(&self) -> gqlift::operation::Kind
+pub async fn gqlift_server::Resolved<S>::run<'a, A>(&self, &A, impl gqlift::context::IntoResolverContext<'a, <S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders>, &impl gqlift::input::value::VariableValues + ?core::marker::Sized) -> core::result::Result<gqlift::operation::EncodedResponse, gqlift::operation::Error> where S: gqlift::schema::Executable<A>, <S as gqlift::schema::Executable>::Request: 'a, <S as gqlift::schema::Executable>::Loaders: 'a
+pub async fn gqlift_server::Resolved<S>::run_into<'a, A>(&self, &A, impl gqlift::context::IntoResolverContext<'a, <S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders>, &impl gqlift::input::value::VariableValues + ?core::marker::Sized, &mut alloc::vec::Vec<u8>) -> core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error> where S: gqlift::schema::Executable<A>, <S as gqlift::schema::Executable>::Request: 'a, <S as gqlift::schema::Executable>::Loaders: 'a
+pub async fn gqlift_server::Resolved<S>::run_into_with_context<A, F>(&self, &A, &impl gqlift::input::value::VariableValues + ?core::marker::Sized, gqlift::execution::ExecutionOptions<'_>, &mut alloc::vec::Vec<u8>, F) -> core::result::Result<gqlift::operation::ExecutionResult, gqlift::operation::Error> where S: gqlift::schema::ContextualExecutable<A>, <S as gqlift::schema::Executable>::Request: core::marker::Send, <S as gqlift::schema::Executable>::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(<S as gqlift::schema::ContextualExecutable>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders>> + core::marker::Send
+pub async fn gqlift_server::Resolved<S>::run_with_context<A, F>(&self, &A, &impl gqlift::input::value::VariableValues + ?core::marker::Sized, gqlift::execution::ExecutionOptions<'_>, F) -> core::result::Result<gqlift::operation::EncodedResponse, gqlift::operation::Error> where S: gqlift::schema::ContextualExecutable<A>, <S as gqlift::schema::Executable>::Request: core::marker::Send, <S as gqlift::schema::Executable>::Loaders: core::marker::Send, F: for<'a> core::ops::function::FnOnce(<S as gqlift::schema::ContextualExecutable>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders>> + core::marker::Send
+pub async fn gqlift_server::Resolved<S>::subscribe<A, F, Fut, SendResponse, SendFut>(&self, &A, &impl gqlift::input::value::VariableValues + ?core::marker::Sized, F, SendResponse) -> core::result::Result<(), gqlift::subscription::Error> where S: gqlift::subscription::Executable<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders)>> + core::marker::Send, SendResponse: core::ops::function::FnMut(gqlift::subscription::EncodedResponse) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub async fn gqlift_server::Resolved<S>::subscribe_with_options<A, F, Fut, SendResponse, SendFut>(&self, &A, &impl gqlift::input::value::VariableValues + ?core::marker::Sized, gqlift::subscription::Options, F, SendResponse) -> core::result::Result<(), gqlift::subscription::Error> where S: gqlift::subscription::Executable<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<S as gqlift::schema::Executable>::Request, <S as gqlift::schema::Executable>::Loaders)>> + core::marker::Send, SendResponse: core::ops::function::FnMut(gqlift::subscription::EncodedResponse) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+impl<S: gqlift::schema::Definition> core::clone::Clone for gqlift_server::Resolved<S>
+pub fn gqlift_server::Resolved<S>::clone(&self) -> Self
+impl<S: gqlift::schema::Definition> core::fmt::Debug for gqlift_server::Resolved<S>
+pub fn gqlift_server::Resolved<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_server::CacheStats
+pub gqlift_server::CacheStats::entries: usize
+pub gqlift_server::CacheStats::hits: usize
+pub gqlift_server::CacheStats::misses: usize
+impl core::clone::Clone for gqlift_server::CacheStats
+pub fn gqlift_server::CacheStats::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_server::CacheStats
+impl core::cmp::PartialEq for gqlift_server::CacheStats
+pub fn gqlift_server::CacheStats::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_server::CacheStats
+pub fn gqlift_server::CacheStats::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_server::CacheStats
+impl core::marker::StructuralPartialEq for gqlift_server::CacheStats
+pub struct gqlift_server::IndexedJson
+impl gqlift_server::IndexedJson
+pub fn gqlift_server::IndexedJson::as_bytes(&self) -> &[u8]
+pub fn gqlift_server::IndexedJson::parse(bytes::bytes::Bytes) -> core::result::Result<Self, serde_json::error::Error>
+impl core::fmt::Debug for gqlift_server::IndexedJson
+pub fn gqlift_server::IndexedJson::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift::input::value::VariableValues for gqlift_server::IndexedJson
+pub fn gqlift_server::IndexedJson::get(&self, &str) -> core::result::Result<gqlift::input::presence::Input<gqlift::input::value::Value<'_>>, gqlift::input::error::InputError>
+pub fn gqlift_server::IndexedJson::validate(&self) -> core::result::Result<(), gqlift::input::error::InputError>
+pub fn gqlift_server::IndexedJson::visit_names(&self, &mut dyn core::ops::function::FnMut(&str) -> core::result::Result<(), gqlift::input::error::InputError>) -> core::result::Result<(), gqlift::input::error::InputError>
+pub struct gqlift_server::JsonVariables<'a>(_)
+impl<'a> gqlift_server::JsonVariables<'a>
+pub fn gqlift_server::JsonVariables<'a>::raw(&self, &str) -> core::option::Option<&'a serde_json::raw::RawValue>
+impl gqlift::input::value::VariableValues for gqlift_server::JsonVariables<'_>
+pub fn gqlift_server::JsonVariables<'_>::get(&self, &str) -> core::result::Result<gqlift::input::presence::Input<gqlift::input::value::Value<'_>>, gqlift::input::error::InputError>
+pub fn gqlift_server::JsonVariables<'_>::validate(&self) -> core::result::Result<(), gqlift::input::error::InputError>
+pub fn gqlift_server::JsonVariables<'_>::visit_names(&self, &mut dyn core::ops::function::FnMut(&str) -> core::result::Result<(), gqlift::input::error::InputError>) -> core::result::Result<(), gqlift::input::error::InputError>
+impl<'a> core::default::Default for gqlift_server::JsonVariables<'a>
+pub fn gqlift_server::JsonVariables<'a>::default() -> Self
+impl<'a> core::fmt::Debug for gqlift_server::JsonVariables<'a>
+pub fn gqlift_server::JsonVariables<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'de: 'a, 'a> serde_core::de::Deserialize<'de> for gqlift_server::JsonVariables<'a>
+pub fn gqlift_server::JsonVariables<'a>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+pub struct gqlift_server::Resolver<S: gqlift::schema::Definition>
+impl<S: gqlift::schema::Definition> gqlift_server::Resolver<S>
+pub fn gqlift_server::Resolver<S>::builder() -> gqlift_server::ResolverBuilder<S>
+pub fn gqlift_server::Resolver<S>::cache_stats(&self) -> gqlift_server::CacheStats
+pub fn gqlift_server::Resolver<S>::resolve(&self, gqlift_server::OperationRequest<'_>) -> core::result::Result<gqlift_server::Resolved<S>, gqlift_server::Error>
+pub struct gqlift_server::ResolverBuilder<S: gqlift::schema::Definition, State: gqlift_server::resolver_builder::State>
+impl<S: gqlift::schema::Definition, State: gqlift_server::resolver_builder::State> gqlift_server::ResolverBuilder<S, State>
+pub fn gqlift_server::ResolverBuilder<S, State>::build(self) -> core::result::Result<gqlift_server::Resolver<S>, gqlift_server::Error> where State: gqlift_server::resolver_builder::IsComplete
+pub fn gqlift_server::ResolverBuilder<S, State>::capacity(self, usize) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetCapacity<State>> where <State as gqlift_server::resolver_builder::State>::Capacity: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::error_disclosure(self, gqlift::disclosure::ErrorDisclosure) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetErrorDisclosure<State>> where <State as gqlift_server::resolver_builder::State>::ErrorDisclosure: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::limits(self, gqlift::interpreter::limits::Limits) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetLimits<State>> where <State as gqlift_server::resolver_builder::State>::Limits: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::maybe_capacity(self, core::option::Option<usize>) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetCapacity<State>> where <State as gqlift_server::resolver_builder::State>::Capacity: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::maybe_error_disclosure(self, core::option::Option<gqlift::disclosure::ErrorDisclosure>) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetErrorDisclosure<State>> where <State as gqlift_server::resolver_builder::State>::ErrorDisclosure: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::maybe_limits(self, core::option::Option<gqlift::interpreter::limits::Limits>) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetLimits<State>> where <State as gqlift_server::resolver_builder::State>::Limits: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::maybe_runtime_documents(self, core::option::Option<bool>) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetRuntimeDocuments<State>> where <State as gqlift_server::resolver_builder::State>::RuntimeDocuments: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::maybe_runtime_subscriptions(self, core::option::Option<bool>) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetRuntimeSubscriptions<State>> where <State as gqlift_server::resolver_builder::State>::RuntimeSubscriptions: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::runtime_documents(self, bool) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetRuntimeDocuments<State>> where <State as gqlift_server::resolver_builder::State>::RuntimeDocuments: bon::builder_state::IsUnset
+pub fn gqlift_server::ResolverBuilder<S, State>::runtime_subscriptions(self, bool) -> gqlift_server::ResolverBuilder<S, gqlift_server::resolver_builder::SetRuntimeSubscriptions<State>> where <State as gqlift_server::resolver_builder::State>::RuntimeSubscriptions: bon::builder_state::IsUnset
+pub fn gqlift_server::validate_json(&[u8]) -> core::result::Result<(), serde_json::error::Error>

@@ -1,0 +1,2 @@
+pub mod gqlift_loader_derive
+pub proc macro gqlift_loader_derive::#[derive(LoaderSet)]

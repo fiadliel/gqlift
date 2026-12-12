@@ -1,0 +1,113 @@
+pub mod gqlift_loader
+pub macro gqlift_loader::loaders!
+#[non_exhaustive] pub enum gqlift_loader::LoadError<E>
+pub gqlift_loader::LoadError::Backend(alloc::rcs::arc::Arc<E>)
+pub gqlift_loader::LoadError::Cancelled
+pub gqlift_loader::LoadError::MissingRecord
+pub gqlift_loader::LoadError::Misuse(&'static str)
+impl<E: core::error::Error + 'static> core::error::Error for gqlift_loader::LoadError<E>
+pub fn gqlift_loader::LoadError<E>::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl<E: core::fmt::Debug> core::fmt::Debug for gqlift_loader::LoadError<E>
+pub fn gqlift_loader::LoadError<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<E: core::fmt::Display> core::fmt::Display for gqlift_loader::LoadError<E>
+pub fn gqlift_loader::LoadError<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<E> core::clone::Clone for gqlift_loader::LoadError<E>
+pub fn gqlift_loader::LoadError<E>::clone(&self) -> Self
+pub struct gqlift_loader::DriverId(_)
+impl core::clone::Clone for gqlift_loader::DriverId
+pub fn gqlift_loader::DriverId::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_loader::DriverId
+impl core::cmp::PartialEq for gqlift_loader::DriverId
+pub fn gqlift_loader::DriverId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_loader::DriverId
+pub fn gqlift_loader::DriverId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for gqlift_loader::DriverId
+pub fn gqlift_loader::DriverId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for gqlift_loader::DriverId
+impl core::marker::StructuralPartialEq for gqlift_loader::DriverId
+pub struct gqlift_loader::Loaded<V>
+impl<V> gqlift_loader::Loaded<V>
+pub fn gqlift_loader::Loaded<V>::project<T: ?core::marker::Sized>(&self, fn(&V) -> &T) -> gqlift_loader::Projected<V, T>
+pub fn gqlift_loader::Loaded<V>::project_opt<T: ?core::marker::Sized>(&self, fn(&V) -> core::option::Option<&T>) -> core::option::Option<gqlift_loader::Projected<V, T>>
+impl<V: core::fmt::Debug> core::fmt::Debug for gqlift_loader::Loaded<V>
+pub fn gqlift_loader::Loaded<V>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<V> core::clone::Clone for gqlift_loader::Loaded<V>
+pub fn gqlift_loader::Loaded<V>::clone(&self) -> Self
+impl<V> core::ops::deref::Deref for gqlift_loader::Loaded<V>
+pub type gqlift_loader::Loaded<V>::Target = V
+pub fn gqlift_loader::Loaded<V>::deref(&self) -> &V
+pub struct gqlift_loader::Loader<S: gqlift_loader::Source>
+pub gqlift_loader::Loader::source: S
+impl<S: gqlift_loader::Source> gqlift_loader::Loader<S>
+pub fn gqlift_loader::Loader<S>::has_pending(&self) -> bool
+pub fn gqlift_loader::Loader<S>::invalidate<Q: core::cmp::Eq + core::hash::Hash + ?core::marker::Sized>(&self, &Q) -> bool where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>
+pub async fn gqlift_loader::Loader<S>::load(&self, <S as gqlift_loader::Source>::Key) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error>
+pub async fn gqlift_loader::Loader<S>::load_ref<Q>(&self, &Q) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
+pub fn gqlift_loader::Loader<S>::new(S) -> Self
+pub async fn gqlift_loader::Loader<S>::reload_ref<Q>(&self, &Q) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
+pub fn gqlift_loader::Loader<S>::reset(&mut self)
+impl<S: gqlift_loader::Source + core::default::Default> core::default::Default for gqlift_loader::Loader<S>
+pub fn gqlift_loader::Loader<S>::default() -> Self
+impl<S: gqlift_loader::Source> gqlift_loader::Serve<<S as gqlift_loader::Source>::Context> for gqlift_loader::Loader<S>
+pub fn gqlift_loader::Loader<S>::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn gqlift_loader::Loader<S>::serve(&self, &<S as gqlift_loader::Source>::Context, &gqlift_loader::Progress)
+pub struct gqlift_loader::MapContext<L, C, T>
+impl<C: core::marker::Sync, T: core::marker::Sync, L: gqlift_loader::Serve<T>> gqlift_loader::MapContext<L, C, T>
+pub fn gqlift_loader::MapContext<L, C, T>::new(L, fn(&C) -> &T) -> Self
+impl<C: core::marker::Sync, T: core::marker::Sync, L: gqlift_loader::Serve<T>> gqlift_loader::Serve<C> for gqlift_loader::MapContext<L, C, T>
+pub fn gqlift_loader::MapContext<L, C, T>::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn gqlift_loader::MapContext<L, C, T>::serve(&self, &C, &gqlift_loader::Progress)
+impl<L, C, T> core::ops::deref::Deref for gqlift_loader::MapContext<L, C, T>
+pub type gqlift_loader::MapContext<L, C, T>::Target = L
+pub fn gqlift_loader::MapContext<L, C, T>::deref(&self) -> &L
+impl<L, C, T> core::ops::deref::DerefMut for gqlift_loader::MapContext<L, C, T>
+pub fn gqlift_loader::MapContext<L, C, T>::deref_mut(&mut self) -> &mut L
+pub struct gqlift_loader::Progress
+impl gqlift_loader::Progress
+pub const fn gqlift_loader::Progress::driver_id(&self) -> gqlift_loader::DriverId
+pub fn gqlift_loader::Progress::published(&self)
+pub fn gqlift_loader::Progress::with_waker<R>(&self, impl core::ops::function::FnOnce(&core::task::wake::Waker) -> R) -> core::option::Option<R>
+impl core::default::Default for gqlift_loader::Progress
+pub fn gqlift_loader::Progress::default() -> Self
+pub struct gqlift_loader::Projected<V, T: ?core::marker::Sized>
+impl<V, T: ?core::marker::Sized> gqlift_loader::Projected<V, T>
+pub fn gqlift_loader::Projected<V, T>::parent(&self) -> &gqlift_loader::Loaded<V>
+impl<V, T: ?core::marker::Sized> core::clone::Clone for gqlift_loader::Projected<V, T>
+pub fn gqlift_loader::Projected<V, T>::clone(&self) -> Self
+impl<V, T: ?core::marker::Sized> core::ops::deref::Deref for gqlift_loader::Projected<V, T>
+pub type gqlift_loader::Projected<V, T>::Target = T
+pub fn gqlift_loader::Projected<V, T>::deref(&self) -> &T
+impl<V, T: core::fmt::Debug + ?core::marker::Sized> core::fmt::Debug for gqlift_loader::Projected<V, T>
+pub fn gqlift_loader::Projected<V, T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift_loader::Serve<C: core::marker::Sync>: core::marker::Sync
+pub fn gqlift_loader::Serve::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub fn gqlift_loader::Serve::serve(&self, &C, &gqlift_loader::Progress) -> impl core::future::future::Future<Output = ()> + core::marker::Send
+impl<C: core::marker::Sync, L: gqlift_loader::Serve<C>, R: gqlift_loader::Serve<C>> gqlift_loader::Serve<C> for (L, R)
+pub fn (L, R)::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn (L, R)::serve(&self, &C, &gqlift_loader::Progress)
+impl<C: core::marker::Sync, T: core::marker::Sync, L: gqlift_loader::Serve<T>> gqlift_loader::Serve<C> for gqlift_loader::MapContext<L, C, T>
+pub fn gqlift_loader::MapContext<L, C, T>::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn gqlift_loader::MapContext<L, C, T>::serve(&self, &C, &gqlift_loader::Progress)
+impl<C: core::marker::Sync, T: gqlift_loader::Serve<C>> gqlift_loader::Serve<C> for &T
+pub fn &T::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn &T::serve(&self, &C, &gqlift_loader::Progress)
+impl<C: core::marker::Sync> gqlift_loader::Serve<C> for ()
+pub fn ()::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn ()::serve(&self, &C, &gqlift_loader::Progress)
+impl<S: gqlift_loader::Source> gqlift_loader::Serve<<S as gqlift_loader::Source>::Context> for gqlift_loader::Loader<S>
+pub fn gqlift_loader::Loader<S>::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
+pub async fn gqlift_loader::Loader<S>::serve(&self, &<S as gqlift_loader::Source>::Context, &gqlift_loader::Progress)
+pub trait gqlift_loader::Source: core::marker::Sync
+pub type gqlift_loader::Source::Context: core::marker::Sync
+pub type gqlift_loader::Source::Error: core::marker::Send + core::marker::Sync
+pub type gqlift_loader::Source::Key: core::clone::Clone + core::cmp::Eq + core::hash::Hash + core::marker::Send + core::marker::Sync
+pub type gqlift_loader::Source::Value: core::marker::Send + core::marker::Sync
+pub fn gqlift_loader::Source::fetch(&self, &Self::Context, &[Self::Key]) -> impl core::future::future::Future<Output = gqlift_loader::SourceRows<Self::Key, Self::Value, Self::Error>> + core::marker::Send
+pub fn gqlift_loader::drive<C: core::marker::Sync, L: gqlift_loader::Serve<C>, F: core::future::future::Future>(F, &L, &C) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
+pub async fn gqlift_loader::drive_with<C: core::marker::Sync, L: gqlift_loader::Serve<C>, F: core::future::future::Future>(impl core::ops::function::FnOnce() -> F, &L, &C) -> <F as core::future::future::Future>::Output
+pub fn gqlift_loader::rows<F: core::future::future::Future>(impl core::iter::traits::collect::IntoIterator<Item = F>) -> impl core::future::future::Future<Output = alloc::vec::Vec<<F as core::future::future::Future>::Output>>
+pub fn gqlift_loader::rows_unpin<F: core::future::future::Future + core::marker::Unpin>(impl core::iter::traits::collect::IntoIterator<Item = F>) -> impl core::future::future::Future<Output = alloc::vec::Vec<<F as core::future::future::Future>::Output>>
+pub async fn gqlift_loader::try_rows<T, E>(impl core::iter::traits::collect::IntoIterator<Item = impl core::future::future::Future<Output = core::result::Result<T, E>>>) -> core::result::Result<alloc::vec::Vec<T>, E>
+pub type gqlift_loader::LoadResult<T, E> = core::result::Result<T, gqlift_loader::LoadError<E>>
+pub type gqlift_loader::MappedLoader<S, Request> = gqlift_loader::MapContext<gqlift_loader::Loader<S>, Request, <S as gqlift_loader::Source>::Context>
+pub type gqlift_loader::SourceRows<K, V, E> = core::result::Result<alloc::vec::Vec<(K, core::result::Result<V, E>)>, E>

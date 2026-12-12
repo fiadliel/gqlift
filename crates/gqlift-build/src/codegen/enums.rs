@@ -68,7 +68,7 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
             }
             impl ::std::str::FromStr for #ty {
                 type Err = ::gqlift::input::EnumParseError;
-                fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+                fn from_str(value: &str) -> ::std::result::Result<Self, ::gqlift::input::EnumParseError> {
                     match value {
                         #(#decode)*
                         _ => ::std::result::Result::Err(::gqlift::input::EnumParseError::new(#name, value)),
@@ -77,7 +77,7 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
             }
             impl ::std::convert::TryFrom<&str> for #ty {
                 type Error = ::gqlift::input::EnumParseError;
-                fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> { value.parse() }
+                fn try_from(value: &str) -> ::std::result::Result<Self, ::gqlift::input::EnumParseError> { value.parse() }
             }
             ::gqlift::wiring::output::impl_into_value_codec!(#ty, 'a => Self);
             impl<'a> ::gqlift::wiring::output::IntoValue<'a> for #ty {
