@@ -3,6 +3,29 @@
 use std::fmt::Write;
 
 #[test]
+fn nullable_argument_docs_show_presence_and_typed_fallbacks() {
+    let generated = gqlift_build::generate(
+        "type Query {
+            search(namePrefix: String, type: Int, tags: [String!], limit: Int = 10, id: ID!): Int!
+        }",
+        "",
+    )
+    .unwrap();
+    for hint in [
+        "Input::Missing",
+        "Input::Null",
+        "Input::Value(value)",
+        r#"`cx.args.name_prefix.into_option().unwrap_or("")`"#,
+        "`cx.args.r#type.into_option()`",
+        "`cx.args.tags.into_option()`",
+    ] {
+        assert!(generated.contains(hint), "missing hover guidance: {hint}");
+    }
+    assert!(!generated.contains("cx.args.limit.into_option()"));
+    assert!(!generated.contains("cx.args.id.into_option()"));
+}
+
+#[test]
 fn nested_conditional_query_mutation_and_subscription() {
     let generated = gqlift_build::generate(
         r#"

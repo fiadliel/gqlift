@@ -90,6 +90,11 @@ struct Resolver {
 }
 
 impl Resolver {
+    // Emit the intended method so rustc does not also report it as missing.
+    fn error_arm(&self, mode: &TokenStream, message: &str) -> TokenStream {
+        self.arm(mode, &quote!(::core::compile_error!(#message)))
+    }
+
     fn arm(&self, mode: &TokenStream, value: &TokenStream) -> TokenStream {
         let Self {
             module,
@@ -118,17 +123,6 @@ fn field_arms(
     field: &FieldDefinition,
 ) -> Option<(TokenStream, TokenStream)> {
     let member = names::input_field(name).ok()?;
-    if !field.arguments.is_empty() {
-        let message = format!("{owner}.{name} takes arguments; write a resolver");
-        return Some((
-            quote! {
-                (@field [$($schema:ident)::+] #member $($rest:tt)*) => {
-                    ::core::compile_error!(#message);
-                };
-            },
-            TokenStream::new(),
-        ));
-    }
     let ty = OutputType::from_field(schema, field);
     let resolver = Resolver {
         module: names::object_module(owner),
@@ -137,6 +131,16 @@ fn field_arms(
         context: names::field_context(name),
         output: rust_type(schema, &ty, quote!(Self), &quote!($($schema)::+::)),
     };
+    if !field.arguments.is_empty() {
+        let message = format!(
+            "{owner}.{name} takes arguments. Remove `{member}` from `fields!` and implement `{}`.",
+            resolver.method
+        );
+        return Some((
+            resolver.error_arm(&quote!($($rest:tt)*), &message),
+            TokenStream::new(),
+        ));
+    }
     let (default, helper) = if is_leaf(schema, ty.named()) {
         let (helper, definition) = member_helper(schema, owner, name, field, &ty);
         let module = &resolver.module;
@@ -146,14 +150,7 @@ fn field_arms(
         let message = format!(
             "{owner}.{name} requires an expression; use {member} = |parent| expression to return the field value"
         );
-        (
-            quote! {
-                (@field [$($schema:ident)::+] #member [$source:ident] []) => {
-                    ::core::compile_error!(#message);
-                };
-            },
-            TokenStream::new(),
-        )
+        (resolver.error_arm(&quote!(), &message), TokenStream::new())
     };
     let expression = resolver.arm(
         &quote!(@expr $parent:ident, $value:expr),
@@ -234,12 +231,7 @@ fn typo_arms(schema: &Schema, owner: &str) -> Vec<TokenStream> {
             } else {
                 format!("`fields!({typo})`: `{owner}` has no field `{typo}`. Did you mean `{suggestion}`?")
             };
-            // Emit the intended method with an error expression, so Rust does
-            // not also report that the same resolver method is missing.
-            Some(resolver.arm(
-                &quote!($($rest:tt)*),
-                &quote!(::core::compile_error!(#message)),
-            ))
+            Some(resolver.error_arm(&quote!($($rest:tt)*), &message))
         })
         .collect()
 }

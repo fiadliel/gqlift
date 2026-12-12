@@ -88,6 +88,13 @@ fn generate(
 
 fn field_helpers() -> Result<(), Box<dyn std::error::Error>> {
     generate(
+        "field-evolution.rs",
+        "type Query { person: Person! }
+         type Person { lookup(prefix: String!): String child: Person children: [Person!]! badge: Badge! }
+         type Badge { rank: Int! }",
+        "",
+    )?;
+    generate(
         "field-helpers.rs",
         r"enum Status { ACTIVE ARCHIVED }
         type Query { person: Person! }

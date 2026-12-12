@@ -917,11 +917,24 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ::std::borrow::Cow < 'a, str > = { let $parent = cx.parent; $value };
                 ::std::future::ready(::std::result::Result::Ok(value)) }
             };
-            (@ field[$($schema:ident)::+] name $($rest:tt)*) => {
-                ::core::compile_error!("Item.name takes arguments; write a resolver");
+            (@ field[$($schema:ident)::+] name[$source:ident] [$($rest:tt)*]) => {
+                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
+                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
+                Output = ::std::result::Result < ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
+                ::std::marker::Send + 'a { let value : ::std::option::Option <
+                ::std::borrow::Cow < 'a, str > > =
+                ::core::compile_error!("Item.name takes arguments. Remove `name` from `fields!` and implement `resolve_name`.");
+                ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (@ field[$($schema:ident)::+] child[$source:ident] []) => {
+                fn resolve_child < 'a > (& 'a self, cx : $($schema)::+
+                ::objects::item::Child < 'a, Self >) -> impl ::std::future::Future <
+                Output = ::std::result::Result < ::std::option::Option < Self::ModelItem
+                >, ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
+                ::std::option::Option < Self::ModelItem > =
                 ::core::compile_error!("Item.child requires an expression; use child = |parent| expression to return the field value");
+                ::std::future::ready(::std::result::Result::Ok(value)) }
             };
             (
                 @ field[$($schema:ident)::+] child[$source:ident] [@ expr $parent:ident,

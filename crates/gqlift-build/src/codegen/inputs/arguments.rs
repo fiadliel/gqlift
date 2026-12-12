@@ -163,12 +163,27 @@ pub(in super::super) fn contracts(
         )?;
         let own = owned(schema, &argument.ty, true, &quote!(super::super::));
         let view = view_type(schema, &argument.ty, &quote!(super::super::super::));
-        let description = match presence(argument) {
-            Presence::Required => "a required value after coercion",
-            Presence::Defaulted => "omission receives the schema default; null is None",
-            Presence::Optional => "omission and null remain distinct",
+        let name = &argument.name;
+        let docs = match presence(argument) {
+            Presence::Required => format!("Argument `{name}`; a required value after coercion."),
+            Presence::Defaulted => {
+                format!("Argument `{name}`; omission receives the schema default; null is None.")
+            }
+            Presence::Optional => {
+                let fallback = if matches!(&*argument.ty, Type::Named(ty) if ty == "String") {
+                    format!(
+                        r#" For example, `cx.args.{field}.into_option().unwrap_or("")` defaults both to an empty string."#
+                    )
+                } else {
+                    String::new()
+                };
+                format!(
+                    "For `{name}`, match `cx.args.{field}` against `Input::Missing` (omitted), \
+                     `Input::Null` (explicit null), or `Input::Value(value)` (provided).\n\n\
+                     Use `cx.args.{field}.into_option()` to map omission and null to `None`.{fallback}"
+                )
+            }
         };
-        let docs = format!("Argument `{}`; {description}.", argument.name);
         let access = view_access(schema, argument, &field);
         fields.push(field.clone());
         views.push(quote!(#access,));

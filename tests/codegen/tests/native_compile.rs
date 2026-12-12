@@ -353,6 +353,68 @@ fn field_typos_suggest_the_resolver_without_a_missing_method_error() {
     }
 }
 
+#[test]
+#[allow(
+    clippy::unnecessary_debug_formatting,
+    reason = "The include path must be a quoted Rust string literal."
+)]
+fn field_evolution_reports_each_invalid_entry_once() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, entries) in [
+        ("shorthand", "lookup, child, children, badge"),
+        (
+            "explicit",
+            "lookup = |parent| parent.name.clone(), child = other_child, children, badge",
+        ),
+    ] {
+        let source = directory.path().join(format!("field_evolution_{name}.rs"));
+        fs::write(
+            &source,
+            format!(
+                r"
+            mod schema {{ include!({:?}); }}
+            struct Api;
+            impl schema::Schema for Api {{
+                type Request = ();
+                type Loaders = ();
+                type ModelPerson = ();
+                type ModelBadge = ();
+            }}
+            impl schema::objects::Person for Api {{
+                schema::objects::person::fields!({entries});
+            }}
+            fn main() {{}}
+        ",
+                Path::new(env!("OUT_DIR")).join("field-evolution.rs")
+            ),
+        )
+        .unwrap();
+        let output = compile(&source);
+        let expected = [
+            "Person.lookup takes arguments. Remove `lookup` from `fields!` and implement `resolve_lookup`.",
+            "Person.child requires an expression; use child = |parent| expression",
+            "Person.children requires an expression; use children = |parent| expression",
+            "Person.badge requires an expression; use badge = |parent| expression",
+        ];
+        assert_eq!(
+            output.errors.len(),
+            expected.len(),
+            "{}",
+            output.diagnostics
+        );
+        for message in expected {
+            assert!(
+                output
+                    .errors
+                    .iter()
+                    .any(|error| error["message"].as_str().unwrap().contains(message)),
+                "{}",
+                output.diagnostics
+            );
+        }
+    }
+}
+
 #[allow(
     clippy::unnecessary_debug_formatting,
     reason = "The include path must be a Rust string literal with quotes and escapes."
@@ -367,7 +429,7 @@ fn write_field_case(out: &Path, name: &str, entries: &str) -> PathBuf {
 }
 
 #[test]
-fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
+fn field_helpers_distinguish_typos_and_invalid_entries() {
     let directory = tempfile::tempdir().unwrap();
     let entries = "id = |person| std::borrow::Cow::Borrowed(&person.id)";
     let valid = write_field_case(directory.path(), "valid_fields", entries);
@@ -387,36 +449,6 @@ fn field_helpers_distinguish_typos_arguments_and_invalid_entries() {
             "unrelated_field_name",
             "unrelated",
             "`fields!(unrelated)`: `Person` has no field `unrelated`. Use the snake-case GraphQL field name.",
-        ),
-        (
-            "field_arguments",
-            "lookup",
-            "Person.lookup takes arguments; write a resolver",
-        ),
-        (
-            "field_arguments_expression",
-            "lookup = |parent| parent.name.clone()",
-            "Person.lookup takes arguments; write a resolver",
-        ),
-        (
-            "object_shorthand",
-            "child",
-            "Person.child requires an expression; use child = |parent| expression",
-        ),
-        (
-            "renamed_object_shorthand",
-            "child = other_child",
-            "Person.child requires an expression; use child = |parent| expression",
-        ),
-        (
-            "object_list_shorthand",
-            "children",
-            "Person.children requires an expression; use children = |parent| expression",
-        ),
-        (
-            "copy_object_shorthand",
-            "badge",
-            "Person.badge requires an expression; use badge = |parent| expression",
         ),
         (
             "expression_result_wrapper",
