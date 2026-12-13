@@ -19,6 +19,60 @@ impl From<serde_json::Error> for WriteError {
     }
 }
 
+/// A response append counts only new bytes. Limit failures roll back the append
+/// before the caller chooses its transport-specific error representation.
+pub(crate) struct ResponseWriter<'a> {
+    buffer: Buffer<'a>,
+    budget: Option<&'a crate::execution::ExecutionBudget>,
+}
+
+pub(crate) enum EncodingError {
+    Limit(crate::ResolverError),
+    Json(serde_json::Error),
+}
+
+impl<'a> ResponseWriter<'a> {
+    pub(crate) fn new(
+        output: &'a mut Vec<u8>,
+        budget: Option<&'a crate::execution::ExecutionBudget>,
+    ) -> Self {
+        let buffer = match budget {
+            Some(budget) => Buffer::bounded(output, budget.max_response_bytes()),
+            None => Buffer::unbounded(output),
+        };
+        Self { buffer, budget }
+    }
+
+    pub(crate) fn buffer(&mut self) -> &mut Buffer<'a> {
+        &mut self.buffer
+    }
+
+    pub(crate) fn finish<T>(mut self, result: Result<T, Aborted>) -> Result<T, EncodingError> {
+        // A failed write is sticky even if the encoder ignored its return value.
+        match (self.buffer.take_error(), result) {
+            (Some(WriteError::Json(error)), _) => Err(EncodingError::Json(error)),
+            (Some(WriteError::LimitExceeded), _) => {
+                self.buffer.bytes.truncate(self.buffer.start);
+                match self.budget {
+                    Some(budget) => Err(EncodingError::Limit(budget.response_limit_exceeded())),
+                    None => Err(EncodingError::Json(serde::ser::Error::custom(
+                        "encoder reported a byte limit on an unbounded buffer",
+                    ))),
+                }
+            }
+            (None, Err(Aborted)) => Err(EncodingError::Json(serde::ser::Error::custom(
+                "encoder aborted without recording a write error",
+            ))),
+            (None, Ok(value)) => {
+                if let Some(budget) = self.budget {
+                    budget.record_response_bytes(self.buffer.written());
+                }
+                Ok(value)
+            }
+        }
+    }
+}
+
 /// Borrowed byte buffer with an optional incremental response-size cap.
 pub struct Buffer<'a> {
     bytes: &'a mut Vec<u8>,

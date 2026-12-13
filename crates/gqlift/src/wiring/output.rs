@@ -41,6 +41,7 @@ pub use scalar::{
 
 mod writer;
 pub use writer::{Aborted, Buffer, ObjectWriter, WriteError};
+pub(crate) use writer::{EncodingError, ResponseWriter};
 
 /// A leaf row in a published model column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -5,6 +5,8 @@
 
 mod scalars;
 
+use crate::wiring::output::{EncodingError, ResponseWriter};
+
 use crate::input::{Input, InputError, Value};
 
 pub use crate::wiring::input::{Expr, Variable};
@@ -454,7 +456,6 @@ impl<D: ResponseFields> crate::Response<'_, D> {
             fields,
         } = encoding;
         let budget = self.budget.or(budget);
-        let start = output.len();
         let cache_policy = self.cache_policy();
         let data = match self.outcome {
             crate::ResponseOutcome::Rejected(source) => {
@@ -477,51 +478,34 @@ impl<D: ResponseFields> crate::Response<'_, D> {
                 });
             }
         };
-        let (encoded, written, typename, is_null) = {
-            let mut buffer = match budget {
-                Some(budget) => {
-                    crate::wiring::output::Buffer::bounded(output, budget.max_response_bytes())
+        let mut writer = ResponseWriter::new(output, budget);
+        let (encoded, typename, is_null) = match projection {
+            Some(projection) => {
+                if !std::ptr::eq(D::CONTRACT, projection.operation) {
+                    return Err(ExecutionError::Projection {
+                        source: ProjectionError::WrongOperation,
+                    });
                 }
-                None => crate::wiring::output::Buffer::unbounded(output),
-            };
-            let (encoded, typename, is_null) = match projection {
-                Some(projection) => {
-                    if !std::ptr::eq(D::CONTRACT, projection.operation) {
-                        return Err(ExecutionError::Projection {
-                            source: ProjectionError::WrongOperation,
-                        });
-                    }
-                    let encoded = data
-                        .encode_field(projection.field.name, &mut buffer)
-                        .ok_or(ExecutionError::Projection {
-                            source: ProjectionError::InvalidField,
-                        })?;
-                    let (typename, is_null) = match data.field_outcome(projection.field.name) {
-                        FieldOutcome::Value => (None, false),
-                        FieldOutcome::Null => (None, true),
-                        FieldOutcome::Abstract(name) => (Some(name), false),
-                    };
-                    (encoded, typename, is_null)
-                }
-                None => (data.encode_data(&mut buffer), None, false),
-            };
-            let encoded = match encoded {
-                Ok(()) => Ok(()),
-                Err(crate::wiring::output::Aborted) => Err(buffer
-                    .take_error()
-                    .unwrap_or(crate::wiring::output::WriteError::LimitExceeded)),
-            };
-            (encoded, buffer.written(), typename, is_null)
+                let encoded = data
+                    .encode_field(projection.field.name, writer.buffer())
+                    .ok_or(ExecutionError::Projection {
+                        source: ProjectionError::InvalidField,
+                    })?;
+                let (typename, is_null) = match data.field_outcome(projection.field.name) {
+                    FieldOutcome::Value => (None, false),
+                    FieldOutcome::Null => (None, true),
+                    FieldOutcome::Abstract(name) => (Some(name), false),
+                };
+                (encoded, typename, is_null)
+            }
+            None => (data.encode_data(writer.buffer()), None, false),
         };
-        match encoded {
+        match writer.finish(encoded) {
             Ok(()) => {
                 for (key, value) in fields.into_iter().flatten() {
                     *value = projection.and_then(|projection| {
                         data.projected_field_text(projection.descriptor().name, key)
                     });
-                }
-                if let Some(budget) = budget {
-                    budget.record_response_bytes(written);
                 }
                 Ok(EncodedEndpoint {
                     vary: self.vary,
@@ -530,23 +514,14 @@ impl<D: ResponseFields> crate::Response<'_, D> {
                     is_null,
                 })
             }
-            Err(crate::wiring::output::WriteError::LimitExceeded) => {
-                output.truncate(start);
-                let Some(budget) = budget else {
-                    unreachable!("unbounded buffer cannot exceed limit");
-                };
-                let error = budget.response_limit_exceeded();
-                Err(ExecutionError::Fields {
-                    errors: vec![crate::FieldError {
-                        error,
-                        path: Vec::new(),
-                        locations: Vec::new(),
-                    }],
-                })
-            }
-            Err(crate::wiring::output::WriteError::Json(source)) => {
-                Err(ExecutionError::Encoding { source })
-            }
+            Err(EncodingError::Limit(error)) => Err(ExecutionError::Fields {
+                errors: vec![crate::FieldError {
+                    error,
+                    path: Vec::new(),
+                    locations: Vec::new(),
+                }],
+            }),
+            Err(EncodingError::Json(source)) => Err(ExecutionError::Encoding { source }),
         }
     }
 
@@ -604,30 +579,12 @@ impl<D: ResponseFields> crate::Response<'_, D> {
         output: &mut Vec<u8>,
         encode: impl FnOnce(&mut Buffer<'_>) -> Option<Result<(), Aborted>>,
     ) -> Result<(), ProjectionError> {
-        let start = output.len();
-        let mut buffer = match self.budget {
-            Some(budget) => Buffer::bounded(output, budget.max_response_bytes()),
-            None => Buffer::unbounded(output),
-        };
-        match encode(&mut buffer).ok_or(ProjectionError::InvalidField)? {
-            Ok(()) => {
-                if let Some(budget) = self.budget {
-                    budget.record_response_bytes(buffer.written());
-                }
-                Ok(())
-            }
-            Err(Aborted) => match buffer.take_error() {
-                Some(crate::wiring::output::WriteError::Json(source)) => {
-                    Err(ProjectionError::Encoding { source })
-                }
-                _ => {
-                    output.truncate(start);
-                    let budget = self.budget.expect("unbounded buffer cannot exceed limit");
-                    let _ = budget.response_limit_exceeded();
-                    Err(ProjectionError::ResponseLimit)
-                }
-            },
-        }
+        let mut writer = ResponseWriter::new(output, self.budget);
+        let result = encode(writer.buffer()).ok_or(ProjectionError::InvalidField)?;
+        writer.finish(result).map_err(|error| match error {
+            EncodingError::Json(source) => ProjectionError::Encoding { source },
+            EncodingError::Limit(_) => ProjectionError::ResponseLimit,
+        })
     }
 }
 

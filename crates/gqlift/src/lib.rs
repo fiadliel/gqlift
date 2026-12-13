@@ -270,73 +270,13 @@ impl<'a, D: execution::Completed<'a>> Response<'_, D> {
         budget: Option<&execution::ExecutionBudget>,
         output: &mut Vec<u8>,
     ) -> std::result::Result<operation::ExecutionResult, serde_json::Error> {
-        let budget = self.budget.or(budget);
-        let start = output.len();
-        let encoded = {
-            let mut buffer = match budget {
-                Some(budget) => {
-                    wiring::output::Buffer::bounded(output, budget.max_response_bytes())
-                }
-                None => wiring::output::Buffer::unbounded(output),
-            };
-            let result =
-                (|| -> std::result::Result<operation::ExecutionStatus, wiring::output::Aborted> {
-                    match &self.outcome {
-                        ResponseOutcome::Aborted(errors) => {
-                            buffer.extend_from_slice(b"{\"data\":null,\"errors\":")?;
-                            json::errors_into(&mut buffer, errors)?;
-                            buffer.push(b'}')?;
-                            Ok(operation::ExecutionStatus::FieldErrors)
-                        }
-                        ResponseOutcome::Completed {
-                            data,
-                            root_null,
-                            errors,
-                        } => {
-                            buffer.extend_from_slice(b"{\"data\":")?;
-                            if *root_null {
-                                buffer.extend_from_slice(b"null")?;
-                            } else {
-                                data.encode_data(&mut buffer)?;
-                            }
-                            let status = if errors.is_empty() {
-                                operation::ExecutionStatus::Success
-                            } else {
-                                buffer.extend_from_slice(b",\"errors\":")?;
-                                json::errors_into(&mut buffer, errors)?;
-                                operation::ExecutionStatus::FieldErrors
-                            };
-                            buffer.push(b'}')?;
-                            Ok(status)
-                        }
-                        ResponseOutcome::Rejected(error) => {
-                            buffer.extend_from_slice(b"{\"errors\":[")?;
-                            json::request_error_into(&mut buffer, error)?;
-                            buffer.extend_from_slice(b"]}")?;
-                            Ok(operation::ExecutionStatus::RequestError)
-                        }
-                    }
-                })();
-            match result {
-                Ok(status) => Ok((status, buffer.written())),
-                Err(wiring::output::Aborted) => Err(buffer
-                    .take_error()
-                    .unwrap_or(wiring::output::WriteError::LimitExceeded)),
-            }
-        };
-        match encoded {
-            Ok((status, written)) => {
-                if let Some(budget) = budget {
-                    budget.record_response_bytes(written);
-                }
-                Ok(self.execution_result(status))
-            }
-            Err(wiring::output::WriteError::LimitExceeded) => {
-                output.truncate(start);
-                let Some(budget) = budget else {
-                    unreachable!("unbounded buffer cannot exceed limit");
-                };
-                let error = budget.response_limit_exceeded();
+        use wiring::output::{EncodingError, ResponseWriter};
+
+        let mut writer = ResponseWriter::new(output, self.budget.or(budget));
+        let result = self.encode_envelope(writer.buffer());
+        match writer.finish(result) {
+            Ok(status) => Ok(self.execution_result(status)),
+            Err(EncodingError::Limit(error)) => {
                 if matches!(self.outcome, ResponseOutcome::Rejected(_)) {
                     output.extend_from_slice(b"{\"errors\":[");
                     error.encode_into(output);
@@ -357,7 +297,48 @@ impl<'a, D: execution::Completed<'a>> Response<'_, D> {
                     vary: self.vary.clone(),
                 })
             }
-            Err(wiring::output::WriteError::Json(error)) => Err(error),
+            Err(EncodingError::Json(error)) => Err(error),
+        }
+    }
+
+    fn encode_envelope(
+        &self,
+        buffer: &mut wiring::output::Buffer<'_>,
+    ) -> std::result::Result<operation::ExecutionStatus, wiring::output::Aborted> {
+        match &self.outcome {
+            ResponseOutcome::Aborted(errors) => {
+                buffer.extend_from_slice(b"{\"data\":null,\"errors\":")?;
+                json::errors_into(buffer, errors)?;
+                buffer.push(b'}')?;
+                Ok(operation::ExecutionStatus::FieldErrors)
+            }
+            ResponseOutcome::Completed {
+                data,
+                root_null,
+                errors,
+            } => {
+                buffer.extend_from_slice(b"{\"data\":")?;
+                if *root_null {
+                    buffer.extend_from_slice(b"null")?;
+                } else {
+                    data.encode_data(buffer)?;
+                }
+                let status = if errors.is_empty() {
+                    operation::ExecutionStatus::Success
+                } else {
+                    buffer.extend_from_slice(b",\"errors\":")?;
+                    json::errors_into(buffer, errors)?;
+                    operation::ExecutionStatus::FieldErrors
+                };
+                buffer.push(b'}')?;
+                Ok(status)
+            }
+            ResponseOutcome::Rejected(error) => {
+                buffer.extend_from_slice(b"{\"errors\":[")?;
+                json::request_error_into(buffer, error)?;
+                buffer.extend_from_slice(b"]}")?;
+                Ok(operation::ExecutionStatus::RequestError)
+            }
         }
     }
 }

@@ -392,8 +392,9 @@ impl ResolverError {
     /// Append a GraphQL error object with public message and extensions only.
     /// Request and source errors have no response path or field locations.
     pub fn encode_into(&self, output: &mut Vec<u8>) {
-        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
-        crate::json::request_error_into(&mut buffer, self).expect("unbounded buffer cannot fail");
+        crate::json::unbounded_error(output, |buffer| {
+            crate::json::request_error_into(buffer, self)
+        });
     }
 }
 
@@ -436,8 +437,7 @@ impl FieldError {
     /// Append one public GraphQL error object, including its response path
     /// and query locations when available. Private causes stay in Rust.
     pub fn encode_into(&self, output: &mut Vec<u8>) {
-        let mut buffer = crate::wiring::output::Buffer::unbounded(output);
-        crate::json::field_error_into(&mut buffer, self).expect("unbounded buffer cannot fail");
+        crate::json::unbounded_error(output, |buffer| crate::json::field_error_into(buffer, self));
     }
 
     /// Public text sent to the client.

@@ -455,3 +455,71 @@ fn semantic_non_null_accepts_non_option_inputs_and_catches_errors_without_bubbli
         .unwrap();
     assert_eq!(bytes, b"null");
 }
+
+#[test]
+fn response_writer_keeps_serialization_errors_distinct_from_limit_failures() {
+    use crate::execution::{ExecutionBudget, ExecutionLimits};
+
+    let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+    let mut output = b"prefix".to_vec();
+    let mut writer = ResponseWriter::new(&mut output, Some(&budget));
+    writer.buffer().push(b'{').unwrap();
+    let error = serde_json::Error::io(std::io::Error::other("serialization failed"));
+    let aborted = writer.buffer().fail(error);
+    assert!(matches!(
+        writer.finish::<()>(Err(aborted)),
+        Err(EncodingError::Json(_))
+    ));
+    assert_eq!(output, b"prefix{");
+    assert!(!budget.stats().stopped);
+    assert_eq!(budget.stats().response_bytes, 0);
+}
+
+#[test]
+fn response_writer_does_not_infer_overflow_from_an_unexplained_abort() {
+    use crate::execution::{ExecutionBudget, ExecutionLimits};
+
+    let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(8).build());
+    for limit in [None, Some(&budget)] {
+        let mut output = Vec::new();
+        let writer = ResponseWriter::new(&mut output, limit);
+        assert!(matches!(
+            writer.finish::<()>(Err(Aborted)),
+            Err(EncodingError::Json(_))
+        ));
+    }
+    assert!(!budget.stats().stopped);
+
+    let mut output = Vec::new();
+    let mut writer = ResponseWriter::new(&mut output, None);
+    let aborted = writer.buffer().fail(WriteError::LimitExceeded);
+    assert!(matches!(
+        writer.finish::<()>(Err(aborted)),
+        Err(EncodingError::Json(_))
+    ));
+}
+
+#[test]
+fn response_writer_rejects_success_after_an_ignored_write_failure() {
+    use crate::execution::{ExecutionBudget, ExecutionLimits};
+
+    let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+    let mut output = b"prefix".to_vec();
+    let mut writer = ResponseWriter::new(&mut output, Some(&budget));
+    writer.buffer().push(b'[').unwrap();
+    let _ = writer.buffer().push(b']');
+    assert!(matches!(
+        writer.finish(Ok(())),
+        Err(EncodingError::Limit(_))
+    ));
+    assert_eq!(output, b"prefix");
+    assert!(budget.stats().stopped);
+    assert_eq!(budget.stats().response_bytes, 0);
+
+    let mut writer = ResponseWriter::new(&mut output, None);
+    let error = serde_json::Error::io(std::io::Error::other("original"));
+    writer.buffer().fail(error);
+    assert!(
+        matches!(writer.finish(Ok(())), Err(EncodingError::Json(error)) if error.to_string() == "original")
+    );
+}

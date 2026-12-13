@@ -1965,3 +1965,35 @@ fn flat_tool_schema_rejects_a_foreign_descriptor_with_matching_names() {
         matches!(result, Err(error) if error.to_string().contains("Input root does not match"))
     );
 }
+
+#[test]
+fn endpoint_encoding_counts_only_appended_bytes_against_the_execution_budget() {
+    use gqlift::contract::EndpointEncoding;
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use schema::operations::scalar;
+
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    let projection = Projection::field(&scalar::CONTRACT, "score").unwrap();
+    let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(1).build());
+    let fallback = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(0).build());
+    let mut storage = scalar::Storage::default();
+    let response = block_on(scalar::execute(
+        &Api,
+        context.with_budget(&budget),
+        &mut storage,
+    ));
+    let mut output = b"prefix".to_vec();
+    response
+        .encode_endpoint_into(
+            EndpointEncoding::builder(&mut output)
+                .projection(&projection)
+                .encoding_budget(&fallback)
+                .build(),
+        )
+        .unwrap();
+    assert_eq!(output, b"prefix7");
+    assert_eq!(budget.stats().response_bytes, 1);
+    assert!(!budget.stats().stopped);
+    assert!(!fallback.stats().stopped);
+    assert_eq!(fallback.stats().response_bytes, 0);
+}

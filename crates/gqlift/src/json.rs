@@ -5,9 +5,17 @@ use crate::{
     wiring::output::{Aborted, Buffer, Value},
 };
 
+/// Error payloads contain only built-in values. Their writers can abort
+/// only on a byte limit, which standalone error encoding does not impose.
+pub(crate) fn unbounded_error(
+    output: &mut Vec<u8>,
+    encode: impl FnOnce(&mut Buffer<'_>) -> Result<(), Aborted>,
+) {
+    encode(&mut Buffer::unbounded(output)).expect("unbounded error encoding cannot fail");
+}
+
 pub(crate) fn errors(output: &mut Vec<u8>, errors: &[FieldError]) {
-    let mut buffer = Buffer::unbounded(output);
-    errors_into(&mut buffer, errors).expect("unbounded buffer cannot fail");
+    unbounded_error(output, |buffer| errors_into(buffer, errors));
 }
 
 pub(crate) fn request_error_into(
