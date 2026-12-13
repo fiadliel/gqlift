@@ -137,6 +137,10 @@ fn present<'de, D: Deserializer<'de>>(de: D) -> Result<Option<&'de RawValue>, D:
     <&RawValue>::deserialize(de).map(Some)
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Serde requires the default function to return the field's Option type."
+)]
 fn empty_arguments<'a>() -> Option<JsonVariables<'a>> {
     Some(JsonVariables::default())
 }

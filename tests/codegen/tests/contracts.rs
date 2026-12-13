@@ -1924,3 +1924,44 @@ fn body_root_reports_unknown_wrapper_before_missing_required_fields() {
     assert_eq!(diagnostic.detail, r#"Body field "input" is not allowed."#);
     assert_eq!(json!(diagnostic.path), json!(["body", "input"]));
 }
+
+#[test]
+fn flat_tool_schema_preserves_one_of_descriptions_and_named_definitions() {
+    use gqlift_mcp::{McpServer, Tool};
+    use schema::operations::pick_person;
+    let mut server: McpServer<Api, AtomicUsize, ()> = McpServer::new("contracts", "1");
+    server
+        .register(Tool::<pick_person::Op>::new().input_root("input").unwrap())
+        .unwrap();
+    let schema = &server.tools().next().unwrap().input_schema;
+    assert_eq!(schema["type"], "object");
+    assert_eq!(schema["description"], "How to find a person.");
+    assert_eq!(
+        schema["$defs"]["Choice"]["description"],
+        "Choose one lookup key."
+    );
+    assert_eq!(schema["oneOf"].as_array().unwrap().len(), 3);
+    assert_eq!(schema["oneOf"], schema["$defs"]["Choice"]["oneOf"]);
+}
+
+#[test]
+fn flat_tool_schema_rejects_a_foreign_descriptor_with_matching_names() {
+    use gqlift::wiring::input::{Expr, Object, Type, Variable};
+    use gqlift_openapi::ObjectInput;
+    use schema::operations::search_by_title;
+
+    static FOREIGN: Variable = Variable {
+        name: "input",
+        ty: Type::Object(|| &Object {
+            name: "Lookup",
+            fields: &[],
+            one_of: false,
+        }),
+        default: Expr::Missing,
+    };
+    let root = ObjectInput::new(&FOREIGN).unwrap();
+    let result = OperationSchema::for_tool(&search_by_title::CONTRACT, None, Some(root), false);
+    assert!(
+        matches!(result, Err(error) if error.to_string().contains("Input root does not match"))
+    );
+}

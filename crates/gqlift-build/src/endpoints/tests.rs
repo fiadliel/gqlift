@@ -631,3 +631,23 @@ fn endpoint_paths_and_external_names_fail_before_codegen() {
         .is_ok()
     );
 }
+
+#[path = "../../../../tests/support/http_binding_cases.rs"]
+mod binding_cases;
+
+#[test]
+fn http_input_shapes() {
+    for &(ty, expected) in binding_cases::CASES {
+        let schema = Schema::parse_and_validate(
+            format!(
+                "enum State {{ ACTIVE }} scalar Date input Filter {{ key: ID }}
+                     type Query {{ find(value: {ty}): ID }}"
+            ),
+            "schema",
+        )
+        .unwrap();
+        let query = schema.types["Query"].as_object().unwrap();
+        let argument = &query.fields["find"].arguments[0];
+        assert_eq!(input_shape(&schema, &argument.ty), expected, "{ty}");
+    }
+}

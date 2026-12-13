@@ -408,6 +408,10 @@ fn rest_and_mcp_factories_receive_typed_operation_directives() {
             },
         )
         .unwrap();
+    assert!(matches!(
+        server.register(gqlift_mcp::Tool::<schema::operations::read::Op>::new()),
+        Err(gqlift_mcp::Error::DuplicateTool { .. })
+    ));
     let context = ResolverContext::new(AtomicUsize::new(0), ());
     let denied = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
     assert!(

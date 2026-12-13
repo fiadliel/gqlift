@@ -1,12 +1,14 @@
 //! Registration-time path template and HTTP parameter binding resolution.
 
-use std::collections::BTreeSet;
-
 use gqlift::{
     contract::{Operation, TextEncoding, TextRepresentation},
     wiring::input::Type,
 };
-use gqlift_http_contract::{Source, placeholders};
+use gqlift_http_contract::{
+    Source,
+    binding::{self, Shape},
+    placeholders,
+};
 use serde_json::{Value as Json, json};
 
 use super::{Binding, Parameter, non_null};
@@ -17,19 +19,7 @@ pub(super) fn parameters(
     path: &str,
     bindings: &[Binding<'_>],
 ) -> Result<Vec<Parameter>, Error> {
-    let placeholders = placeholders(path)?;
-    let mut parameters: Vec<_> = operation
-        .variables
-        .iter()
-        .map(|variable| Parameter {
-            variable,
-            name: variable.name.into(),
-            source: Source::Body,
-            representation: None,
-        })
-        .collect();
-    let mut bound = BTreeSet::new();
-    for binding in bindings {
+    let explicit = bindings.iter().map(|binding| {
         let (variable, name, source) = match *binding {
             Binding::Path { variable, name } => (variable, name, Source::Path),
             Binding::Query { variable, name } => (variable, name, Source::Query),
@@ -37,78 +27,56 @@ pub(super) fn parameters(
             Binding::BodyRoot { variable } => (variable, "", Source::BodyRoot),
             Binding::Body { variable, name } => (variable, name, Source::Body),
         };
-        if (source != Source::BodyRoot && name.is_empty()) || !bound.insert(variable) {
-            return Err(Error::message(
-                "Bindings require nonempty names and unique variables".into(),
-            ));
+        binding::Binding {
+            variable,
+            name,
+            source,
         }
-        let parameter = parameters
-            .iter_mut()
-            .find(|p| p.variable.name == variable)
-            .ok_or_else(|| Error::message(format!("Unknown variable binding: {variable}")))?;
-        parameter.representation =
-            parameter_representation(operation, parameter.variable.ty, source)?;
-        parameter.name = name.into();
-        parameter.source = source;
-    }
-    let inferred = gqlift_http_contract::infer_path_bindings(
-        &placeholders,
-        operation.variables.iter().map(|variable| variable.name),
-        parameters
+    });
+    let resolved = binding::resolve(
+        &placeholders(path)?,
+        operation
+            .variables
             .iter()
-            .filter(|parameter| bound.contains(parameter.variable.name))
-            .map(|parameter| (parameter.variable.name, parameter.name.as_str())),
-    );
-    for name in inferred {
-        let parameter = parameters
-            .iter_mut()
-            .find(|parameter| parameter.variable.name == name)
-            .expect("inferred operation variable");
-        parameter.representation =
-            parameter_representation(operation, parameter.variable.ty, Source::Path)?;
-        parameter.source = Source::Path;
-    }
-    gqlift_http_contract::validate_body_bindings(parameters.iter().map(|p| p.source))?;
-    let mut external = BTreeSet::new();
-    for parameter in &parameters {
-        if !external.insert((parameter.source.location(), parameter.name.as_str())) {
-            return Err(Error::message(format!(
-                "Duplicate {} binding: {}",
-                parameter.source.location(),
-                parameter.name
-            )));
-        }
-    }
-    let paths = parameters
+            .map(|v| (v.name, input_shape(v.ty))),
+        explicit,
+    )
+    .map_err(|error| binding_error(operation, error))?;
+    operation
+        .variables
         .iter()
-        .filter(|p| p.source == Source::Path)
-        .map(|p| p.name.as_str());
-    gqlift_http_contract::validate_path_bindings(&placeholders, paths)?;
-    Ok(parameters)
+        .zip(resolved)
+        .map(|(variable, binding)| {
+            Ok(Parameter {
+                variable,
+                name: binding.name.into(),
+                source: binding.source,
+                representation: parameter_representation(operation, variable.ty, binding.source)?,
+            })
+        })
+        .collect()
 }
 
-fn leaf(ty: Type) -> bool {
-    matches!(ty, Type::Scalar(_) | Type::Enum(_))
+fn input_shape(ty: Type) -> Shape {
+    match non_null(ty) {
+        Type::Object(_) => Shape::Object,
+        Type::List(Type::Scalar(_) | Type::Enum(_) | Type::Custom(_)) => Shape::LeafList,
+        Type::List(_) => Shape::OtherList,
+        _ if matches!(ty, Type::Nullable(_)) => Shape::NullableLeaf,
+        _ => Shape::Leaf,
+    }
 }
 
-fn validate_type(ty: Type, source: Source) -> Result<(), Error> {
-    let valid = match source {
-        Source::Body | Source::QueryJson => true,
-        Source::BodyRoot => matches!(non_null(ty), Type::Object(_)),
-        Source::Path => leaf(ty),
-        Source::Query => match non_null(ty) {
-            Type::List(item) => leaf(*item),
-            ty => leaf(ty),
-        },
-    };
-    if valid {
-        Ok(())
-    } else if source == Source::BodyRoot {
-        Err(Error::message(
-            "body_root requires an input object variable".into(),
-        ))
-    } else {
-        Err(Error::message("Use JSON binding for nullable path values, custom scalars, objects, or nested/nullable-item arrays".into()))
+fn binding_error(operation: &Operation, error: binding::Error) -> Error {
+    match error {
+        binding::Error::Contract(error) => error.into(),
+        binding::Error::InvalidType(index, Source::Path) if matches!(operation.variables[index].ty, Type::Nullable(_)) =>
+            Error::message("Path variables must be non-null".into()),
+        binding::Error::InvalidType(_, Source::Path | Source::Query) =>
+            Error::message("Use JSON binding for nullable path values, custom scalars, objects, or nested/nullable-item arrays".into()),
+        binding::Error::EmptyName(_) | binding::Error::DuplicateVariable(_) =>
+            Error::message("Bindings require nonempty names and unique variables".into()),
+        other => Error::message(other.to_string()),
     }
 }
 
@@ -118,18 +86,13 @@ fn parameter_representation(
     source: Source,
 ) -> Result<Option<TextRepresentation>, Error> {
     if matches!(source, Source::Body | Source::BodyRoot | Source::QueryJson) {
-        validate_type(ty, source)?;
         return Ok(None);
     }
     let leaf = match (source, non_null(ty)) {
-        (Source::Path, _) if matches!(ty, Type::Nullable(_)) => {
-            return Err(Error::message("Path variables must be non-null".into()));
-        }
         (Source::Query, Type::List(item)) => *item,
         (_, ty) => ty,
     };
     let Type::Custom(custom) = leaf else {
-        validate_type(ty, source)?;
         return Ok(None);
     };
     let representation = operation
@@ -165,4 +128,47 @@ fn parameter_representation(
         Json::Bool(true),
     )?;
     Ok(Some(representation))
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/support/http_binding_cases.rs"]
+mod binding_cases;
+
+#[test]
+fn http_input_shapes() {
+    use Type::{List, Nullable};
+    use gqlift::wiring::input::{CustomScalar, Enum, Object, Scalar};
+
+    const ID: Type = Type::Scalar(Scalar::Id);
+    const STATE: Type = Type::Enum(&Enum {
+        name: "State",
+        values: &["ACTIVE"],
+    });
+    const DATE: Type = Type::Custom(&CustomScalar {
+        name: "Date",
+        validate: |value| Ok(value),
+    });
+    const FILTER: Type = Type::Object(|| &Object {
+        name: "Filter",
+        fields: &[],
+        one_of: false,
+    });
+    for &(ty, expected) in binding_cases::CASES {
+        let descriptor = match ty {
+            "ID!" => ID,
+            "ID" => Nullable(&ID),
+            "State!" => STATE,
+            "Date" => Nullable(&DATE),
+            "Filter!" => FILTER,
+            "Filter" => Nullable(&FILTER),
+            "[ID!]" => Nullable(&List(&ID)),
+            "[State!]!" => List(&STATE),
+            "[Date!]!" => List(&DATE),
+            "[ID]!" => List(&Nullable(&ID)),
+            "[Filter!]" => Nullable(&List(&FILTER)),
+            "[[ID!]!]!" => List(&List(&ID)),
+            _ => panic!("missing descriptor for {ty}"),
+        };
+        assert_eq!(input_shape(descriptor), expected, "{ty}");
+    }
 }

@@ -1,4 +1,44 @@
 pub mod gqlift_http_contract
+pub mod gqlift_http_contract::binding
+pub enum gqlift_http_contract::binding::Error
+pub gqlift_http_contract::binding::Error::Contract(gqlift_http_contract::Error)
+pub gqlift_http_contract::binding::Error::DuplicateDeclaration(alloc::string::String)
+pub gqlift_http_contract::binding::Error::DuplicateName(&'static str, alloc::string::String)
+pub gqlift_http_contract::binding::Error::DuplicateVariable(alloc::string::String)
+pub gqlift_http_contract::binding::Error::EmptyName(alloc::string::String)
+pub gqlift_http_contract::binding::Error::InvalidType(usize, gqlift_http_contract::Source)
+pub gqlift_http_contract::binding::Error::UnknownVariable(alloc::string::String)
+impl core::error::Error for gqlift_http_contract::binding::Error
+pub fn gqlift_http_contract::binding::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_http_contract::binding::Error
+pub fn gqlift_http_contract::binding::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_http_contract::binding::Error
+pub fn gqlift_http_contract::binding::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum gqlift_http_contract::binding::Shape
+pub gqlift_http_contract::binding::Shape::Leaf
+pub gqlift_http_contract::binding::Shape::LeafList
+pub gqlift_http_contract::binding::Shape::NullableLeaf
+pub gqlift_http_contract::binding::Shape::Object
+pub gqlift_http_contract::binding::Shape::OtherList
+impl core::clone::Clone for gqlift_http_contract::binding::Shape
+pub fn gqlift_http_contract::binding::Shape::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_http_contract::binding::Shape
+impl core::cmp::PartialEq for gqlift_http_contract::binding::Shape
+pub fn gqlift_http_contract::binding::Shape::eq(&self, &Self) -> bool
+impl core::fmt::Debug for gqlift_http_contract::binding::Shape
+pub fn gqlift_http_contract::binding::Shape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_http_contract::binding::Shape
+impl core::marker::StructuralPartialEq for gqlift_http_contract::binding::Shape
+pub struct gqlift_http_contract::binding::Binding<'a>
+pub gqlift_http_contract::binding::Binding::name: &'a str
+pub gqlift_http_contract::binding::Binding::source: gqlift_http_contract::Source
+pub gqlift_http_contract::binding::Binding::variable: &'a str
+impl<'a> core::clone::Clone for gqlift_http_contract::binding::Binding<'a>
+pub fn gqlift_http_contract::binding::Binding<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_http_contract::binding::Binding<'a>
+pub fn gqlift_http_contract::binding::Binding<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_http_contract::binding::Binding<'a>
+pub fn gqlift_http_contract::binding::resolve<'a>(&alloc::collections::btree::set::BTreeSet<&str>, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, gqlift_http_contract::binding::Shape)>, impl core::iter::traits::collect::IntoIterator<Item = gqlift_http_contract::binding::Binding<'a>>) -> core::result::Result<alloc::vec::Vec<gqlift_http_contract::binding::Binding<'a>>, gqlift_http_contract::binding::Error>
 #[non_exhaustive] pub enum gqlift_http_contract::Error
 pub gqlift_http_contract::Error::BodyRootConflict
 pub gqlift_http_contract::Error::BodylessResponseExamples
@@ -205,7 +245,6 @@ pub fn gqlift_http_contract::Response::clone(&self) -> Self
 impl core::fmt::Debug for gqlift_http_contract::Response
 pub fn gqlift_http_contract::Response::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn gqlift_http_contract::check_declared_method(core::option::Option<gqlift_http_contract::Method>, gqlift_http_contract::Method) -> core::result::Result<(), gqlift_http_contract::Error>
-pub fn gqlift_http_contract::infer_path_bindings<'a, 'b>(&alloc::collections::btree::set::BTreeSet<&str>, impl core::iter::traits::collect::IntoIterator<Item = &'a str>, impl core::iter::traits::collect::IntoIterator<Item = (&'b str, &'b str)>) -> alloc::vec::Vec<&'a str>
 pub fn gqlift_http_contract::placeholders(&str) -> core::result::Result<alloc::collections::btree::set::BTreeSet<&str>, gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_body_bindings(impl core::iter::traits::collect::IntoIterator<Item = gqlift_http_contract::Source>) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_branches(&[gqlift_http_contract::Branch]) -> core::result::Result<(), gqlift_http_contract::Error>

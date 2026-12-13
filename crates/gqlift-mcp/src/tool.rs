@@ -219,32 +219,17 @@ impl<O: OperationType> Tool<O> {
         if self.name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
-        let schema = if self.on_null.is_some() {
-            let projection = self
-                .projection
-                .as_ref()
-                .ok_or(gqlift_openapi::Error::OnNullRequiresNullableProjection)?;
-            OperationSchema::non_null_projection(projection)?
-        } else {
-            OperationSchema::with_projection(contract, self.projection.as_ref())?
-        };
-        let mut input_schema = schema.variables;
-        if let Some(root) = self.input_root {
-            // Retain definitions for recursive fields and nested input objects.
-            let mut flat = input_schema["$defs"][root.object_name()].clone();
-            flat["type"] = Value::from("object");
-            flat["$schema"] = input_schema["$schema"].take();
-            flat["$defs"] = input_schema["$defs"].take();
-            if let Some(description) = input_schema["properties"][root.name()].get("description") {
-                flat["description"] = description.clone();
-            }
-            input_schema = flat;
-        }
+        let schema = OperationSchema::for_tool(
+            contract,
+            self.projection.as_ref(),
+            self.input_root,
+            self.on_null.is_some(),
+        )?;
         let definition = ToolDefinition {
             name: self.name,
             title: self.title,
             description: self.description,
-            input_schema,
+            input_schema: schema.variables,
             output_schema: schema.data,
             annotations: self.annotations,
         };

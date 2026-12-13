@@ -6,7 +6,7 @@
 //!
 //! - [`Method`]: Supported fixed-endpoint HTTP methods (`GET`, `POST`, `PUT`,
 //!   `PATCH`, `DELETE`), their `OpenAPI` keys, and query/mutation allowance.
-//! - [`Source`]: Parameter binding locations (`path`, `query`, `body`).
+//! - [`binding::resolve`] infers and validates [`Source`] bindings for path, query and body inputs.
 //! - [`placeholders`]: Absolute route path-template grammar and `{name}`
 //!   extraction.
 //! - [`Response`] and [`ResponseBody`]: Declared HTTP status/body outcomes,
@@ -14,6 +14,8 @@
 //!   [`validate_response_policy`].
 //! - [`validate_headers`] and [`vary_fields`]: `OpenAPI` header-object and
 //!   `Vary` field-name validation.
+
+pub mod binding;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -243,22 +245,6 @@ pub fn placeholders(path: &str) -> Result<BTreeSet<&str>, Error> {
         }
     }
     Ok(names)
-}
-
-/// Find same-named variables for path placeholders that have no explicit binding.
-/// An explicit binding claims both its variable and its external name.
-pub fn infer_path_bindings<'a, 'b>(
-    placeholders: &BTreeSet<&str>,
-    variables: impl IntoIterator<Item = &'a str>,
-    bindings: impl IntoIterator<Item = (&'b str, &'b str)>,
-) -> Vec<&'a str> {
-    let (bound, names): (BTreeSet<_>, BTreeSet<_>) = bindings.into_iter().unzip();
-    variables
-        .into_iter()
-        .filter(|name| {
-            placeholders.contains(*name) && !bound.contains(*name) && !names.contains(*name)
-        })
-        .collect()
 }
 
 /// Check that every path placeholder has a binding and every path binding has a placeholder.

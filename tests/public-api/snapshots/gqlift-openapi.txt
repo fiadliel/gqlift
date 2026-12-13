@@ -265,6 +265,7 @@ pub struct gqlift_openapi::OperationSchema
 pub gqlift_openapi::OperationSchema::data: serde_json::value::Value
 pub gqlift_openapi::OperationSchema::variables: serde_json::value::Value
 impl gqlift_openapi::OperationSchema
+pub fn gqlift_openapi::OperationSchema::for_tool(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>, core::option::Option<gqlift_openapi::ObjectInput>, bool) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::OperationSchema::new(&'static gqlift::contract::Operation) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::OperationSchema::non_null_projection(&gqlift::contract::Projection) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::OperationSchema::with_projection(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>) -> core::result::Result<Self, gqlift_openapi::Error>

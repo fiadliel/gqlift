@@ -109,3 +109,4 @@ query FilterPeople($id: ID!, "Search criteria." $input: Filter!, $limit: Int! = 
 }
 
 query SearchByTitle($input: Lookup!) { people(lookup: $input) { id } }
+query PickPerson("How to find a person." $input: Choice!) { echoIds(ids: [], choice: $input) }

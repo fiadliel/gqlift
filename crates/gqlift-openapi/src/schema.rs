@@ -6,9 +6,11 @@ use std::{
 use gqlift::{contract, wiring::input};
 use serde_json::{Map, Value, json};
 
-use super::{Error, Projection, ScalarSchemas};
+use super::{Error, ObjectInput, Projection, ScalarSchemas};
 
 mod output;
+
+const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// Standalone schemas for variables and successful (optionally projected) data.
 /// Input schemas match generated `decode_endpoint`: arrays are required for lists,
@@ -80,7 +82,7 @@ impl OperationSchema {
         operation: &'static contract::Operation,
         projection: Option<&Projection>,
     ) -> Result<Self, Error> {
-        Self::with_components(operation, projection, false).map(|(schema, _)| schema)
+        Self::with_components(operation, projection, false, None).map(|(schema, _)| schema)
     }
 
     /// Generate the success schema when a null projection is handled separately.
@@ -88,17 +90,36 @@ impl OperationSchema {
     /// # Errors
     /// Rejects non-nullable projections and unsupported scalar schemas.
     pub fn non_null_projection(projection: &Projection) -> Result<Self, Error> {
-        if !matches!(projection.descriptor().ty, contract::Type::Nullable(_)) {
+        Self::for_tool(projection.operation(), Some(projection), None, true)
+    }
+
+    /// Describe a tool's argument object and successful result.
+    ///
+    /// Pass an input root to expose the fields of the only input object variable.
+    /// Construct the root from this operation’s variable descriptor.
+    /// Set `on_null` if a null projection produces a tool error instead of a result.
+    ///
+    /// # Errors
+    /// Rejects incompatible bindings, projections and invalid scalar schemas.
+    pub fn for_tool(
+        operation: &'static contract::Operation,
+        projection: Option<&Projection>,
+        input_root: Option<ObjectInput>,
+        on_null: bool,
+    ) -> Result<Self, Error> {
+        if on_null
+            && !projection.is_some_and(|p| matches!(p.descriptor().ty, contract::Type::Nullable(_)))
+        {
             return Err(Error::OnNullRequiresNullableProjection);
         }
-        Self::with_components(projection.operation(), Some(projection), true)
-            .map(|(schema, _)| schema)
+        Self::with_components(operation, projection, on_null, input_root).map(|(schema, _)| schema)
     }
 
     pub(crate) fn with_components(
         operation: &'static contract::Operation,
         projection: Option<&Projection>,
         strip_null: bool,
+        input_root: Option<ObjectInput>,
     ) -> Result<(Self, BTreeSet<String>), Error> {
         if projection.is_some_and(|projection| !std::ptr::eq(operation, projection.operation())) {
             return Err(Error::message(
@@ -111,7 +132,10 @@ impl OperationSchema {
             documentation: &operation.documentation,
             definitions: RefCell::default(),
         };
-        let mut variables = build_variables(operation, &mut generator)?;
+        let mut variables = match input_root {
+            Some(root) => generator.root_variables(operation, root)?,
+            None => build_variables(operation, &mut generator)?,
+        };
         let mut data = output::generate(
             &generator,
             operation.fields,
@@ -120,8 +144,13 @@ impl OperationSchema {
         )?;
         let definitions = generator.definitions.into_inner();
         let shared = definitions.keys().cloned().collect();
-        attach_definitions(&mut variables, &definitions, true)?;
-        attach_definitions(&mut data, &definitions, false)?;
+        attach_definitions(
+            &mut variables,
+            &definitions,
+            true,
+            input_root.map(ObjectInput::object_name),
+        )?;
+        attach_definitions(&mut data, &definitions, false, None)?;
         Ok((Self { variables, data }, shared))
     }
 }
@@ -150,11 +179,9 @@ fn build_variables(
         }
         properties.insert(variable.name.into(), schema);
     }
-    Ok(
-        json!({"$schema": "https://json-schema.org/draft/2020-12/schema",
+    Ok(json!({"$schema": DIALECT,
         "type": "object", "properties": properties, "required": required,
-        "additionalProperties": false}),
-    )
+        "additionalProperties": false}))
 }
 
 pub(crate) struct BranchComponents {
@@ -211,7 +238,7 @@ impl OperationSchema {
         } = output::generate_branches(&generator, field, &groups)?;
         let definitions = generator.definitions.into_inner();
         let shared: BTreeSet<String> = definitions.keys().cloned().collect();
-        attach_definitions(&mut variables, &definitions, true)?;
+        attach_definitions(&mut variables, &definitions, true, None)?;
         for (name, definition) in definitions {
             insert_definition(&mut output_defs, &name, definition)?;
         }
@@ -225,6 +252,47 @@ impl OperationSchema {
 }
 
 impl Generator<'_> {
+    fn root_variables(
+        &mut self,
+        operation: &contract::Operation,
+        root: ObjectInput,
+    ) -> Result<Value, Error> {
+        let [variable] = operation.variables else {
+            return Err(Error::message(
+                "Expected a single input object variable".into(),
+            ));
+        };
+        if !root.matches_variable(variable) {
+            return Err(Error::message(
+                "Input root does not match the operation".into(),
+            ));
+        }
+        self.input(variable.ty)?;
+        let mut schema = self
+            .definitions
+            .borrow()
+            .get(root.object_name())
+            .cloned()
+            .ok_or_else(|| {
+                Error::message(format!(
+                    "Missing input object definition: {}",
+                    root.object_name()
+                ))
+            })?;
+        schema["$schema"] = json!(DIALECT);
+        // A one-of object otherwise declares its type only in the alternatives.
+        schema["type"] = json!("object");
+        if let Some(doc) = self
+            .documentation
+            .variables
+            .iter()
+            .find(|doc| doc.name == variable.name)
+        {
+            annotate_member(&mut schema, doc);
+        }
+        Ok(schema)
+    }
+
     fn scalar(&self, name: &str, output: bool) -> Result<Value, Error> {
         Ok(match name {
             // Endpoint ID inputs and outputs both use JSON strings.
@@ -414,6 +482,7 @@ fn attach_definitions(
     schema: &mut Value,
     shared: &Map<String, Value>,
     keep_empty: bool,
+    root: Option<&str>,
 ) -> Result<(), Error> {
     let mut available = shared.clone();
     if let Some(Value::Object(definitions)) = schema
@@ -438,6 +507,8 @@ fn attach_definitions(
         names
     };
     let mut pending = references(schema);
+    // Keep the named root available to clients, including recursive references.
+    pending.extend(root.map(str::to_owned));
     let mut reachable = Map::new();
     while let Some(name) = pending.pop() {
         if reachable.contains_key(&name) {

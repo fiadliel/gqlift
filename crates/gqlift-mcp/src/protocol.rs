@@ -314,7 +314,7 @@ fn format_execution_error(
     match error {
         ExecutionError::Input { source } => {
             payload.extend_from_slice(br#"{"error":"invalid_input","errors":["#);
-            let (message,path) = match root {
+            let (message, path) = match root {
                 Some(root) => root.argument_diagnostic(source),
                 None => (gqlift_openapi::argument_message(source, variables), source.path()),
             };
@@ -343,10 +343,10 @@ fn format_execution_error(
         _ => payload.extend_from_slice(br#"{"error":"internal_error","errors":[{"message":"Tool execution failed.","extensions":{"code":"internal_error"}}"#),
     }
     payload.extend_from_slice(b"]}");
-    tool_error(String::from_utf8(payload).expect("public error JSON is UTF-8"))
+    tool_error(std::str::from_utf8(&payload).expect("public error JSON is UTF-8"))
 }
 
-fn tool_error(text: String) -> Value {
+fn tool_error(text: &str) -> Value {
     json!({
         "resultType": "complete",
         "content": [{
@@ -539,7 +539,7 @@ where
             ),
             CallError::NotFound { message } => {
                 let payload = json!({"error":"not_found","errors":[{"message":message,"extensions":{"code":"not_found"}}]});
-                tool_value(id, tool_error(payload.to_string()), context.options.budget)
+                tool_value(id, tool_error(&payload.to_string()), context.options.budget)
             }
             CallError::Execution { source } => {
                 tool_value(id, format_execution_error(&source, server.inputs(&name)), context.options.budget)

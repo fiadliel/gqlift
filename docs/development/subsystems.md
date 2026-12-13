@@ -235,6 +235,17 @@ per-request options and resolver span budgets for all enabled backends.
 
 ### Fixed-operation REST endpoints and OpenAPI 3.1/3.2
 
+Both `gqlift-build` and `gqlift-openapi` translate variable types to
+[`binding::Shape`](../../crates/gqlift-http-contract/src/binding.rs).
+`binding::resolve` applies explicit bindings, infers path parameters and
+assigns remaining variables to body properties in declaration order. The
+runtime then checks custom scalar text codecs, which require application code.
+
+MCP tool registration uses `OperationSchema::for_tool` to generate both
+schemas from the operation contract. For flat arguments, the same
+`ObjectInput` guides schema generation, decoding and error paths.
+Both registration methods share the registry insertion logic.
+
 Fixed subscriptions use `contract::Subscribe` to bind strict HTTP inputs and run
 the existing subscription lifecycle with direct per-event endpoint encoding.
 `SubscriptionEvent::Ready` follows source establishment, before source polling;

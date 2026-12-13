@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Adapter authors can use `gqlift_http_contract::binding::resolve` in place of
+  `infer_path_bindings`. It validates explicit and inferred bindings and returns
+  every variable in declaration order. `OperationSchema::for_tool` generates
+  flat or wrapped argument schemas alongside the projected result.
+
 - MCP tools with one input-object variable can use `.input_root("input")?`
   to accept flat arguments. REST `body_root` reports unexpected wrapper fields
   before missing required fields.

@@ -169,19 +169,6 @@ impl<A, C, L> McpServer<A, C, L> {
             })
         }
 
-        let crate::tool::ToolParts {
-            definition,
-            projection,
-            on_null,
-            input_root,
-        } = tool.into_parts()?;
-        if self.tools.contains_key(&definition.name) {
-            return Err(Error::DuplicateTool {
-                name: definition.name,
-            });
-        }
-
-        let name = definition.name.clone();
         #[cfg(feature = "operation-directives")]
         // A capture-free closure can live in the registry even when the
         // API and resources passed to it contain request-scoped references.
@@ -190,19 +177,7 @@ impl<A, C, L> McpServer<A, C, L> {
         });
         #[cfg(not(feature = "operation-directives"))]
         let call = run::<A, C, L, O>;
-        self.tools.insert(
-            name,
-            RegisteredTool {
-                definition,
-                input_root,
-                index: ArgumentIndex::new(O::CONTRACT.variables),
-                variables: O::CONTRACT.variables,
-                on_null,
-                projection,
-                call,
-            },
-        );
-        Ok(self)
+        self.insert(tool, call)
     }
 
     /// Register a tool with a context factory receiving its coerced operation directives.
@@ -231,17 +206,6 @@ impl<A, C, L> McpServer<A, C, L> {
             + Sync
             + 'static,
     {
-        let crate::tool::ToolParts {
-            definition,
-            projection,
-            on_null,
-            input_root,
-        } = tool.into_parts()?;
-        if self.tools.contains_key(&definition.name) {
-            return Err(Error::DuplicateTool {
-                name: definition.name,
-            });
-        }
         let context = std::sync::Arc::new(context);
         let call: ErasedCallFn<A, C, L> = Box::new(move |projection, api, base, arguments| {
             let context = std::sync::Arc::clone(&context);
@@ -265,18 +229,36 @@ impl<A, C, L> McpServer<A, C, L> {
                 })
             })
         });
-        self.tools.insert(
-            definition.name.clone(),
-            RegisteredTool {
-                definition,
-                input_root,
-                index: ArgumentIndex::new(O::CONTRACT.variables),
-                variables: O::CONTRACT.variables,
-                on_null,
-                projection,
-                call,
-            },
-        );
+        self.insert(tool, call)
+    }
+
+    fn insert<O: gqlift::contract::OperationType>(
+        &mut self,
+        tool: Tool<O>,
+        call: ErasedCallFn<A, C, L>,
+    ) -> Result<&mut Self, Error> {
+        let crate::tool::ToolParts {
+            definition,
+            projection,
+            on_null,
+            input_root,
+        } = tool.into_parts()?;
+        let std::collections::btree_map::Entry::Vacant(slot) =
+            self.tools.entry(definition.name.clone())
+        else {
+            return Err(Error::DuplicateTool {
+                name: definition.name,
+            });
+        };
+        slot.insert(RegisteredTool {
+            definition,
+            input_root,
+            index: ArgumentIndex::new(O::CONTRACT.variables),
+            variables: O::CONTRACT.variables,
+            on_null,
+            projection,
+            call,
+        });
         Ok(self)
     }
 

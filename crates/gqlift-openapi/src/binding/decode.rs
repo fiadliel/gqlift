@@ -57,7 +57,7 @@ impl<'a> Slot<'a> {
                 if parameter.source == Source::Query
                     && matches!(non_null(parameter.variable.ty), Type::List(_)) =>
             {
-                *self = Self::List(vec![*first, value])
+                *self = Self::List(vec![*first, value]);
             }
             Self::One(_) => *self = Self::Duplicate,
             Self::List(items) => items.push(value),
@@ -303,6 +303,10 @@ impl ObjectInput {
             variable,
             object: object(),
         })
+    }
+
+    pub(crate) fn matches_variable(self, variable: &Variable) -> bool {
+        std::ptr::eq(self.variable, variable)
     }
 
     /// The GraphQL variable name without the dollar sign.

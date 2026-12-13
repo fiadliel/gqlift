@@ -395,6 +395,7 @@ impl Document {
                 operation,
                 binding.projection.as_ref(),
                 binding.on_null.is_some(),
+                None,
             )?;
             let mut data = schema.data;
             let defs = data

@@ -18,7 +18,9 @@ pub use gqlift_http_contract::{
     Error as ContractError, Method, OperationKind, Response, ResponseBody, Source, StreamFormat,
 };
 use gqlift_http_contract::{
-    HeaderLocation, placeholders, validate_headers, validate_method as validate_http_method,
+    HeaderLocation,
+    binding::{self, Shape},
+    placeholders, validate_headers, validate_method as validate_http_method,
     validate_response_policy, validate_responses,
 };
 
@@ -165,16 +167,8 @@ pub(crate) fn validate(
         if !names.insert((&endpoint.operation, &endpoint.name)) {
             return Err(wrap(EndpointErrorKind::DuplicateConstructorName));
         }
-        let path_placeholders = placeholders(&endpoint.path).map_err(contract)?;
-        let bindings = resolve_bindings(operation, &endpoint.bindings, &path_placeholders);
-        validate_bindings(schema, operation, &bindings, &path_placeholders).map_err(wrap)?;
-        validate_method(operation, endpoint.method, &bindings).map_err(contract)?;
+        let kind = validate_inputs(schema, operation, endpoint).map_err(wrap)?;
         validate_responses(&endpoint.responses).map_err(contract)?;
-        let kind = match operation.operation_type {
-            OperationType::Query => OperationKind::Query,
-            OperationType::Mutation => OperationKind::Mutation,
-            OperationType::Subscription => OperationKind::Subscription,
-        };
         gqlift_http_contract::validate_streaming(
             kind,
             &endpoint.responses,
@@ -239,33 +233,6 @@ pub(crate) fn validate(
         validate_locations(schema, document, operation, endpoint)?;
     }
     Ok(())
-}
-
-fn resolve_bindings(
-    operation: &apollo_compiler::executable::Operation,
-    bindings: &[Binding],
-    placeholders: &BTreeSet<&str>,
-) -> Vec<Binding> {
-    let inferred = gqlift_http_contract::infer_path_bindings(
-        placeholders,
-        operation
-            .variables
-            .iter()
-            .map(|variable| variable.name.as_str()),
-        bindings.iter().map(|binding| {
-            let name = if binding.source == Source::BodyRoot {
-                ""
-            } else {
-                binding.name.as_str()
-            };
-            (binding.variable.as_str(), name)
-        }),
-    );
-    bindings
-        .iter()
-        .cloned()
-        .chain(inferred.into_iter().map(Binding::path))
-        .collect()
 }
 
 fn validate_locations(
@@ -371,109 +338,82 @@ fn validate_locations(
     Ok(())
 }
 
-fn validate_method(
+fn validate_inputs(
+    schema: &Schema,
     operation: &apollo_compiler::executable::Operation,
-    method: Method,
-    bindings: &[Binding],
-) -> Result<(), ContractError> {
+    endpoint: &Endpoint,
+) -> Result<OperationKind, EndpointErrorKind> {
+    let path_placeholders =
+        placeholders(&endpoint.path).map_err(|source| EndpointErrorKind::Contract { source })?;
+    let bindings = binding::resolve(
+        &path_placeholders,
+        operation
+            .variables
+            .iter()
+            .map(|v| (v.name.as_str(), input_shape(schema, &v.ty))),
+        endpoint.bindings.iter().map(|b| binding::Binding {
+            variable: &b.variable,
+            name: &b.name,
+            source: b.source,
+        }),
+    )
+    .map_err(|error| binding_error(operation, error))?;
     let kind = match operation.operation_type {
         OperationType::Query => OperationKind::Query,
         OperationType::Mutation => OperationKind::Mutation,
         OperationType::Subscription => OperationKind::Subscription,
     };
-    let has_body = operation.variables.iter().any(|variable| {
-        bindings
-            .iter()
-            .find(|binding| binding.variable == variable.name.as_str())
-            .is_none_or(|binding| matches!(binding.source, Source::Body | Source::BodyRoot))
-    });
+    let has_body = bindings
+        .iter()
+        .any(|b| matches!(b.source, Source::Body | Source::BodyRoot));
     if kind == OperationKind::Subscription {
-        gqlift_http_contract::validate_subscription_method(method, has_body)
+        gqlift_http_contract::validate_subscription_method(endpoint.method, has_body)
     } else {
-        validate_http_method(method, kind, has_body)
+        validate_http_method(endpoint.method, kind, has_body)
     }
+    .map_err(|source| EndpointErrorKind::Contract { source })?;
+    Ok(kind)
 }
 
-fn validate_bindings(
-    schema: &Schema,
+fn binding_error(
     operation: &apollo_compiler::executable::Operation,
-    bindings: &[Binding],
-    placeholders: &BTreeSet<&str>,
-) -> Result<(), EndpointErrorKind> {
-    let mut bound = BTreeSet::new();
-    for binding in bindings {
-        let variable = operation
-            .variables
-            .iter()
-            .find(|variable| variable.name.as_str() == binding.variable)
-            .ok_or_else(|| EndpointErrorKind::UnknownVariable {
-                variable: binding.variable.clone(),
-            })?;
-        if !bound.insert(binding.variable.as_str()) {
-            return Err(EndpointErrorKind::DuplicateVariableBinding {
-                variable: binding.variable.clone(),
-            });
+    error: binding::Error,
+) -> EndpointErrorKind {
+    match error {
+        binding::Error::UnknownVariable(variable) => {
+            EndpointErrorKind::UnknownVariable { variable }
         }
-        if binding.source != Source::BodyRoot && binding.name.is_empty() {
-            return Err(EndpointErrorKind::EmptyBindingName {
-                variable: binding.variable.clone(),
-            });
+        binding::Error::DuplicateDeclaration(variable)
+        | binding::Error::DuplicateVariable(variable) => {
+            EndpointErrorKind::DuplicateVariableBinding { variable }
         }
-        if !valid_type(schema, &variable.ty, binding.source) {
-            return Err(EndpointErrorKind::InvalidBindingType {
-                variable: binding.variable.clone(),
+        binding::Error::EmptyName(variable) => EndpointErrorKind::EmptyBindingName { variable },
+        binding::Error::InvalidType(index, binding_source) => {
+            let variable = &operation.variables[index];
+            EndpointErrorKind::InvalidBindingType {
+                variable: variable.name.to_string(),
                 ty: variable.ty.to_string(),
-                binding_source: binding.source,
-            });
+                binding_source,
+            }
         }
+        binding::Error::DuplicateName(location, name) => {
+            EndpointErrorKind::DuplicateExternalBinding { location, name }
+        }
+        binding::Error::Contract(source) => EndpointErrorKind::Contract { source },
     }
-    let mut external = BTreeSet::new();
-    let mut paths = BTreeSet::new();
-    // Include implicit body properties, not only the explicit bindings.
-    let resolved = operation.variables.iter().map(|variable| {
-        let binding = bindings
-            .iter()
-            .find(|binding| binding.variable == variable.name.as_str());
-        binding.map_or((Source::Body, variable.name.as_str()), |binding| {
-            (binding.source, binding.name.as_str())
-        })
-    });
-    gqlift_http_contract::validate_body_bindings(resolved.clone().map(|(source, _)| source))
-        .map_err(|source| EndpointErrorKind::Contract { source })?;
-    for (source, name) in resolved {
-        if source == Source::Path {
-            paths.insert(name);
-        }
-        let location = source.location();
-        if !external.insert((location, name)) {
-            return Err(EndpointErrorKind::DuplicateExternalBinding {
-                location,
-                name: name.to_owned(),
-            });
-        }
-    }
-    gqlift_http_contract::validate_path_bindings(placeholders, paths)
-        .map_err(|source| EndpointErrorKind::Contract { source })
 }
 
-fn valid_type(schema: &Schema, ty: &Type, source: Source) -> bool {
-    let leaf = |ty: &Type| match ty {
-        Type::Named(name) | Type::NonNullNamed(name) => matches!(
-            schema.types.get(name),
-            Some(ExtendedType::Scalar(_) | ExtendedType::Enum(_))
-        ),
-        _ => false,
+fn input_shape(schema: &Schema, ty: &Type) -> Shape {
+    let object = |name: &apollo_compiler::Name| {
+        matches!(schema.types.get(name), Some(ExtendedType::InputObject(_)))
     };
-    match source {
-        Source::Body | Source::QueryJson => true,
-        Source::BodyRoot => matches!(ty, Type::Named(name) | Type::NonNullNamed(name)
-            if matches!(schema.types.get(name), Some(ExtendedType::InputObject(_)))),
-        Source::Path => matches!(ty, Type::NonNullNamed(_)) && leaf(ty),
-        Source::Query => match ty {
-            Type::List(item) | Type::NonNullList(item) => {
-                matches!(item.as_ref(), Type::NonNullNamed(_)) && leaf(item)
-            }
-            ty => leaf(ty),
+    match ty {
+        Type::Named(name) | Type::NonNullNamed(name) if object(name) => Shape::Object,
+        Type::Named(_) => Shape::NullableLeaf,
+        Type::NonNullNamed(_) => Shape::Leaf,
+        Type::List(item) | Type::NonNullList(item) => match item.as_ref() {
+            Type::NonNullNamed(name) if !object(name) => Shape::LeafList,
+            _ => Shape::OtherList,
         },
     }
 }

@@ -35,7 +35,7 @@ behavior promised by its chosen HTTP method.
 | API | Use |
 | --- | --- |
 | `Method`, `OperationKind`, `Source` | Describe the operation's method, kind, and input locations. |
-| `placeholders`, `infer_path_bindings`, `validate_path_bindings` | Parse route templates and check their variable bindings. |
+| `placeholders`, `binding::resolve` | Parse route templates, infer path and body bindings, and check names and input shapes. |
 | `Response`, `ResponseBody`, `StreamFormat` | Declare JSON, empty, or streaming outcomes. |
 | `validate_responses`, `validate_response_policy` | Check statuses, headers, and response alternatives. |
 | `validate_headers`, `vary_fields` | Validate response header declarations and `Vary`. |
