@@ -460,10 +460,12 @@ impl Emitter<'_, '_> {
             .is_some_and(|field| subscriptions::shared_models(schema, &field.output().ty()))
             .then(|| quote!(let event = event.map(__gqlift_prepare_value::<A>);));
         let input_argument = self.has_inputs().then(|| quote!(inputs,));
-        let driver = if self.serial() {
-            quote!(::gqlift::wiring::drive_mutation)
+        let work = quote!(__gqlift_work::<A>(api, context, budget, #input_argument #event_argument storage));
+        // Serial mutations admit each root separately, before its side effects.
+        let work = if self.serial() {
+            work
         } else {
-            quote!(::gqlift::wiring::drive_query)
+            quote!(::gqlift::execution::optional_query(budget, #work))
         };
         quote! {
             /// Execute with caller-owned model storage and explicit request context.
@@ -476,9 +478,9 @@ impl Emitter<'_, '_> {
             ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + Send + 'a
             where A::Request: 'a, A::Loaders: 'a {
                 #prepare_event
-                #driver(context, move |context, budget| {
-                    __gqlift_work::<A>(api, context, budget, #input_argument #event_argument storage)
-                })
+                let context = context.into_resolver_context();
+                let budget = context.options.budget;
+                ::gqlift::wiring::drive_operation(context, move || #work)
             }
         }
     }

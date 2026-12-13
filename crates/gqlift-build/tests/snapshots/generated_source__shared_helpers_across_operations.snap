@@ -2033,11 +2033,14 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             A::Request: 'a,
             A::Loaders: 'a,
         {
-            ::gqlift::wiring::drive_query(
+            let context = context.into_resolver_context();
+            let budget = context.options.budget;
+            ::gqlift::wiring::drive_operation(
                 context,
-                move |context, budget| {
-                    __gqlift_work::<A>(api, context, budget, storage)
-                },
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
             )
         }
         /// Bind variables, execute, and return an owned encoded response.
@@ -2893,11 +2896,14 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             A::Request: 'a,
             A::Loaders: 'a,
         {
-            ::gqlift::wiring::drive_query(
+            let context = context.into_resolver_context();
+            let budget = context.options.budget;
+            ::gqlift::wiring::drive_operation(
                 context,
-                move |context, budget| {
-                    __gqlift_work::<A>(api, context, budget, storage)
-                },
+                move || ::gqlift::execution::optional_query(
+                    budget,
+                    __gqlift_work::<A>(api, context, budget, storage),
+                ),
             )
         }
         /// Bind variables, execute, and return an owned encoded response.
