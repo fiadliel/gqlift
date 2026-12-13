@@ -35,7 +35,7 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
-| `getting_started` | Both greeting CLIs run and the HTTP quickstart returns the documented fields. |
+| `getting_started` | Greeting CLIs, HTTP responses, query and execution limits, and HTTP routing alongside WebSockets. |
 | `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
 | `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |

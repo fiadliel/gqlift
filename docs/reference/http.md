@@ -128,7 +128,7 @@ Disclosure is independent of `.introspection(false)` and
 `Schema::allow_introspection`.
 
 When using the interpreter directly, call
-`Schema::with_error_disclosure(ErrorDisclosure::Detailed)` on the
+`Interpreter::with_error_disclosure(ErrorDisclosure::Detailed)` on the
 `gqlift::interpreter::Interpreter` instance. Full local diagnostic reports remain
 available for server-side reporting in both modes.
 

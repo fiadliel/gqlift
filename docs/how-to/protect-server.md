@@ -1,107 +1,100 @@
 # Set query limits, execution budgets, and timeouts
 
-Bound query preparation, execution work, and request time on your HTTP server.
-These controls cover different stages, so configure each one you need.
+Limit how much work your server does to prepare and run each GraphQL request.
+Start with the greeting API from [Serve your API over HTTP](../tutorials/serve-graphql.md).
+Make the following changes in `src/main.rs`.
 
-## Prerequisites
+## 1. Choose a query limit
 
-You have an Axum server using `gqlift-server` and `gqlift-axum` (see
-[Serve your API over HTTP](../tutorials/serve-graphql.md)).
+The greeting API accepts runtime documents. Keep `.runtime_documents(true)`
+and set `.limits(...)` on the resolver. The example below allows two top-level
+fields per operation so you can test it with the greeting API.
+Choose a limit that fits your clients' queries.
 
-## 1. Bound runtime query preparation
+Exact registered documents bypass these limits. If your server accepts only
+registered operations, omit both calls.
 
-If your server accepts runtime GraphQL documents, configure
-`gqlift::interpreter::Limits` on `Resolver::builder()`:
+## 2. Set execution budgets, timeouts, and cache policy
 
+By default, each route uses a 30-second timeout and `ExecutionLimits::default()`.
+Axum's default request body limit is 2 MiB.
+
+Add this function outside `main` to set a 10-second timeout, cap execution work
+and request size, and restrict caching to private caches. Keep the settings in
+one `RouteOptions` value. A second extension of the same type replaces the
+entire configuration.
+
+<!-- snippet: protected-router -->
 ```rust
-# use hello_api::schema;
-let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
-    .limits(
-        gqlift::interpreter::Limits::builder()
-            .max_depth(32)
-            .max_selections(2_000)
-            .max_plan_selections(4_000)
-            .build(),
-    )
-    .build()?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn protected_router() -> Result<axum::Router, snafu::Whatever> {
+    use std::time::Duration;
+
+    use gqlift::execution::ExecutionLimits;
+    use gqlift_axum::RouteOptions;
+    use gqlift_server::Resolver;
+    use hello_api::{Api, schema};
+    use snafu::ResultExt;
+
+    let resolver = Resolver::<schema::Definition>::builder()
+        .runtime_documents(true)
+        .limits(
+            gqlift::interpreter::Limits::builder()
+                .max_depth(32)
+                .max_root_fields(2)
+                .max_selections(2_000)
+                .max_plan_selections(4_000)
+                .build(),
+        )
+        .build()
+        .whatever_context("Could not initialize the GraphQL resolver")?;
+
+    let options = RouteOptions::builder()
+        .timeout(Duration::from_secs(10))
+        .limits(
+            ExecutionLimits::builder()
+                .max_resolver_calls(1_000)
+                .max_list_items(10_000)
+                .max_response_bytes(4 * 1024 * 1024)
+                .build(),
+        )
+        .cache_policy(gqlift::CachePolicy::PrivateOnly)
+        .build();
+
+    Ok(gqlift_axum::router(Api, resolver)
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+        .layer(axum::Extension(options)))
+}
 ```
 
-Exceeding any preparation limit returns HTTP 422 with `query_limit` before any
-resolver runs. Exact registered documents bypass preparation limits.
+In `main`, replace the resolver and router declarations with
+`let router = protected_router()?;`. Keep the listener and shutdown code.
+Remove the top-level imports from `gqlift_server` and `hello_api`.
 
-## 2. Customize execution budgets and timeouts on routes
+This example uses the default redacted validation messages. For the scope of
+each budget and timeout, including subscription events, see
+[Execution budgets and timeouts](../reference/http.md#execution-budgets-and-timeouts).
 
-Every `gqlift-axum` route enforces `RouteOptions::default()` automatically
-(a 30-second timeout and `ExecutionLimits::default()`). Attach one
-`axum::Extension<gqlift_axum::RouteOptions>` to override those defaults (or
-`RouteOptions::without_limits_and_timeout()` to disable them):
+## 3. Check the limits
 
-```rust,no_run
-use std::time::Duration;
-use gqlift::execution::ExecutionLimits;
-use gqlift_axum::RouteOptions;
+From `hello-api`, run `cargo run -p hello-api` and leave the server running.
+In another terminal, request three greetings in one operation.
 
-# async fn graphql() {}
-let options = RouteOptions::builder()
-    .timeout(Duration::from_secs(10))
-    .limits(
-        ExecutionLimits::builder()
-            .max_resolver_calls(1_000)
-            .max_list_items(10_000)
-            .max_response_bytes(4 * 1024 * 1024)
-            .build(),
-    )
-    .build();
-
-let router: axum::Router = axum::Router::new().route(
-    "/graphql",
-    axum::routing::post(graphql)
-        .get(graphql)
-        .layer(axum::Extension(options)),
-);
+<!-- snippet: limit-check -->
+```sh
+curl -i http://127.0.0.1:3000/graphql \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/graphql-response+json' \
+  --data '{"query":"{ a: greeting(name: \"Ada\") b: greeting(name: \"Grace\") c: greeting(name: \"Lin\") }"}'
 ```
 
-Keep using `request.execute(...)` in the handler:
+Expect HTTP `422` with `errors[0].extensions.code` set to `query_limit`.
+The server rejects the query before any resolver runs.
 
-| Transport | Budget and timeout scope |
-| --- | --- |
-| JSON and fixed endpoints | One budget per request; the timeout starts after extraction. |
-| SSE and WebSockets | One budget per query or mutation; fresh budgets per subscription event. Timeouts bound setup and event execution. |
-
-A subscription budget error leaves the source open; a setup or event timeout
-terminates it. Idle waits and total stream lifetime need shutdown handling.
-JSON timeouts return HTTP `504`, code `execution_timeout`, and `no-store`.
-
-To inspect admitted counts after execution (`budget.stats()`), construct an
-`ExecutionBudget` yourself and pass `context.with_budget(&budget)` to `request.execute(...)`.
-
-## 3. Bound HTTP request bodies and cache scope
-
-Add Axum's `DefaultBodyLimit` (default is 2 MiB) and, when serving `GET`
-queries, set a route-wide cache floor on `RouteOptions`:
-
-```rust,no_run
-use axum::{Extension, Router, extract::DefaultBodyLimit, routing::post};
-use gqlift::CachePolicy;
-use gqlift_axum::RouteOptions;
-
-# async fn graphql() {}
-let options = RouteOptions::builder()
-    .cache_policy(CachePolicy::PrivateOnly)
-    .build();
-
-let router: Router = Router::new()
-    .route("/graphql", post(graphql).get(graphql))
-    .layer(DefaultBodyLimit::max(64 * 1024))
-    .layer(Extension(options));
-```
-
-## Check the limits
-
-Send a runtime query deeper than the configured maximum. Expect HTTP `422`
-with `query_limit` before any resolver runs. Then use an execution limit small
-enough for a known query to exceed and check for `execution_limit`.
+To check the execution budget, temporarily set `.max_resolver_calls(1)` and
+restart the server. Remove the third field from the query and send it again.
+The two fields pass preparation, but the second call exceeds the budget.
+Expect HTTP `294` with `execution_limit` for the requested response format.
+Restore the original limit after the check.
 
 Timeouts cancel pending async work. They can't preempt synchronous work or
 roll back writes that already completed.

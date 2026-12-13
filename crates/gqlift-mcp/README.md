@@ -74,8 +74,10 @@ From `hello-api`, run `cargo run --example tool`. It prints:
 `Tool<greet::Op>` derives its schema from the compiled `Greet` operation.
 `.project("greeting")` selects the root field as the tool result; omit it to
 return the selected data object. Register tools once at startup, share the
-`McpServer`, and create request data and loaders for each call. The final `None`
-means this direct call has no explicit execution budget.
+`McpServer`, and create request data and loaders for each call.
+
+`ResolverContext::empty()` gives this direct call no execution budget. To set
+one, pass `context.with_budget(&budget)` as the last argument to `call_tool`.
 
 Queries are marked read-only by default. Mutation tools can declare descriptive
 hints such as `.destructive(false)` or `.idempotent(true)`; your implementation

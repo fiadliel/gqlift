@@ -20,8 +20,8 @@ an empty context per request, and requires the generated schema's `Request` and
 or serve it directly. Route layers, including `Extension<RouteOptions>` and
 `DefaultBodyLimit`, apply as usual. SSE and WebSockets use separate routes.
 
-Use `gqlift_axum::router_with_context(api, resolver, Api::context)` for the
-same routes with a per-request context. The factory takes `&Api` and `&http::request::Parts` and returns
+Use `gqlift_axum::router_with_context` for the same routes with a per-request
+context. The factory takes `&Api` and `&http::request::Parts` and returns
 an owned `ResolverContext<Request, Loaders>`. It runs once after request
 extraction and before the execution timeout starts. The
 [domain models tutorial](../tutorials/domain-models.md#4-update-the-execution-entry-points)

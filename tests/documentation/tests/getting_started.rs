@@ -181,3 +181,72 @@ mod typed_static_cli {
         );
     }
 }
+
+mod server_guides {
+    use axum::{
+        Router,
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    include!(concat!(env!("OUT_DIR"), "/protected-router.rs"));
+    include!(concat!(env!("OUT_DIR"), "/websocket-handler.rs"));
+
+    mod one_call {
+        include!(concat!(env!("OUT_DIR"), "/one-call-router.rs"));
+
+        pub(super) fn router() -> axum::Router {
+            protected_router().unwrap()
+        }
+    }
+
+    async fn post(router: Router, payload: &str, status: StatusCode) -> Value {
+        let request = Request::post("/graphql")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/graphql-response+json")
+            .body(Body::from(payload.to_owned()))
+            .unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn preparation_and_execution_limits_apply_at_different_stages() {
+        let payload = include_str!(concat!(env!("OUT_DIR"), "/limit-check.json"));
+        let router = protected_router().unwrap();
+        let error = post(router.clone(), payload, StatusCode::UNPROCESSABLE_ENTITY).await;
+        assert_eq!(error["errors"][0]["extensions"]["code"], "query_limit");
+
+        let pair = r#"{"query":"{ a: greeting(name: \"Ada\") b: greeting(name: \"Grace\") }"}"#;
+        assert_eq!(
+            post(router, pair, StatusCode::OK).await,
+            json!({"data":{"a":"Hello, Ada!","b":"Hello, Grace!"}})
+        );
+        let field_error = StatusCode::from_u16(294).unwrap();
+        let error = post(one_call::router(), pair, field_error).await;
+        assert_eq!(error["errors"][0]["extensions"]["code"], "execution_limit");
+    }
+
+    #[tokio::test]
+    async fn websocket_router_keeps_http_and_requires_an_upgrade() {
+        let resolver = gqlift_server::Resolver::<hello_api::schema::Definition>::builder()
+            .runtime_documents(true)
+            .build()
+            .unwrap();
+        let router = routes(hello_api::Api, resolver);
+        let payload = r#"{"query":"{ greeting(name: \"Ada\") }"}"#;
+        assert_eq!(
+            post(router.clone(), payload, StatusCode::OK).await,
+            json!({"data":{"greeting":"Hello, Ada!"}})
+        );
+        let request = Request::get("/graphql/ws").body(Body::empty()).unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+}

@@ -429,9 +429,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (compiled, "static-main"),
         (compiled, "typed-static-main"),
         (http, "server-main"),
+        ("../../docs/how-to/serve-websockets.md", "websocket-handler"),
     ] {
         gqlift_build::write_if_changed(out.join(format!("{name}.rs")), snippet(page, name))?;
     }
+    let protection = "../../docs/how-to/protect-server.md";
+    let router = snippet(protection, "protected-router");
+    gqlift_build::write_if_changed(out.join("protected-router.rs"), &router)?;
+    gqlift_build::write_if_changed(
+        out.join("one-call-router.rs"),
+        replace_once(
+            &router,
+            ".max_resolver_calls(1_000)",
+            ".max_resolver_calls(1)",
+        ),
+    )?;
+    let curl = snippet(protection, "limit-check");
+    let (_, payload) = curl.split_once("--data '").expect("curl payload");
+    gqlift_build::write_if_changed(
+        out.join("limit-check.json"),
+        payload
+            .trim_end()
+            .strip_suffix('\'')
+            .expect("closing quote"),
+    )?;
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
         .schema(&schema)

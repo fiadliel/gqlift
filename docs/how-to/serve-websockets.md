@@ -6,7 +6,7 @@ mutations, and subscriptions over one connection.
 ## Before you begin
 
 Start with the greeting API from [Serve your API over HTTP](../tutorials/serve-graphql.md).
-The snippets use that lesson's `Api`, `schema`, and `Application` types, with
+The example uses that lesson's `Api` and `schema`, with
 `()` for request state and loaders. If you already have your own application,
 adapt the resource callback to your types.
 
@@ -26,10 +26,10 @@ gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main",
 
 ## 2. Add the handler and route
 
-In `src/main.rs`, add the following handler and route builder. Reuse your
-existing `Application` definition if it already contains the shared API and
-resolver fields shown below. Replace `hello_api` with your application's crate
-name.
+In `src/main.rs`, replace `let router = gqlift_axum::router(Api, resolver);`
+with `let router = routes(Api, resolver);`. Keep the resolver, listener, and
+shutdown code. Add the function below after `main`. It shares the same API and
+resolver across both routes.
 
 This example serves a public API. Its initialization callback accepts the
 connection without creating an identity. If your API requires authentication,
@@ -37,41 +37,60 @@ apply the changes in the next section before exposing the route.
 
 <!-- snippet: websocket-handler -->
 ```rust,no_run
-use std::sync::Arc;
+fn routes(
+    api: hello_api::Api,
+    resolver: gqlift_server::Resolver<hello_api::schema::Definition>,
+) -> axum::Router {
+    use std::sync::Arc;
 
-use axum::{Router, extract::State, response::Response, routing::any};
-use gqlift_axum::GraphqlWebSocket;
-use gqlift_server::Resolver;
-use hello_api::{Api, schema};
+    use axum::{
+        extract::State,
+        response::Response,
+        routing::{any, get},
+    };
+    use gqlift_axum::{GraphqlRequest, GraphqlResponse, GraphqlWebSocket};
+    use gqlift_server::Resolver;
+    use hello_api::{Api, schema};
 
-#[derive(Clone)]
-struct Application {
-    api: Arc<Api>,
-    resolver: Arc<Resolver<schema::Definition>>,
-}
+    #[derive(Clone)]
+    struct Application {
+        api: Arc<Api>,
+        resolver: Arc<Resolver<schema::Definition>>,
+    }
 
-async fn graphql_ws(
-    State(app): State<Application>,
-    request: GraphqlWebSocket,
-) -> Response {
-    request.execute(
-        app.resolver,
-        app.api,
-        |_parameters| async { Ok(()) },
-        |(), _operation| async { Ok(((), ())) },
-    )
-}
+    async fn graphql(
+        State(app): State<Application>,
+        request: GraphqlRequest,
+    ) -> GraphqlResponse {
+        let context = gqlift::ResolverContext::empty();
+        request.execute(&app.resolver, app.api.as_ref(), &context).await
+    }
 
-fn websocket_routes(app: Application) -> Router {
-    Router::new()
+    async fn graphql_ws(
+        State(app): State<Application>,
+        request: GraphqlWebSocket,
+    ) -> Response {
+        request.execute(
+            app.resolver,
+            app.api,
+            |_parameters| async { Ok(()) },
+            |(), _operation| async { Ok(((), ())) },
+        )
+    }
+
+    axum::Router::new()
+        .route("/graphql", get(graphql).post(graphql))
         .route("/graphql/ws", any(graphql_ws))
-        .with_state(app)
+        .with_state(Application {
+            api: Arc::new(api),
+            resolver: Arc::new(resolver),
+        })
 }
 ```
 
-Merge `websocket_routes(app.clone())` into your existing router, then serve it
-with your existing Axum listener. Use `any` to accept HTTP/1 WebSocket upgrades
-and HTTP/2 CONNECT requests when your server supports them.
+The HTTP route still accepts GET, HEAD, and POST. The WebSocket route uses
+`any` to accept HTTP/1 upgrades and HTTP/2 CONNECT requests when your server
+supports them.
 
 ## 3. Connect authentication and request resources
 
@@ -80,7 +99,7 @@ existing middleware or extractors before upgrading. Use `request.parts()` to
 access the headers and extensions. If you use cookies or other browser-supplied
 credentials, validate allowed origins before upgrading.
 
-Replace the two callbacks passed to `request.execute` for your application:
+In `graphql_ws`, adapt the two callbacks passed to `request.execute` to your application.
 
 - In the initialization callback, validate the optional `connection_init`
   parameters. Return your connection identity, or reject the connection with a
@@ -105,8 +124,7 @@ for the other resolver settings.
 
 ## 4. Verify your route
 
-Start your application with its existing Cargo command and leave that terminal
-open. The following check assumes the tutorial's `greeting` query and a listener
+From `hello-api`, run `cargo run -p hello-api` and leave that terminal open. The following check assumes the tutorial's `greeting` query and a listener
 at `127.0.0.1:3000`. For another schema or address, change the query or set
 `GQLIFT_WS_URL`. If your resolver accepts only registered documents, use a
 registered document in the check.
