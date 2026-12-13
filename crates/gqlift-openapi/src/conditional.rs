@@ -160,26 +160,23 @@ impl<O: OperationType> Endpoint<O> {
 
     fn response_headers(&self, response: &Response, include_etag: bool) -> Map<String, Value> {
         let mut headers = response.headers.clone();
-        add_header(
+        require_header(
             &mut headers,
             "Cache-Control",
-            json!({"required":true,
-            "description":"Completed execution and transport cache constraints.", "schema":{"type":"string"}}),
+            "Completed execution and transport cache constraints.",
         );
         if include_etag {
-            add_header(
+            require_header(
                 &mut headers,
                 "ETag",
-                json!({"required":true,
-                "description":"Weak validator for the completed JSON representation.", "schema":{"type":"string"}}),
+                "Weak validator for the completed JSON representation.",
             );
         }
         if !self.vary.is_empty() || self.stream_format().is_some() {
-            add_header(
+            require_header(
                 &mut headers,
                 "Vary",
-                json!({"required":true,
-                "description":"Request headers used to select the representation.", "schema":{"type":"string"}}),
+                "Request headers used to select the representation.",
             );
         }
         headers
@@ -241,6 +238,20 @@ pub(crate) fn request_parameter() -> Value {
     json!({"name":"If-None-Match", "in":"header", "required":false,
         "description":"Return 304 when any supplied entity tag matches the current representation; * matches an existing representation.",
         "schema":{"type":"string"}})
+}
+
+fn require_header(headers: &mut Map<String, Value>, name: &str, description: &str) {
+    if let Some((_, definition)) = headers
+        .iter_mut()
+        .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
+    {
+        definition["required"] = Value::Bool(true);
+    } else {
+        headers.insert(
+            name.into(),
+            json!({"required": true, "description": description, "schema": {"type": "string"}}),
+        );
+    }
 }
 
 fn add_header(headers: &mut Map<String, Value>, name: &str, definition: Value) {

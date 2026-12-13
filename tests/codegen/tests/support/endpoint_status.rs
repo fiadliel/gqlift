@@ -311,6 +311,47 @@ fn generated_wide_metadata_preserves_headers_and_examples_without_macro_recursio
 }
 
 #[test]
+fn transport_headers_keep_custom_metadata_and_require_only_guaranteed_values() {
+    let custom = json!({
+        "description": "Custom header",
+        "schema": {"type": "string", "minLength": 1},
+        "required": false
+    });
+    let response = Response::json(200)
+        .header("cache-control", custom.clone())
+        .header("eTag", custom.clone())
+        .header("VaRy", custom.clone());
+    for conditional in [false, true] {
+        let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/headers", &[])
+            .unwrap()
+            .with_method(Method::Get)
+            .unwrap()
+            .with_responses(vec![response.clone()])
+            .unwrap();
+        let endpoint = if conditional {
+            endpoint
+                .with_vary(&["Accept-Language"])
+                .unwrap()
+                .with_conditional_get()
+        } else {
+            endpoint
+        };
+        assert!(endpoint.has_automatic_response());
+        let actual = endpoint.respond(output()).call().unwrap();
+        let document = openapi::document("Headers", Method::Get, "Headers", &endpoint);
+        let headers = &document["paths"]["/headers"]["get"]["responses"]["200"]["headers"];
+        assert_eq!(headers.as_object().unwrap().len(), 3);
+        for name in ["cache-control", "eTag", "VaRy"] {
+            let required = name == "cache-control" || conditional;
+            assert_eq!(actual.headers().contains_key(name), required);
+            let mut expected = custom.clone();
+            expected["required"] = json!(required);
+            assert_eq!(headers[name], expected);
+        }
+    }
+}
+
+#[test]
 fn generated_conditional_get_drives_runtime_and_documentation() {
     let endpoint = super::schema::operations::null::endpoints::conditional().unwrap();
     assert!(endpoint.has_automatic_response());

@@ -289,6 +289,10 @@ the endpoint:
 - Reuses `ResponsePolicy` and `RouteOptions::cache_policy` (including
   `Authorization` → `PrivateOnly` finalization).
 
+OpenAPI marks `Cache-Control`, `ETag`, and `Vary` as required on each response
+where the transport guarantees them. Custom header declarations keep their
+descriptions and schemas even when the transport overrides `required: false`.
+
 ## Axum HTTP defaults
 
 Enable `gqlift-axum` with `features = ["openapi"]`.
