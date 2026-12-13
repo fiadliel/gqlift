@@ -162,6 +162,12 @@ fn routes(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
         }
         enum Destination<'a, A: Schema> { #(#destinations)* Marker(::std::marker::PhantomData<fn() -> (&'a (), A)>), }
         enum Arguments<'a> { None, #(#argument_variants)* Marker(::std::marker::PhantomData<&'a ()>), }
+        impl Arguments<'_> {
+            #[inline]
+            fn expect_none(&self) {
+                let Self::None = self else { unreachable!("schema argument tag") };
+            }
+        }
         #reborrow_arguments
         enum Column<'a> { #(#columns)* Marker(::std::marker::PhantomData<&'a ()>), }
         impl<'a> ::gqlift::dynamic::Column<'a> for Column<'a> {
@@ -386,6 +392,14 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
     } = *cx;
     let guard_fields = &parts.field_table.guard_fields;
     let resolutions = &parts.resolvers.resolutions;
+    let authorize = if authorize_field {
+        quote!(::std::option::Option::Some((
+            __gqlift_authorize::<A>,
+            field_index
+        )))
+    } else {
+        quote!(::std::option::Option::None)
+    };
     let authorization = authorize_field.then(|| quote! {
         fn __gqlift_authorize<A: Schema>(adapter: Api<'_, A>, field_index: usize) -> ::gqlift::Result<()> {
             const FIELDS: &[&super::FieldInfo] = &[#(#guard_fields,)*];
@@ -424,6 +438,16 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
             fn root<'a>() -> Self::Parents<'a> where Self: 'a { Parents::Root }
             fn resolve<'a>(adapter: Self::Context<'a>, field_index: usize, parents: Self::Parents<'a>, arguments: &'a ::std::result::Result<Self::Arguments<'a>, ::gqlift::input::InputError>, destination: ::std::option::Option<Self::Destination<'a>>) -> ::gqlift::dynamic::Resolve<'a, ::gqlift::dynamic::Publication<Self::Column<'a>, Self::Parents<'a>>> where Self: 'a {
                 let (parents, count) = parents.for_owner(METADATA.fields[field_index].owner);
+                let batch = ::gqlift::dynamic::RowBatch {
+                    context: adapter,
+                    root: matches!(parents, Parents::Root),
+                    parents,
+                    count,
+                    arguments,
+                    destination,
+                    budget: adapter.budget,
+                    authorize: #authorize,
+                };
                 match field_route(field_index) { #(#resolutions)* }
             }
         }

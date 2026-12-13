@@ -206,7 +206,7 @@ pub(super) fn generate(
     let mut field_table = FieldTable::default();
     let fields = fields::generate(&cx, &mut field_table);
     let subscriptions = subscriptions::generate(&cx, &mut field_table);
-    let resolvers = resolvers::generate(&cx, &fields.resolver_groups);
+    let resolvers = resolvers::generate(&fields.resolver_groups);
     emit::generate(
         &cx,
         &DispatchParts {

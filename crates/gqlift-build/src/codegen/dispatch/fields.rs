@@ -6,7 +6,6 @@ use super::{
         types::{OutputType, abstract_type, members},
     },
     ColumnCode, DispatchContext, FieldTable, Invocation, ResolverGroup,
-    resolvers::Execution,
 };
 
 // Include the object ID: introspection objects share a Rust model type but
@@ -121,6 +120,22 @@ pub(super) fn generate(cx: &DispatchContext<'_>, table: &mut FieldTable) -> Gene
         if abstract_type(cx.schema, owner) || codegen::types::subscription_root(cx.schema, owner) {
             continue;
         }
+        let mut select_parent = super::parents::select_parent(cx, owner_id, owner);
+        if codegen::types::builtin(owner) {
+            // Introspection objects share a Rust model, but each owner needs
+            // its own parent tag check. Emit that check once per owner.
+            let helper = format_ident!("introspection_parent_{owner_id}");
+            out.shape_helpers.push(quote! {
+                #[inline]
+                fn #helper<'a, A: Schema>(parents: Parents<'a, A>, row: usize)
+                    -> &'a ::gqlift::wiring::introspection::Object
+                {
+                    #select_parent
+                    parent
+                }
+            });
+            select_parent = quote!(let parent = #helper(parents, row););
+        }
         let definitions = codegen::object_fields(cx.schema, owner, cx.emit_introspection)
             .into_iter()
             .chain(::std::iter::once((
@@ -153,7 +168,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, table: &mut FieldTable) -> Gene
             } else {
                 None
             };
-            field.invoke(cx, table, &mut out);
+            field.invoke(cx, table, &select_parent, &mut out);
             if let Some(variant) = column_variant {
                 field.publication(cx, &variant, &mut out);
             }
@@ -246,15 +261,24 @@ impl Field<'_> {
             quote!(&super::#field)
         });
         let entry = table.push(metadata, argument_values.as_ref(), guard_field);
-        let (args_pattern, invocation_args) = if let Some(variant) = entry.argument_variant {
-            (quote!(Arguments::#variant(values)), quote!(values.view()))
+        let (bind, invocation_args) = if let Some(variant) = entry.argument_variant {
+            let bind = quote! {
+                let Arguments::#variant(values) = arguments else { unreachable!("schema argument tag") };
+            };
+            (bind, quote!(values.view()))
         } else {
-            (quote!(Arguments::None), quote!(()))
+            (quote!(arguments.expect_none();), quote!(()))
         };
-        (entry.index, args_pattern, invocation_args)
+        (entry.index, bind, invocation_args)
     }
 
-    fn invoke(&self, cx: &DispatchContext<'_>, table: &mut FieldTable, out: &mut Generated) {
+    fn invoke(
+        &self,
+        cx: &DispatchContext<'_>,
+        table: &mut FieldTable,
+        select_parent: &TokenStream,
+        out: &mut Generated,
+    ) {
         let resolver = FieldResolver::lower(
             self.owner,
             self.name,
@@ -262,25 +286,26 @@ impl Field<'_> {
             cx.instrumented_resolvers,
             cx.requested_lookahead,
         );
-        let (index, args_pattern, invocation_args) = self.register_field(cx, table);
-        let select_parent = super::parents::select_parent(cx, self.owner_id, self.owner);
+        let (index, bind, invocation_args) = self.register_field(cx, table);
         let owner = &self.owner;
         let name = self.name;
-        let shape_id = self.shape_id;
-        let resolver_groups = &mut out.resolver_groups;
+        let group = &mut out.resolver_groups[self.shape_id];
         let parent_argument = if cx.operation_roots.contains(*owner) {
             codegen::invocation::Parent::Root
         } else {
             codegen::invocation::Parent::Binding
         };
-        let (execution, invoke) = match resolver {
+        let (resolvers, body) = match resolver {
             FieldResolver::Typename => (
-                Execution::Ready,
+                &mut group.ready_resolvers,
                 quote!(::std::result::Result::<_, ::gqlift::ResolverError>::Ok(::std::borrow::Cow::Borrowed(#owner))),
             ),
             FieldResolver::Introspection(resolver) => {
                 let value = resolver.emit(&invocation_args, &quote!(__GQLIFT_INTROSPECTION));
-                (Execution::Ready, quote!(::std::result::Result::Ok(#value)))
+                (
+                    &mut group.ready_resolvers,
+                    quote!(::std::result::Result::Ok(#value)),
+                )
             }
             FieldResolver::Application(application) => {
                 let invoke = codegen::invocation::Target {
@@ -298,31 +323,20 @@ impl Field<'_> {
                     &invocation_args,
                     application.instrumented,
                 );
-                (Execution::Async, invoke)
+                (
+                    &mut group.async_resolvers,
+                    quote!(::std::boxed::Box::pin(#invoke)),
+                )
             }
         };
-        match execution {
-            Execution::Ready => {
-                resolver_groups[shape_id].ready_resolvers.push(Invocation {
-                    field: index,
-                    body: quote!(|adapter, parents, row, arguments| {
-                        #select_parent
-                        let #args_pattern = arguments else { unreachable!("schema argument tag") };
-                        #invoke
-                    }),
-                });
-            }
-            Execution::Async => {
-                resolver_groups[shape_id].async_resolvers.push(Invocation {
-                    field: index,
-                    body: quote!(|adapter, parents, row, arguments| {
-                        #select_parent
-                        let #args_pattern = arguments else { unreachable!("schema argument tag") };
-                        ::std::boxed::Box::pin(#invoke)
-                    }),
-                });
-            }
-        }
+        resolvers.push(Invocation {
+            field: index,
+            body: quote!(|adapter, parents, row, arguments| {
+                #select_parent
+                #bind
+                #body
+            }),
+        });
     }
 
     fn publication(

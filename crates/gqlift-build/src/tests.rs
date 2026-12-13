@@ -1217,7 +1217,9 @@ fn dynamic_dispatch_shares_shapes_across_fields_and_owners() {
     // All scalar shapes share `Scalar`, and both concrete object destinations
     // share one `Object_0` response topology (plus `Marker`).
     assert_eq!(columns.variants.len(), 2 + 1);
-    for prefix in ["resolve_shape_", "publish_shape_", "resolve_field_shape_"] {
+    assert_eq!(code.matches("::gqlift::dynamic::RowBatch {").count(), 1);
+    assert_eq!(code.matches("fn expect_none(").count(), 1);
+    for prefix in ["publish_shape_", "resolve_field_shape_"] {
         assert_eq!(
             dynamic
                 .iter()
@@ -1247,6 +1249,26 @@ fn dynamic_dispatch_shares_shapes_across_fields_and_owners() {
     for &(index, _, ready) in &routes {
         assert_eq!(ready, matches!(index, 1 | 8 | 189));
     }
+}
+
+#[test]
+fn dynamic_dispatch_shares_introspection_parent_checks() {
+    let code = generate_options()
+        .schema("type Query { greeting: String! }")
+        .schema_path("schema")
+        .operations("")
+        .operations_path("operations")
+        .runtime_dispatch(true)
+        .authorize_field(true)
+        .call()
+        .unwrap();
+    // Multiple ready shapes share admission with application fields. Each
+    // introspection object retains its own checked parent projection.
+    assert_eq!(code.matches("::gqlift::dynamic::RowBatch {").count(), 1);
+    assert!(code.matches(".resolve_ready(").count() > 1);
+    let helpers = code.matches("fn introspection_parent_").count();
+    assert!(helpers > 1);
+    assert!(code.matches("introspection_parent_").count() > 2 * helpers);
 }
 
 #[test]
@@ -1325,9 +1347,9 @@ fn dynamic_dispatch_omits_async_helpers_for_ready_only_shapes() {
         .collect::<Vec<_>>();
     assert_eq!(ready.len(), 1); // Text is used only by __typename.
     let shape = ready[0];
-    assert!(functions.contains(&format!("resolve_ready_shape_{shape}")));
+    assert_eq!(code.matches(".resolve_ready(").count(), 1);
+    assert_eq!(code.matches("::gqlift::dynamic::RowBatch {").count(), 1);
     assert!(functions.contains(&format!("publish_shape_{shape}")));
-    assert!(!functions.contains(&format!("resolve_shape_{shape}")));
     assert!(!functions.contains(&format!("resolve_field_shape_{shape}")));
     let route = dynamic
         .iter()
