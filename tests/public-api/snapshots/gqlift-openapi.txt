@@ -16,6 +16,8 @@ pub enum gqlift_openapi::Binding<'a>
 pub gqlift_openapi::Binding::Body
 pub gqlift_openapi::Binding::Body::name: &'a str
 pub gqlift_openapi::Binding::Body::variable: &'a str
+pub gqlift_openapi::Binding::BodyRoot
+pub gqlift_openapi::Binding::BodyRoot::variable: &'a str
 pub gqlift_openapi::Binding::Path
 pub gqlift_openapi::Binding::Path::name: &'a str
 pub gqlift_openapi::Binding::Path::variable: &'a str

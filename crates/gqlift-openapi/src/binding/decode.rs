@@ -31,6 +31,7 @@ impl Index {
                 Source::Path => &mut index.path,
                 Source::Query | Source::QueryJson => &mut index.query,
                 Source::Body => &mut index.body,
+                Source::BodyRoot => continue,
             };
             names.insert(parameter.name.clone(), i);
         }
@@ -99,7 +100,10 @@ impl<O: OperationType> Endpoint<O> {
             self.collect_pairs(Source::Query, query, &mut values)?;
             values
         };
-        if let Some(body) = body {
+        // Whole-body fields are checked by the generated input object decoder.
+        if let Some(body) = body
+            && !self.body_root
+        {
             // Providers can enumerate names in any order. Keep the same
             // deterministic first unknown field as path and query binding.
             let mut unknown: Option<String> = None;
@@ -152,6 +156,7 @@ impl<O: OperationType> Endpoint<O> {
                 Source::Path => &index.path,
                 Source::Query | Source::QueryJson => &index.query,
                 Source::Body => &index.body,
+                Source::BodyRoot => return None,
             }
             .get(name)
             .copied();
@@ -275,6 +280,18 @@ impl<O: OperationType> EndpointInput for Provider<'_, O> {
 impl<O: OperationType> Provider<'_, O> {
     fn read(&self, i: usize, parameter: &Parameter) -> Result<Input<Value<'_>>, InputError> {
         let name = parameter.variable.name;
+        if parameter.source == Source::BodyRoot {
+            let Some(body) = self.body else {
+                return Ok(Input::Missing);
+            };
+            let mut fields = Vec::new();
+            body.visit_names(&mut |field| {
+                fields.push((Cow::Owned(field.to_owned()), body.get(field)?));
+                Ok(())
+            })
+            .map_err(|error| error.under(PathSegment::Field(name)))?;
+            return Ok(Input::Value(Value::Object(fields)));
+        }
         if parameter.source == Source::Body {
             return self
                 .body

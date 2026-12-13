@@ -71,7 +71,7 @@ pub struct Binding {
     /// GraphQL variable name without `$`, checked during generation.
     #[builder(into)]
     pub variable: String,
-    /// External parameter or JSON body property name.
+    /// External parameter or JSON body property name. Ignored for a whole-body binding.
     #[builder(into)]
     pub name: String,
     /// How the value is supplied by the request.
@@ -101,6 +101,13 @@ impl Binding {
     #[must_use]
     pub fn body(name: impl Into<String>) -> Self {
         Self::named(name, Source::Body)
+    }
+
+    /// Bind the whole JSON request object to an input object variable.
+    /// All other variables must come from the path or query string.
+    #[must_use]
+    pub fn body_root(variable: impl Into<String>) -> Self {
+        Self::named(variable, Source::BodyRoot)
     }
 
     /// Set the GraphQL variable name while keeping the external HTTP name.
@@ -234,9 +241,14 @@ fn resolve_bindings(
             .variables
             .iter()
             .map(|variable| variable.name.as_str()),
-        bindings
-            .iter()
-            .map(|binding| (binding.variable.as_str(), binding.name.as_str())),
+        bindings.iter().map(|binding| {
+            let name = if binding.source == Source::BodyRoot {
+                ""
+            } else {
+                binding.name.as_str()
+            };
+            (binding.variable.as_str(), name)
+        }),
     );
     bindings
         .iter()
@@ -362,7 +374,7 @@ fn validate_method(
         bindings
             .iter()
             .find(|binding| binding.variable == variable.name.as_str())
-            .is_none_or(|binding| matches!(binding.source, Source::Body))
+            .is_none_or(|binding| matches!(binding.source, Source::Body | Source::BodyRoot))
     });
     if kind == OperationKind::Subscription {
         gqlift_http_contract::validate_subscription_method(method, has_body)
@@ -391,7 +403,7 @@ fn validate_bindings(
                 variable: binding.variable.clone(),
             });
         }
-        if binding.name.is_empty() {
+        if binding.source != Source::BodyRoot && binding.name.is_empty() {
             return Err(EndpointErrorKind::EmptyBindingName {
                 variable: binding.variable.clone(),
             });
@@ -407,13 +419,17 @@ fn validate_bindings(
     let mut external = BTreeSet::new();
     let mut paths = BTreeSet::new();
     // Include implicit body properties, not only the explicit bindings.
-    for variable in &operation.variables {
+    let resolved = operation.variables.iter().map(|variable| {
         let binding = bindings
             .iter()
             .find(|binding| binding.variable == variable.name.as_str());
-        let (source, name) = binding.map_or((Source::Body, variable.name.as_str()), |binding| {
+        binding.map_or((Source::Body, variable.name.as_str()), |binding| {
             (binding.source, binding.name.as_str())
-        });
+        })
+    });
+    gqlift_http_contract::validate_body_bindings(resolved.clone().map(|(source, _)| source))
+        .map_err(|source| EndpointErrorKind::Contract { source })?;
+    for (source, name) in resolved {
         if source == Source::Path {
             paths.insert(name);
         }
@@ -439,6 +455,8 @@ fn valid_type(schema: &Schema, ty: &Type, source: Source) -> bool {
     };
     match source {
         Source::Body | Source::QueryJson => true,
+        Source::BodyRoot => matches!(ty, Type::Named(name) | Type::NonNullNamed(name)
+            if matches!(schema.types.get(name), Some(ExtendedType::InputObject(_)))),
         Source::Path => matches!(ty, Type::NonNullNamed(_)) && leaf(ty),
         Source::Query => match ty {
             Type::List(item) | Type::NonNullList(item) => {
@@ -509,6 +527,7 @@ pub(crate) fn generate(operation: &str, endpoints: &[Endpoint]) -> TokenStream {
                 Source::Query => quote!(Query),
                 Source::QueryJson => quote!(QueryJson),
                 Source::Body => quote!(Body),
+                Source::BodyRoot => return quote!(::gqlift_openapi::Binding::BodyRoot { variable: #variable }),
             };
             quote!(::gqlift_openapi::Binding::#source { variable: #variable, name: #name })
         });
@@ -1039,6 +1058,59 @@ mod tests {
             &document,
             &[endpoint(path, vec![binding("value", "value", source)])],
         )
+    }
+
+    #[test]
+    fn body_root_requires_one_input_object_and_no_other_body_fields() {
+        for ty in ["Filter", "Filter!"] {
+            validate_type_binding(ty, Source::BodyRoot).unwrap();
+        }
+        for ty in ["ID!", "String", "Choice", "Token", "[Filter!]!"] {
+            assert!(validate_type_binding(ty, Source::BodyRoot).is_err(), "{ty}");
+        }
+        let schema = Schema::parse_and_validate(
+            "input Filter { text: String } type Query { read(a: Filter, b: Filter): Int }",
+            "schema",
+        )
+        .unwrap();
+        let document = ExecutableDocument::parse_and_validate(
+            &schema,
+            "query Read($a: Filter, $b: Filter) { read(a: $a, b: $b) }",
+            "operations",
+        )
+        .unwrap();
+        for other in [
+            None,
+            Some(Binding::body("b")),
+            Some(Binding::body_root("b")),
+        ] {
+            let mut bindings = vec![Binding::body_root("a")];
+            bindings.extend(other);
+            assert_matches!(
+                validate(&schema, &document, &[endpoint("/", bindings)]),
+                Err(Error::Endpoint {
+                    source: EndpointError {
+                        kind: EndpointErrorKind::Contract {
+                            source: ContractError::BodyRootConflict
+                        },
+                        ..
+                    }
+                })
+            );
+        }
+        let mut get = endpoint("/", vec![Binding::body_root("a"), Binding::query_json("b")]);
+        get.method = Method::Get;
+        assert_matches!(
+            validate(&schema, &document, &[get]),
+            Err(Error::Endpoint {
+                source: EndpointError {
+                    kind: EndpointErrorKind::Contract {
+                        source: ContractError::GetBody
+                    },
+                    ..
+                }
+            })
+        );
     }
 
     #[test]

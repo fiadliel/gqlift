@@ -358,6 +358,14 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .conditional_get(true)
             .on_null(Response::empty(404).description("Not found"))
             .build(),
+        Endpoint::builder()
+            .operation("FilterPeople")
+            .name("search")
+            .path("/people/{id}/search")
+            .method(Method::Post)
+            .projection("chosen")
+            .bindings(vec![Binding::body_root("input"), Binding::query("limit")])
+            .build(),
         wide_metadata_endpoint(),
     ]
 }

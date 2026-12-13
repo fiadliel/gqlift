@@ -343,6 +343,8 @@ impl EndpointErrorKind {
                 )?;
                 if matches!(binding_source, endpoints::Source::Path) {
                     f.write_str("; path parameters must be non-null scalars or enums")?;
+                } else if matches!(binding_source, endpoints::Source::BodyRoot) {
+                    f.write_str(". Use body_root with an input object variable")?;
                 }
                 Ok(())
             }

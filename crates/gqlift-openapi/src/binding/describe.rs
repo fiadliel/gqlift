@@ -34,6 +34,7 @@ impl<O: OperationType> Endpoint<O> {
         components: &Map<String, Json>,
     ) -> (Vec<Json>, Json, bool) {
         let mut parameters = Vec::new();
+        let mut root = None;
         let mut properties = Map::new();
         let mut required = Vec::new();
         for parameter in &self.parameters {
@@ -41,6 +42,11 @@ impl<O: OperationType> Endpoint<O> {
             let schema = variables["properties"][variable.name].clone();
             let is_required = !matches!(variable.ty, Type::Nullable(_))
                 && matches!(variable.default, Expr::Missing);
+            if parameter.source == Source::BodyRoot {
+                // A missing body can supply a default, but a present body must be an object.
+                root = Some((present_schema(schema, variable.ty), is_required));
+                continue;
+            }
             if parameter.source == Source::Body {
                 properties.insert(parameter.name.clone(), schema);
                 if is_required {
@@ -113,6 +119,9 @@ impl<O: OperationType> Endpoint<O> {
             }
             parameters.push(entry);
         }
+        if let Some((schema, required)) = root {
+            return (parameters, schema, required);
+        }
         let body_required = !required.is_empty();
         (
             parameters,
@@ -122,21 +131,31 @@ impl<O: OperationType> Endpoint<O> {
     }
 }
 
-fn text_schema(mut schema: Json, ty: Type) -> Json {
+fn present_schema(mut schema: Json, ty: Type) -> Json {
     if let Type::Nullable(_) = ty {
         let default = schema.as_object_mut().and_then(|s| s.remove("default"));
-        if let Some(types) = schema["type"].as_array_mut() {
+        if let Some(types) = schema.get_mut("type").and_then(Json::as_array_mut) {
             types.retain(|ty| ty != "null");
             if types.len() == 1 {
                 schema["type"] = types[0].clone();
             }
         } else {
-            schema = schema["anyOf"][0].take();
+            let mut inner = schema["anyOf"][0].take();
+            if let (Some(outer), Some(object)) = (schema.as_object_mut(), inner.as_object_mut()) {
+                outer.remove("anyOf");
+                object.append(outer);
+            }
+            schema = inner;
         }
         if let Some(default) = default.filter(|value| !value.is_null()) {
             schema["default"] = default;
         }
     }
+    schema
+}
+
+fn text_schema(schema: Json, ty: Type) -> Json {
+    let mut schema = present_schema(schema, ty);
     if let Type::List(item) = non_null(ty) {
         schema["items"] = text_schema(schema["items"].take(), *item);
         schema["minItems"] = json!(1);

@@ -190,6 +190,15 @@ impl<O: OperationType> Endpoint<O> {
                 .find(|parameter| parameter.variable.name == name)
         }) {
             let tail = &error.path()[1..];
+            if parameter.source == gqlift_http_contract::Source::BodyRoot {
+                let label = tail.first().and_then(field_name).map_or_else(
+                    || "Request body".into(),
+                    |name| subject("body", name, &tail[1..]),
+                );
+                diagnostic.detail = detail(error, &label, nested_type(parameter.variable.ty, tail));
+                diagnostic.path[0] = PathSegment::Field("body");
+                return diagnostic;
+            }
             diagnostic.detail = detail(
                 error,
                 &subject(parameter.source.location(), &parameter.name, tail),

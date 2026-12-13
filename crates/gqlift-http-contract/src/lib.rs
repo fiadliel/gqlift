@@ -165,6 +165,8 @@ pub enum Source {
     QueryJson,
     /// A JSON request body property.
     Body,
+    /// The entire JSON request object, bound to one input object variable.
+    BodyRoot,
 }
 
 impl Source {
@@ -174,7 +176,7 @@ impl Source {
         match self {
             Self::Path => "path",
             Self::Query | Self::QueryJson => "query",
-            Self::Body => "body",
+            Self::Body | Self::BodyRoot => "body",
         }
     }
 }
@@ -186,8 +188,26 @@ impl fmt::Display for Source {
             Self::Query => "query",
             Self::QueryJson => "query JSON",
             Self::Body => "body",
+            Self::BodyRoot => "body root",
         })
     }
+}
+
+/// Check body sources after path inference and implicit body bindings.
+///
+/// # Errors
+/// A whole-body binding must be the only variable read from the body.
+pub fn validate_body_bindings(sources: impl IntoIterator<Item = Source>) -> Result<(), Error> {
+    let mut body = None;
+    for source in sources {
+        if matches!(source, Source::Body | Source::BodyRoot) {
+            if body == Some(Source::BodyRoot) || body.is_some() && source == Source::BodyRoot {
+                return Err(Error::BodyRootConflict);
+            }
+            body = Some(source);
+        }
+    }
+    Ok(())
 }
 
 /// Parse and validate `{name}` placeholders from an absolute route path template.
@@ -313,6 +333,8 @@ pub enum Error {
     },
     /// GET cannot receive variables in a JSON body.
     GetBody,
+    /// A whole-body binding overlaps another body binding.
+    BodyRootConflict,
     /// The path is not an absolute path template without query or fragment delimiters.
     InvalidPathTemplate {
         /// Rejected path template.
@@ -418,7 +440,7 @@ impl Error {
             Self::NotModifiedRequiresGet | Self::ConditionalGetPolicy => "endpoint_response_policy",
             Self::MethodConflict { .. } => "endpoint_method_conflict",
             Self::MethodOperation { .. } => "endpoint_method",
-            Self::GetBody => "endpoint_body",
+            Self::GetBody | Self::BodyRootConflict => "endpoint_body",
             Self::PathPlaceholderMismatch { .. } => "endpoint_binding",
             Self::InvalidPathTemplate { .. }
             | Self::InvalidPathPlaceholder { .. }
@@ -470,6 +492,7 @@ impl fmt::Display for ErrorDetail<'_> {
             Error::MethodOperation { method, kind } => {
                 write!(f, "{method} cannot execute {kind}")
             }
+            Error::BodyRootConflict => f.write_str("body_root must be the only body binding, including implicit body properties"),
             Error::GetBody => f.write_str("GET requires path/query bindings"),
             Error::InvalidPathTemplate { path } => {
                 write!(f, "endpoint path {path:?} must be an absolute path template")

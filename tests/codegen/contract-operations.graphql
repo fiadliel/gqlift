@@ -103,3 +103,7 @@ mutation CreatePerson($name: String!) {
   }
 }
 query Find($state: Status) { missing(status: $state) }
+query FilterPeople($id: ID!, "Search criteria." $input: Filter!, $limit: Int! = 2) {
+  chosen: echoIds(ids: [$id], filter: $input)
+  people(limit: $limit) { id }
+}

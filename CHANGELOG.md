@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- REST endpoints can bind the entire JSON request object to an input variable
+  with `Binding::body_root("input")` at build time or `Binding::BodyRoot` at runtime.
+
 - `router_with_context` now passes request parts to the context factory. Use
   `|api, _| api.context()` if the factory needs only the API.
 - String loaders accept `&Cow<str>` directly in `load_ref`, `reload_ref`, and

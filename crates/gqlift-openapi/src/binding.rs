@@ -44,6 +44,11 @@ pub enum Binding<'a> {
         /// External HTTP parameter or body property name.
         name: &'a str,
     },
+    /// The entire JSON request object. No other variable may use the body.
+    BodyRoot {
+        /// GraphQL input object variable name, without `$`.
+        variable: &'a str,
+    },
     /// A property of the JSON request body.
     Body {
         /// GraphQL variable name, without `$`.
@@ -79,6 +84,7 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) request_headers: Map<String, Json>,
     pub(crate) conditional_get: bool,
     pub(crate) vary: Vec<String>,
+    body_root: bool,
     index: Option<Box<decode::Index>>,
     parameters: Vec<Parameter>,
 }
@@ -108,6 +114,7 @@ impl<O: OperationType> Endpoint<O> {
             request_headers: Map::new(),
             conditional_get: false,
             vary: Vec::new(),
+            body_root: parameters.iter().any(|p| p.source == Source::BodyRoot),
             index: decode::Index::new(&parameters),
             parameters,
         })
@@ -452,7 +459,7 @@ impl<O: OperationType> Endpoint<O> {
     /// Whether any operation variable is bound to a JSON request body property.
     #[must_use]
     pub fn has_body(&self) -> bool {
-        self.parameters.iter().any(|p| p.source == Source::Body)
+        self.body_root || self.parameters.iter().any(|p| p.source == Source::Body)
     }
 
     /// Selected subscription format, or absence for a finite response.

@@ -130,6 +130,12 @@ projections. `compile_or_exit()` prints a readable report and exits on failure.
 `.projection("person")` makes the selected root field the JSON body, without a
 `{"data": ...}` wrapper. For subscriptions, projection applies to each event.
 
+If a mutation takes `$id: ID!` and `$input: PatchPersonInput!`, use
+`.path("/people/{id}").bindings(vec![Binding::body_root("input")])`
+to accept `{"name":"Ada"}` directly. See
+[Whole request body](../reference/openapi.md#whole-request-body) for defaults
+and validation.
+
 For a nullable lookup such as `author(id: ID!): Author`, add these calls to
 the endpoint builder before `.build()` to return an empty 404 when no author
 matches.

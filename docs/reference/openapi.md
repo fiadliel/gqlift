@@ -70,7 +70,7 @@ Method policy for finite responses (`gqlift-http-contract`):
   retain GraphQL coercion rules.
 - **Bindings:** Variables bind from path parameters (`{id}`), query parameters
   (plain values, repeated query arrays, or JSON query values), or JSON request
-  body properties.
+  body properties. One input object variable can also receive the whole body.
 
 ### Fixed-operation input providers
 
@@ -122,6 +122,24 @@ let body = Binding::body("metadata").variable("input");
 `Binding::builder()` remains available to set `variable`, `name`, and `source`
 explicitly. These constructors set the external HTTP name first; for example,
 `cursor` in the preceding snippet reads `?cursor=...` into `$after`.
+
+### Whole request body
+
+For an operation with `$id: ID!` and `$input: UpdateBookInput!`, use
+`.path("/books/{id}").bindings(vec![Binding::body_root("input")])`.
+The URL supplies `$id`. Send `{"title":"Arrival"}` as the body. The endpoint
+passes that object directly to `$input` and documents the input object as
+the request schema. Runtime registrations use
+`gqlift_openapi::Binding::BodyRoot { variable: "input" }`.
+
+Only an input object can receive the whole body. Bind all other variables
+to path or query parameters, including variables with defaults. The compiler
+rejects additional body bindings and GET endpoints with a body.
+
+An omitted body uses the variable default, if present. A non-null variable
+without a default requires a body. A supplied body must be an object, so
+`{}` runs normal field validation and JSON `null` is rejected. Error paths
+start at `body` and use the submitted field names, such as `["body", "title"]`.
 
 ## OpenAPI 3.1 schema mapping
 

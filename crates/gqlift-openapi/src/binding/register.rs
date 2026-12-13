@@ -34,9 +34,10 @@ pub(super) fn parameters(
             Binding::Path { variable, name } => (variable, name, Source::Path),
             Binding::Query { variable, name } => (variable, name, Source::Query),
             Binding::QueryJson { variable, name } => (variable, name, Source::QueryJson),
+            Binding::BodyRoot { variable } => (variable, "", Source::BodyRoot),
             Binding::Body { variable, name } => (variable, name, Source::Body),
         };
-        if name.is_empty() || !bound.insert(variable) {
+        if (source != Source::BodyRoot && name.is_empty()) || !bound.insert(variable) {
             return Err(Error::message(
                 "Bindings require nonempty names and unique variables".into(),
             ));
@@ -67,6 +68,7 @@ pub(super) fn parameters(
             parameter_representation(operation, parameter.variable.ty, Source::Path)?;
         parameter.source = Source::Path;
     }
+    gqlift_http_contract::validate_body_bindings(parameters.iter().map(|p| p.source))?;
     let mut external = BTreeSet::new();
     for parameter in &parameters {
         if !external.insert((parameter.source.location(), parameter.name.as_str())) {
@@ -92,6 +94,7 @@ fn leaf(ty: Type) -> bool {
 fn validate_type(ty: Type, source: Source) -> Result<(), Error> {
     let valid = match source {
         Source::Body | Source::QueryJson => true,
+        Source::BodyRoot => matches!(non_null(ty), Type::Object(_)),
         Source::Path => leaf(ty),
         Source::Query => match non_null(ty) {
             Type::List(item) => leaf(*item),
@@ -100,6 +103,10 @@ fn validate_type(ty: Type, source: Source) -> Result<(), Error> {
     };
     if valid {
         Ok(())
+    } else if source == Source::BodyRoot {
+        Err(Error::message(
+            "body_root requires an input object variable".into(),
+        ))
     } else {
         Err(Error::message("Use JSON binding for nullable path values, custom scalars, objects, or nested/nullable-item arrays".into()))
     }
@@ -110,7 +117,8 @@ fn parameter_representation(
     ty: Type,
     source: Source,
 ) -> Result<Option<TextRepresentation>, Error> {
-    if matches!(source, Source::Body | Source::QueryJson) {
+    if matches!(source, Source::Body | Source::BodyRoot | Source::QueryJson) {
+        validate_type(ty, source)?;
         return Ok(None);
     }
     let leaf = match (source, non_null(ty)) {
