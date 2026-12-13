@@ -626,10 +626,6 @@ struct GeneratedParts {
     model_contracts: Vec<(Ident, TokenStream)>,
     object_traits: Vec<TokenStream>,
     object_contracts: Vec<TokenStream>,
-    shared_response_helpers: TokenStream,
-    operation_modules: Vec<TokenStream>,
-    registry: TokenStream,
-    dispatch: TokenStream,
 }
 
 fn shard_tokens(
@@ -643,10 +639,6 @@ fn shard_tokens(
     let GeneratedParts {
         introspection_metadata,
         object_contracts,
-        shared_response_helpers,
-        operation_modules,
-        registry,
-        dispatch,
         ..
     } = parts;
     let abstract_reexports = analysis
@@ -705,10 +697,6 @@ fn shard_tokens(
         #guard_definitions
         #[doc(hidden)]
         pub mod objects { #(#object_contracts)* }
-        /// Registered queries and mutations grouped by snake-case operation name.
-        pub mod operations { #shared_response_helpers #(#operation_modules)* }
-        #registry
-        #dispatch
     }
 }
 
@@ -727,10 +715,6 @@ fn schema_tokens(
         model_contracts,
         object_traits,
         object_contracts,
-        shared_response_helpers,
-        operation_modules,
-        registry,
-        dispatch,
     } = parts;
     let abstract_contracts = abstracts(schema, &analysis.reachable);
     let event_schema = subscriptions::event_schema(
@@ -817,10 +801,6 @@ fn schema_tokens(
         )]
         pub trait Resolvers: Schema #( + objects::#object_traits )* {}
         impl<A> Resolvers for A where A: Schema #( + objects::#object_traits )* {}
-        /// Registered queries and mutations grouped by snake-case operation name.
-        pub mod operations { #shared_response_helpers #(#operation_modules)* }
-        #registry
-        #dispatch
     })
 }
 
@@ -895,21 +875,20 @@ pub(super) fn generate(
                     .map(|object| object.finish(&mut shared_leaf_helpers)),
             )
             .collect(),
-        shared_response_helpers: shared_response_helpers.definitions(),
-        operation_modules,
-        registry: registry::generate(
-            document,
-            &registered,
-            analysis.options.runtime_dispatch,
-            analysis.options.operation_directives,
-        )?,
-        dispatch: if analysis.options.runtime_dispatch {
-            dispatch::generate(&analysis, &guards)
-        } else {
-            dispatch::disabled()
-        },
     };
-    let tokens = match mode {
+    let shared_response_helpers = shared_response_helpers.definitions();
+    let registry = registry::generate(
+        document,
+        &registered,
+        analysis.options.runtime_dispatch,
+        analysis.options.operation_directives,
+    )?;
+    let dispatch = if analysis.options.runtime_dispatch {
+        dispatch::generate(&analysis, &guards)
+    } else {
+        dispatch::disabled()
+    };
+    let schema_tokens = match mode {
         OutputMode::Shard(schema_module) => {
             shard_tokens(&analysis, schema_module, &fingerprint, &guards, &parts)
         }
@@ -926,8 +905,17 @@ pub(super) fn generate(
         .options
         .operation_directives
         .then(|| quote!(::gqlift::__gqlift_require_operation_directives!();));
-    let mut file: syn::File =
-        syn::parse2(quote!(#feature_check #tokens)).context(GeneratedSyntaxSnafu)?;
+    // Keep execution code ahead of variable-length schema metadata. Moving
+    // unchanged operations to new lines can invalidate rustc's incremental cache.
+    let mut file: syn::File = syn::parse2(quote! {
+        #feature_check
+        /// Registered queries and mutations grouped by snake-case operation name.
+        pub mod operations { #shared_response_helpers #(#operation_modules)* }
+        #registry
+        #dispatch
+        #schema_tokens
+    })
+    .context(GeneratedSyntaxSnafu)?;
     for item in &mut file.items {
         names::allow_generated_lints(item);
     }

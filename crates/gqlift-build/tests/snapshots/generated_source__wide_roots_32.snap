@@ -2,593 +2,6 @@
 source: crates/gqlift-build/tests/generated_source.rs
 expression: generated
 ---
-#[doc(hidden)]
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub const __GQLIFT_SCHEMA_FINGERPRINT: &str = "825d4e56c60938e7adbd87be5bd8d2c0e1fe86114d7346071a4c6f292ab1d863";
-/// Schema-bound model alternatives for GraphQL union outputs.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod unions {}
-/// Schema-bound model alternatives for GraphQL interface outputs.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod interfaces {}
-/// Schema enums shared by native variables, arguments, and resolver outputs.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod enums {}
-/// Concrete Rust scalar codecs selected by the application's build script.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod scalars {}
-#[doc(hidden)]
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod __gqlift_scalar_inputs {
-    #[doc(hidden)]
-    pub const DESCRIPTORS: &[::gqlift::wiring::input::CustomScalar] = &[];
-    #[doc(hidden)]
-    pub struct Store<'a> {
-        marker: ::std::marker::PhantomData<&'a ()>,
-    }
-    impl ::std::default::Default for Store<'_> {
-        fn default() -> Self {
-            Self {
-                marker: ::std::marker::PhantomData,
-            }
-        }
-    }
-    impl<'a> ::gqlift::wiring::input::ScalarCache<'a> for Store<'a> {
-        fn validate(
-            &mut self,
-            definition: &::gqlift::wiring::input::CustomScalar,
-            value: ::gqlift::input::Value<'a>,
-        ) -> Result<::gqlift::input::Value<'a>, ::gqlift::input::InputError> {
-            Err(
-                ::gqlift::wiring::input::invalid_binding(
-                    "scalar is absent from this binding store",
-                ),
-            )
-        }
-        fn serialize(
-            &self,
-            reference: ::gqlift::wiring::input::ScalarRef,
-        ) -> Result<::gqlift::scalar::Value<'a>, ::gqlift::input::InputError> {
-            Err(
-                ::gqlift::wiring::input::invalid_binding(
-                    "scalar is absent from this binding store",
-                ),
-            )
-        }
-    }
-}
-/// Native input objects. Public fields preserve presence until binding applies defaults.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod inputs {
-    /// Validated input objects, borrowed by field argument contexts.
-    pub mod values {}
-}
-/// Typed directive definitions and ordered schema annotations.
-///
-/// Call `metadata()` at startup to validate annotation values with the application's
-/// scalar codecs. Values and failures are cached for the life of the process.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod directives {
-    /// Definition-shaped, coerced directive argument values for definitions with registered scalar codecs.
-    pub mod details {
-        pub use ::gqlift::wiring::directives::builtins::{
-            Skip, Include, Deprecated, OneOf, SpecifiedBy,
-        };
-    }
-    /// One typed directive value; its enclosing application retains its position and origin.
-    #[derive(Clone, Debug)]
-    pub enum Directive<'a> {
-        ///An application of `@skip`.
-        Skip(details::Skip<'a>),
-        ///An application of `@include`.
-        Include(details::Include<'a>),
-        ///An application of `@deprecated`.
-        Deprecated(details::Deprecated<'a>),
-        ///An application of `@oneOf`.
-        OneOf(details::OneOf<'a>),
-        ///An application of `@specifiedBy`.
-        SpecifiedBy(details::SpecifiedBy<'a>),
-    }
-    impl Directive<'_> {
-        /// The schema definition that determines this value's shape.
-        #[must_use]
-        pub fn definition(&self) -> &'static Definition {
-            match self {
-                Self::Skip(_) => &DEFINITIONS[0usize],
-                Self::Include(_) => &DEFINITIONS[1usize],
-                Self::Deprecated(_) => &DEFINITIONS[2usize],
-                Self::OneOf(_) => &DEFINITIONS[3usize],
-                Self::SpecifiedBy(_) => &DEFINITIONS[4usize],
-            }
-        }
-        /// The original GraphQL directive name, without `@`.
-        #[must_use]
-        pub fn name(&self) -> &'static str {
-            self.definition().name
-        }
-    }
-    pub use ::gqlift::wiring::directives::{Source, ArgumentDefinition, Definition};
-    /// One application in the validated schema's declaration order.
-    pub type Application = ::gqlift::wiring::directives::Application<Directive<'static>>;
-    /// Every directive definition, including built-ins and unused definitions.
-    pub const DEFINITIONS: &[Definition] = &[
-        ::gqlift::wiring::directives::builtins::SKIP,
-        ::gqlift::wiring::directives::builtins::INCLUDE,
-        ::gqlift::wiring::directives::builtins::DEPRECATED,
-        ::gqlift::wiring::directives::builtins::ONE_OF,
-        ::gqlift::wiring::directives::builtins::SPECIFIED_BY,
-    ];
-    /// Borrowed applications of one repeatable directive, retaining occurrence order.
-    pub type Repeated<'a, T> = ::gqlift::wiring::directives::Repeated<
-        'a,
-        Directive<'static>,
-        T,
-    >;
-    /// Borrowed applications on one schema element. No inheritance is applied.
-    /// Directive names generate fields, so they cannot shadow methods or derived traits.
-    #[derive(Clone, Copy, Debug)]
-    pub struct Applications<'a> {
-        __gqlift_values: &'a [Application],
-        ///An application of `@skip`.
-        pub skip: ::std::option::Option<&'a details::Skip<'static>>,
-        ///An application of `@include`.
-        pub include: ::std::option::Option<&'a details::Include<'static>>,
-        ///An application of `@deprecated`.
-        pub deprecated: ::std::option::Option<&'a details::Deprecated<'static>>,
-        ///An application of `@oneOf`.
-        pub one_of: ::std::option::Option<&'a details::OneOf<'static>>,
-        ///An application of `@specifiedBy`.
-        pub specified_by: ::std::option::Option<&'a details::SpecifiedBy<'static>>,
-    }
-    impl<'a> ::std::iter::IntoIterator for Applications<'a> {
-        type Item = &'a Application;
-        type IntoIter = ::std::slice::Iter<'a, Application>;
-        fn into_iter(self) -> Self::IntoIter {
-            self.__gqlift_values.iter()
-        }
-    }
-    impl<'a> ::std::iter::IntoIterator for &Applications<'a> {
-        type Item = &'a Application;
-        type IntoIter = ::std::slice::Iter<'a, Application>;
-        fn into_iter(self) -> Self::IntoIter {
-            self.iter()
-        }
-    }
-    impl<'a> Applications<'a> {
-        fn new(values: &'a [Application]) -> Self {
-            Self {
-                __gqlift_values: values,
-                skip: values
-                    .iter()
-                    .find_map(|application: &'a Application| {
-                        if let Directive::Skip(value) = &application.directive {
-                            ::std::option::Option::Some(value)
-                        } else {
-                            ::std::option::Option::None
-                        }
-                    }),
-                include: values
-                    .iter()
-                    .find_map(|application: &'a Application| {
-                        if let Directive::Include(value) = &application.directive {
-                            ::std::option::Option::Some(value)
-                        } else {
-                            ::std::option::Option::None
-                        }
-                    }),
-                deprecated: values
-                    .iter()
-                    .find_map(|application: &'a Application| {
-                        if let Directive::Deprecated(value) = &application.directive {
-                            ::std::option::Option::Some(value)
-                        } else {
-                            ::std::option::Option::None
-                        }
-                    }),
-                one_of: values
-                    .iter()
-                    .find_map(|application: &'a Application| {
-                        if let Directive::OneOf(value) = &application.directive {
-                            ::std::option::Option::Some(value)
-                        } else {
-                            ::std::option::Option::None
-                        }
-                    }),
-                specified_by: values
-                    .iter()
-                    .find_map(|application: &'a Application| {
-                        if let Directive::SpecifiedBy(value) = &application.directive {
-                            ::std::option::Option::Some(value)
-                        } else {
-                            ::std::option::Option::None
-                        }
-                    }),
-            }
-        }
-        /// All applications in declaration order, including different directive kinds.
-        pub fn iter(&self) -> ::std::slice::Iter<'a, Application> {
-            self.__gqlift_values.iter()
-        }
-        /// Number of applications on this element.
-        #[must_use]
-        pub fn len(&self) -> usize {
-            self.__gqlift_values.len()
-        }
-        /// Whether this element has no annotations.
-        #[must_use]
-        pub fn is_empty(&self) -> bool {
-            self.__gqlift_values.is_empty()
-        }
-    }
-    /// Coerced annotations indexed by schema coordinate.
-    pub type Metadata = ::gqlift::wiring::directives::Metadata<Applications<'static>>;
-    #[doc(hidden)]
-    pub type Element = ::gqlift::wiring::directives::Element<
-        Directive<'static>,
-        Applications<'static>,
-    >;
-    #[doc(hidden)]
-    pub static EMPTY_ELEMENT: Element = Element::new("", ::std::option::Option::None);
-    const EMPTY_COORDINATES: &[&str] = &[
-        "",
-        "@skip",
-        "@skip(if:)",
-        "@include",
-        "@include(if:)",
-        "@deprecated",
-        "@deprecated(reason:)",
-        "@oneOf",
-        "@specifiedBy",
-        "@specifiedBy(url:)",
-        "Int",
-        "String",
-        "Boolean",
-        "Query",
-        "Query.value",
-    ];
-    const ELEMENTS: &[&Element] = &[];
-    pub(super) fn field(
-        element: &'static Element,
-    ) -> ::gqlift::Result<&'static Applications<'static>> {
-        metadata().map_err(|error| error.resolver_error())?;
-        element.get(Applications::new).map_err(|error| error.resolver_error())
-    }
-    use ::gqlift::wiring::directives::at;
-    fn initialize() -> ::std::result::Result<Metadata, ::gqlift::input::InputError> {
-        let empty = EMPTY_ELEMENT.get(Applications::new)?;
-        let elements = ELEMENTS
-            .iter()
-            .map(|element| {
-                element.get(Applications::new).map(|view| (element.coordinate(), view))
-            });
-        Metadata::try_new(
-            EMPTY_ELEMENT.get(Applications::new)?,
-            empty,
-            EMPTY_COORDINATES,
-            elements,
-        )
-    }
-    /// Materialize all schema annotations once, sharing the result across execution paths.
-    ///
-    /// # Errors
-    /// Returns a cached coercion failure with the element coordinate, directive name,
-    /// and argument path. Custom scalar causes are retained.
-    pub fn metadata() -> ::std::result::Result<
-        &'static Metadata,
-        ::gqlift::input::InputError,
-    > {
-        static METADATA: ::std::sync::LazyLock<
-            ::std::result::Result<Metadata, ::gqlift::input::InputError>,
-        > = ::std::sync::LazyLock::new(initialize);
-        METADATA.as_ref().map_err(::std::clone::Clone::clone)
-    }
-}
-#[doc(hidden)]
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
-    'a,
-    <A as Schema>::Request,
-    <A as Schema>::Loaders,
->;
-/// Application binding trait shared by every object's resolver contract.
-///
-/// Implement this trait on your API type to associate request data,
-/// loaders, and model types with the generated resolver contracts.
-///
-/// Keep shared services on the implementing API value (`&self`), request
-/// data in `Request`, and batched read caches in `Loaders`. The caller
-/// chooses their lifetimes; these roles are ownership conventions.
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` must implement the generated `Schema` trait",
-    label = "missing `Schema` implementation for `{Self}`",
-    note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`. Use `()` for `Request` or `Loaders` when unused."
-)]
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub trait Schema: ::std::marker::Sync {
-    /// Request data such as identity, tenant, deadlines, or a transaction.
-    type Request: ::std::marker::Sync;
-    /// The application's participating loader set.
-    type Loaders: ::gqlift::execution::Serve<Self::Request>;
-    /// Permit schema introspection for this request (default: true).
-    ///
-    /// Checked before resolver execution for operations containing `__schema`
-    /// or `__type`, including aliases, fragments, and skipped fields.
-    /// `__typename` is unaffected. Requires build-time introspection support.
-    fn allow_introspection(&self, request: &Self::Request) -> bool {
-        true
-    }
-}
-/// One resolver trait per concrete GraphQL object.
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub mod objects {
-    ///Resolvers for the GraphQL object `Query`.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
-        note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
-    )]
-    pub trait Query: super::Schema {
-        /**Resolves the `Query.value` field.
-
-Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
-
-```text
-async fn resolve_value(
-    &self,
-    cx: schema::objects::query::Value<'_, Self>,
-) -> ::gqlift::Result<i32> {
-    todo!()
-}
-```
-
-See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_value<'a>(
-            &'a self,
-            cx: query::Value<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
-        > + ::std::marker::Send + 'a;
-    }
-    /// Per-field contexts and borrowed argument views for this object.
-    pub mod query {
-        /// Typed argument views exposed through each field context's `args`.
-        pub mod args {}
-        ///Borrowed inputs for resolving `Query.value`.
-        pub struct Value<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Value<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Value<'_, A> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<A: super::super::Schema + ?Sized> Value<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
-        pub(in super::super) fn __gqlift_resolve_value<'a, A: super::Query>(
-            api: &'a A,
-            context: super::super::__GqliftExecutionContext<'a, A>,
-            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            parent: (),
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
-        > + ::std::marker::Send + 'a {
-            ::gqlift::execution::field_unchecked(
-                budget,
-                move || <A as super::super::objects::Query>::resolve_value(
-                    api,
-                    super::super::objects::query::Value::<A> {
-                        parent,
-                        args: (),
-                        request: context.request,
-                        response: context.response,
-                        loaders: context.loaders,
-                    },
-                ),
-            )
-        }
-    }
-}
-/// All object resolver contracts required to execute this schema.
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` must implement every generated resolver trait in this schema's `objects` module",
-    note = "Implement `Schema` and each `objects` trait; `Resolvers` is implemented automatically."
-)]
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-pub trait Resolvers: Schema + objects::Query {}
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    unused_imports,
-    unused_macros,
-    unused_mut,
-    unused_variables,
-    clippy::style,
-    clippy::complexity,
-    clippy::pedantic,
-    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
-)]
-impl<A> Resolvers for A
-where
-    A: Schema + objects::Query,
-{}
 /// Registered queries and mutations grouped by snake-case operation name.
 #[allow(
     dead_code,
@@ -1866,3 +1279,590 @@ pub mod dynamic {
     pub use self::__RuntimeDispatchDisabled as stream_with_context;
     pub use self::__RuntimeDispatchDisabled as stream_with_options;
 }
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub const __GQLIFT_SCHEMA_FINGERPRINT: &str = "825d4e56c60938e7adbd87be5bd8d2c0e1fe86114d7346071a4c6f292ab1d863";
+/// Schema-bound model alternatives for GraphQL union outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod unions {}
+/// Schema-bound model alternatives for GraphQL interface outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod interfaces {}
+/// Schema enums shared by native variables, arguments, and resolver outputs.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod enums {}
+/// Concrete Rust scalar codecs selected by the application's build script.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod scalars {}
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod __gqlift_scalar_inputs {
+    #[doc(hidden)]
+    pub const DESCRIPTORS: &[::gqlift::wiring::input::CustomScalar] = &[];
+    #[doc(hidden)]
+    pub struct Store<'a> {
+        marker: ::std::marker::PhantomData<&'a ()>,
+    }
+    impl ::std::default::Default for Store<'_> {
+        fn default() -> Self {
+            Self {
+                marker: ::std::marker::PhantomData,
+            }
+        }
+    }
+    impl<'a> ::gqlift::wiring::input::ScalarCache<'a> for Store<'a> {
+        fn validate(
+            &mut self,
+            definition: &::gqlift::wiring::input::CustomScalar,
+            value: ::gqlift::input::Value<'a>,
+        ) -> Result<::gqlift::input::Value<'a>, ::gqlift::input::InputError> {
+            Err(
+                ::gqlift::wiring::input::invalid_binding(
+                    "scalar is absent from this binding store",
+                ),
+            )
+        }
+        fn serialize(
+            &self,
+            reference: ::gqlift::wiring::input::ScalarRef,
+        ) -> Result<::gqlift::scalar::Value<'a>, ::gqlift::input::InputError> {
+            Err(
+                ::gqlift::wiring::input::invalid_binding(
+                    "scalar is absent from this binding store",
+                ),
+            )
+        }
+    }
+}
+/// Native input objects. Public fields preserve presence until binding applies defaults.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod inputs {
+    /// Validated input objects, borrowed by field argument contexts.
+    pub mod values {}
+}
+/// Typed directive definitions and ordered schema annotations.
+///
+/// Call `metadata()` at startup to validate annotation values with the application's
+/// scalar codecs. Values and failures are cached for the life of the process.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod directives {
+    /// Definition-shaped, coerced directive argument values for definitions with registered scalar codecs.
+    pub mod details {
+        pub use ::gqlift::wiring::directives::builtins::{
+            Skip, Include, Deprecated, OneOf, SpecifiedBy,
+        };
+    }
+    /// One typed directive value; its enclosing application retains its position and origin.
+    #[derive(Clone, Debug)]
+    pub enum Directive<'a> {
+        ///An application of `@skip`.
+        Skip(details::Skip<'a>),
+        ///An application of `@include`.
+        Include(details::Include<'a>),
+        ///An application of `@deprecated`.
+        Deprecated(details::Deprecated<'a>),
+        ///An application of `@oneOf`.
+        OneOf(details::OneOf<'a>),
+        ///An application of `@specifiedBy`.
+        SpecifiedBy(details::SpecifiedBy<'a>),
+    }
+    impl Directive<'_> {
+        /// The schema definition that determines this value's shape.
+        #[must_use]
+        pub fn definition(&self) -> &'static Definition {
+            match self {
+                Self::Skip(_) => &DEFINITIONS[0usize],
+                Self::Include(_) => &DEFINITIONS[1usize],
+                Self::Deprecated(_) => &DEFINITIONS[2usize],
+                Self::OneOf(_) => &DEFINITIONS[3usize],
+                Self::SpecifiedBy(_) => &DEFINITIONS[4usize],
+            }
+        }
+        /// The original GraphQL directive name, without `@`.
+        #[must_use]
+        pub fn name(&self) -> &'static str {
+            self.definition().name
+        }
+    }
+    pub use ::gqlift::wiring::directives::{Source, ArgumentDefinition, Definition};
+    /// One application in the validated schema's declaration order.
+    pub type Application = ::gqlift::wiring::directives::Application<Directive<'static>>;
+    /// Every directive definition, including built-ins and unused definitions.
+    pub const DEFINITIONS: &[Definition] = &[
+        ::gqlift::wiring::directives::builtins::SKIP,
+        ::gqlift::wiring::directives::builtins::INCLUDE,
+        ::gqlift::wiring::directives::builtins::DEPRECATED,
+        ::gqlift::wiring::directives::builtins::ONE_OF,
+        ::gqlift::wiring::directives::builtins::SPECIFIED_BY,
+    ];
+    /// Borrowed applications of one repeatable directive, retaining occurrence order.
+    pub type Repeated<'a, T> = ::gqlift::wiring::directives::Repeated<
+        'a,
+        Directive<'static>,
+        T,
+    >;
+    /// Borrowed applications on one schema element. No inheritance is applied.
+    /// Directive names generate fields, so they cannot shadow methods or derived traits.
+    #[derive(Clone, Copy, Debug)]
+    pub struct Applications<'a> {
+        __gqlift_values: &'a [Application],
+        ///An application of `@skip`.
+        pub skip: ::std::option::Option<&'a details::Skip<'static>>,
+        ///An application of `@include`.
+        pub include: ::std::option::Option<&'a details::Include<'static>>,
+        ///An application of `@deprecated`.
+        pub deprecated: ::std::option::Option<&'a details::Deprecated<'static>>,
+        ///An application of `@oneOf`.
+        pub one_of: ::std::option::Option<&'a details::OneOf<'static>>,
+        ///An application of `@specifiedBy`.
+        pub specified_by: ::std::option::Option<&'a details::SpecifiedBy<'static>>,
+    }
+    impl<'a> ::std::iter::IntoIterator for Applications<'a> {
+        type Item = &'a Application;
+        type IntoIter = ::std::slice::Iter<'a, Application>;
+        fn into_iter(self) -> Self::IntoIter {
+            self.__gqlift_values.iter()
+        }
+    }
+    impl<'a> ::std::iter::IntoIterator for &Applications<'a> {
+        type Item = &'a Application;
+        type IntoIter = ::std::slice::Iter<'a, Application>;
+        fn into_iter(self) -> Self::IntoIter {
+            self.iter()
+        }
+    }
+    impl<'a> Applications<'a> {
+        fn new(values: &'a [Application]) -> Self {
+            Self {
+                __gqlift_values: values,
+                skip: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Skip(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                include: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Include(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                deprecated: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::Deprecated(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                one_of: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::OneOf(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+                specified_by: values
+                    .iter()
+                    .find_map(|application: &'a Application| {
+                        if let Directive::SpecifiedBy(value) = &application.directive {
+                            ::std::option::Option::Some(value)
+                        } else {
+                            ::std::option::Option::None
+                        }
+                    }),
+            }
+        }
+        /// All applications in declaration order, including different directive kinds.
+        pub fn iter(&self) -> ::std::slice::Iter<'a, Application> {
+            self.__gqlift_values.iter()
+        }
+        /// Number of applications on this element.
+        #[must_use]
+        pub fn len(&self) -> usize {
+            self.__gqlift_values.len()
+        }
+        /// Whether this element has no annotations.
+        #[must_use]
+        pub fn is_empty(&self) -> bool {
+            self.__gqlift_values.is_empty()
+        }
+    }
+    /// Coerced annotations indexed by schema coordinate.
+    pub type Metadata = ::gqlift::wiring::directives::Metadata<Applications<'static>>;
+    #[doc(hidden)]
+    pub type Element = ::gqlift::wiring::directives::Element<
+        Directive<'static>,
+        Applications<'static>,
+    >;
+    #[doc(hidden)]
+    pub static EMPTY_ELEMENT: Element = Element::new("", ::std::option::Option::None);
+    const EMPTY_COORDINATES: &[&str] = &[
+        "",
+        "@skip",
+        "@skip(if:)",
+        "@include",
+        "@include(if:)",
+        "@deprecated",
+        "@deprecated(reason:)",
+        "@oneOf",
+        "@specifiedBy",
+        "@specifiedBy(url:)",
+        "Int",
+        "String",
+        "Boolean",
+        "Query",
+        "Query.value",
+    ];
+    const ELEMENTS: &[&Element] = &[];
+    pub(super) fn field(
+        element: &'static Element,
+    ) -> ::gqlift::Result<&'static Applications<'static>> {
+        metadata().map_err(|error| error.resolver_error())?;
+        element.get(Applications::new).map_err(|error| error.resolver_error())
+    }
+    use ::gqlift::wiring::directives::at;
+    fn initialize() -> ::std::result::Result<Metadata, ::gqlift::input::InputError> {
+        let empty = EMPTY_ELEMENT.get(Applications::new)?;
+        let elements = ELEMENTS
+            .iter()
+            .map(|element| {
+                element.get(Applications::new).map(|view| (element.coordinate(), view))
+            });
+        Metadata::try_new(
+            EMPTY_ELEMENT.get(Applications::new)?,
+            empty,
+            EMPTY_COORDINATES,
+            elements,
+        )
+    }
+    /// Materialize all schema annotations once, sharing the result across execution paths.
+    ///
+    /// # Errors
+    /// Returns a cached coercion failure with the element coordinate, directive name,
+    /// and argument path. Custom scalar causes are retained.
+    pub fn metadata() -> ::std::result::Result<
+        &'static Metadata,
+        ::gqlift::input::InputError,
+    > {
+        static METADATA: ::std::sync::LazyLock<
+            ::std::result::Result<Metadata, ::gqlift::input::InputError>,
+        > = ::std::sync::LazyLock::new(initialize);
+        METADATA.as_ref().map_err(::std::clone::Clone::clone)
+    }
+}
+#[doc(hidden)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
+    'a,
+    <A as Schema>::Request,
+    <A as Schema>::Loaders,
+>;
+/// Application binding trait shared by every object's resolver contract.
+///
+/// Implement this trait on your API type to associate request data,
+/// loaders, and model types with the generated resolver contracts.
+///
+/// Keep shared services on the implementing API value (`&self`), request
+/// data in `Request`, and batched read caches in `Loaders`. The caller
+/// chooses their lifetimes; these roles are ownership conventions.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` must implement the generated `Schema` trait",
+    label = "missing `Schema` implementation for `{Self}`",
+    note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`. Use `()` for `Request` or `Loaders` when unused."
+)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Schema: ::std::marker::Sync {
+    /// Request data such as identity, tenant, deadlines, or a transaction.
+    type Request: ::std::marker::Sync;
+    /// The application's participating loader set.
+    type Loaders: ::gqlift::execution::Serve<Self::Request>;
+    /// Permit schema introspection for this request (default: true).
+    ///
+    /// Checked before resolver execution for operations containing `__schema`
+    /// or `__type`, including aliases, fragments, and skipped fields.
+    /// `__typename` is unaffected. Requires build-time introspection support.
+    fn allow_introspection(&self, request: &Self::Request) -> bool {
+        true
+    }
+}
+/// One resolver trait per concrete GraphQL object.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub mod objects {
+    ///Resolvers for the GraphQL object `Query`.
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
+        note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
+    )]
+    pub trait Query: super::Schema {
+        /**Resolves the `Query.value` field.
+
+Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+
+```text
+async fn resolve_value(
+    &self,
+    cx: schema::objects::query::Value<'_, Self>,
+) -> ::gqlift::Result<i32> {
+    todo!()
+}
+```
+
+See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
+        fn resolve_value<'a>(
+            &'a self,
+            cx: query::Value<'a, Self>,
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a;
+    }
+    /// Per-field contexts and borrowed argument views for this object.
+    pub mod query {
+        /// Typed argument views exposed through each field context's `args`.
+        pub mod args {}
+        ///Borrowed inputs for resolving `Query.value`.
+        pub struct Value<'a, A: super::super::Schema + ?Sized> {
+            /// Application model for this row; root fields use `()`.
+            pub parent: (),
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: (),
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Value<'_, A> {}
+        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Value<'_, A> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<A: super::super::Schema + ?Sized> Value<'_, A> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
+        pub(in super::super) fn __gqlift_resolve_value<'a, A: super::Query>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: (),
+        ) -> impl ::std::future::Future<
+            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
+        > + ::std::marker::Send + 'a {
+            ::gqlift::execution::field_unchecked(
+                budget,
+                move || <A as super::super::objects::Query>::resolve_value(
+                    api,
+                    super::super::objects::query::Value::<A> {
+                        parent,
+                        args: (),
+                        request: context.request,
+                        response: context.response,
+                        loaders: context.loaders,
+                    },
+                ),
+            )
+        }
+    }
+}
+/// All object resolver contracts required to execute this schema.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` must implement every generated resolver trait in this schema's `objects` module",
+    note = "Implement `Schema` and each `objects` trait; `Resolvers` is implemented automatically."
+)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Resolvers: Schema + objects::Query {}
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+impl<A> Resolvers for A
+where
+    A: Schema + objects::Query,
+{}
