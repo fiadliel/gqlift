@@ -1,4 +1,4 @@
-//! Setup and per-event timeouts across subscription transports.
+//! Setup, timeouts and per-event budgets across subscription transports.
 
 use super::*;
 use axum::{
@@ -35,13 +35,13 @@ where
     )
 }
 
-async fn graphql_body(app: Router, query: &str) -> String {
+async fn graphql_body(app: Router, envelope: serde_json::Value) -> String {
     let response = app
         .oneshot(
             HttpRequest::post("/graphql/stream")
                 .header("accept", "text/event-stream")
                 .header("content-type", "application/json")
-                .body(Body::from(serde_json::json!({"query": query}).to_string()))
+                .body(Body::from(envelope.to_string()))
                 .unwrap(),
         )
         .await
@@ -54,6 +54,46 @@ async fn graphql_body(app: Router, query: &str) -> String {
             .to_vec(),
     )
     .unwrap()
+}
+
+#[rstest::rstest]
+#[case::registered(serde_json::json!({"operationName":"OptionalLabels"}))]
+#[case::dynamic(serde_json::json!({"query":"subscription { optional { label } }"}))]
+#[tokio::test]
+async fn graphql_sse_recovers_after_an_oversized_event(#[case] envelope: serde_json::Value) {
+    // The first event has a label. The next one fits exactly before SSE framing.
+    let small = r#"{"data":{"optional":null}}"#;
+    let limits = gqlift::execution::ExecutionLimits::builder()
+        .max_response_bytes(small.len())
+        .build();
+    let app = graphql_router(true, || async {
+        Ok((Request::default(), Loader::new(Records)))
+    })
+    .layer(Extension(
+        RouteOptions::builder()
+            .allow_registered_names(true)
+            .limits(limits)
+            .build(),
+    ));
+    let body = graphql_body(app, envelope).await;
+    let mut frames = body.split_terminator("\n\n");
+    let first = frames
+        .next()
+        .unwrap()
+        .strip_prefix("event: next\ndata: ")
+        .unwrap();
+    let error: serde_json::Value = serde_json::from_str(first).unwrap();
+    assert_eq!(error["data"], serde_json::Value::Null);
+    assert_eq!(
+        error["errors"][0]["extensions"]["resource"],
+        "response_bytes"
+    );
+    assert_eq!(
+        frames.next().unwrap(),
+        format!("event: next\ndata: {small}")
+    );
+    assert_eq!(frames.next(), Some("event: complete\ndata: null"));
+    assert_eq!(frames.next(), None);
 }
 
 #[rstest::rstest]
@@ -73,7 +113,7 @@ async fn graphql_sse_setup_timeout_emits_execution_timeout_and_completes(
             .timeout(std::time::Duration::from_secs(1))
             .build(),
     ));
-    let body = graphql_body(app, query).await;
+    let body = graphql_body(app, serde_json::json!({"query":query})).await;
     let payload: serde_json::Value = serde_json::from_str(
         body.strip_prefix("event: next\ndata: ")
             .unwrap()
@@ -102,7 +142,7 @@ async fn graphql_sse_default_route_options_enforce_timeout_unless_disabled(
     if let Some(options) = options {
         app = app.layer(Extension(options));
     }
-    let body = graphql_body(app, "{ ping }").await;
+    let body = graphql_body(app, serde_json::json!({"query":"{ ping }"})).await;
     // Keep-alive comments may precede the result during the 30/60-second wait.
     let (_, after_event) = body
         .split_once("event: next\ndata: ")

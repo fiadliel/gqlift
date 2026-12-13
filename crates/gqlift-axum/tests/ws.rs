@@ -17,7 +17,7 @@ use gqlift::{
     operation::{self, ExecutionResult, ExecutionStatus, Registered},
     schema::Executable,
 };
-use gqlift_axum::{GraphqlWebSocket, WebSocketOptions};
+use gqlift_axum::{GraphqlWebSocket, RouteOptions, WebSocketOptions};
 use gqlift_server::{Resolver, ws::Close};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
@@ -70,6 +70,7 @@ struct Api {
     resources: AtomicUsize,
     produced: AtomicUsize,
     observed_behavior: AtomicUsize,
+    observed_byte_limit: AtomicUsize,
 }
 
 impl Executable<Api> for Schema {
@@ -82,6 +83,13 @@ impl Executable<Api> for Schema {
         variables: &(impl VariableValues + ?Sized),
         output: &mut Vec<u8>,
     ) -> Result<ExecutionResult, operation::Error> {
+        api.observed_byte_limit.store(
+            context.options.budget.map_or(
+                usize::MAX,
+                gqlift::execution::ExecutionBudget::max_response_bytes,
+            ),
+            Ordering::SeqCst,
+        );
         api.observed_behavior.store(
             usize::from(context.options.on_error == gqlift::execution::ErrorBehavior::Null),
             Ordering::SeqCst,
@@ -131,6 +139,12 @@ impl gqlift::subscription::Executable<Api> for Schema {
         SendResponse: FnMut(gqlift::subscription::EncodedResponse) -> SendFut + Send,
         SendFut: Future<Output = ControlFlow<()>> + Send,
     {
+        api.observed_byte_limit.store(
+            options
+                .limits
+                .map_or(usize::MAX, |limits| limits.max_response_bytes),
+            Ordering::SeqCst,
+        );
         api.observed_behavior.store(
             usize::from(options.on_error == gqlift::execution::ErrorBehavior::Null),
             Ordering::SeqCst,
@@ -241,6 +255,10 @@ impl Drop for Server {
 }
 
 async fn server(options: WebSocketOptions) -> Server {
+    server_with_route(options, RouteOptions::default()).await
+}
+
+async fn server_with_route(options: WebSocketOptions, route: RouteOptions) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/graphql/ws", listener.local_addr().unwrap());
     let app = App {
@@ -250,6 +268,7 @@ async fn server(options: WebSocketOptions) -> Server {
     };
     let router = Router::new()
         .route("/graphql/ws", any(handler))
+        .layer(axum::Extension(route))
         .with_state(app.clone());
     let task = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
@@ -365,8 +384,15 @@ async fn lazy_client_can_close_cleanly_and_reconnect_after_each_operation() {
 }
 
 #[tokio::test]
-async fn on_error_reaches_query_mutation_and_subscription_execution() {
-    let server = server(WebSocketOptions::default()).await;
+async fn execution_options_reach_queries_mutations_and_subscriptions() {
+    let limits = gqlift::execution::ExecutionLimits::builder()
+        .max_response_bytes(512)
+        .build();
+    let server = server_with_route(
+        WebSocketOptions::default(),
+        RouteOptions::builder().limits(limits).build(),
+    )
+    .await;
     let mut client = connect(&server).await;
     initialize(&mut client).await;
     for saved in [Saved::Read, Saved::Write, Saved::Watch] {
@@ -381,6 +407,10 @@ async fn on_error_reaches_query_mutation_and_subscription_execution() {
             )
             .await;
             assert_eq!(json(&mut client).await["type"], "next");
+            assert_eq!(
+                server.app.api.observed_byte_limit.swap(0, Ordering::SeqCst),
+                limits.max_response_bytes
+            );
             assert_eq!(
                 server.app.api.observed_behavior.load(Ordering::SeqCst),
                 usize::from(on_error == Some("NULL"))
