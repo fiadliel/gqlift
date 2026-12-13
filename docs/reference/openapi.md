@@ -26,6 +26,11 @@ Operation descriptions authored in `operations.graphql` are preserved verbatim
 in `CONTRACT.description` and exported as OpenAPI operation descriptions.
 Descriptions are excluded from registered-document matching.
 
+Path and query parameters use the operation variable's description. An
+undocumented variable inherits the SDL argument description when it supplies
+one field argument directly. Reusing the variable across arguments or nesting
+it inside an input object or list prevents this fallback.
+
 ## Root-field projection
 
 `Projection::field(&op::CONTRACT, "key")` validates an unconditional root
@@ -157,7 +162,12 @@ type name or deduplicate identical selections across operations. For example,
 selecting the same `Book` fields in `GetBook`, `ListBooks`, and `AddBook` repeats
 the object schema in their response bodies, including the list's `items` schema.
 
+Inline objects inherit their concrete GraphQL type's description. A description
+on the selected field takes precedence at that field.
+
 An eligible named fragment creates a shared component named after the fragment.
+The component uses the fragment's own description when present and otherwise
+inherits the concrete type's description.
 This applies to ordinary object fields as well as concrete branches of interface
 and union fields. For example, define `fragment BookFields on Book { id title }`
 and use `book { ...BookFields }`, `books { ...BookFields }`, and

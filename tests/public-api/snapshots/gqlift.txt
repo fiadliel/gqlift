@@ -83,6 +83,7 @@ pub gqlift::contract::Type::Scalar(&'static str)
 impl core::fmt::Debug for gqlift::contract::Type
 pub fn gqlift::contract::Type::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift::contract::Documentation
+pub gqlift::contract::Documentation::fragments: &'static [(&'static str, &'static str)]
 pub gqlift::contract::Documentation::types: &'static [gqlift::contract::TypeDocumentation]
 pub gqlift::contract::Documentation::variables: &'static [gqlift::contract::MemberDocumentation]
 impl gqlift::contract::Documentation

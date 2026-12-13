@@ -53,6 +53,7 @@ fn object_fragment_is_shared_by_single_list_and_mutation_responses() {
     assert_eq!(schemas["ListBooks.ResponseBody"]["items"], reference);
     assert_eq!(schemas["AddBook.ResponseBody"], reference);
     assert_eq!(schemas["BookFields"]["x-graphql-type"], "Book");
+    assert_eq!(schemas["BookFields"]["description"], "A published book.");
     assert_eq!(schemas["BookFields"]["required"], json!(["id", "title"]));
     assert_eq!(
         schemas["BookFields"]["properties"]["title"]["type"],
@@ -80,6 +81,7 @@ fn ordinary_selections_and_fragments_with_extra_fields_stay_inline() {
             book = &book["items"];
         }
         assert_eq!(book["type"], "object");
+        assert_eq!(book["description"], "A published book.");
         assert_eq!(book["properties"]["id"]["type"], "string");
         assert_eq!(book["properties"]["title"]["type"], "string");
         assert!(book.get("$ref").is_none());
@@ -120,4 +122,76 @@ fn location_rejects_float_fields_and_identifies_unselected_fields() {
         error.contains("Location field \"isbn\" is not selected by AddBook's projection"),
         "{error}"
     );
+}
+
+#[test]
+fn response_and_parameter_descriptions_follow_graphql_definitions() {
+    use gqlift_openapi::Binding;
+    use schema::operations::books_by_author;
+
+    let mut document = Document::new("Books", "1");
+    let endpoint = Endpoint::<books_by_author::Op>::new(
+        "/authors/{id}/books",
+        &[
+            Binding::Path {
+                variable: "authorId",
+                name: "id",
+            },
+            Binding::Query {
+                variable: "count",
+                name: "first",
+            },
+        ],
+    )
+    .unwrap();
+    document
+        .route(
+            Method::Get,
+            "BooksByAuthor",
+            &endpoint,
+            EndpointMetadata::default(),
+        )
+        .unwrap();
+    let document = document.into_json().unwrap();
+    let schemas = &document["components"]["schemas"];
+    assert_eq!(
+        schemas["BooksByAuthor.ResponseBody"]["properties"]["author"]["description"],
+        "The requested author."
+    );
+    let summary = &schemas["BookSummary"];
+    assert_eq!(summary["description"], "Book with its author.");
+    assert_eq!(summary["properties"]["author"]["description"], "A writer.");
+    let parameters = document["paths"]["/authors/{id}/books"]["get"]["parameters"]
+        .as_array()
+        .unwrap();
+    for (location, name, text) in [
+        ("path", "id", "Author identifier."),
+        ("query", "first", "Maximum number of books."),
+    ] {
+        let parameter = parameters
+            .iter()
+            .find(|p| p["in"] == location && p["name"] == name)
+            .unwrap();
+        assert_eq!(parameter["description"], text);
+    }
+}
+
+#[test]
+fn explicit_variable_descriptions_win_and_shared_arguments_are_ambiguous() {
+    use gqlift_openapi::OperationSchema;
+    use schema::operations::{explicit_limit, nested_limit, shared_limit};
+
+    let explicit = OperationSchema::new(&explicit_limit::CONTRACT).unwrap();
+    assert_eq!(
+        explicit.variables["properties"]["count"]["description"],
+        "Requested page size."
+    );
+    for contract in [&shared_limit::CONTRACT, &nested_limit::CONTRACT] {
+        let shared = OperationSchema::new(contract).unwrap();
+        assert!(
+            shared.variables["properties"]["count"]
+                .get("description")
+                .is_none()
+        );
+    }
 }

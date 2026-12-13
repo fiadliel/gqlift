@@ -10,3 +10,19 @@ mutation InlineAddBook { addBook { id title } }
 
 query ExtraBookField { book { ...BookFields __typename } }
 query BookRating { book { rating } }
+
+"Book with its author."
+fragment BookSummary on Book { title author { name } }
+query BooksByAuthor($authorId: ID!, $count: Int) {
+  books(first: $count) { ...BookSummary }
+  author(id: $authorId) { name }
+}
+query ExplicitLimit("Requested page size." $count: Int) {
+  books(first: $count) { id }
+}
+query SharedLimit($count: Int) {
+  books(first: $count, after: $count) { id }
+}
+query NestedLimit($count: Int) {
+  books(first: $count, paging: { limit: $count }) { id }
+}

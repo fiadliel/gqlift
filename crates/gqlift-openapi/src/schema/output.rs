@@ -250,7 +250,25 @@ impl Graph<'_, '_> {
         let mut edges = Vec::new();
         let mut mapping = Map::new();
         for &variant in variants {
-            let shape = self.object(variant.fields)?;
+            let mut shape = self.object(variant.fields)?;
+            let docs = self.generator.documentation;
+            let description = variant
+                .fragment
+                .and_then(|fragment| {
+                    docs.fragments
+                        .iter()
+                        .find(|(name, _)| *name == fragment)
+                        .map(|(_, text)| *text)
+                })
+                .or_else(|| {
+                    docs.types
+                        .iter()
+                        .find(|doc| doc.name == variant.name)?
+                        .description
+                });
+            if let Some(description) = description {
+                shape.schema["description"] = json!(description);
+            }
             // Include native/fragment identities and all field annotations in equality.
             let key = json!([variant.name, variant.fragment, shape.schema]).to_string();
             let index = if let Some(index) = self.interned.get(&key) {

@@ -73,7 +73,7 @@ pub struct MemberDocumentation {
     pub deprecation_reason: Option<&'static str>,
 }
 
-/// Documentation for a reachable input object or enum.
+/// Documentation for a reachable object, input object, or enum.
 #[derive(Debug)]
 pub struct TypeDocumentation {
     /// GraphQL type name.
@@ -87,16 +87,19 @@ pub struct TypeDocumentation {
 /// Optional contract metadata, separate from runtime coercion descriptors.
 #[derive(Debug, Default)]
 pub struct Documentation {
-    /// Descriptions on operation variable definitions.
+    /// Variable descriptions, falling back to a single direct field argument.
     pub variables: &'static [MemberDocumentation],
-    /// Reachable input objects and enums, including output enums.
+    /// Reachable input objects, enums, and documented output objects.
     pub types: &'static [TypeDocumentation],
+    /// Names and descriptions of eligible response fragments in this operation.
+    pub fragments: &'static [(&'static str, &'static str)],
 }
 impl Documentation {
     /// Empty metadata for manually authored contracts.
     pub const EMPTY: Self = Self {
         variables: &[],
         types: &[],
+        fragments: &[],
     };
 }
 

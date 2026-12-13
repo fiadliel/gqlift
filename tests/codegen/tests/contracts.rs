@@ -578,6 +578,7 @@ fn concrete_branch_fragments_supply_public_type_names() {
     use schema::operations::{ineligible_branches, named_branch};
     let data = OperationSchema::new(&named_branch::CONTRACT).unwrap().data;
     assert_eq!(data["properties"]["node"]["$ref"], "#/$defs/PersonCard");
+    assert_eq!(data["$defs"]["PersonCard"]["description"], "A person.");
     let data = OperationSchema::new(&ineligible_branches::CONTRACT)
         .unwrap()
         .data;

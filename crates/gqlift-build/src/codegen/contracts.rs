@@ -1,7 +1,9 @@
 //! Optional transport descriptions and root projection dispatch.
 //! Reuses collected fields, coercion descriptors, and the normal value encoder.
 
-use apollo_compiler::executable::Operation;
+use std::collections::{BTreeMap, BTreeSet};
+
+use apollo_compiler::{ExecutableDocument, ast::Value, executable::Operation};
 
 use super::{
     Field, Schema, TokenStream, column, flat, quote, response,
@@ -235,6 +237,7 @@ fn descriptions(
 
 pub(super) fn generate(
     schema: &Schema,
+    document: &ExecutableDocument,
     prepared: &super::plan::Operation<'_>,
     has_inputs: bool,
     bounds: &TokenStream,
@@ -273,7 +276,7 @@ pub(super) fn generate(
         && operation.operation_type != apollo_compiler::ast::OperationType::Subscription)
         .then(|| super::contextual::endpoint_bridge(bounds, has_inputs));
     let used = reachable_types(schema, operation, fields);
-    let documentation = documentation(schema, operation, &used);
+    let documentation = documentation(schema, document, operation, fields, &used);
     let scalar_schemas = scalar_schemas(
         used.iter()
             .map(String::as_str)
@@ -489,24 +492,78 @@ fn member_documentation(
         deprecated: #deprecated, deprecation_reason: #deprecation_reason })
 }
 
+// Walk the authored arguments before concrete dispatch expands abstract fields.
+// A second use, even in an undocumented argument, makes the fallback ambiguous.
+fn argument_descriptions<'a>(
+    document: &'a ExecutableDocument,
+    operation: &'a Operation,
+) -> BTreeMap<&'a str, Option<&'a str>> {
+    let mut descriptions = BTreeMap::new();
+    if operation.variables.iter().all(|v| v.description.is_some()) {
+        return descriptions;
+    }
+    let mut pending = Vec::new();
+    for field in operation.all_fields(document) {
+        for argument in &field.arguments {
+            pending.push(argument.value.as_ref());
+            while let Some(value) = pending.pop() {
+                match value {
+                    Value::Variable(name) => {
+                        // Only a variable supplying the entire argument can inherit its text.
+                        let description = argument
+                            .value
+                            .as_variable()
+                            .and_then(|_| field.definition.argument_by_name(argument.name.as_str()))
+                            .and_then(|definition| definition.description.as_deref());
+                        descriptions
+                            .entry(name.as_str())
+                            .and_modify(|previous| *previous = None)
+                            .or_insert(description);
+                    }
+                    Value::List(items) => pending.extend(items.iter().map(AsRef::as_ref)),
+                    Value::Object(items) => {
+                        pending.extend(items.iter().map(|(_, item)| item.as_ref()))
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    descriptions
+}
+
 fn documentation(
     schema: &Schema,
+    document: &ExecutableDocument,
     operation: &Operation,
-    reachable: &std::collections::BTreeSet<String>,
+    fields: &[Field],
+    reachable: &BTreeSet<String>,
 ) -> TokenStream {
+    let arguments = argument_descriptions(document, operation);
     let variables = operation.variables.iter().map(|variable| {
         let name = variable.name.as_str();
         let description = optional(
             variable
                 .description
-                .as_ref()
-                .map(apollo_compiler::Node::as_str),
+                .as_deref()
+                .or_else(|| arguments.get(name).copied().flatten()),
         );
         quote!(::gqlift::contract::MemberDocumentation { name: #name, description: #description,
             deprecated: false, deprecation_reason: None })
     });
+    let names: BTreeSet<_> = fields
+        .iter()
+        .flat_map(|field| field.fragments.values())
+        .collect();
+    let fragments = names.into_iter().filter_map(|name| {
+        let description = document.fragments[name.as_str()].description.as_deref()?;
+        Some(quote!((#name, #description)))
+    });
     let types = reachable.iter().filter_map(|name| {
         let (description, members): (_, Vec<_>) = match schema.types.get(name.as_str())? {
+            apollo_compiler::schema::ExtendedType::Object(object) => (
+                Some(object.description.as_deref()?), Vec::new(),
+            ),
             apollo_compiler::schema::ExtendedType::InputObject(object) => (
                 object.description.as_ref().map(apollo_compiler::Node::as_str),
                 object.fields.values().map(|field| member_documentation(schema, field.name.as_str(),
@@ -522,7 +579,7 @@ fn documentation(
         let description = optional(description);
         Some(quote!(::gqlift::contract::TypeDocumentation { name: #name, description: #description, members: &[#(#members,)*] }))
     });
-    quote!(::gqlift::contract::Documentation { variables: &[#(#variables,)*], types: &[#(#types,)*] })
+    quote!(::gqlift::contract::Documentation { variables: &[#(#variables,)*], types: &[#(#types,)*], fragments: &[#(#fragments,)*] })
 }
 
 fn reachable_types(
@@ -539,6 +596,12 @@ fn reachable_types(
     // Field collection is flat and already includes every selected descendant,
     // so nested output enums are seeded here. Only input objects need traversal.
     pending.extend(fields.iter().map(|field| field.output().name().to_owned()));
+    // Abstract output selections also expose their concrete object types.
+    for field in fields {
+        if field.output().is_abstract() {
+            pending.extend(field.output().members().map(|(name, _)| name.to_owned()));
+        }
+    }
     while let Some(name) = pending.pop() {
         if !visited.insert(name.clone()) {
             continue;

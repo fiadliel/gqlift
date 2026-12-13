@@ -13,6 +13,7 @@ input Filter {
   matrix: [[Int!]] = 1
 }
 interface Node { id: ID! }
+"A person."
 type Person implements Node { id: ID! "Display name." name: String! @deprecated(reason: "Use displayName") note: String }
 type PersonExists { existingId: ID! }
 type ValidationError { field: String! reason: String! }

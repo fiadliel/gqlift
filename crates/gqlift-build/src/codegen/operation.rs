@@ -75,7 +75,7 @@ pub(super) fn emit(
         .then_some(options.operation_directives)
         .filter(|enabled| *enabled)
         .map(|_| super::contextual::runners(&emitter.bounds, emitter.has_inputs(), false));
-    let operation_contract = emitter.contract(options)?;
+    let operation_contract = emitter.contract(document, options)?;
     let name = definition.name.as_ref().expect("validated named operation");
     let endpoint_constructors = crate::endpoints::generate(name.as_str(), options.endpoints);
     let Storage {
@@ -485,7 +485,11 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn contract(&self, options: Options<'_>) -> Result<Option<TokenStream>, Error> {
+    fn contract(
+        &self,
+        document: &ExecutableDocument,
+        options: Options<'_>,
+    ) -> Result<Option<TokenStream>, Error> {
         let schema = self.schema;
         let operation = self.operation.definition;
         let name = operation.name.as_ref().expect("validated named operation");
@@ -508,6 +512,7 @@ impl Emitter<'_, '_> {
             contracts::validate_names(schema, name.as_str(), fields)?;
             Ok(contracts::generate(
                 schema,
+                document,
                 self.operation,
                 self.has_inputs(),
                 bounds,

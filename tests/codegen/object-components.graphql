@@ -1,3 +1,12 @@
-type Book { id: ID! title: String! isbn: ID! rating: Float! }
-type Query { book: Book! books: [Book!]! }
+"A published book."
+type Book { id: ID! title: String! isbn: ID! rating: Float! author: Author! }
+"A writer."
+type Author { id: ID! name: String! }
+input Paging { limit: Int }
+type Query {
+  book: Book!
+  books("Maximum number of books." first: Int, after: Int, paging: Paging): [Book!]!
+  "The requested author."
+  author("Author identifier." id: ID!): Author!
+}
 type Mutation { addBook: Book! }
