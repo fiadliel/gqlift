@@ -34,6 +34,7 @@ pub gqlift_build::endpoints::Endpoint::bindings: alloc::vec::Vec<gqlift_build::e
 pub gqlift_build::endpoints::Endpoint::conditional_get: bool
 pub gqlift_build::endpoints::Endpoint::method: gqlift_http_contract::Method
 pub gqlift_build::endpoints::Endpoint::name: alloc::string::String
+pub gqlift_build::endpoints::Endpoint::on_null: core::option::Option<gqlift_http_contract::Response>
 pub gqlift_build::endpoints::Endpoint::operation: alloc::string::String
 pub gqlift_build::endpoints::Endpoint::path: alloc::string::String
 pub gqlift_build::endpoints::Endpoint::projection: core::option::Option<alloc::string::String>
@@ -53,12 +54,14 @@ pub fn gqlift_build::endpoints::EndpointBuilder<S>::build(self) -> gqlift_build:
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::conditional_get(self, bool) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_bindings(self, core::option::Option<alloc::vec::Vec<gqlift_build::endpoints::Binding>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetBindings<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Bindings: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_conditional_get(self, core::option::Option<bool>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_on_null(self, core::option::Option<gqlift_http_contract::Response>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetOnNull<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::OnNull: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_projection(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetProjection<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Projection: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_request_headers(self, core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetRequestHeaders<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::RequestHeaders: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_responses(self, core::option::Option<alloc::vec::Vec<gqlift_http_contract::Response>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetResponses<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Responses: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::maybe_vary(self, core::option::Option<alloc::vec::Vec<alloc::string::String>>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetVary<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Vary: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::method(self, gqlift_http_contract::Method) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetMethod<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Method: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::name(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetName<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_build::endpoints::EndpointBuilder<S>::on_null(self, gqlift_http_contract::Response) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetOnNull<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::OnNull: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::operation(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetOperation<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Operation: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::path(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetPath<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Path: bon::builder_state::IsUnset
 pub fn gqlift_build::endpoints::EndpointBuilder<S>::projection(self, impl core::convert::Into<alloc::string::String>) -> gqlift_build::endpoints::EndpointBuilder<gqlift_build::endpoints::endpoint_builder::SetProjection<S>> where <S as gqlift_build::endpoints::endpoint_builder::State>::Projection: bon::builder_state::IsUnset
@@ -174,6 +177,7 @@ pub gqlift_build::EndpointErrorKind::InvalidBindingType::binding_source: gqlift_
 pub gqlift_build::EndpointErrorKind::InvalidBindingType::ty: alloc::string::String
 pub gqlift_build::EndpointErrorKind::InvalidBindingType::variable: alloc::string::String
 pub gqlift_build::EndpointErrorKind::InvalidConstructorName
+pub gqlift_build::EndpointErrorKind::OnNullRequiresNullableProjection
 pub gqlift_build::EndpointErrorKind::Projection
 pub gqlift_build::EndpointErrorKind::Projection::key: alloc::string::String
 pub gqlift_build::EndpointErrorKind::UnknownVariable

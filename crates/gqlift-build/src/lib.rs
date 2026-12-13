@@ -258,6 +258,8 @@ pub enum EndpointErrorKind {
         /// Requested root response key, including any alias.
         key: String,
     },
+    /// An empty null response requires a nullable projected root field.
+    OnNullRequiresNullableProjection,
     /// An endpoint constructor name is not a valid Rust identifier.
     InvalidConstructorName,
     /// Two endpoint declarations on the same operation share a constructor name.
@@ -302,6 +304,7 @@ impl EndpointErrorKind {
         match self {
             Self::Contract { source } => source.code(),
             Self::Projection { .. } => "endpoint_projection",
+            Self::OnNullRequiresNullableProjection => "endpoint_on_null",
             Self::InvalidConstructorName | Self::DuplicateConstructorName => "endpoint_invalid",
             Self::UnknownVariable { .. }
             | Self::DuplicateVariableBinding { .. }
@@ -315,6 +318,9 @@ impl EndpointErrorKind {
         match self {
             Self::Contract { .. } => f.write_str("invalid HTTP endpoint"),
             Self::Projection { key } => write!(f, "invalid root key {key:?}"),
+            Self::OnNullRequiresNullableProjection => {
+                f.write_str("on_null requires a nullable root projection")
+            }
             Self::InvalidConstructorName => {
                 f.write_str("constructor name must be a Rust identifier")
             }

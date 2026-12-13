@@ -20,6 +20,7 @@ fn endpoint_declarations_validate_operation_and_variable_names() {
         responses: vec![endpoints::Response::json(200)],
         request_headers: serde_json::Map::new(),
         conditional_get: false,
+        on_null: None,
         vary: Vec::new(),
         projection: Some("item".into()),
         bindings: vec![Binding {

@@ -716,15 +716,7 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
 #[test]
 fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_schema() {
     // Error-free null projection triggers on_null (404 empty, no ETag even with conditional GET).
-    let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
-        .unwrap()
-        .project("missing")
-        .unwrap()
-        .with_method(Method::Get)
-        .unwrap()
-        .with_conditional_get()
-        .with_on_null(Response::empty(404).description("Not found"))
-        .unwrap();
+    let endpoint = super::schema::operations::null::endpoints::missing().unwrap();
     assert!(endpoint.has_automatic_response());
 
     let context = super::ResolverContext::new(super::AtomicUsize::new(0), ());

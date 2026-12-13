@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build-time REST endpoints accept `.on_null(Response::empty(404))` for nullable
+  root projections. Generated endpoints use the same policy as `.with_on_null(...)`.
+
 - MCP input errors name tool arguments and list allowed enum values. Use
   `Tool::on_null("Author not found.")` on a nullable projection to return a
   `not_found` tool error when the result is null.

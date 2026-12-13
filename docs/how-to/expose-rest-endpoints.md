@@ -130,6 +130,20 @@ projections. `compile_or_exit()` prints a readable report and exits on failure.
 `.projection("person")` makes the selected root field the JSON body, without a
 `{"data": ...}` wrapper. For subscriptions, projection applies to each event.
 
+For a nullable lookup such as `author(id: ID!): Author`, add these calls to
+the endpoint builder before `.build()` to return an empty 404 when no author
+matches.
+
+```rust,ignore
+.projection("author")
+.on_null(Response::empty(404).description("Author not found"))
+```
+
+OpenAPI documents the 404 separately and excludes null from the success
+schema. The description appears in OpenAPI. The HTTP response has no body.
+Resolver errors still follow the normal error path. Omit `.on_null(...)` to
+return JSON `null` on a successful lookup with no match.
+
 For finite responses, `GET` and `HEAD` require a query, `PUT`, `PATCH`, and
 `DELETE` require a mutation, and `POST` allows either. Streaming responses
 require a subscription.

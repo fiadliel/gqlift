@@ -42,6 +42,9 @@ pub struct Endpoint {
     /// an explicit runtime selection after execution.
     #[builder(default = vec![Response::json(200)])]
     pub responses: Vec<Response>,
+    /// Empty HTTP response for an error-free null projection, such as `Response::empty(404)`.
+    /// Requires a nullable root projection and a status distinct from the other responses.
+    pub on_null: Option<Response>,
     /// `OpenAPI` Header Objects consumed by application handlers or HTTP policies.
     #[builder(default)]
     pub request_headers: Map<String, Value>,
@@ -158,7 +161,7 @@ pub(crate) fn validate(
             kind,
             &endpoint.responses,
             endpoint.conditional_get,
-            false,
+            endpoint.on_null.is_some(),
         )
         .map_err(contract)?;
         validate_headers(&endpoint.request_headers, HeaderLocation::Request).map_err(contract)?;
@@ -171,6 +174,21 @@ pub(crate) fn validate(
         .map_err(contract)?;
         gqlift_http_contract::vary_fields(endpoint.vary.iter().map(String::as_str))
             .map_err(contract)?;
+        if let Some(response) = &endpoint.on_null {
+            response.validate_on_null().map_err(contract)?;
+            if endpoint
+                .responses
+                .iter()
+                .any(|other| other.status == response.status)
+            {
+                return Err(contract(ContractError::DuplicateResponseStatus {
+                    status: response.status,
+                }));
+            }
+            if endpoint.projection.is_none() {
+                return Err(wrap(EndpointErrorKind::OnNullRequiresNullableProjection));
+            }
+        }
         if let Some(key) = &endpoint.projection {
             let fields = gqlift_frontend::collect::fields(
                 schema,
@@ -180,7 +198,7 @@ pub(crate) fn validate(
                 )],
                 operation.selection_set.ty.as_str(),
             )?;
-            if !fields.iter().any(|field| {
+            let Some(root) = fields.iter().find(|field| {
                 field
                     .field
                     .alias
@@ -191,8 +209,13 @@ pub(crate) fn validate(
                     && field.occurrences.iter().any(|occurrence| {
                         !occurrence.guard.never && occurrence.guard.tests.is_empty()
                     })
-            }) {
+            }) else {
                 return Err(wrap(EndpointErrorKind::Projection { key: key.clone() }));
+            };
+            if endpoint.on_null.is_some()
+                && !crate::codegen::output_allows_null(schema, &root.field.definition)
+            {
+                return Err(wrap(EndpointErrorKind::OnNullRequiresNullableProjection));
             }
         }
         validate_locations(schema, document, operation, endpoint)?;
@@ -267,9 +290,14 @@ fn validate_locations(
         let definition = schema
             .type_field(operation.selection_set.ty.as_str(), &root.field.name)
             .expect("validated field");
-        let Some(name) = crate::codegen::required_output_name(schema, definition) else {
+        let name = match &definition.ty {
+            Type::Named(name) if endpoint.on_null.is_some() => Some(name.clone()),
+            _ => crate::codegen::required_output_name(schema, definition),
+        };
+        let Some(name) = name else {
             return Err(invalid(
-                "Location placeholders require a non-null object projection".into(),
+                "Location placeholders require a non-null object projection or an on_null response"
+                    .into(),
             ));
         };
         let concrete = gqlift_frontend::collect::concrete_types(schema, name.as_str());
@@ -421,30 +449,41 @@ fn valid_type(schema: &Schema, ty: &Type, source: Source) -> bool {
     }
 }
 
+fn response_expression(response: &Response) -> TokenStream {
+    let status = response.status;
+    let constructor = match response.body {
+        ResponseBody::Json => quote!(::gqlift_openapi::Response::json(#status)),
+        ResponseBody::Empty => quote!(::gqlift_openapi::Response::empty(#status)),
+        ResponseBody::Stream(StreamFormat::ServerSentEvents) => quote!(
+            ::gqlift_openapi::Response::stream(::gqlift_openapi::StreamFormat::ServerSentEvents)
+        ),
+        ResponseBody::Stream(_) => unreachable!("unsupported stream format"),
+    };
+    let description = &response.description;
+    let location = response
+        .location
+        .as_ref()
+        .map(|template| quote!(.location(#template)));
+    let headers = response.headers.iter().map(|(name, definition)| {
+        let definition = json_expression(definition);
+        quote!(.header(#name, #definition))
+    });
+    let examples = response.examples.iter().map(|(name, example)| {
+        let example = json_expression(example);
+        quote!(.example(#name, #example))
+    });
+    quote!(#constructor.description(#description) #location #(#headers)* #(#examples)*)
+}
+
 pub(crate) fn generate(operation: &str, endpoints: &[Endpoint]) -> TokenStream {
     let constructors: Vec<_> = endpoints.iter().filter(|endpoint| endpoint.operation == operation).map(|endpoint| {
         // Names were validated before generation.
         let name = syn::parse_str::<syn::Ident>(&endpoint.name).expect("validated endpoint name");
         let path = &endpoint.path;
-        let responses = endpoint.responses.iter().map(|response| {
-            let status = response.status;
-            let constructor = match response.body {
-                ResponseBody::Json => quote!(::gqlift_openapi::Response::json(#status)),
-                ResponseBody::Empty => quote!(::gqlift_openapi::Response::empty(#status)),
-                ResponseBody::Stream(StreamFormat::ServerSentEvents) => quote!(::gqlift_openapi::Response::stream(::gqlift_openapi::StreamFormat::ServerSentEvents)),
-                ResponseBody::Stream(_) => unreachable!("unsupported stream format"),
-            };
-            let description = &response.description;
-            let location = response.location.as_ref().map(|template| quote!(.location(#template)));
-            let headers = response.headers.iter().map(|(name, definition)| {
-                let definition = json_expression(definition);
-                quote!(.header(#name, #definition))
-            });
-            let examples = response.examples.iter().map(|(name, example)| {
-                let example = json_expression(example);
-                quote!(.example(#name, #example))
-            });
-            quote!(#constructor.description(#description) #location #(#headers)* #(#examples)*)
+        let responses = endpoint.responses.iter().map(response_expression);
+        let on_null = endpoint.on_null.as_ref().map(|response| {
+            let response = response_expression(response);
+            quote!(.with_on_null(#response)?)
         });
         let vary = &endpoint.vary;
         let conditional_get = endpoint.conditional_get.then(|| quote!(let endpoint = endpoint.with_conditional_get();));
@@ -481,6 +520,7 @@ pub(crate) fn generate(operation: &str, endpoints: &[Endpoint]) -> TokenStream {
                 let endpoint = ::gqlift_openapi::Endpoint::new(#path, &[#(#bindings),*])?
                     #projection.with_method(::gqlift_openapi::Method::#method)?
                     .with_responses(vec![#(#responses),*])?
+                    #on_null
                     .with_request_headers(#request_headers)?
                     .with_vary(&[#(#vary),*])?;
                 #conditional_get
@@ -741,6 +781,62 @@ mod tests {
     }
 
     #[test]
+    fn on_null_validates_projection_and_response_before_generation() {
+        let schema = Schema::parse_and_validate(
+            "directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+             type Query { book: Book strict: Int! semantic: Int @semanticNonNull books: [Book!] }
+             type Book { id: ID! }",
+            "schema",
+        )
+        .unwrap();
+        let document = ExecutableDocument::parse_and_validate(
+            &schema,
+            "query Read { result: book { id } strict semantic books { id } }",
+            "operations",
+        )
+        .unwrap();
+        let check = |key: Option<&str>, response: Response| {
+            let mut route = endpoint("/books", vec![]);
+            route.projection = key.map(str::to_owned);
+            route.on_null = Some(response);
+            validate(&schema, &document, &[route])
+        };
+        for key in [None, Some("strict"), Some("semantic")] {
+            assert_matches!(
+                check(key, Response::empty(404)),
+                Err(Error::Endpoint {
+                    source: EndpointError {
+                        kind: EndpointErrorKind::OnNullRequiresNullableProjection,
+                        ..
+                    }
+                })
+            );
+        }
+        check(Some("books"), Response::empty(204)).unwrap();
+        for response in [
+            Response::json(404),
+            Response::empty(200),
+            Response::empty(500),
+        ] {
+            assert_matches!(
+                check(Some("result"), response),
+                Err(Error::Endpoint {
+                    source: EndpointError {
+                        kind: EndpointErrorKind::Contract { .. },
+                        ..
+                    }
+                })
+            );
+        }
+        let mut route = endpoint("/books", vec![]);
+        route.projection = Some("result".into());
+        route.responses = vec![Response::json(201).location("/books/{id}")];
+        assert!(validate(&schema, &document, std::slice::from_ref(&route)).is_err());
+        route.on_null = Some(Response::empty(404));
+        validate(&schema, &document, &[route]).unwrap();
+    }
+
+    #[test]
     fn endpoint_success_statuses_reject_bodyless_reserved_and_non_success_codes() {
         let schema = Schema::parse_and_validate("type Query { item: String }", "schema").unwrap();
         let document =
@@ -806,7 +902,21 @@ mod tests {
                 .method(method)
                 .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
                 .build();
-            validate(&schema, &document, &[endpoint]).unwrap();
+            validate(&schema, &document, std::slice::from_ref(&endpoint)).unwrap();
+            let mut stream = endpoint;
+            stream.projection = Some("changed".into());
+            stream.on_null = Some(Response::empty(404));
+            assert_matches!(
+                validate(&schema, &document, &[stream]),
+                Err(Error::Endpoint {
+                    source: EndpointError {
+                        kind: EndpointErrorKind::Contract {
+                            source: ContractError::StreamingPolicy
+                        },
+                        ..
+                    }
+                })
+            );
         }
         for method in [
             Method::Get,

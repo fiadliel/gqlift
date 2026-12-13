@@ -106,6 +106,14 @@ impl OutputType {
     }
 }
 
+/// Whether a field may return null without a resolver error.
+pub(crate) fn output_allows_null(
+    schema: &Schema,
+    field: &apollo_compiler::ast::FieldDefinition,
+) -> bool {
+    OutputType::from_field(schema, field).allows_domain_null()
+}
+
 /// A non-null named output, including semantic nullability annotations.
 pub(crate) fn required_output_name(
     schema: &Schema,

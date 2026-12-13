@@ -45,8 +45,8 @@ use quote::{format_ident, quote};
 use resolution::{FieldResolver, Resolution};
 use selection::{CompositeSelection, Parent, Selection};
 use snafu::ResultExt;
-pub(crate) use types::required_output_name;
 use types::{abstract_type, builtin, is_leaf, members, model_type, named};
+pub(crate) use types::{output_allows_null, required_output_name};
 
 use crate::{Error, GeneratedSyntaxSnafu, unsupported};
 

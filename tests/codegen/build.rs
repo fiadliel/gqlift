@@ -282,7 +282,7 @@ fn query_root() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
-    use gqlift_build::endpoints::{Binding, Endpoint, Method, Source};
+    use gqlift_build::endpoints::{Binding, Endpoint, Method, Response, Source};
     let endpoint = Endpoint::builder()
         .operation("Transport")
         .name("people")
@@ -315,21 +315,21 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
         .operation("Update")
         .name("patch")
         .method(Method::Patch)
-        .responses(vec![gqlift_build::endpoints::Response::json(202)])
+        .responses(vec![Response::json(202)])
         .path("/people")
         .projection("result")
         .build();
     let mut upsert = mutation.clone();
     upsert.name = "upsert".into();
     upsert.responses = vec![
-        gqlift_build::endpoints::Response::json(200)
+        Response::json(200)
             .example("updated", serde_json::json!({"value":{"id":"1","name":"Ada"}}))
             .example("literals", serde_json::json!({"value":[u64::MAX, i64::MIN, 1.5, true, null, "quote \" and newline\n✓"]})),
-        gqlift_build::endpoints::Response::json(201).header(
+        Response::json(201).header(
             "Location",
             serde_json::json!({"required":true,"schema":{"type":"string"}}),
         ),
-        gqlift_build::endpoints::Response::empty(204),
+        Response::empty(204),
     ];
     upsert.request_headers.insert(
         "X-Client".into(),
@@ -349,6 +349,15 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
         mutation,
         upsert,
         conditional,
+        Endpoint::builder()
+            .operation("Null")
+            .name("missing")
+            .method(Method::Get)
+            .path("/missing")
+            .projection("missing")
+            .conditional_get(true)
+            .on_null(Response::empty(404).description("Not found"))
+            .build(),
         wide_metadata_endpoint(),
     ]
 }
