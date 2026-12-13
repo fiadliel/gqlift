@@ -768,8 +768,17 @@ mod tests {
     }
     #[test]
     fn decoders_cover_schema_applications_and_operation_locations_only() {
-        let code = crate::generate_options().schema("directive @used on FIELD_DEFINITION directive @unused on FIELD_DEFINITION directive @runtime on QUERY type Query { value: Int @used }")
-            .schema_path("schema").operations("query Q { value }").operations_path("operations").operation_directives(true).call().unwrap();
+        let code = crate::generation::Options::builder()
+            .operation_directives(true)
+            .build()
+            .generate_text(
+                "directive @used on FIELD_DEFINITION
+                 directive @unused on FIELD_DEFINITION
+                 directive @runtime on QUERY
+                 type Query { value: Int @used }",
+                "query Q { value }",
+            )
+            .unwrap();
         let file = syn::parse_file(&code).unwrap();
         let module = file
             .items
@@ -809,15 +818,19 @@ mod tests {
 
     #[test]
     fn schema_only_custom_scalars_do_not_force_subscription_input_reborrowing() {
-        let code = crate::generate_options()
-            .schema("scalar Label input Policy { label: Label! } directive @policy(value: Policy!) on FIELD_DEFINITION type Query { value: Int } type Subscription { events(count: Int): String! @policy(value: {label: \"audit\"}) }")
-            .schema_path("schema")
-            .operations("subscription S($count: Int) { events(count: $count) }")
-            .operations_path("operations")
+        let code = crate::generation::Options::builder()
             .scalars(&[("Label".into(), "crate::Label".into())])
             .runtime_dispatch(true)
             .operation_directives(true)
-            .call().unwrap();
+            .build()
+            .generate_text(
+                "scalar Label input Policy { label: Label! }
+                 directive @policy(value: Policy!) on FIELD_DEFINITION
+                 type Query { value: Int }
+                 type Subscription { events(count: Int): String! @policy(value: {label: \"audit\"}) }",
+                "subscription S($count: Int) { events(count: $count) }",
+            )
+            .unwrap();
         assert!(!code.contains("let reborrowed_inputs"));
         assert!(!code.contains("let reborrowed_arguments"));
         let file = syn::parse_file(&code).unwrap();

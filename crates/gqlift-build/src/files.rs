@@ -86,7 +86,7 @@ impl Renderer<'_> {
             .to_str()
             .ok_or_else(|| publish::error(relative, "generated module paths must be UTF-8"))?;
         module.attrs.push(syn::parse_quote!(#[path = #name]));
-        module.semi = Some(Default::default());
+        module.semi = Some(syn::token::Semi::default());
         self.store(path, items)
     }
 

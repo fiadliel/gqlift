@@ -155,7 +155,7 @@ impl<'a> Emitter<'a> {
             root: self.analysis.operation_roots.contains(owner),
             subscription_root: types::subscription_root(schema, owner),
         };
-        if self.analysis.options.schema_module.is_some() && !builtin_owner {
+        if self.analysis.paths.schema_module.is_some() && !builtin_owner {
             return self.shard_object(&object_info, object);
         }
         let mut methods = Vec::new();
@@ -194,7 +194,7 @@ impl<'a> Emitter<'a> {
         let helpers = if object_info.root || builtin_owner {
             TokenStream::new()
         } else {
-            helpers::fields(schema, owner, self.analysis.options.fields_path)
+            helpers::fields(schema, owner, &self.analysis.paths.fields)
         };
         let docs = format!("Resolvers for the GraphQL object `{owner}`.");
         let diagnostic =
@@ -286,7 +286,7 @@ impl<'a> Emitter<'a> {
             .then(|| quote!(pub use super::__gqlift_schema::objects::#object;));
         let groups = (!self.analysis.groups.names(owner).is_empty()).then(|| quote!(groups,));
         let helpers = (!object_info.root)
-            .then(|| helpers::fields(schema, owner, self.analysis.options.fields_path));
+            .then(|| helpers::fields(schema, owner, &self.analysis.paths.fields));
         let body = quote! {
             pub use super::super::__gqlift_schema::objects::#module::{
                 #groups

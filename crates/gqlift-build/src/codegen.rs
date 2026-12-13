@@ -1,6 +1,7 @@
 //! Schema contracts, input bindings, metadata, and operation code generation.
 //! Execution and shape policies live in the runtime.
 
+mod analysis;
 mod columns;
 mod contextual;
 mod contracts;
@@ -48,7 +49,12 @@ use snafu::ResultExt;
 use types::{abstract_type, builtin, is_leaf, members, model_type, named};
 pub(crate) use types::{output_allows_null, required_output_name};
 
-use crate::{Error, GeneratedSyntaxSnafu, unsupported};
+use crate::{
+    Error, GeneratedSyntaxSnafu,
+    generation::{ModulePaths, Options},
+    unsupported,
+};
+use analysis::{SchemaAnalysis, schema_fingerprint};
 
 fn object_fields<'a>(
     schema: &'a Schema,
@@ -341,219 +347,6 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
     }
 }
 
-#[derive(Clone, Copy)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Independent opt-in compiler capabilities."
-)]
-pub(super) struct Options<'a> {
-    pub schema_groups: &'a [(String, std::path::PathBuf)],
-    pub runtime_dispatch: bool,
-    pub operation_directives: bool,
-    pub operation_contracts: bool,
-    pub contract_operations: &'a [String],
-    pub endpoints: &'a [crate::endpoints::Endpoint],
-    pub authorize_field: bool,
-    pub introspection_enabled: bool,
-    pub scalar_bindings: &'a [(String, String)],
-    pub enum_mappings: &'a [(String, crate::EnumMapping)],
-    pub requested_resolvers: &'a [String],
-    pub lookahead_fields: &'a [String],
-    pub fields_path: &'a syn::Path,
-    pub schema_module: Option<&'a syn::Path>,
-}
-
-/// Validated schema reachability and field-level policies shared across emission stages.
-struct SchemaAnalysis<'a> {
-    schema: &'a Schema,
-    root: &'a str,
-    options: Options<'a>,
-    scalar_bindings: Vec<scalars::Binding<'a>>,
-    groups: groups::Groups,
-    argument_buffers: inputs::ArgumentBuffers<'a>,
-    operation_roots: BTreeSet<String>,
-    reachable: BTreeSet<String>,
-    /// Derived from `options.introspection_enabled` and whether runtime dispatch
-    /// or any registered operation uses introspection.
-    emit_introspection: bool,
-    /// Emit codec-based reborrowing for invariant custom scalar values in
-    /// operation directives, or in field arguments retained by subscriptions.
-    has_custom_arguments: bool,
-    instrumented_resolvers: BTreeSet<(&'a str, &'a str)>,
-    requested_lookahead: BTreeSet<(&'a str, &'a str)>,
-}
-
-impl<'a> SchemaAnalysis<'a> {
-    fn analyze(
-        schema: &'a Schema,
-        document: &ExecutableDocument,
-        root: &'a str,
-        options: Options<'a>,
-    ) -> Result<Self, Error> {
-        crate::endpoints::validate(schema, document, options.endpoints)?;
-        let scalar_bindings = scalars::validate_bindings(schema, options.scalar_bindings)?;
-        for name in options.contract_operations {
-            if document.operations.get(Some(name)).is_err() {
-                return Err(crate::ConfigError::MissingOperation { name: name.clone() }.into());
-            }
-        }
-        let operation_roots = schema
-            .schema_definition
-            .query
-            .iter()
-            .chain(schema.schema_definition.mutation.iter())
-            .chain(schema.schema_definition.subscription.iter())
-            .map(ToString::to_string)
-            .collect::<BTreeSet<_>>();
-        let registered_introspection = document
-            .operations
-            .iter()
-            .any(|operation| gqlift_frontend::uses_introspection(document, operation));
-        if registered_introspection && !options.introspection_enabled {
-            return Err(unsupported("introspection_disabled"));
-        }
-        let emit_introspection =
-            options.introspection_enabled && (options.runtime_dispatch || registered_introspection);
-        let reachable = collect_reachable(schema, &operation_roots, emit_introspection)?;
-        if options.schema_module.is_none() {
-            scalars::validate_usage(schema, document, &reachable, &scalar_bindings)?;
-        }
-        let instrumented_resolvers = options
-            .requested_resolvers
-            .iter()
-            .map(|coordinate| {
-                validate_coordinate(schema, &reachable, coordinate, false).map_err(|reason| {
-                    Error::from(crate::ConfigError::Instrumentation {
-                        coordinate: coordinate.clone(),
-                        reason,
-                    })
-                })
-            })
-            .collect::<Result<BTreeSet<_>, _>>()?;
-        let requested_lookahead = options
-            .lookahead_fields
-            .iter()
-            .map(|coordinate| {
-                validate_coordinate(schema, &reachable, coordinate, true).map_err(|reason| {
-                    Error::from(crate::ConfigError::Lookahead {
-                        coordinate: coordinate.clone(),
-                        reason,
-                    })
-                })
-            })
-            .collect::<Result<BTreeSet<_>, _>>()?;
-        let has_custom_arguments = (options.operation_directives
-            && directives::has_custom_operation_arguments(schema))
-            || (schema.schema_definition.subscription.is_some()
-                && reachable.iter().any(|owner| {
-                    schema.types[owner.as_str()]
-                        .as_object()
-                        .is_some_and(|object| {
-                            object.fields.values().any(|field| {
-                                field
-                                    .arguments
-                                    .iter()
-                                    .any(|argument| inputs::has_custom(schema, &argument.ty))
-                            })
-                        })
-                }));
-        Ok(Self {
-            schema,
-            root,
-            options,
-            scalar_bindings,
-            groups: groups::Groups::new(schema, &operation_roots, options.schema_groups)?,
-            argument_buffers: inputs::ArgumentBuffers::new(schema, &reachable),
-            operation_roots,
-            reachable,
-            emit_introspection,
-            has_custom_arguments,
-            instrumented_resolvers,
-            requested_lookahead,
-        })
-    }
-}
-
-fn collect_reachable(
-    schema: &Schema,
-    operation_roots: &BTreeSet<String>,
-    introspection: bool,
-) -> Result<BTreeSet<String>, Error> {
-    let mut reachable = BTreeSet::new();
-    let mut pending = operation_roots.iter().cloned().collect::<Vec<_>>();
-    if introspection {
-        pending.extend(["__Schema".to_owned(), "__Type".to_owned()]);
-    }
-    while let Some(owner) = pending.pop() {
-        if !reachable.insert(owner.clone()) {
-            continue;
-        }
-        if abstract_type(schema, &owner) {
-            let concrete = members(schema, &owner);
-            if concrete
-                .iter()
-                .any(|name| types::non_query_root(schema, name))
-            {
-                return Err(unsupported("non_query_root_output"));
-            }
-            pending.extend(concrete);
-            continue;
-        }
-        let object = schema.types[owner.as_str()]
-            .as_object()
-            .ok_or_else(|| unsupported(format!("output_type:{owner}")))?;
-        for field in object.fields.values() {
-            let leaf = named(&field.ty);
-            if is_leaf(schema, leaf) {
-                continue;
-            }
-            if types::non_query_root(schema, leaf) {
-                return Err(unsupported("non_query_root_output"));
-            }
-            pending.push(leaf.to_owned());
-        }
-    }
-    Ok(reachable)
-}
-
-fn validate_coordinate<'a>(
-    schema: &Schema,
-    reachable: &BTreeSet<String>,
-    coordinate: &'a str,
-    require_composite: bool,
-) -> Result<(&'a str, &'a str), crate::CoordinateReason> {
-    use crate::CoordinateReason;
-
-    let (owner, name) = coordinate
-        .split_once('.')
-        .ok_or(CoordinateReason::Malformed)?;
-    if builtin(owner) || builtin(name) {
-        return Err(CoordinateReason::Introspection);
-    }
-    if types::subscription_root(schema, owner) {
-        return Err(CoordinateReason::SubscriptionSource);
-    }
-    if !reachable.contains(owner) {
-        return Err(CoordinateReason::UnknownType);
-    }
-    let object = schema
-        .types
-        .get(owner)
-        .and_then(|ty| ty.as_object())
-        .ok_or(CoordinateReason::NotObjectType)?;
-    let field = object
-        .fields
-        .get(name)
-        .ok_or(CoordinateReason::UnknownField)?;
-    if require_composite {
-        let output = types::named(&field.ty);
-        if schema.types[output].as_object().is_none() && !types::abstract_type(schema, output) {
-            return Err(CoordinateReason::LeafOutput);
-        }
-    }
-    Ok((owner, name))
-}
-
 struct EmittedOperations {
     modules: Vec<TokenStream>,
     registered: Vec<registry::Definition>,
@@ -591,35 +384,6 @@ fn emit_operations(
         modules,
         registered,
     })
-}
-
-fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
-    use sha2::{Digest, Sha256};
-
-    let mut hasher = Sha256::new();
-    let sdl = analysis.schema.to_string();
-    hasher.update((sdl.len() as u64).to_le_bytes());
-    hasher.update(sdl.as_bytes());
-    hasher.update([
-        u8::from(analysis.options.authorize_field),
-        u8::from(analysis.options.operation_directives),
-        u8::from(analysis.options.introspection_enabled),
-    ]);
-    hasher.update((analysis.requested_lookahead.len() as u64).to_le_bytes());
-    for (owner, field) in &analysis.requested_lookahead {
-        hasher.update((owner.len() as u64).to_le_bytes());
-        hasher.update(owner.as_bytes());
-        hasher.update((field.len() as u64).to_le_bytes());
-        hasher.update(field.as_bytes());
-    }
-    analysis.groups.fingerprint(&mut hasher);
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{byte:02x}");
-    }
-    hex
 }
 
 struct GeneratedParts {
@@ -812,7 +576,7 @@ enum OutputMode<'a> {
 
 fn output_mode<'a>(analysis: &SchemaAnalysis<'a>) -> Result<OutputMode<'a>, Error> {
     let schema = analysis.schema;
-    Ok(match analysis.options.schema_module {
+    Ok(match analysis.paths.schema_module.as_ref() {
         Some(schema_module) => {
             if let Some((name, _)) = analysis.options.enum_mappings.first() {
                 return Err(crate::ConfigError::EnumMapping {
@@ -834,12 +598,11 @@ fn output_mode<'a>(analysis: &SchemaAnalysis<'a>) -> Result<OutputMode<'a>, Erro
 pub(super) fn generate(
     schema: &Schema,
     document: &ExecutableDocument,
-    root: &str,
     snapshot: Option<&mut String>,
     options: Options<'_>,
+    paths: &ModulePaths,
 ) -> Result<syn::File, Error> {
-    semantic_non_null::validate(schema)?;
-    let analysis = SchemaAnalysis::analyze(schema, document, root, options)?;
+    let analysis = SchemaAnalysis::analyze(schema, document, paths, options)?;
     let schema = analysis.schema;
     let fingerprint = schema_fingerprint(&analysis);
     let mode = output_mode(&analysis)?;

@@ -73,6 +73,7 @@ pub(super) fn generate(
     })
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum RunTarget {
     Operation,
     Dynamic,

@@ -522,7 +522,7 @@ fn argument_descriptions<'a>(
                     }
                     Value::List(items) => pending.extend(items.iter().map(AsRef::as_ref)),
                     Value::Object(items) => {
-                        pending.extend(items.iter().map(|(_, item)| item.as_ref()))
+                        pending.extend(items.iter().map(|(_, item)| item.as_ref()));
                     }
                     _ => {}
                 }

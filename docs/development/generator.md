@@ -13,10 +13,15 @@ return their own `Generated` structures, which `DispatchParts` collects for
 encoding policy. See the [execution vocabulary](architecture.md#execution-vocabulary)
 for the boundaries between those phases.
 
-Start with `codegen::generate` in
-[`codegen.rs`](../../crates/gqlift-build/src/codegen.rs), which coordinates schema
-policies, operation preparation, object contracts, and operation emission. Apollo
-has already validated the schema and executable document at this boundary.
+File-based builds and in-memory generation share
+[`generation::Options`](../../crates/gqlift-build/src/generation.rs). Cargo builds
+infer runtime dispatch from dependency metadata unless you override it.
+In-memory generation leaves runtime dispatch off by default.
+
+After Apollo validates the sources, [schema analysis](../../crates/gqlift-build/src/codegen/analysis.rs)
+checks field policies, computes reachable types and fingerprints the schema for
+operation shards. [`codegen::generate`](../../crates/gqlift-build/src/codegen.rs)
+coordinates that analysis, prepares operations and assembles the generated modules.
 
 To follow a field, use `Read` from the
 [`generated_source` fixture](../../crates/gqlift-build/tests/generated_source.rs):

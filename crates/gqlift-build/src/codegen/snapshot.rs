@@ -161,12 +161,14 @@ mod tests {
 
     fn snapshot(schema: &str, ops: &str) -> String {
         let mut text = String::new();
-        let file = crate::generate_file_options()
-            .schema(vec![(Path::new("schema"), schema.to_owned())])
-            .operations(vec![(Path::new("operations"), ops.to_owned())])
-            .snapshot(&mut text)
+        let file = crate::generation::Options::builder()
             .introspection(false)
-            .call()
+            .build()
+            .generate(
+                vec![(Path::new("schema"), schema.to_owned())],
+                vec![(Path::new("operations"), ops.to_owned())],
+                Some(&mut text),
+            )
             .unwrap();
         assert!(!prettyplease::unparse(&file).contains("pub static CONTRACT"));
         text

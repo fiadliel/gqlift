@@ -30,13 +30,13 @@ fn endpoint_declarations_validate_operation_and_variable_names() {
         }],
     };
     let generate = |endpoints: &[Endpoint]| {
-        generate_options()
-            .schema("type Query { item(id: ID!): String count: Int! }")
-            .schema_path("schema")
-            .operations("query Read($id: ID!) { item(id: $id) } query Count { count }")
-            .operations_path("operations")
+        Options::builder()
             .endpoints(endpoints)
-            .call()
+            .build()
+            .generate_text(
+                "type Query { item(id: ID!): String count: Int! }",
+                "query Read($id: ID!) { item(id: $id) } query Count { count }",
+            )
     };
     let generated = generate(std::slice::from_ref(&endpoint)).unwrap();
     assert!(generated.contains("pub mod endpoints"));
@@ -109,14 +109,11 @@ fn contract_fragment_names_reject_shared_schema_types_early() {
             vec![]
         };
         let generate = |operations, contracts| {
-            generate_options()
-                .schema(&schema)
-                .schema_path("schema")
-                .operations(operations)
-                .operations_path("operations")
+            Options::builder()
                 .scalars(&bindings)
                 .operation_contracts(contracts)
-                .call()
+                .build()
+                .generate_text(&schema, operations)
         };
         let operations = "query Read { person { ...Clash } } fragment Clash on Person { id }";
         let error = generate(operations, true).unwrap_err();
@@ -148,14 +145,11 @@ fn selected_contracts_validate_names_and_follow_input_objects() {
     let operations = "query Read($filter: Filter) { echo(filter: $filter) } query Count { count }";
     let bindings = [("Token".into(), "crate::Codec".into())];
     let generate = |names: &[String]| {
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        Options::builder()
             .scalars(&bindings)
             .contract_operations(names)
-            .call()
+            .build()
+            .generate_text(schema, operations)
     };
     let count = generate(&["Count".into()]).unwrap();
     assert!(!count.contains("as ::gqlift::contract::ScalarContract"));
@@ -234,15 +228,12 @@ fn operation_contracts_leave_execution_and_encoding_identical() {
                 vec![]
             };
             let generate = |enabled| {
-                generate_options()
-                    .schema(schema)
-                    .schema_path("schema")
-                    .operations(operations)
-                    .operations_path("operations")
+                Options::builder()
                     .scalars(&bindings)
                     .runtime_dispatch(dynamic)
                     .operation_contracts(enabled)
-                    .call()
+                    .build()
+                    .generate_text(schema, operations)
                     .unwrap()
             };
             let baseline = generate(false);
@@ -263,14 +254,11 @@ fn lookahead_is_selected_per_field_and_keeps_shared_helpers() {
     let schema = "type Query { row: Row! other: Row! } type Row { name: String! }";
     let operations = "query A { row { name } } query B { alias: row { n: name } }";
     let generate = |fields: &[String], operations: &str, dynamic| {
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        Options::builder()
             .runtime_dispatch(dynamic)
             .lookahead_fields(fields)
-            .call()
+            .build()
+            .generate_text(schema, operations)
             .unwrap()
     };
     for dynamic in [false, true] {
@@ -322,13 +310,10 @@ fn lookahead_rejects_unknown_abstract_and_subscription_source_coordinates() {
         "absent",
     ] {
         let fields = [coordinate.to_owned()];
-        let result = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations("query Q { person { name } }")
-            .operations_path("operations")
+        let result = Options::builder()
             .lookahead_fields(&fields)
-            .call();
+            .build()
+            .generate_text(schema, "query Q { person { name } }");
         assert_matches!(
             result,
             Err(Error::Config {
@@ -355,15 +340,12 @@ fn lookahead_requires_composite_output_through_list_and_null_wrappers() {
         "Query.roles",
     ] {
         let fields = [coordinate.to_owned()];
-        let result = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations("query Q { person { name } }")
-            .operations_path("operations")
+        let result = Options::builder()
             .runtime_dispatch(true)
             .scalars(&[("Token".into(), "crate::TokenCodec".into())])
             .lookahead_fields(&fields)
-            .call();
+            .build()
+            .generate_text(schema, "query Q { person { name } }");
         if matches!(
             coordinate,
             "Query.text" | "Query.tokens" | "Query.role" | "Query.roles"
@@ -449,14 +431,11 @@ fn compiled_helpers_follow_actual_registered_invocations() {
     for runtime_dispatch in [false, true] {
         for guarded in [false, true] {
             let generate = |operations: &str| {
-                generate_options()
-                    .schema(schema)
-                    .schema_path("schema")
-                    .operations(operations)
-                    .operations_path("operations")
+                Options::builder()
                     .runtime_dispatch(runtime_dispatch)
                     .authorize_field(guarded)
-                    .call()
+                    .build()
+                    .generate_text(schema, operations)
                     .unwrap()
             };
             let runtime_only = generate("");
@@ -523,14 +502,11 @@ fn guards_are_explicit_and_disabled_output_has_no_interception() {
     let operations = "query Read { value __typename }";
     for runtime_dispatch in [false, true] {
         let generate = |enabled| {
-            generate_options()
-                .schema(schema)
-                .schema_path("schema")
-                .operations(operations)
-                .operations_path("operations")
+            Options::builder()
                 .runtime_dispatch(runtime_dispatch)
                 .authorize_field(enabled)
-                .call()
+                .build()
+                .generate_text(schema, operations)
                 .unwrap()
         };
         let disabled = generate(false);
@@ -566,15 +542,12 @@ fn compiled_only_guards_intern_selected_concrete_fields() {
             subscription Watch { events { value __typename } }
         ";
     for runtime_dispatch in [false, true] {
-        let code = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        let code = Options::builder()
             .authorize_field(true)
             .runtime_dispatch(runtime_dispatch)
             .introspection(false)
-            .call()
+            .build()
+            .generate_text(schema, operations)
             .unwrap();
         assert_eq!(
             code.matches("static __GQLIFT_FIELD_").count(),
@@ -605,14 +578,11 @@ fn compiled_only_guards_intern_selected_concrete_fields() {
             );
         }
     }
-    let empty = generate_options()
-        .schema(schema)
-        .schema_path("schema")
-        .operations("")
-        .operations_path("operations")
+    let empty = Options::builder()
         .authorize_field(true)
         .introspection(false)
-        .call()
+        .build()
+        .generate_text(schema, "")
         .unwrap();
     assert!(empty.contains("pub struct FieldInfo"));
     assert!(!empty.contains("static __GQLIFT_FIELD_"));
@@ -633,12 +603,15 @@ fn guards_reuse_the_existing_annotation_table_unchanged() {
     let operations = "query Read { person { secret } __schema { queryType { name } } }";
     for runtime_dispatch in [false, true] {
         let annotation_module = |enabled| {
-            let file = generate_file_options()
-                .schema(vec![(Path::new("schema"), schema.to_owned())])
-                .operations(vec![(Path::new("operations"), operations.to_owned())])
+            let file = Options::builder()
                 .runtime_dispatch(runtime_dispatch)
                 .authorize_field(enabled)
-                .call()
+                .build()
+                .generate(
+                    vec![(Path::new("schema"), schema.to_owned())],
+                    vec![(Path::new("operations"), operations.to_owned())],
+                    None,
+                )
                 .unwrap();
             let module = file
                 .items
@@ -666,14 +639,11 @@ fn repeated_operations_share_decoders_and_static_response_groups() {
                 query Aliased { person(id: "three") { other: id name } }
             "#;
     for runtime_dispatch in [false, true] {
-        let code = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        let code = Options::builder()
             .runtime_dispatch(runtime_dispatch)
             .introspection(false)
-            .call()
+            .build()
+            .generate_text(schema, operations)
             .unwrap();
         // One decoder per field, regardless of aliases, operation count, or the
         // additional interpreted execution path.
@@ -803,13 +773,10 @@ fn conditional_response_groups_share_only_matching_selection_indices() {
             query Aliased($show: Boolean!) { person { other: id name @include(if: $show) friend { id } } }
             query Ordered($show: Boolean!) { person { name @include(if: $show) id friend { id } } }";
     for runtime_dispatch in [false, true] {
-        let code = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(queries)
-            .operations_path("operations")
+        let code = Options::builder()
             .runtime_dispatch(runtime_dispatch)
-            .call()
+            .build()
+            .generate_text(schema, queries)
             .unwrap();
         let file = syn::parse_file(&code).unwrap();
         let operations = file
@@ -897,13 +864,10 @@ fn empty_registration_lists_accept_graphql_ignored_tokens_only() {
     let schema = "type Query { _: Int! }";
     for runtime_dispatch in [false, true] {
         let generate = |operations: &str| {
-            generate_options()
-                .schema(schema)
-                .schema_path("schema")
-                .operations(operations)
-                .operations_path("operations")
+            Options::builder()
                 .runtime_dispatch(runtime_dispatch)
-                .call()
+                .build()
+                .generate_text(schema, operations)
         };
         let empty = generate("").unwrap();
         for operations in [
@@ -984,14 +948,11 @@ fn telemetry_coordinates_select_only_application_resolvers() {
     let operations = "query Q { people { name score(multiplier: 2) } }";
     let plain = generate(schema, operations).unwrap();
     assert!(!plain.contains("__gqlift_resolver!"));
-    let code = generate_options()
-        .schema(schema)
-        .schema_path("schema")
-        .operations(operations)
-        .operations_path("operations")
+    let code = Options::builder()
         .runtime_dispatch(true)
         .instrumented_resolvers(&["Person.score".to_owned(), "Person.score".to_owned()])
-        .call()
+        .build()
+        .generate_text(schema, operations)
         .unwrap();
     assert_eq!(
         code.matches("__gqlift_resolver!").count(),
@@ -1014,13 +975,10 @@ fn telemetry_coordinates_select_only_application_resolvers() {
         "Person.score.extra",
         "Query.__typename",
     ] {
-        let error = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        let error = Options::builder()
             .instrumented_resolvers(&[coordinate.to_owned()])
-            .call()
+            .build()
+            .generate_text(schema, operations)
             .unwrap_err();
         assert_matches!(
             error,
@@ -1032,16 +990,36 @@ fn telemetry_coordinates_select_only_application_resolvers() {
             } if rejected == coordinate
         );
     }
-    let error = generate_options()
-            .schema("interface Node { id: ID! } type Person implements Node { id: ID! } type Query { node: Node }")
-            .schema_path("schema")
-            .operations("query Q { node { id } }")
-            .operations_path("operations")
-            .instrumented_resolvers(&["Node.id".to_owned()])
-            .call().unwrap_err();
+    let error = Options::builder()
+        .instrumented_resolvers(&["Node.id".to_owned()])
+        .build()
+        .generate_text(
+            "interface Node { id: ID! }
+                 type Person implements Node { id: ID! }
+                 type Query { node: Node }",
+            "query Q { node { id } }",
+        )
+        .unwrap_err();
     assert_eq!(
         error.to_string(),
         "Invalid instrumentation coordinate \"Node.id\": owner is not a concrete object type."
+    );
+}
+
+#[test]
+fn in_memory_generation_matches_file_defaults_without_runtime_dispatch() {
+    let compiler = Compiler::builder()
+        .schema("schema.graphql")
+        .runtime_dispatch(false)
+        .build();
+    let schema = "type Query { value: Int }";
+    let operation = "query Read { value }";
+    let generated = generate(schema, operation).unwrap();
+    // Both modes emit the module so a disabled dispatcher can explain how to enable it.
+    assert!(!generated.contains("pub static METADATA:"));
+    assert_eq!(
+        generated,
+        compiler.options().generate_text(schema, operation).unwrap()
     );
 }
 
@@ -1081,13 +1059,10 @@ fn compiler_resolves_default_and_named_outputs_inside_out_dir() {
 #[test]
 fn schema_definition_connects_generated_runtime_dispatch() {
     for enabled in [false, true] {
-        let code = generate_options()
-            .schema("type Query { a: String }")
-            .schema_path("schema")
-            .operations("query Saved { a }")
-            .operations_path("operations")
+        let code = Options::builder()
             .runtime_dispatch(enabled)
-            .call()
+            .build()
+            .generate_text("type Query { a: String }", "query Saved { a }")
             .unwrap();
         assert!(code.contains("pub struct Definition;"));
         assert!(code.contains("impl ::gqlift::schema::Definition for Definition"));
@@ -1193,14 +1168,11 @@ fn dynamic_dispatch_shares_shapes_across_fields_and_owners() {
         write!(schema, " field{index}: String!").unwrap();
     }
     schema.push('}');
-    let code = generate_options()
-        .schema(&schema)
-        .schema_path("schema")
-        .operations("query Saved { row { field0 } }")
-        .operations_path("operations")
+    let code = Options::builder()
         .runtime_dispatch(true)
         .introspection(false)
-        .call()
+        .build()
+        .generate_text(&schema, "query Saved { row { field0 } }")
         .unwrap();
     let file = syn::parse_file(&code).unwrap();
     let dynamic = file
@@ -1257,14 +1229,11 @@ fn dynamic_dispatch_shares_shapes_across_fields_and_owners() {
 
 #[test]
 fn dynamic_dispatch_shares_introspection_parent_checks() {
-    let code = generate_options()
-        .schema("type Query { greeting: String! }")
-        .schema_path("schema")
-        .operations("")
-        .operations_path("operations")
+    let code = Options::builder()
         .runtime_dispatch(true)
         .authorize_field(true)
-        .call()
+        .build()
+        .generate_text("type Query { greeting: String! }", "")
         .unwrap();
     // Multiple ready shapes share admission with application fields. Each
     // introspection object retains its own checked parent projection.
@@ -1289,15 +1258,12 @@ fn dynamic_dispatch_bounds_ready_and_async_selectors() {
     for index in 0..70 {
         write!(schema, " type Node{index} {{ value: Int! }}").unwrap();
     }
-    let code = generate_options()
-        .schema(&schema)
-        .schema_path("schema")
-        .operations("query Saved { node0 { __typename value } }")
-        .operations_path("operations")
+    let code = Options::builder()
         .runtime_dispatch(true)
         .introspection(false)
         .authorize_field(true)
-        .call()
+        .build()
+        .generate_text(&schema, "query Saved { node0 { __typename value } }")
         .unwrap();
     let dynamic = syn::parse_file(&code)
         .unwrap()
@@ -1320,14 +1286,11 @@ fn dynamic_dispatch_bounds_ready_and_async_selectors() {
 
 #[test]
 fn dynamic_dispatch_omits_async_helpers_for_ready_only_shapes() {
-    let code = generate_options()
-        .schema("type Query { answer: Int! }")
-        .schema_path("schema")
-        .operations("")
-        .operations_path("operations")
+    let code = Options::builder()
         .runtime_dispatch(true)
         .introspection(false)
-        .call()
+        .build()
+        .generate_text("type Query { answer: Int! }", "")
         .unwrap();
     let dynamic = syn::parse_file(&code)
         .unwrap()
@@ -1382,14 +1345,11 @@ fn introspection_disabled_rejects_registered_meta_fields_even_in_skipped_fragmen
         "query Q { __schema { queryType { name } } }",
         "query Q { ...F @skip(if: true) } fragment F on Query { alias: __type(name: \"Query\") { name } }",
     ] {
-        let error = generate_options()
-            .schema("type Query { hello: String }")
-            .schema_path("schema")
-            .operations(operation)
-            .operations_path("operations")
+        let error = Options::builder()
             .runtime_dispatch(true)
             .introspection(false)
-            .call()
+            .build()
+            .generate_text("type Query { hello: String }", operation)
             .unwrap_err();
         assert_matches!(
             error,
@@ -1407,14 +1367,11 @@ fn introspection_disabled_rejects_nested_query_root_meta_fields() {
             "query Q { again { __schema { queryType { name } } } }",
             "query Q { again { ...F @skip(if: true) } } fragment F on Query { alias: __type(name: \"Query\") { name } }",
         ] {
-            let error = generate_options()
-                .schema("type Query { again: Query! }")
-                .schema_path("schema")
-                .operations(operation)
-                .operations_path("operations")
+            let error = Options::builder()
                 .runtime_dispatch(runtime_dispatch)
                 .introspection(false)
-                .call()
+                .build()
+                .generate_text("type Query { again: Query! }", operation)
                 .unwrap_err();
             assert_matches!(
                 error,
@@ -1581,13 +1538,10 @@ fn rejects_features_without_silent_semantic_changes() {
 fn operation_directives_preserve_validation_before_emission() {
     let schema = "directive @policy(level: Int! = 1) on QUERY | MUTATION | SUBSCRIPTION type Query { hello: String! } type Mutation { hello: String! } type Subscription { hello: String! }";
     let generate = |schema: &str, operation: &str| {
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operation)
-            .operations_path("operations")
+        Options::builder()
             .operation_directives(true)
-            .call()
+            .build()
+            .generate_text(schema, operation)
     };
     for operation in [
         "query Q($level: Int! = 2) @policy(level: $level) { hello }",
@@ -1611,27 +1565,21 @@ fn operation_directives_preserve_validation_before_emission() {
 fn operation_directives_are_opt_in_and_change_the_shared_schema_contract() {
     let schema = "directive @policy on QUERY type Query { value: Int }";
     let generate = |enabled, operations: &str| {
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        Options::builder()
             .runtime_dispatch(true)
             .operation_directives(enabled)
-            .call()
+            .build()
+            .generate_text(schema, operations)
     };
     let disabled = generate(false, "query Read { value }").unwrap();
     assert!(!disabled.contains("Operation directives are bound separately for each execution."));
     assert!(!disabled.contains("__gqlift_require_operation_directives"));
     assert_eq!(
         disabled,
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations("query Read { value }")
-            .operations_path("operations")
+        Options::builder()
             .runtime_dispatch(true)
-            .call()
+            .build()
+            .generate_text(schema, "query Read { value }")
             .unwrap()
     );
     for symbol in [
@@ -1674,14 +1622,11 @@ fn operation_directives_are_opt_in_and_change_the_shared_schema_contract() {
             .unwrap()
     };
     assert_ne!(fingerprint(&disabled), fingerprint(&enabled));
-    let shard = generate_options()
-        .schema(schema)
-        .schema_path("schema")
-        .operations("query Read { value }")
-        .operations_path("operations")
+    let shard = Options::builder()
         .operation_directives(true)
         .schema_module("crate::core_schema")
-        .call()
+        .build()
+        .generate_text(schema, "query Read { value }")
         .unwrap();
     assert!(shard.contains("::gqlift::__gqlift_require_operation_directives!();"));
 }
@@ -1805,18 +1750,16 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
 
 #[test]
 fn shared_contexts_only_cover_plain_fields_on_the_same_object() {
-    let code = generate_options()
-        .schema(
+    let code = Options::builder()
+        .lookahead_fields(&["Query.child".into()])
+        .build()
+        .generate_text(
             "directive @marked on FIELD_DEFINITION
              type Query { first: Int second: String marked: Int @marked
                           search(id: Int): Int child: Child }
              type Child { first: Int second: Int }",
+            "query Read { first second marked search child { first second } }",
         )
-        .schema_path("schema")
-        .operations("query Read { first second marked search child { first second } }")
-        .operations_path("operations")
-        .lookahead_fields(&["Query.child".into()])
-        .call()
         .unwrap();
     assert_eq!(code.matches("pub struct __GqliftContext").count(), 2);
     for name in ["First", "Second"] {
@@ -1830,8 +1773,10 @@ fn shared_contexts_only_cover_plain_fields_on_the_same_object() {
 
 #[test]
 fn argument_contexts_share_across_shapes_but_keep_field_specific_inputs() {
-    let code = generate_options()
-        .schema(
+    let code = Options::builder()
+        .lookahead_fields(&["Query.planned".into()])
+        .build()
+        .generate_text(
             "directive @marked on FIELD_DEFINITION
              type Query {
                  first: Int second: Int
@@ -1840,12 +1785,8 @@ fn argument_contexts_share_across_shapes_but_keep_field_specific_inputs() {
                  planned(id: ID!): Child
              }
              type Child { only(id: ID!): Int }",
+            "query Read { byName { only(id: 1) } }",
         )
-        .schema_path("schema")
-        .operations("query Read { byName { only(id: 1) } }")
-        .operations_path("operations")
-        .lookahead_fields(&["Query.planned".into()])
-        .call()
         .unwrap();
     let compact = code.replace(char::is_whitespace, "");
     assert_eq!(compact.matches("pubstruct__GqliftArgsContext<").count(), 1);
@@ -1900,8 +1841,11 @@ fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
 
 #[test]
 fn argument_buffers_group_only_identical_definitions_within_an_owner() {
-    let code = generate_options()
-        .schema(
+    let code = Options::builder()
+        .runtime_dispatch(true)
+        .introspection(false)
+        .build()
+        .generate_text(
             "directive @marked on ARGUMENT_DEFINITION
              type Query {
                  first(n: Int = 1, s: String): Int
@@ -1912,13 +1856,8 @@ fn argument_buffers_group_only_identical_definitions_within_an_owner() {
                  other: Other
              }
              type Other { third(n: Int = 1, s: String): Int }",
+            "query Read { second }",
         )
-        .schema_path("schema")
-        .operations("query Read { second }")
-        .operations_path("operations")
-        .runtime_dispatch(true)
-        .introspection(false)
-        .call()
         .unwrap();
     let compact = code.replace(char::is_whitespace, "").replace(",>", ">");
     assert_eq!(compact.matches("pubstructArguments<'a,Tag>").count(), 1);
@@ -1946,13 +1885,13 @@ fn argument_buffers_group_only_identical_definitions_within_an_owner() {
 
 #[test]
 fn registered_shards_bind_arguments_when_only_an_alias_is_selected() {
-    let code = generate_options()
-        .schema("type Query { first(n: Int!): Int second(n: Int!): Int }")
-        .schema_path("schema")
-        .operations("query Read { second(n: 2) }")
-        .operations_path("operations")
+    let code = Options::builder()
         .schema_module("crate::core_schema")
-        .call()
+        .build()
+        .generate_text(
+            "type Query { first(n: Int!): Int second(n: Int!): Int }",
+            "query Read { second(n: 2) }",
+        )
         .unwrap();
     assert!(code.contains("struct Values_First"));
     assert!(code.contains("type Values_Second"));
@@ -2090,13 +2029,10 @@ fn interfaces_require_scalar_bindings_without_reachable_implementations() {
                 }
             }) if scalar == "Date"
         );
-        generate_options()
-            .schema(&schema)
-            .schema_path("schema")
-            .operations("query Q { value }")
-            .operations_path("query")
+        Options::builder()
             .scalars(&[("Date".into(), "crate::scalars::Date".into())])
-            .call()
+            .build()
+            .generate_text(&schema, "query Q { value }")
             .unwrap();
     }
 }
@@ -2107,13 +2043,10 @@ fn input_object_conversion_contracts_do_not_depend_on_custom_descendants() {
         let schema = format!(
             "scalar Date input Leaf {{ {field} }} input Parent {{ leaf: Leaf }} type Query {{ value(input: Parent): String }}"
         );
-        let source = generate_options()
-            .schema(&schema)
-            .schema_path("schema")
-            .operations("query Q { value }")
-            .operations_path("query")
+        let source = Options::builder()
             .scalars(&[("Date".into(), "crate::scalars::Date".into())])
-            .call()
+            .build()
+            .generate_text(&schema, "query Q { value }")
             .unwrap();
         for name in ["Leaf", "Parent"] {
             assert!(source.contains(&format!("pub struct Codec_{name};")));
@@ -2126,13 +2059,10 @@ fn input_object_conversion_contracts_do_not_depend_on_custom_descendants() {
 #[test]
 fn scalar_registration_diagnostics_are_structured() {
     let generate = |bindings: Vec<(String, String)>| {
-        generate_options()
-            .schema("scalar Positive type Query { value: Positive }")
-            .schema_path("schema")
-            .operations("query Q { value }")
-            .operations_path("query")
-            .scalars(&bindings)
-            .call()
+        Options::builder().scalars(&bindings).build().generate_text(
+            "scalar Positive type Query { value: Positive }",
+            "query Q { value }",
+        )
     };
     assert_matches!(
         generate(vec![]),
@@ -2400,14 +2330,21 @@ fn optional_builder_setter_collisions_are_reported_before_emission() {
 
 #[test]
 fn runtime_subscription_parents_exclude_unrelated_and_descendant_models() {
-    let code = generate_options()
-            .schema("type Query { unrelated: Unrelated } type Unrelated { name: String } type Child { name: String } type Event { child: Child } type Other { name: String } union Notice = Event | Other type Subscription { events: [Notice!]! }")
-            .schema_path("schema.graphql")
-            .operations("query Q { unrelated { name } }")
-            .operations_path("operations.graphql")
-            .runtime_dispatch(true)
-            .introspection(false)
-            .call().unwrap();
+    let code = Options::builder()
+        .runtime_dispatch(true)
+        .introspection(false)
+        .build()
+        .generate_text(
+            "type Query { unrelated: Unrelated }
+             type Unrelated { name: String }
+             type Child { name: String }
+             type Event { child: Child }
+             type Other { name: String }
+             union Notice = Event | Other
+             type Subscription { events: [Notice!]! }",
+            "query Q { unrelated { name } }",
+        )
+        .unwrap();
     let file = syn::parse_file(&code).unwrap();
     let dynamic = file
         .items
@@ -2529,26 +2466,20 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
     let operations = "query ListItems($f: Filter) { items(filter: $f) { id title } node { id } }";
 
     assert_matches!(
-        generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        Options::builder()
             .schema_module("not a valid path::")
-            .call(),
+            .build()
+            .generate_text(schema, operations),
         Err(Error::Config {
             source: ConfigError::InvalidSchemaModule { .. }
         })
     );
 
     for operations in ["", "# comment only\n"] {
-        let local_helpers = generate_options()
-            .schema(schema)
-            .schema_path("schema")
-            .operations(operations)
-            .operations_path("operations")
+        let local_helpers = Options::builder()
             .schema_module("::api_core::schema")
-            .call()
+            .build()
+            .generate_text(schema, operations)
             .unwrap();
         assert!(local_helpers.contains("pub use ::api_core::schema::{"));
         assert!(local_helpers.contains("macro_rules! __gqlift_fields"));
@@ -2556,28 +2487,22 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
         assert!(!local_helpers.contains("pub static METADATA:"));
     }
 
-    let dynamic_shard = generate_options()
-        .schema(schema)
-        .schema_path("schema")
-        .operations("")
-        .operations_path("operations")
+    let dynamic_shard = Options::builder()
         .runtime_dispatch(true)
         .schema_module("::api_core::schema")
-        .call()
+        .build()
+        .generate_text(schema, "")
         .unwrap();
     assert!(dynamic_shard.contains("::api_core::schema::__GQLIFT_SCHEMA_FINGERPRINT"));
     assert!(dynamic_shard.contains("pub mod dynamic"));
     assert!(!dynamic_shard.contains("pub trait Schema"));
 
-    let shard = generate_options()
-        .schema(schema)
-        .schema_path("schema")
-        .operations(operations)
-        .operations_path("operations")
+    let shard = Options::builder()
         .authorize_field(true)
         .lookahead_fields(&["Query.items".to_owned()])
         .schema_module("::api_core::schema")
-        .call()
+        .build()
+        .generate_text(schema, operations)
         .unwrap();
 
     assert!(shard.contains("::api_core::schema::__GQLIFT_SCHEMA_FINGERPRINT"));
@@ -2614,17 +2539,20 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
 #[test]
 fn schema_groups_validate_names_and_fingerprint_assignments() {
     let generate = |group: &str| {
-        generate_file_options()
-            .schema(vec![
-                (Path::new("base.graphql"), "type Query".into()),
-                (
-                    Path::new("domain.graphql"),
-                    "extend type Query { count: Int! }".into(),
-                ),
-            ])
+        Options::builder()
             .schema_groups(&[(group.to_owned(), "domain.graphql".into())])
-            .operations(vec![])
-            .call()
+            .build()
+            .generate(
+                vec![
+                    (Path::new("base.graphql"), "type Query".into()),
+                    (
+                        Path::new("domain.graphql"),
+                        "extend type Query { count: Int! }".into(),
+                    ),
+                ],
+                vec![],
+                None,
+            )
             .map(|file| prettyplease::unparse(&file))
     };
     for name in ["", "Self", "people", "Bad::Path", "1Domain"] {
@@ -2665,20 +2593,23 @@ fn fields_path_is_crate_relative_and_parser_and_method_are_shared() {
         "crate::schema<T>",
     ] {
         assert_matches!(
-            helpers_path(invalid).map(|_| ()),
+            generation::helpers_path(invalid).map(|_| ()),
             Err(Error::Config {
                 source: ConfigError::InvalidFieldsPath { .. }
             })
         );
     }
-    let file = generate_file_options()
-        .schema(vec![(
-            Path::new("schema.graphql"),
-            "type Query { a: A b: B } type A { n: Int } type B { s: String }".into(),
-        )])
-        .operations(vec![])
+    let file = Options::builder()
         .fields_path("crate::app::bindings")
-        .call()
+        .build()
+        .generate(
+            vec![(
+                Path::new("schema.graphql"),
+                "type Query { a: A b: B } type A { n: Int } type B { s: String }".into(),
+            )],
+            vec![],
+            None,
+        )
         .unwrap();
     let code = prettyplease::unparse(&file);
     assert_eq!(
@@ -2706,14 +2637,14 @@ fn enum_mapping_validates_targets_overrides_and_imported_schemas() {
             .iter()
             .map(|(name, mapping)| ((*name).into(), mapping.clone()))
             .collect::<Vec<_>>();
-        let error = generate_options()
-            .schema("enum Status { ACTIVE archived } type Query { value: Status }")
-            .schema_path("schema")
-            .operations("query Read { value }")
-            .operations_path("operations")
+        let error = Options::builder()
             .enum_mappings(&mappings)
             .maybe_schema_module(imported.then_some("::other::schema"))
-            .call()
+            .build()
+            .generate_text(
+                "enum Status { ACTIVE archived } type Query { value: Status }",
+                "query Read { value }",
+            )
             .unwrap_err();
         let Error::Config {
             source: ConfigError::EnumMapping { reason, .. },

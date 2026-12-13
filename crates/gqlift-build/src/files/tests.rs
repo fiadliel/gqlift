@@ -6,7 +6,7 @@ use std::{
 };
 
 use super::{Parts, filename, publish, render};
-use crate::{Compiler, Error, generate_file_options};
+use crate::{Compiler, Error, generation::Options};
 
 const SCHEMA: &str = "type Query { person: Person! other: Other! } type Person { name(prefix: String): String! } type Other { name: String! }";
 const OPERATIONS: &str = "query First($prefix: String) { person { name(prefix: $prefix) } } query Second { other { name } }";
@@ -75,7 +75,6 @@ fn age_files(root: &Path) {
 }
 
 fn expanded(path: &Path) -> syn::File {
-    let mut file = syn::parse_file(&fs::read_to_string(path).unwrap()).unwrap();
     fn items(dir: &Path, input: Vec<syn::Item>) -> Vec<syn::Item> {
         let mut output = Vec::new();
         for mut item in input {
@@ -99,8 +98,10 @@ fn expanded(path: &Path) -> syn::File {
                     let syn::Lit::Str(name) = &expr.lit else {
                         panic!()
                     };
-                    module.content =
-                        Some((Default::default(), expanded(&dir.join(name.value())).items));
+                    module.content = Some((
+                        syn::token::Brace::default(),
+                        expanded(&dir.join(name.value())).items,
+                    ));
                     module.semi = None;
                 }
             }
@@ -108,6 +109,8 @@ fn expanded(path: &Path) -> syn::File {
         }
         output
     }
+
+    let mut file = syn::parse_file(&fs::read_to_string(path).unwrap()).unwrap();
     file.items = items(path.parent().unwrap(), file.items);
     file
 }
@@ -118,11 +121,14 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
         let root = tempfile::tempdir().unwrap();
         fixture(root.path());
         compile(root.path(), runtime);
-        let original = generate_file_options()
-            .schema(vec![(Path::new("schema"), SCHEMA.to_owned())])
-            .operations(vec![(Path::new("operations"), OPERATIONS.to_owned())])
+        let original = Options::builder()
             .runtime_dispatch(runtime)
-            .call()
+            .build()
+            .generate(
+                vec![(Path::new("schema"), SCHEMA.to_owned())],
+                vec![(Path::new("operations"), OPERATIONS.to_owned())],
+                None,
+            )
             .unwrap();
         let original = syn::parse_file(&prettyplease::unparse(&original)).unwrap();
         let split = expanded(&root.path().join("schema.rs"));
@@ -445,16 +451,16 @@ fn symlinks_in_output_and_parts_are_rejected_before_publication() {
 #[test]
 fn render_keeps_keywords_and_multiple_outputs_independent() {
     let root = tempfile::tempdir().unwrap();
-    let file = generate_file_options()
-        .schema(vec![(
-            Path::new("schema"),
-            "type Query { type: String } ".to_owned(),
-        )])
-        .operations(vec![(
-            Path::new("operations"),
-            "query Type { type }".to_owned(),
-        )])
-        .call()
+    let file = Options::builder()
+        .build()
+        .generate(
+            vec![(
+                Path::new("schema"),
+                "type Query { type: String } ".to_owned(),
+            )],
+            vec![(Path::new("operations"), "query Type { type }".to_owned())],
+            None,
+        )
         .unwrap();
     for name in ["one", "two"] {
         let parts = root.path().join(format!("{name}.rs.parts"));
