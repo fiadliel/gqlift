@@ -85,7 +85,10 @@ impl<K: Clone + Eq + Hash> PendingKeys<K> {
 
     // Preserve the order of other demands and return stored keys for destruction
     // after unlocking. Vacant slots make bulk invalidation linear overall.
-    pub(crate) fn remove(&mut self, key: &K) -> (Option<K>, Option<K>) {
+    pub(crate) fn remove<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> (Option<K>, Option<K>)
+    where
+        K: Borrow<Q>,
+    {
         self.index();
         let indexed = self.indexed.as_mut().expect("indexed pending keys");
         if let Some((queued, slot)) = indexed.queued.remove_entry(key) {
@@ -136,7 +139,8 @@ pub(crate) struct State<K, V, E> {
     pub(crate) pending: PendingKeys<K>,
     pub(crate) last_generation: usize,
     pub(crate) last_waiter: usize,
-    pub(crate) flushing: bool,
+    // Every unpublished generation through this cutoff is in the current fetch.
+    pub(crate) flushing_through: Option<usize>,
     // Retained after unbinding so late loads observe cancellation, not misuse.
     pub(crate) ever_bound: bool,
     pub(crate) failure: Option<LoadError<E>>,
@@ -147,6 +151,33 @@ pub(crate) struct State<K, V, E> {
 }
 
 impl<K: Clone + Eq + Hash, V, E> State<K, V, E> {
+    // Called after removing a generation. Only a current entry or
+    // a retired reader outside the active fetch can still need the queued key.
+    // Return both owned keys for destruction after releasing the state lock.
+    pub(crate) fn discard_unused_pending<Q: Eq + Hash + ?Sized>(
+        &mut self,
+        key: &Q,
+        removed: &Entry<V, E>,
+    ) -> (Option<K>, Option<K>)
+    where
+        K: Borrow<Q>,
+    {
+        let cutoff = self.flushing_through.unwrap_or(0);
+        if self.pending.is_empty()
+            || removed.result.is_some()
+            || removed.generation.get() <= cutoff
+            || self.entries.contains_key(key)
+            || self.retired.get(key).is_some_and(|versions| {
+                versions
+                    .values()
+                    .any(|entry| entry.result.is_none() && entry.generation.get() > cutoff)
+            })
+        {
+            return (None, None);
+        }
+        self.pending.remove(key)
+    }
+
     pub(crate) fn requeue_unpublished(&mut self, keys: &[K]) {
         let Self {
             entries,

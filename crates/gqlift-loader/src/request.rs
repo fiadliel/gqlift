@@ -187,7 +187,11 @@ where
             let removed = {
                 let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                 let waiter = state.remove_waiter(self.key, binding.generation, self.waiter);
-                (waiter, state.release(self.key, binding.generation))
+                let retired = state.release(self.key, binding.generation);
+                let pending = retired
+                    .as_ref()
+                    .map(|(entry, _)| state.discard_unused_pending(self.key, entry));
+                (waiter, retired, pending)
             };
             drop(removed);
         }

@@ -35,7 +35,7 @@ pub struct Loader<S: Source> {
     // Recover poisoned guards to avoid secondary panics. Queue/cache updates can
     // leave orphaned pending keys or generation gaps after a key operation panics:
     // publication skips absent entries, and generations need only be increasing.
-    // In-flight batches have a DropGuard to requeue keys and clear `flushing`.
+    // In-flight batches have a DropGuard to requeue keys and clear the cutoff.
     // Recovery does not suppress further panics from user key implementations.
     pub(crate) state: Mutex<State<S::Key, S::Value, S::Error>>,
 }
@@ -78,7 +78,7 @@ impl<S: Source> Loader<S> {
                 pending: PendingKeys::new(),
                 last_generation: 0,
                 last_waiter: 0,
-                flushing: false,
+                flushing_through: None,
                 ever_bound: false,
                 failure: None,
                 driver: None,
@@ -94,7 +94,7 @@ impl<S: Source> Loader<S> {
     /// Panics if a batch is still being fetched.
     pub fn reset(&mut self) {
         let state = self.state.get_mut().unwrap_or_else(PoisonError::into_inner);
-        assert!(!state.flushing);
+        assert!(state.flushing_through.is_none());
         state.entries.clear();
         state.retired.clear();
         state.pending.clear();
@@ -124,22 +124,16 @@ impl<S: Source> Loader<S> {
         if let Some((key, entry)) = state.entries.remove_entry(key) {
             // remove_entry returns an owned key; explicit S::Key lookups below
             // prevent inference from selecting the borrowed Q for retired entries.
-            let mut pending = (None, None);
-            if entry.result.is_none() && !state.pending.is_empty() {
-                if entry.readers == 0
-                    && state.retired.get::<S::Key>(&key).is_none_or(|versions| {
-                        versions.values().all(|entry| entry.result.is_some())
-                    })
-                {
-                    pending = state.pending.remove(&key);
-                } else {
-                    state.pending.index();
-                }
-            }
             if entry.readers == 0 {
+                let pending = state.discard_unused_pending::<S::Key>(&key, &entry);
                 drop(state);
                 drop((key, entry, pending));
-            } else if let Some(versions) = state.retired.get_mut::<S::Key>(&key) {
+                return true;
+            }
+            if entry.result.is_none() && !state.pending.is_empty() {
+                state.pending.index();
+            }
+            if let Some(versions) = state.retired.get_mut::<S::Key>(&key) {
                 versions.insert(entry.generation, entry);
                 drop(state);
                 drop(key);

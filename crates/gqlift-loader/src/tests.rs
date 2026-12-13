@@ -150,7 +150,7 @@ fn cow_ids_share_string_lookups_and_cache_invalidation() {
     .unwrap();
     let single = single.unwrap();
     for row in list.unwrap() {
-        assert!(std::ptr::eq(&*single, &*row));
+        assert!(std::ptr::eq(&raw const *single, &raw const *row));
     }
     assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
     let fresh = drive(loader.reload_ref(&ids[1]), &loader, &7)
@@ -421,6 +421,86 @@ fn invalidating_an_unread_queued_key_preserves_retired_readers() {
 }
 
 #[test]
+fn abandoned_invalidated_key_cannot_fail_a_live_batch() {
+    struct RejectStale;
+    impl Source for RejectStale {
+        type Context = ();
+        type Key = u8;
+        type Value = u8;
+        type Error = &'static str;
+
+        fn fetch(
+            &self,
+            (): &(),
+            keys: &[u8],
+        ) -> impl Future<Output = SourceRows<u8, u8, Self::Error>> + Send {
+            if keys.contains(&1) {
+                return std::future::ready(Err("invalidated record"));
+            }
+            assert_eq!(keys, [2]);
+            std::future::ready(Ok(vec![(2, Ok(2))]))
+        }
+    }
+
+    for invalidate_first in [true, false] {
+        let loader = Loader::new(RejectStale);
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut owner = pin!(drive(std::future::pending::<()>(), &loader, &()));
+        assert!(owner.as_mut().poll(&mut cx).is_pending());
+        let mut old = Box::pin(loader.load(1));
+        let mut live = Box::pin(loader.load(2));
+        assert!(old.as_mut().poll(&mut cx).is_pending());
+        assert!(live.as_mut().poll(&mut cx).is_pending());
+        if invalidate_first {
+            assert!(loader.invalidate(&1));
+            drop(old);
+        } else {
+            drop(old);
+            assert!(loader.invalidate(&1));
+        }
+        assert!(owner.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(*live.now_or_never().unwrap().unwrap(), 2);
+        assert_eq!(*loader.load(2).now_or_never().unwrap().unwrap(), 2);
+    }
+}
+
+#[test]
+fn retired_inflight_reader_only_needs_a_retry_on_cancellation() {
+    for cancel in [false, true] {
+        let loader = Loader::new(ControlledBackend::default());
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut owner = Box::pin(drive(std::future::pending::<()>(), &loader, &7));
+        assert!(owner.as_mut().poll(&mut cx).is_pending());
+        let mut old = Box::pin(loader.load(1));
+        assert!(old.as_mut().poll(&mut cx).is_pending());
+        assert!(owner.as_mut().poll(&mut cx).is_pending());
+
+        // The first generation already has a fetch. Discard the second
+        // generation without adding its key to the next batch.
+        assert!(loader.invalidate(&1));
+        let mut abandoned = Box::pin(loader.load(1));
+        assert!(abandoned.as_mut().poll(&mut cx).is_pending());
+        drop(abandoned);
+        assert!(loader.invalidate(&1));
+        assert!(!loader.has_pending());
+        if cancel {
+            drop(owner);
+            assert!(loader.has_pending());
+            assert_cancelled(old.now_or_never().unwrap());
+            assert!(!loader.has_pending());
+        } else {
+            let mut live = Box::pin(loader.load(2));
+            assert!(live.as_mut().poll(&mut cx).is_pending());
+            loader.source.released.store(2, Ordering::Relaxed);
+            assert!(owner.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(*old.now_or_never().unwrap().unwrap(), 8);
+            assert_eq!(*live.now_or_never().unwrap().unwrap(), 9);
+            assert_eq!(*loader.source.batches.lock().unwrap(), [vec![1], vec![2]]);
+        }
+    }
+}
+
+#[test]
 fn invalidation_during_fetch_preserves_old_results_and_fetches_a_new_generation() {
     let loader = Loader::new(ControlledBackend::default());
     let mut cx = Context::from_waker(Waker::noop());
@@ -429,7 +509,7 @@ fn invalidation_during_fetch_preserves_old_results_and_fetches_a_new_generation(
     let mut old = Box::pin(loader.load(1));
     assert!(old.as_mut().poll(&mut cx).is_pending());
     assert!(owner.as_mut().poll(&mut cx).is_pending());
-    assert!(loader.state.lock().unwrap().flushing);
+    assert!(loader.state.lock().unwrap().flushing_through.is_some());
     assert_eq!(*loader.source.batches.lock().unwrap(), [vec![1]]);
 
     assert!(loader.invalidate(&1));
@@ -889,7 +969,7 @@ fn unordered_serving_wakes_the_original_driver_on_misuse() {
     ));
     let mut cx = Context::from_waker(Waker::noop());
     assert!(owner.as_mut().poll(&mut cx).is_pending());
-    assert!(loaders[0].state.lock().unwrap().flushing);
+    assert!(loaders[0].state.lock().unwrap().flushing_through.is_some());
 
     assert_misuse(
         drive(loaders[0].load(2), &serving, &8)
@@ -897,7 +977,7 @@ fn unordered_serving_wakes_the_original_driver_on_misuse() {
             .unwrap(),
     );
     assert!(owner.as_mut().poll(&mut cx).is_pending());
-    assert!(!loaders[0].state.lock().unwrap().flushing);
+    assert!(loaders[0].state.lock().unwrap().flushing_through.is_none());
     assert_eq!(loaders[0].source.calls.load(Ordering::Relaxed), 1);
 }
 
@@ -1779,6 +1859,8 @@ fn invalidated_queued_keys_drop_after_unlocking() {
         if indexed {
             assert!(loader.invalidate(&loader.source.key(1)));
             drop(consumer);
+            assert!(!loader.has_pending());
+            assert_unlocked_drops(&loader, 0);
             consumer = Box::pin(loader.load(loader.source.key(1)));
             assert!(consumer.as_mut().poll(&mut cx).is_pending());
         }
@@ -2304,7 +2386,7 @@ fn reset_preserves_state_when_a_forgotten_batch_is_still_in_flight() {
 
     assert!(catch_unwind(AssertUnwindSafe(|| loader.reset())).is_err());
     let state = loader.state.lock().unwrap();
-    assert!(state.flushing);
+    assert!(state.flushing_through.is_some());
     assert!(state.ever_bound);
     assert!(state.driver.is_some());
     assert_eq!(state.last_generation, 1);
@@ -2386,10 +2468,11 @@ fn duplicate_loader_bindings_fail_before_fetch_and_reset_clears_misuse() {
 
 #[test]
 fn duplicate_mapped_loaders_fail_in_nested_sets_before_requeued_work() {
+    type MappedBackend<'a> = MapContext<&'a Loader<Backend>, (usize, usize), usize>;
     loaders! {
         struct Mapped<'a> {
-            first: MapContext<&'a Loader<Backend>, (usize, usize), usize>,
-            nested: ((), MapContext<&'a Loader<Backend>, (usize, usize), usize>),
+            first: MappedBackend<'a>,
+            nested: ((), MappedBackend<'a>),
         }
     }
     for reverse in [false, true] {
@@ -2450,7 +2533,7 @@ impl Serve<usize> for StopsServing {
                 Poll::Pending
             }
         })
-        .await
+        .await;
     }
 }
 
@@ -2519,7 +2602,7 @@ fn overlapping_driver_cannot_take_over_after_the_owner_is_dropped() {
     ));
     assert!(contender.as_mut().poll(&mut cx).is_pending());
     assert!(owner.as_mut().poll(&mut cx).is_pending());
-    assert!(!loader.state.lock().unwrap().flushing);
+    assert!(loader.state.lock().unwrap().flushing_through.is_none());
     drop(owner);
     loader.source.ready.store(true, Ordering::Relaxed);
     assert!(contender.as_mut().poll(&mut cx).is_pending());
@@ -2567,8 +2650,9 @@ fn poisoned_mutex_recovers_through_loading_invalidation_cancellation_and_reset()
     assert!(owner.as_mut().poll(&mut cx).is_pending());
     assert!(loader.invalidate(&1));
     drop(owner);
-    assert_cancelled(consumer.now_or_never().unwrap());
     assert!(loader.has_pending());
+    assert_cancelled(consumer.now_or_never().unwrap());
+    assert!(!loader.has_pending());
 
     loader.source.ready.store(true, Ordering::Relaxed);
     assert_eq!(

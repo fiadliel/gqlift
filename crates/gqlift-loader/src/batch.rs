@@ -112,7 +112,7 @@ impl<S: Source> Loader<S> {
             if state.failure.is_some() {
                 return FlushResult::Failed;
             }
-            if state.flushing {
+            if state.flushing_through.is_some() {
                 let waiters = state.fail("a loader was served more than once by the same driver");
                 drop(state);
                 for waker in waiters {
@@ -124,13 +124,13 @@ impl<S: Source> Loader<S> {
             if state.pending.is_empty() {
                 return FlushResult::Empty;
             }
-            state.flushing = true;
+            state.flushing_through = Some(state.last_generation);
             (state.pending.take(), state.last_generation)
         };
         let keys = DropGuard::new(keys, |keys| {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.requeue_unpublished(&keys);
-            state.flushing = false;
+            state.flushing_through = None;
         });
         // Deduplication keys can have application destructors. Install the
         // cancellation guard before dropping them outside the state lock.
@@ -203,7 +203,7 @@ impl<S: Source> Loader<S> {
                     first.publish(driver_id, result, &mut waiters);
                 }
             }
-            state.flushing = false;
+            state.flushing_through = None;
         }
         let _keys = DropGuard::dismiss(keys);
         // Outcomes with no remaining entry are also destroyed after unlocking.
