@@ -18,7 +18,11 @@ pub(crate) fn errors(output: &mut Vec<u8>, errors: &[FieldError]) {
     unbounded_error(output, |buffer| errors_into(buffer, errors));
 }
 
-pub(crate) fn request_error_into(
+/// Append a public request error as a JSON object.
+///
+/// # Errors
+/// Returns [`Aborted`] if the output limit is exceeded.
+pub fn request_error_into(
     output: &mut Buffer<'_>,
     error: &crate::ResolverError,
 ) -> Result<(), Aborted> {
@@ -31,7 +35,11 @@ pub(crate) fn request_error_into(
     output.push(b'}')
 }
 
-pub(crate) fn errors_into(output: &mut Buffer<'_>, errors: &[FieldError]) -> Result<(), Aborted> {
+/// Append the public field errors as a JSON array.
+///
+/// # Errors
+/// Returns [`Aborted`] if the output limit is exceeded.
+pub fn errors_into(output: &mut Buffer<'_>, errors: &[FieldError]) -> Result<(), Aborted> {
     array(output, errors, field_error_into)
 }
 
@@ -130,7 +138,11 @@ fn boolean_into(output: &mut Buffer<'_>, value: bool) -> Result<(), Aborted> {
     output.extend_from_slice(if value { b"true" } else { b"false" })
 }
 
-fn path_into(output: &mut Buffer<'_>, path: &[crate::PathSegment]) -> Result<(), Aborted> {
+/// Append a response or input path as a JSON array.
+///
+/// # Errors
+/// Returns [`Aborted`] if the output limit is exceeded.
+pub fn path_into(output: &mut Buffer<'_>, path: &[crate::PathSegment]) -> Result<(), Aborted> {
     array(output, path, |output, segment| match segment {
         crate::PathSegment::Field(key) => output.write_str(key),
         crate::PathSegment::OwnedField(key) => output.write_str(key),

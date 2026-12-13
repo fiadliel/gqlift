@@ -160,6 +160,14 @@ pub fn argument_message(error: &InputError, variables: &[gqlift::contract::Varia
 }
 
 impl super::ObjectInput {
+    /// Strip the flat argument root before allocating a tool diagnostic.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn argument_tail(self, error: &InputError) -> Option<&[PathSegment]> {
+        let (first, tail) = error.path().split_first()?;
+        (field_name(first) == Some(self.name())).then_some(tail)
+    }
+
     /// Return the message and input path for a tool with flat arguments.
     ///
     /// If the path starts with this variable's name, remove it so the path
@@ -167,11 +175,9 @@ impl super::ObjectInput {
     /// and path.
     #[must_use]
     pub fn argument_diagnostic(self, error: &InputError) -> (String, &[PathSegment]) {
-        let path = error.path();
-        if path.first().and_then(field_name) != Some(self.name()) {
-            return (error.message().into_owned(), path);
-        }
-        let tail = &path[1..];
+        let Some(tail) = self.argument_tail(error) else {
+            return (error.message().into_owned(), error.path());
+        };
         let label = tail.first().and_then(field_name).map_or_else(
             || "Arguments".into(),
             |name| subject("argument", name, &tail[1..]),

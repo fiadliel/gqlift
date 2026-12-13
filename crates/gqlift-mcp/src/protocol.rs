@@ -7,8 +7,11 @@ use std::{
 };
 
 use gqlift::{
-    BorrowedResolverContext, contract::ExecutionError, execution::ExecutionBudget,
+    BorrowedResolverContext,
+    contract::ExecutionError,
+    execution::ExecutionBudget,
     input::parse_json,
+    wiring::output::{self, Aborted, Buffer},
 };
 use serde_json::{Value, json};
 
@@ -245,7 +248,9 @@ fn limit_error(id: &Value, budget: &ExecutionBudget) -> JsonRpcOutcome {
         }],
     };
     // A correlated limit diagnostic must still be deliverable at a zero cap.
-    ok_response(id, format_execution_error(&source, (&[], None)))
+    tool_error(id, None, |out| {
+        write_execution_error(out, &source, (&[], None))
+    })
 }
 
 fn tool_value(id: &Value, result: Value, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome {
@@ -301,60 +306,82 @@ fn encode_tool_success(id: &Value, body: Vec<u8>, limit: usize) -> serde_json::R
     Ok(bytes)
 }
 
-fn format_execution_error(
+// The inner JSON is embedded verbatim as text before JSON-RPC escaping.
+// Its size is a lower bound on the final reply. Stop building it at the
+// cap, then let tool_value count the exact escaped envelope including ID.
+fn tool_error(
+    id: &Value,
+    budget: Option<&ExecutionBudget>,
+    encode: impl FnOnce(&mut Buffer<'_>) -> Result<(), Aborted>,
+) -> JsonRpcOutcome {
+    let mut payload = Vec::new();
+    let mut out = match budget {
+        Some(budget) => Buffer::bounded(&mut payload, budget.max_response_bytes()),
+        None => Buffer::unbounded(&mut payload),
+    };
+    if encode(&mut out).is_err() {
+        return limit_error(
+            id,
+            budget.expect("only bounded diagnostic writes can abort"),
+        );
+    }
+    let text = String::from_utf8(payload).expect("public error JSON is UTF-8");
+    let mut result = json!({
+        "resultType": "complete",
+        "content": [{"type": "text"}],
+        "isError": true,
+    });
+    result["content"][0]["text"] = Value::String(text);
+    tool_value(id, result, budget)
+}
+
+fn write_not_found(out: &mut Buffer<'_>, message: &str) -> Result<(), Aborted> {
+    out.extend_from_slice(
+        br#"{"error":"not_found","errors":[{"extensions":{"code":"not_found"},"message":"#,
+    )?;
+    out.write_str(message)?;
+    out.extend_from_slice(b"}]}")
+}
+
+fn write_execution_error(
+    out: &mut Buffer<'_>,
     error: &ExecutionError,
     (variables, root): (
         &[gqlift::contract::Variable],
         Option<gqlift_openapi::ObjectInput>,
     ),
-) -> Value {
-    // MCP text carries JSON. Write the same public objects as GraphQL directly
-    // into it so no parser can reinterpret extension values or drop locations.
-    let mut payload = Vec::new();
+) -> Result<(), Aborted> {
     match error {
         ExecutionError::Input { source } => {
-            payload.extend_from_slice(br#"{"error":"invalid_input","errors":["#);
-            let (message, path) = match root {
-                Some(root) => root.argument_diagnostic(source),
-                None => (gqlift_openapi::argument_message(source, variables), source.path()),
-            };
-            let mut diagnostic = json!({
-                "message": message,
-                "extensions": {"code": source.code()},
-            });
+            out.extend_from_slice(br#"{"error":"invalid_input","errors":[{"extensions":{"code":"#)?;
+            out.write_str(source.code())?;
+            // Write the path before formatting a message that may repeat a
+            // large, client-supplied argument name.
+            let path = root.and_then(|root| root.argument_tail(source)).unwrap_or_else(|| source.path());
             if !path.is_empty() {
-                diagnostic["extensions"]["inputPath"] = json!(path);
+                out.extend_from_slice(br#","inputPath":"#)?;
+                output::path_into(out, path)?;
             }
-            serde_json::to_writer(&mut payload, &diagnostic).expect("JSON value");
+            out.extend_from_slice(br#"},"message":"#)?;
+            let message = match root {
+                Some(root) => root.argument_diagnostic(source).0,
+                None => gqlift_openapi::argument_message(source, variables),
+            };
+            out.write_str(&message)?;
+            out.extend_from_slice(b"}]}")
         }
         ExecutionError::Request { source } => {
-            payload.extend_from_slice(br#"{"error":"request_rejected","errors":["#);
-            source.encode_into(&mut payload);
+            out.extend_from_slice(br#"{"error":"request_rejected","errors":["#)?;
+            output::request_error_into(out, source)?;
+            out.extend_from_slice(b"]}")
         }
         ExecutionError::Fields { errors } => {
-            payload.extend_from_slice(br#"{"error":"execution_failed","errors":["#);
-            for (index, field) in errors.iter().enumerate() {
-                if index != 0 {
-                    payload.push(b',');
-                }
-                field.encode_into(&mut payload);
-            }
+            out.extend_from_slice(br#"{"error":"execution_failed","errors":"#)?;
+            output::errors_into(out, errors)?;
+            out.push(b'}')
         }
-        _ => payload.extend_from_slice(br#"{"error":"internal_error","errors":[{"message":"Tool execution failed.","extensions":{"code":"internal_error"}}"#),
+        _ => out.extend_from_slice(br#"{"error":"internal_error","errors":[{"message":"Tool execution failed.","extensions":{"code":"internal_error"}}]}"#),
     }
-    payload.extend_from_slice(b"]}");
-    tool_error(std::str::from_utf8(&payload).expect("public error JSON is UTF-8"))
-}
-
-fn tool_error(text: &str) -> Value {
-    json!({
-        "resultType": "complete",
-        "content": [{
-            "type": "text",
-            "text": text,
-        }],
-        "isError": true,
-    })
 }
 
 fn validate_routing_headers(
@@ -525,26 +552,27 @@ where
             "Invalid params: arguments must be a JSON object",
         ));
     };
-    server
-        .call_tool(&name, &arguments, api, context)
-        .await
-        .map_err(|error| match error {
-            CallError::UnknownTool { name } => {
-                response_error(id, INVALID_PARAMS, format!("Unknown tool: {name}"))
-            }
-            CallError::InvalidArguments => response_error(
-                id,
-                INVALID_PARAMS,
-                "Invalid params: arguments must be a JSON object",
-            ),
-            CallError::NotFound { message } => {
-                let payload = json!({"error":"not_found","errors":[{"message":message,"extensions":{"code":"not_found"}}]});
-                tool_value(id, tool_error(&payload.to_string()), context.options.budget)
-            }
-            CallError::Execution { source } => {
-                tool_value(id, format_execution_error(&source, server.inputs(&name)), context.options.budget)
-            }
-        })
+    let budget = context.options.budget;
+    match server.execute_tool(&name, &arguments, api, context).await {
+        Ok((output, None)) => Ok(output),
+        Ok((_, Some(message))) => Err(tool_error(id, budget, |out| write_not_found(out, message))),
+        Err(CallError::UnknownTool { name }) => Err(response_error(
+            id,
+            INVALID_PARAMS,
+            format!("Unknown tool: {name}"),
+        )),
+        Err(CallError::InvalidArguments) => Err(response_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: arguments must be a JSON object",
+        )),
+        Err(CallError::NotFound { message }) => {
+            Err(tool_error(id, budget, |out| write_not_found(out, &message)))
+        }
+        Err(CallError::Execution { source }) => Err(tool_error(id, budget, |out| {
+            write_execution_error(out, &source, server.inputs(&name))
+        })),
+    }
 }
 
 pub(crate) async fn dispatch<A, C, L>(
@@ -773,13 +801,18 @@ mod tests {
                 gqlift::PathSegment::Index(1),
             ],
         };
-        let result = format_execution_error(
-            &ExecutionError::Fields {
-                errors: vec![field.clone(), field],
-            },
-            (&[], None),
-        );
-        let text = result["content"][0]["text"].as_str().unwrap();
+        let JsonRpcOutcome::Response(reply) = tool_error(&Value::Null, None, |out| {
+            write_execution_error(
+                out,
+                &ExecutionError::Fields {
+                    errors: vec![field.clone(), field],
+                },
+                (&[], None),
+            )
+        }) else {
+            panic!()
+        };
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
         let entry = json!({"message":"Unavailable","extensions":{"code":"offline","retry":true},
             "locations":[{"line":2,"column":7}],"path":["items",1]});
         assert_eq!(

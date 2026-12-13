@@ -12,6 +12,9 @@ pub use futures_util::future::{OptionFuture, join};
 
 use crate::ResolverError;
 
+#[doc(hidden)]
+pub use crate::json::{errors_into, path_into, request_error_into};
+
 mod codec;
 pub use codec::{Boolean, Codec, Custom, Float, Int, Text, impl_into_value_codec};
 

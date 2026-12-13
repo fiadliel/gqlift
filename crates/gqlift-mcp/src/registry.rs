@@ -312,27 +312,38 @@ impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
         C: 'a,
         L: 'a,
     {
+        let (output, missing) = self
+            .execute_tool(name, arguments, api, context.into_resolver_context())
+            .await?;
+        if let Some(message) = missing {
+            return Err(CallError::NotFound {
+                message: message.to_owned(),
+            });
+        }
+        Ok(output)
+    }
+
+    // Only the public call_tool error needs its own copy of the message.
+    pub(super) async fn execute_tool(
+        &self,
+        name: &str,
+        arguments: &dyn VariableValues,
+        api: &A,
+        context: BorrowedResolverContext<'_, C, L>,
+    ) -> Result<(ToolOutput, Option<&str>), CallError> {
         let Some(tool) = self.tools.get(name) else {
             return Err(CallError::UnknownTool {
                 name: name.to_owned(),
             });
         };
         let arguments = Arguments::new(arguments, tool.index.as_ref(), tool.input_root)?;
-        let output = (tool.call)(
-            tool.projection.as_ref(),
-            api,
-            context.into_resolver_context(),
-            &arguments,
-        )
-        .await?;
-        if output.is_null
-            && let Some(message) = &tool.on_null
-        {
-            return Err(CallError::NotFound {
-                message: message.clone(),
-            });
-        }
-        Ok(output)
+        let output = (tool.call)(tool.projection.as_ref(), api, context, &arguments).await?;
+        let missing = if output.is_null {
+            tool.on_null.as_deref()
+        } else {
+            None
+        };
+        Ok((output, missing))
     }
 
     pub(super) fn inputs(

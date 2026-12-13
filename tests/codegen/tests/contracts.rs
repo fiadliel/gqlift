@@ -1875,6 +1875,126 @@ fn mcp_rpc(
     }
 }
 
+struct McpErrorReply {
+    bytes: Vec<u8>,
+    limited: bool,
+    allocated: usize,
+}
+
+fn mcp_error_call(
+    missing: &str,
+    name: &str,
+    arguments: &serde_json::Value,
+) -> impl Fn(bool, usize) -> McpErrorReply + use<> {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use gqlift_mcp::{JsonRpcOutcome, McpServer, Tool};
+    use schema::operations::{failed, find};
+
+    let mut server = McpServer::new("contracts", "1");
+    server
+        .register(
+            Tool::<find::Op>::new()
+                .project("missing")
+                .unwrap()
+                .name("find")
+                .on_null(missing),
+        )
+        .unwrap();
+    server
+        .register(Tool::<failed::Op>::new().name("fail"))
+        .unwrap();
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    let id = "a\n\"\\🦀";
+    let body = serde_json::to_vec(&json!({
+        "jsonrpc":"2.0", "id":id, "method":"tools/call",
+        "params":{"name":name, "arguments":arguments, "_meta":{
+            "io.modelcontextprotocol/protocolVersion":gqlift_mcp::PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities":{}
+        }}
+    }))
+    .unwrap();
+    move |direct, cap| {
+        let budget =
+            ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(cap).build());
+        let region = stats_alloc::Region::new(ALLOCATOR);
+        let bytes = if direct {
+            let JsonRpcOutcome::Response(bytes) = block_on(server.encode_jsonrpc_with_metadata(
+                &body,
+                &gqlift_mcp::RequestMetadata::default(),
+                &Api,
+                context.with_budget(&budget),
+            )) else {
+                panic!("expected encoded tool error")
+            };
+            bytes
+        } else {
+            let JsonRpcOutcome::Response(value) =
+                block_on(server.handle_jsonrpc(&body, &Api, context.with_budget(&budget)))
+            else {
+                panic!("expected tool error")
+            };
+            serde_json::to_vec(&value).unwrap()
+        };
+        let allocated = region.change().bytes_allocated;
+        let reply: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["result"]["isError"], true);
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        let payload: serde_json::Value = serde_json::from_str(text).unwrap();
+        let limited = payload["errors"][0]["extensions"]["resource"] == "response_bytes";
+        assert_eq!(budget.stats().stopped, limited);
+        assert_eq!(
+            budget.stats().response_bytes,
+            if limited { 0 } else { bytes.len() }
+        );
+        McpErrorReply {
+            bytes,
+            limited,
+            allocated,
+        }
+    }
+}
+
+#[test]
+fn mcp_error_budget_counts_escaped_text_and_id() {
+    for call in [
+        mcp_error_call("\0\"\\🌱", "find", &json!({"state":"ACTIVE"})),
+        mcp_error_call("", "find", &json!({"unexpected\n":"BAD"})),
+        mcp_error_call("", "fail", &json!({})),
+    ] {
+        for direct in [true, false] {
+            let baseline = call(direct, usize::MAX);
+            assert!(!baseline.limited);
+            let size = baseline.bytes.len();
+            assert_eq!(call(direct, size).bytes, baseline.bytes);
+            assert!(call(direct, size - 1).limited);
+            assert!(call(direct, 0).limited);
+        }
+    }
+}
+
+#[test]
+#[ignore = "Run alone: allocation counters are process-wide"]
+fn mcp_error_budget_bounds_diagnostic_allocations() {
+    let large = "\0".repeat(65536);
+    let missing = mcp_error_call(&large, "find", &json!({"state":"ACTIVE"}));
+    let unknown = mcp_error_call("", "find", &json!({(large): 1}));
+    for direct in [true, false] {
+        let reply = missing(direct, 128);
+        assert!(reply.limited);
+        let allocated = reply.allocated;
+        assert!(allocated < 32768, "not found allocated {allocated} bytes");
+        // Parsing and retaining the unknown key still costs input-sized storage.
+        let reply = unknown(direct, 128);
+        assert!(reply.limited);
+        let allocated = reply.allocated;
+        assert!(
+            allocated < 1024 * 1024,
+            "unknown argument allocated {allocated} bytes"
+        );
+    }
+}
+
 #[test]
 fn mcp_input_root_matches_discovery_execution_and_diagnostics() {
     use gqlift_mcp::{McpServer, Tool};
@@ -1960,6 +2080,11 @@ fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
         .register(tool().name("find").on_null("No match."))
         .unwrap();
     server.register(tool().name("optional")).unwrap();
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    assert!(matches!(
+        block_on(server.call_tool("find", &json!({"state":"ACTIVE"}), &Api, &context)),
+        Err(gqlift_mcp::CallError::NotFound { message }) if message == "No match."
+    ));
     let rpc = mcp_rpc(&server);
     let list = rpc("tools/list", json!({}));
     let tools = &list["tools"];
