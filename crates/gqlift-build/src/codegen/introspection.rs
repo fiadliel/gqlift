@@ -8,13 +8,91 @@ use apollo_compiler::{
 };
 
 use super::{
-    Error, Schema, TokenStream, quote,
+    Error, Ident, Schema, TokenStream, format_ident, quote,
     types::{builtin, members, named, nullable},
 };
 
+// A layout includes optional field presence and order. The original record
+// indices and field order must survive constructor sharing unchanged.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Text,
+    Boolean,
+    Object,
+    Objects,
+    Enums,
+}
+
+impl Kind {
+    fn parameter(self) -> TokenStream {
+        match self {
+            Self::Text => quote!(&'static str),
+            Self::Boolean => quote!(bool),
+            Self::Object => quote!(usize),
+            Self::Objects => quote!(&'static [usize]),
+            Self::Enums => quote!(&'static [&'static str]),
+        }
+    }
+
+    fn wrap(self, value: &TokenStream) -> TokenStream {
+        match self {
+            Self::Text => quote!(Text(#value)),
+            Self::Boolean => quote!(Boolean(#value)),
+            Self::Object => quote!(Object(#value)),
+            Self::Objects => quote!(Objects(#value)),
+            Self::Enums => quote!(Enums(#value)),
+        }
+    }
+}
+
+type Layout = [(&'static str, Kind)];
+
+#[derive(Default)]
+struct Fields {
+    layout: Vec<(&'static str, Kind)>,
+    values: Vec<TokenStream>,
+}
+
+impl Fields {
+    fn push(&mut self, name: &'static str, kind: Kind, value: TokenStream) {
+        self.layout.push((name, kind));
+        self.values.push(value);
+    }
+
+    fn text(&mut self, name: &'static str, value: Option<&str>) {
+        if let Some(value) = value {
+            self.push(name, Kind::Text, quote!(#value));
+        }
+    }
+
+    fn object(&mut self, name: &'static str, index: usize) {
+        self.push(name, Kind::Object, quote!(#index));
+    }
+
+    fn objects(&mut self, name: &'static str, indices: &[usize]) {
+        self.push(name, Kind::Objects, quote!(&[#(#indices,)*]));
+    }
+
+    fn boolean(&mut self, name: &'static str, value: bool) {
+        self.push(name, Kind::Boolean, quote!(#value));
+    }
+
+    fn emit(&self, constructors: &BTreeMap<&Layout, Ident>) -> TokenStream {
+        let values = &self.values;
+        if let Some(id) = constructors.get(self.layout.as_slice()) {
+            return quote!(&#id(#(#values),*));
+        }
+        let fields = self.layout.iter().zip(values).map(|((name, kind), value)| {
+            let value = kind.wrap(value);
+            quote!((#name, #value))
+        });
+        quote!(&[#(#fields,)*])
+    }
+}
+
 struct Record {
     typename: &'static str,
-    fields: Vec<(&'static str, TokenStream)>,
+    fields: Fields,
 }
 
 struct Graph<'a> {
@@ -24,34 +102,24 @@ struct Graph<'a> {
     wrappers: BTreeMap<String, usize>,
 }
 
-fn text(fields: &mut Vec<(&'static str, TokenStream)>, name: &'static str, value: Option<&str>) {
-    if let Some(value) = value {
-        fields.push((
-            name,
-            quote!(::gqlift::wiring::introspection::Value::Text(#value)),
-        ));
+fn constructor(id: &Ident, layout: &Layout) -> TokenStream {
+    let len = layout.len();
+    let mut params = Vec::new();
+    let mut entries = Vec::new();
+    for (index, (name, kind)) in layout.iter().enumerate() {
+        let param = format_ident!("v{index}");
+        let ty = kind.parameter();
+        let value = kind.wrap(&quote!(#param));
+        params.push(quote!(#param: #ty));
+        entries.push(quote!((#name, #value)));
     }
-}
-
-fn object(fields: &mut Vec<(&'static str, TokenStream)>, name: &'static str, index: usize) {
-    fields.push((
-        name,
-        quote!(::gqlift::wiring::introspection::Value::Object(#index)),
-    ));
-}
-
-fn objects(fields: &mut Vec<(&'static str, TokenStream)>, name: &'static str, indices: &[usize]) {
-    fields.push((
-        name,
-        quote!(::gqlift::wiring::introspection::Value::Objects(&[#(#indices,)*])),
-    ));
-}
-
-fn boolean(fields: &mut Vec<(&'static str, TokenStream)>, name: &'static str, value: bool) {
-    fields.push((
-        name,
-        quote!(::gqlift::wiring::introspection::Value::Boolean(#value)),
-    ));
+    // Return the array by value. Borrow it in the static initializer so Rust
+    // promotes the result to static storage without any runtime construction.
+    quote! {
+        const fn #id(#(#params),*) -> [(&'static str, Value); #len] {
+            [#(#entries),*]
+        }
+    }
 }
 
 impl Graph<'_> {
@@ -60,7 +128,11 @@ impl Graph<'_> {
             let definition = self.schema.types[record.typename].as_object().unwrap();
             for (name, field) in &definition.fields {
                 if !nullable(&field.ty)
-                    && !record.fields.iter().any(|(key, _)| *key == name.as_str())
+                    && !record
+                        .fields
+                        .layout
+                        .iter()
+                        .any(|(key, _)| *key == name.as_str())
                 {
                     return Err(crate::CodegenError::MissingIntrospectionField {
                         object: record.typename.to_owned(),
@@ -73,7 +145,7 @@ impl Graph<'_> {
         Ok(())
     }
 
-    fn add(&mut self, typename: &'static str, fields: Vec<(&'static str, TokenStream)>) -> usize {
+    fn add(&mut self, typename: &'static str, fields: Fields) -> usize {
         let index = self.records.len();
         self.records.push(Record { typename, fields });
         index
@@ -93,23 +165,18 @@ impl Graph<'_> {
             Type::List(inner) => ("LIST", self.ty(inner)),
             Type::NonNullList(inner) => ("NON_NULL", self.ty(&Type::List(inner.clone()))),
         };
-        let mut fields = Vec::new();
-        text(&mut fields, "kind", Some(kind));
-        object(&mut fields, "ofType", inner);
+        let mut fields = Fields::default();
+        fields.text("kind", Some(kind));
+        fields.object("ofType", inner);
         let index = self.add("__Type", fields);
         self.wrappers.insert(key, index);
         index
     }
 
-    fn deprecation(
-        &self,
-        fields: &mut Vec<(&'static str, TokenStream)>,
-        directives: &DirectiveList,
-    ) {
+    fn deprecation(&self, fields: &mut Fields, directives: &DirectiveList) {
         let deprecated = directives.get("deprecated");
-        boolean(fields, "isDeprecated", deprecated.is_some());
-        text(
-            fields,
+        fields.boolean("isDeprecated", deprecated.is_some());
+        fields.text(
             "deprecationReason",
             deprecated
                 .and_then(|directive| directive.argument_by_name("reason", self.schema).ok())
@@ -118,54 +185,44 @@ impl Graph<'_> {
     }
 
     fn input(&mut self, definition: &InputValueDefinition) -> usize {
-        let mut fields = Vec::new();
-        text(&mut fields, "name", Some(definition.name.as_str()));
-        text(
-            &mut fields,
-            "description",
-            definition.description.as_deref(),
-        );
-        object(&mut fields, "type", self.ty(&definition.ty));
+        let mut fields = Fields::default();
+        fields.text("name", Some(definition.name.as_str()));
+        fields.text("description", definition.description.as_deref());
+        fields.object("type", self.ty(&definition.ty));
         let default = definition
             .default_value
             .as_ref()
             .map(|value| value.serialize().no_indent().to_string());
-        text(&mut fields, "defaultValue", default.as_deref());
+        fields.text("defaultValue", default.as_deref());
         self.deprecation(&mut fields, &definition.directives);
         self.add("__InputValue", fields)
     }
 
     fn field(&mut self, definition: &FieldDefinition) -> usize {
-        let mut fields = Vec::new();
-        text(&mut fields, "name", Some(definition.name.as_str()));
-        text(
-            &mut fields,
-            "description",
-            definition.description.as_deref(),
-        );
-        object(&mut fields, "type", self.ty(&definition.ty));
+        let mut fields = Fields::default();
+        fields.text("name", Some(definition.name.as_str()));
+        fields.text("description", definition.description.as_deref());
+        fields.object("type", self.ty(&definition.ty));
         let args = definition
             .arguments
             .iter()
             .map(|argument| self.input(argument))
             .collect::<Vec<_>>();
-        objects(&mut fields, "args", &args);
+        fields.objects("args", &args);
         self.deprecation(&mut fields, &definition.directives);
         self.add("__Field", fields)
     }
 
     fn definition(&mut self, definition: &ExtendedType) {
-        let mut fields = Vec::new();
-        text(&mut fields, "name", Some(definition.name().as_str()));
-        text(
-            &mut fields,
+        let mut fields = Fields::default();
+        fields.text("name", Some(definition.name().as_str()));
+        fields.text(
             "description",
             definition.description().map(apollo_compiler::Node::as_str),
         );
         let kind = match definition {
             ExtendedType::Scalar(scalar) => {
-                text(
-                    &mut fields,
+                fields.text(
                     "specifiedByURL",
                     scalar
                         .directives
@@ -189,12 +246,12 @@ impl Graph<'_> {
                     .values()
                     .map(|field| self.field(field))
                     .collect::<Vec<_>>();
-                objects(&mut fields, "fields", &indices);
+                fields.objects("fields", &indices);
                 let indices = interfaces
                     .iter()
                     .map(|name| self.types[name.as_str()])
                     .collect::<Vec<_>>();
-                objects(&mut fields, "interfaces", &indices);
+                fields.objects("interfaces", &indices);
                 kind
             }
             ExtendedType::Union(_) => "UNION",
@@ -203,14 +260,14 @@ impl Graph<'_> {
                     .values
                     .values()
                     .map(|value| {
-                        let mut fields = Vec::new();
-                        text(&mut fields, "name", Some(value.value.as_str()));
-                        text(&mut fields, "description", value.description.as_deref());
+                        let mut fields = Fields::default();
+                        fields.text("name", Some(value.value.as_str()));
+                        fields.text("description", value.description.as_deref());
                         self.deprecation(&mut fields, &value.directives);
                         self.add("__EnumValue", fields)
                     })
                     .collect::<Vec<_>>();
-                objects(&mut fields, "enumValues", &indices);
+                fields.objects("enumValues", &indices);
                 "ENUM"
             }
             ExtendedType::InputObject(value) => {
@@ -219,29 +276,25 @@ impl Graph<'_> {
                     .values()
                     .map(|value| self.input(value))
                     .collect::<Vec<_>>();
-                objects(&mut fields, "inputFields", &indices);
-                boolean(
-                    &mut fields,
-                    "isOneOf",
-                    value.directives.get("oneOf").is_some(),
-                );
+                fields.objects("inputFields", &indices);
+                fields.boolean("isOneOf", value.directives.get("oneOf").is_some());
                 "INPUT_OBJECT"
             }
         };
-        text(&mut fields, "kind", Some(kind));
+        fields.text("kind", Some(kind));
         if let ExtendedType::Union(union) = definition {
             let indices = union
                 .members
                 .iter()
                 .map(|name| self.types[name.as_str()])
                 .collect::<Vec<_>>();
-            objects(&mut fields, "possibleTypes", &indices);
+            fields.objects("possibleTypes", &indices);
         } else if matches!(definition, ExtendedType::Interface(_)) {
             let indices = members(self.schema, definition.name().as_str())
                 .iter()
                 .map(|name| self.types[name])
                 .collect::<Vec<_>>();
-            objects(&mut fields, "possibleTypes", &indices);
+            fields.objects("possibleTypes", &indices);
         }
         self.records[self.types[definition.name().as_str()]].fields = fields;
     }
@@ -254,17 +307,16 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
         types: BTreeMap::new(),
         wrappers: BTreeMap::new(),
     };
-    graph.add("__Schema", Vec::new());
+    graph.add("__Schema", Fields::default());
     for name in schema.types.keys() {
-        let index = graph.add("__Type", Vec::new());
+        let index = graph.add("__Type", Fields::default());
         graph.types.insert(name.to_string(), index);
     }
     for definition in schema.types.values() {
         graph.definition(definition);
     }
-    let mut fields = Vec::new();
-    text(
-        &mut fields,
+    let mut fields = Fields::default();
+    fields.text(
         "description",
         schema.schema_definition.description.as_deref(),
     );
@@ -274,7 +326,7 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
         ("subscriptionType", &schema.schema_definition.subscription),
     ] {
         if let Some(root) = root {
-            object(&mut fields, name, graph.types[root.as_str()]);
+            fields.object(name, graph.types[root.as_str()]);
         }
     }
     let types = schema
@@ -282,55 +334,73 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
         .keys()
         .map(|name| graph.types[name.as_str()])
         .collect::<Vec<_>>();
-    objects(&mut fields, "types", &types);
+    fields.objects("types", &types);
     let directives = schema
         .directive_definitions
         .values()
         .map(|definition| {
-            let mut fields = Vec::new();
-            text(&mut fields, "name", Some(definition.name.as_str()));
-            text(
-                &mut fields,
-                "description",
-                definition.description.as_deref(),
-            );
-            boolean(&mut fields, "isRepeatable", definition.repeatable);
+            let mut fields = Fields::default();
+            fields.text("name", Some(definition.name.as_str()));
+            fields.text("description", definition.description.as_deref());
+            fields.boolean("isRepeatable", definition.repeatable);
             let locations = definition.locations.iter().map(|location| location.name());
-            fields.push((
-                "locations",
-                quote!(::gqlift::wiring::introspection::Value::Enums(&[#(#locations,)*])),
-            ));
+            fields.push("locations", Kind::Enums, quote!(&[#(#locations,)*]));
             let args = definition
                 .arguments
                 .iter()
                 .map(|argument| graph.input(argument))
                 .collect::<Vec<_>>();
-            objects(&mut fields, "args", &args);
+            fields.objects("args", &args);
             graph.deprecation(&mut fields, &definition.directives);
             graph.add("__Directive", fields)
         })
         .collect::<Vec<_>>();
-    objects(&mut fields, "directives", &directives);
+    fields.objects("directives", &directives);
     graph.records[0].fields = fields;
     graph.validate_required_fields()?;
+    Ok(emit(&graph))
+}
+
+fn emit(graph: &Graph<'_>) -> TokenStream {
+    // At low reuse the signature and body cost more than inline field names.
+    const MIN_USES: usize = 5;
+    let mut counts = BTreeMap::new();
+    for record in &graph.records {
+        *counts.entry(record.fields.layout.as_slice()).or_insert(0) += 1;
+    }
+    let constructors: BTreeMap<_, _> = counts
+        .into_iter()
+        .filter(|(_, count)| *count >= MIN_USES)
+        .enumerate()
+        .map(|(index, (layout, _))| (layout, format_ident!("fields_{index}")))
+        .collect();
+    let helpers = constructors
+        .iter()
+        .map(|(layout, id)| constructor(id, layout));
     let type_names = graph
         .types
         .iter()
         .map(|(name, index)| quote!((#name, #index)));
     let records = graph.records.iter().map(|record| {
         let typename = record.typename;
-        let fields = record
-            .fields
-            .iter()
-            .map(|(name, value)| quote!((#name, #value)));
-        quote!(::gqlift::wiring::introspection::Record { typename: #typename, fields: &[#(#fields,)*] })
+        let fields = record.fields.emit(&constructors);
+        quote!(record(#typename, #fields))
     });
-    Ok(quote! {
-        static __GQLIFT_INTROSPECTION: ::gqlift::wiring::introspection::Schema = ::gqlift::wiring::introspection::Schema {
-            records: &[#(#records,)*],
-            type_names: &[#(#type_names,)*],
+    quote! {
+        static __GQLIFT_INTROSPECTION: ::gqlift::wiring::introspection::Schema = {
+            use ::gqlift::wiring::introspection::{
+                Schema, Record, Value, Value::{Text, Boolean, Object, Objects, Enums},
+            };
+            const fn record(typename: &'static str, fields: &'static [(&'static str, Value)]) -> Record {
+                Record { typename, fields }
+            }
+            #(#helpers)*
+            Schema {
+                records: &[#(#records,)*],
+                type_names: &[#(#type_names,)*],
+            }
         };
-    })
+    }
 }
 
 /// A classified built-in resolver, independent of emission paths and bindings.
@@ -446,13 +516,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn introspection_reuses_constructors_only_for_matching_layouts() {
+        let schema = Schema::parse_and_validate("type Query { hello: String }", "schema").unwrap();
+        let mut graph = Graph {
+            schema: &schema,
+            records: Vec::new(),
+            types: BTreeMap::new(),
+            wrappers: BTreeMap::new(),
+        };
+        for name in ["A", "B", "C", "D", "E", "F"] {
+            let mut fields = Fields::default();
+            fields.text("name", Some(name));
+            fields.boolean("isDeprecated", false);
+            graph.add("__EnumValue", fields);
+        }
+        let mut described = Fields::default();
+        described.text("name", Some("G"));
+        described.text("description", Some("extra"));
+        described.boolean("isDeprecated", false);
+        graph.add("__EnumValue", described);
+
+        let code = emit(&graph).to_string().replace(char::is_whitespace, "");
+        assert_eq!(code.matches("constfnfields_").count(), 1);
+        assert_eq!(code.matches("&fields_0(").count(), 6);
+        assert!(code.contains(r#"&fields_0("F",false)"#));
+        assert!(code.contains(r#"("description",Text("extra"))"#));
+    }
+
+    #[test]
     fn introspection_graph_rejects_missing_required_fields() {
         let schema = Schema::parse_and_validate("type Query { hello: String }", "schema").unwrap();
         let graph = Graph {
             schema: &schema,
             records: vec![Record {
                 typename: "__Field",
-                fields: Vec::new(),
+                fields: Fields::default(),
             }],
             types: BTreeMap::new(),
             wrappers: BTreeMap::new(),
