@@ -1,10 +1,57 @@
 # Gqlift
 
-Build a GraphQL API in Rust from a schema. Gqlift generates typed resolver
-contracts at build time; you implement them on your API type. Your domain
-models stay ordinary Rust structs.
+Gqlift is a schema-first GraphQL server and API compiler for Rust.
+
+Define your schema in GraphQL and implement typed resolvers using ordinary
+Rust structs. With Axum, you can serve queries and mutations over HTTP and
+stream subscriptions over SSE or WebSockets.
+
+Compile known operations at build time, accept client queries at runtime,
+or support both. You can also expose compiled operations as REST endpoints
+with generated OpenAPI documents or as MCP tools, using the same resolvers.
 
 Gqlift is under development and requires Rust 1.100 or later.
+
+## Why Gqlift?
+
+- **Run a GraphQL server with Axum.** Start with an
+  [HTTP endpoint](docs/tutorials/http-quickstart.md), then add
+  [field-level authorization](docs/how-to/authorize-fields.md) and
+  [trace operations and resolvers](docs/how-to/add-telemetry.md) with
+  OpenTelemetry or Fastrace.
+- **[Compile queries ahead of time](docs/tutorials/compiled-operations.md).**
+  Gqlift checks operations during the build and generates Rust functions you
+  can call directly. If you only serve compiled operations, you can leave out
+  the runtime interpreter.
+- **[Borrow data from your models](docs/development/execution.md).** Compiled
+  and runtime queries share a columnar engine that can borrow field values
+  and write JSON directly to a buffer, using SIMD to escape strings.
+- **[Batch reads without timers](docs/explanation/batching-and-mutations.md).**
+  Request-local loaders combine lookups and cache results as the operation
+  runs, without spawning background tasks.
+- **[Set limits on each request](docs/how-to/protect-server.md).** Limit query
+  depth and selections, cap resolver calls, list items and response bytes,
+  and set timeouts on individual routes.
+- **Reuse your resolvers.** Map a compiled operation to a
+  [REST endpoint](docs/how-to/expose-rest-endpoints.md) with validated inputs
+  and HTTP status mappings. Gqlift generates OpenAPI 3.1 for JSON endpoints
+  and 3.2 when you add SSE streams. You can also expose queries and mutations
+  as [MCP tools](docs/how-to/expose-mcp-tools.md) with generated JSON Schemas.
+
+## One operation, three interfaces
+
+In the [People example](examples/people/README.md), the `GetPerson` query
+selects a person's ID, name, status and note. The REST endpoint and MCP tool
+return those same fields.
+
+| Interface | Lookup by ID |
+| --- | --- |
+| GraphQL | [`GetPerson` query](examples/people/operations.graphql) |
+| REST | [`GET /people/{id}`](examples/people/build.rs) |
+| MCP | [`get_person` tool](examples/people/tests/mcp.rs) |
+
+All three call the same resolver. The [loader](examples/people/src/lib.rs)
+limits each lookup to the current tenant's directory.
 
 ## Start here
 
@@ -63,20 +110,15 @@ This excerpt assumes generated bindings and your own `Api`, `Person`, request,
 and loader types. The [first tutorial](docs/tutorials/getting-started.md) walks
 through the setup.
 
-## What you can build
+## Explore the examples
 
-- **GraphQL services:** Compile known operations or accept client query text
-  with the optional interpreter. Both paths use the same resolvers.
-- **APIs with batched reads:** Use request-local loaders to combine backend
-  lookups and reuse results.
-- **HTTP and streaming APIs:** Serve JSON, SSE, or WebSockets through Axum.
-- **REST endpoints and MCP tools:** Expose compiled operations through other
-  transports without rewriting your resolver logic.
-
-For a complete application with models, mutations, and subscriptions, try the
-[People example](examples/people/README.md). To organize resolvers by domain
-and keep business logic in separate Rust crates, see the
-[Project portfolio](examples/portfolio/README.md).
+- [People](examples/people/README.md) runs an in-memory directory. Try GraphQL
+  and REST through Axum, then follow updates over SSE or WebSockets.
+- [Project portfolio](examples/portfolio/README.md) splits business logic
+  across Rust crates. Follow a query across domains and see how permissions
+  determine who can rename a project.
+- [Diesel async](examples/diesel-async/README.md) shows how to batch PostgreSQL
+  reads and run writes in a transaction.
 
 ## Choose a crate
 
