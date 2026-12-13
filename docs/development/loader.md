@@ -1,329 +1,233 @@
 # Loader architecture
 
-Understand the cooperative driver, shared wakers, cache generations, and
-lifecycle checks. For application code, use the
-[loader quickstart](../../crates/gqlift-loader/README.md) or
-[batching guide](../how-to/batch-reads.md).
+An operation drives its own loader batches. When the operation returns
+`Pending`, the driver polls the sources to fetch queued keys. Publishing a batch
+lets the operation resume without waiting for a timer or a background task.
+
+For application code, start with the [loader quickstart](../../crates/gqlift-loader/README.md)
+or the [batching guide](../how-to/batch-reads.md).
 
 | Question | Section |
 | --- | --- |
-| What drives batches? | [Cooperative driver loop](#cooperative-driver-loop). |
-| What keeps a row alive? | [Loaded and projected handles](#loadedv-and-projectedv-t). |
-| How does invalidation work? | [Cache epochs and generations](#cache-epochs-entry-generations-and-invalidation). |
-| What happens on cancellation or misuse? | [Lifecycle safety](#lifecycle-safety-cancellation-and-misuse-detection). |
+| What drives batches? | [Cooperative driver loop](#cooperative-driver-loop) |
+| Which loads need notifications? | [Waker sharing](#driver-bound-waker-sharing-and-foreign-waker-fallback) |
+| What keeps a row alive? | [Loaded and projected handles](#loadedv-and-projectedv-t) |
+| How does invalidation work? | [Cache epochs and generations](#cache-epochs-entry-generations-and-invalidation) |
+| What happens when a driver ends? | [Lifecycle safety](#lifecycle-safety-cancellation-and-misuse-detection) |
 
 ## Design goals and module layout
 
-Traditional DataLoader implementations collect keys across a timer tick or on a
-background task, then wake each waiting caller through an individual channel or
-waker slot. That design couples batching to a specific runtime, adds scheduling
-latency, and allocates per-key notification state for every pending load.
+`gqlift-loader` works independently of the GraphQL engine and the async runtime.
+It uses `futures-util` for polling and `gqlift-loader-derive` for named loader
+sets. The workspace forbids unsafe code.
 
-`gqlift-loader` takes an operation-owned, cooperative approach:
-
-- **No timers or spawned tasks.** The operation's own future drives both
-  application work and backend batches in a single poll loop.
-- **No runtime or GraphQL coupling.** The crate enforces
-  `#![forbid(unsafe_code)]`, has no GraphQL dependencies, and depends only on
-  `futures-util`.
-- **Zero per-key waker allocations on the common path.** Load futures polled on
-  the driver's task share the driver's poll loop instead of registering
-  individual wakers.
-- **Immutable shared batches.** Loaded rows live in a contiguous `Arc<[V]>`, so
-  `Loaded<V>` and `Projected<V, T>` handles clone without cloning `V` or
-  retaining locks.
-
-The implementation lives under `crates/gqlift-loader/src/`:
+Start in [the loader source directory](../../crates/gqlift-loader/src/).
 
 | File | Responsibility |
 | --- | --- |
-| `driver.rs` | `drive`, `drive_with`, `Progress`, and `DriverId`. |
-| `loader.rs` | Public `Loader<S>` API (`load`, `load_ref`, `invalidate`, `reload_ref`, `reset`). |
-| `request.rs` | `Request` load future state machine, binding, and `Drop` cleanup. |
-| `batch.rs` | Driver `bind`/`unbind`, `flush`, batch assembly, and `Serve` for `Loader<S>`. |
-| `cache.rs` | `State`, `Entry`, `PendingKeys` / `IndexedKeys`, and retired generations. |
-| `waiters.rs` | Foreign-waker deduplication (`WakerKey`, `WaiterRegistration`, `Waiter`). |
-| `handles.rs` | `Loaded<V>` and `Projected<V, T>` shared row handles. |
-| `rows.rs` | `rows`, `try_rows`, and `rows_unpin` concurrent collectors. |
+| `driver.rs` | `drive`, `drive_with`, `Progress`, and the active operation poll. |
+| `loader.rs` | Public load, reload, invalidation, and reset methods. |
+| `request.rs` | Bind a load to a driver and generation, read results, and release readers. |
+| `batch.rs` | Bind and unbind loaders, fetch batches, and publish results. |
+| `cache.rs` | Current and retired generations, pending keys, compaction, and cancellation. |
+| `waiters.rs` | Register, deduplicate, and release consumer wakers. |
+| `handles.rs` | Shared `Loaded` and `Projected` row handles. |
+| `rows.rs` | Concurrent collectors that preserve input order. |
 | `source.rs` | `Source`, `Serve`, `MapContext`, and the `loaders!` macro. |
-| `error.rs` | `LoadError<E>` and `LoadResult<T, E>`. |
+| `error.rs` | `LoadError` and `LoadResult`. |
 
 ## Cooperative driver loop
 
-`drive(operation, &loaders, &context)` delegates to `drive_with(|| operation,
-&loaders, &context)`. Using `drive_with` constructs the operation future inside
-the driver's own async state machine so a wide unpolled operation is never
-copied on the stack during initialization.
+`drive` accepts an operation future. `drive_with` accepts a factory so the
+driver can construct a large future in place on its first poll. Both use the
+same loop.
 
-```text
-drive_with(operation, loaders, context)
-  │
-  ├─ 1. First poll only: poll sources.serve(...) to bind every Loader
-  │     (stores DriverId + driver task waker before any load runs)
-  │
-  └─ 2. Repeat up to 32 times per poll:
-        ├─ Poll operation(cx)
-        │    ├─ Ready(out) ──► return Ready(out) (DropGuards unbind loaders)
-        │    └─ Pending    ──► active loads have enqueued keys in PendingKeys
-        ├─ Record revision = progress.revision()
-        ├─ Poll sources.serve(cx)
-        │    └─ Flushes pending keys via Source::fetch; calls progress.published()
-        └─ If revision unchanged ──► return Pending (wait for backend I/O wake)
-           If revision advanced  ──► loop immediately to re-poll operation
-     (After 32 iterations, wake self via cx.waker().wake_by_ref() and yield)
-```
+1. On each driver poll, `Progress::enter_poll` makes the current task waker
+   available. On the first poll, the driver polls the serving future to bind
+   every loader to its `DriverId`. If binding requests another poll, the driver
+   polls the sources again before starting the operation. This lets it detect
+   duplicate bindings before fetching work left by an earlier driver.
+2. `DriverId::poll_operation` polls the operation. If it returns `Ready`, the
+   driver returns the result and drops its serving future.
+3. If the operation returns `Pending`, the driver records the current
+   `Progress` revision and polls the sources. A loader that publishes a batch
+   calls `Progress::published` to advance the revision.
+4. If the revision changed, the driver repeats step 2. Otherwise, it returns
+   `Pending` and waits for a wakeup from the operation, a source, or a new
+   demand. After 32 consecutive rounds of progress, it wakes itself and yields.
 
-Three details make this loop work cleanly:
-
-1. **Bind before polling the operation.** On the first poll, `drive_with` polls
-   `sources` once before polling `operation`. Every participating `Loader`
-   records the driver's unique `DriverId` (assigned from a process-wide
-   `AtomicUsize`) and task `Waker`, so the very first `load()` call sees an
-   active driver.
-2. **Revision-driven re-polling.** `Progress` holds an `AtomicUsize` revision
-   counter. When `Loader::flush` publishes a batch (or when a loader fails with
-   misuse), `Serve::serve` calls `progress.published()`. If the revision
-   advanced during the `sources` poll, `drive_with` loops immediately to re-poll
-   `operation` with the newly published results—avoiding an executor round-trip
-   for synchronous or already-ready fetches.
-3. **Bounded cooperative yielding.** The loop caps consecutive poll/flush
-   iterations at 32 per poll. If a workload chains more than 32 immediately
-   ready batches, the driver calls `cx.waker().wake_by_ref()` and returns
-   `Poll::Pending` so other tasks on the executor are not starved.
-
-`Serve::serve` must remain pending until the driver drops it. `drive_with`
-asserts that `sources.as_mut().poll(cx)` is always `Poll::Pending`.
+A serving future must stay pending until the driver drops it. The driver
+panics if the serving future completes.
 
 ## Driver-bound waker sharing and foreign-waker fallback
 
-When an operation polls 100 pending loads directly on the driver's task,
-`gqlift-loader` allocates **zero** per-key wakers.
+A waker tells the executor which task to poll. Matching a cached waker alone
+can't establish that the driver will poll a particular load again. A driver
+can move from task A to task B while an idle serving child still remembers A.
+A separate consumer on A then needs its own notification.
 
-### Fast path: driver task waker
+### Directly polled loads
 
-`Progress` stores the driver's current `Waker` inside a `futures_util::lock::Mutex`
-(`WakerSlot`), updated at the start of every `drive_with` poll with `try_lock`.
-Because driver polls are serialized, `try_lock` is uncontended and avoids
-allocating an OS mutex on platforms with boxed mutexes.
+`DriverId::poll_operation` saves the driver ID and the current waker's data
+and vtable identities in the thread-local `ACTIVE_OPERATION`. This scope lasts
+for one synchronous call to `operation.poll(cx)`. A drop guard restores the
+previous scope on return or panic, including when one operation drives another.
 
-During `Loader::bind`, the loader copies the driver's `Waker` into
-`State.driver`. When `Request::poll_load` waits on an unpublished entry, it
-checks:
+For a pending load, `Request::poll_load` calls `active_driver.shares_poll(cx.waker())`.
+When both identities match the active operation, the load leaves
+`Entry.waiters` empty for that reader. The driver polls the operation again
+after publication. Cache entries, pending keys, and row collectors can still
+allocate storage.
 
-```rust,ignore
-let foreign = !cx.waker().will_wake(&driver.waker);
-```
+### Separately polled loads
 
-When `foreign` is `false` (the normal path), `Request` stores **no** waker in
-`Entry.waiters`. It does not need one: as soon as `Loader::flush` publishes the
-batch, `drive_with` sees the revision increment (or is woken by the backend's
-I/O future) and re-polls the entire operation.
+A load polled outside its operation or with a different waker registers a
+waiter. This includes spawned tasks, consumers that happen to use the driver's
+previous waker, and children of combinators that give each child a waker.
 
-### Cold fallback: foreign wakers
+- Each entry shares one registration among readers with the same waker
+  identity. A registration ID prevents a late drop from removing a newer
+  registration for the same task.
+- Repolling updates the registration. Returning to direct polling or dropping
+  the load releases its share.
+- Publication drains the entry's waiters. Teardown drains outstanding waiters
+  so consumers can observe cancellation. If `State.may_have_waiters` is false,
+  teardown skips the waiter scan.
+- A separate consumer that queues a new key wakes the serving child, or the
+  driver if the child has no separate waker. The loader releases its state
+  lock before waking tasks.
 
-A load future can be polled with a different waker—for example, from a spawned
-task awaited by the operation or from a wake-filtering combinator such as
-`futures_util::join_all` above its scanning cutoff. In that case, `foreign` is
-`true`:
+### Custom serving combinators
 
-1. `Entry::register_waiter` indexes the waiter in `Entry.waiters` by
-   `WakerKey { data, vtable }`—the same pointer pair compared by
-   `Waker::will_wake`, stored as `usize` so the key stays `Send`.
-2. Multiple pending loads sharing the same foreign task waker increment
-   `Waiter.readers` on a single `Waiter` entry instead of storing duplicate
-   wakers. Each waiter gets a unique `NonZeroUsize` ID so an old request cannot
-   accidentally release a registration created after teardown.
-3. `State.may_have_waiters` is set to `true`. During normal teardown
-   (`Loader::unbind`) or failure (`State::fail`), if `may_have_waiters` is
-   `false`, `State::take_waiters` skips scanning the cache tables completely.
-4. When a foreign consumer creates a new cache entry and no separate
-   `serving_waker` is registered, `Request::poll_load` wakes `driver.waker`
-   after unlocking so the driver polls `sources` to flush the new key.
+When a combinator such as `FuturesUnordered` gives a serving child its own
+waker, `Loader::bind` records it in `Driver.serving_waker`. A new demand takes
+and wakes that waker so the combinator will poll the child. This also applies
+when the operation polls the load directly.
 
-### Custom `Serve` combinators (`serving_waker`)
-
-When loaders are composed directly with tuples or `loaders!`, `drive_with`
-polls `sources` after every pending operation poll. If a custom `Serve`
-implementation wraps child serving futures in a wake-filtering combinator such
-as `FuturesUnordered`, `Loader::bind` detects that `serving_waker` differs from
-the driver's task waker and stores it in `Driver.serving_waker`. When a new key
-is enqueued, `Request::poll_load` takes and wakes `serving_waker` so the
-combinator polls that child loader.
+`Progress::with_waker` exposes the task waker only during an active driver
+poll. The driver can reuse its cached clone between polls. A custom source
+must arrange wakeups for independent consumers and new work.
+`Progress::published` advances the revision without waking the driver.
 
 ## Pending queue, batch flushing, and shared row handles
 
 ### Lazy-indexed `PendingKeys`
 
-In the common case without invalidation or batch cancellation, every newly
-created cache entry has a unique key. `PendingKeys` therefore appends keys to a
-plain `Vec<K>` with no secondary hash table.
+New entries normally have unique keys, so the queue starts as a `Vec<K>`.
+Invalidation and batch cancellation can require removal or deduplication.
+`PendingKeys::index` then builds an ordered `Vec<Option<K>>` of slots and a
+`HashMap<K, usize>` mapping each queued key to its slot.
 
-If `invalidate` removes a queued key or a cancelled batch requeues its keys,
-`PendingKeys::index` lazily promotes the queue into `IndexedKeys`:
+Removal leaves a vacant slot. After individual removals and driver cleanup,
+`PendingKeys::compact` releases an empty index. When at least half the slots
+are vacant, it moves the surviving keys together in demand order and updates
+their indices. This avoids shifting every later key on each removal. It also
+shrinks oversized buffers while leaving room for reloads. A key removed from
+the queue and requested again joins the end.
 
-- `slots: Vec<Option<K>>` preserves demand order and marks removed keys as
-  `None` (tombstones), keeping bulk invalidation linear.
-- `queued: HashMap<K, usize>` deduplicates requeued keys and provides O(1)
-  removal.
-
-`PendingKeys::take` drains the queue back into a `Vec<K>` and resets `indexed`
-to `None` for the next batch.
+`PendingKeys::take` returns the ordered keys and the deduplication map. The
+next batch starts with an unindexed queue.
 
 ### Flushing and publishing a batch
 
-`Loader::flush` runs inside `Loader::serve` whenever `has_pending()` is true:
-
-1. **Snapshot the queue under the lock.** `flush` verifies that `state.failure`
-   is `None`, `state.flushing` is `false`, and `state.pending` is non-empty. It
-   sets `state.flushing = true`, takes `(keys, queued)`, and records
-   `cutoff = state.last_generation`.
-2. **Install a cancellation `DropGuard`.** Before dropping the deduplication
-   map `queued` (which may run user key destructors outside the lock) and
-   before awaiting `Source::fetch`, `flush` wraps `keys` in a `DropGuard`. If
-   the driver is dropped while `fetch` is in flight, the guard requeues `keys`
-   and clears `state.flushing`.
-3. **Assemble results into one `Arc<[S::Value]>`.** `Source::fetch` returns
-   `SourceRows<K, V, E>` (`Result<Vec<(K, Result<V, E>)>, E>`):
-   - On `Ok(rows)`, `flush` builds a `HashMap` pre-populated only with
-     requested keys. Unrequested keys are dropped immediately; duplicate keys
-     keep the last outcome; omitted keys become `LoadError::MissingRecord`;
-     per-key `Err(e)` wraps `e` in `LoadError::Backend(Arc::new(e))`.
-   - On `Err(e)`, one `Arc<E>` is shared across every key in the batch.
-   - All successful `S::Value` items are moved into a single contiguous
-     `Arc<[S::Value]>`, and each successful slot receives a `Loaded { batch, row }`.
-4. **Publish to eligible generations.** Under the lock, for each `(key, result)`,
-   `flush` visits both `entries` and `retired` for that key and publishes to
-   every unpublished entry with `entry.generation <= cutoff`. It moves the
-   outcome into the final eligible entry to avoid cloning when only one
-   generation needs it, clears `state.flushing`, and dismisses the `DropGuard`.
-5. **Drop and wake outside the lock.** Unused outcomes (for example, keys
-   invalidated with zero remaining readers) are dropped and collected foreign
-   waiters are woken only after releasing `self.state`.
+1. Under the state lock, `Loader::flush` checks for failure, an overlapping
+   fetch, or an empty queue. It takes the pending keys and records
+   `flushing_through = Some(last_generation)`. This generation is the cutoff
+   for publication.
+2. Before dropping the deduplication map or awaiting `Source::fetch`, the
+   loader installs a drop guard. If the fetch is interrupted, the guard
+   requeues keys that still have unpublished entries and clears
+   `flushing_through`. Driver teardown then removes obsolete demands.
+3. The loader matches returned rows to requested keys. It ignores extra
+   keys, keeps the last outcome for duplicate keys, and reports
+   `MissingRecord` for omissions. A batch failure shares one `Arc<E>` across
+   all keys. Successful rows share one `Arc<[V]>`.
+4. Under the lock, the loader publishes each outcome to every unpublished
+   current or retired entry for that key at or below the cutoff. It records
+   the publishing driver ID and clears `flushing_through`.
+5. After unlocking, the loader dismisses the guard, drops unused outcomes,
+   and wakes waiting consumers.
 
 ### `Loaded<V>` and `Projected<V, T>`
 
-- **`Loaded<V>`** stores `{ batch: Arc<[V]>, row: usize }`. Cloning increments
-  the `Arc` reference count without cloning `V`, and `Deref` indexes
-  `&self.batch[self.row]`. A handle remains valid after invalidation, `reset`,
-  or dropping the `Loader`, keeping that batch allocation alive until the last
-  handle drops.
-- **`Projected<V, T: ?Sized>`** stores a `Loaded<V>` and a selector enum holding
-  either `fn(&V) -> &T` or `fn(&V) -> Option<&T>`. `Loaded::project_opt` checks
-  presence before retaining an owner; `None` creates no handle. Both selector
-  forms support unsized targets such as `str` or `[U]`. Cloning copies the
-  selector and increments the batch's `Arc` reference count without allocating
-  or cloning model values. Dereferencing re-evaluates the selector, and an
-  optional selector panics if it no longer returns `Some`. `Projected<V, T>`
-  remains invariant in `V` because `V` appears in the function pointer parameter.
+`Loaded<V>` holds the batch and a row index. Cloning the handle increments
+the batch's reference count. A single handle keeps the entire batch alive
+across invalidation, reset, and loader destruction.
+
+`Projected<V, T>` owns a `Loaded<V>` and a selector function. It supports
+unsized targets such as `str` and `[U]`. `project_opt` checks for a value
+before creating a handle. Dereferencing the handle runs the selector again,
+so an optional selector must continue to return `Some`.
 
 ## Cache epochs, entry generations, and invalidation
 
-A **cache epoch** spans from `Loader::new` (or `Loader::reset`) until the next
-`reset` or drop. An epoch can span multiple sequential drivers; replacing a
-driver does not clear cached entries.
+A cache epoch lasts from creation or reset until the next reset or drop.
+Sequential drivers can share cached successes, missing records, and backend
+failures. Keep tenant, authorization, and snapshot context fixed for the
+epoch. See [Cache lifetime and writes](../reference/loader.md#cache-lifetime-and-writes).
 
-Within an epoch, each cache miss increments `State.last_generation` to assign a
-unique `NonZeroUsize` **entry generation**.
+A cache miss creates a current entry with a new generation number. A load
+that waits on it increments the reader count and records the driver ID and
+generation. Borrowed lookups avoid constructing an owned key on cache hits
+and when joining a pending load.
 
-```text
-Loader::state
-  ├─ entries: HashMap<K, Entry<V, E>>               (current generation per key)
-  └─ retired: HashMap<K, HashMap<Gen, Entry<V, E>>> (allocated only on overlapping invalidation)
-```
+`invalidate` removes the current entry. With no readers, the loader releases
+the entry and removes any queued demand that no other generation needs.
+With readers, the loader retains the generation in `State.retired` so those
+readers can receive the outcome. `reload_ref` invalidates on its first poll
+and requests a fresh generation.
 
-When a `Request` first waits on an entry, it increments `entry.readers` and
-records `RequestBinding { driver_id, generation }`:
-
-- **Invalidation (`invalidate` / `reload_ref`):** Removes the key from
-  `entries`. If `entry.readers == 0`, the entry is dropped outside the lock and
-  its key is removed from `pending` (unless an older retired generation still
-  needs a result). If `entry.readers > 0`, the entry moves into `retired` under
-  its generation so already-polled loads still receive their in-flight result.
-- **Generation cutoffs prevent stale overwrites:** Because `flush` records
-  `cutoff = state.last_generation` before calling `Source::fetch`, an older
-  batch never publishes to a newer generation created by a post-invalidation
-  load.
-- **Automatic pruning:** When a `Request` reads a published result or is
-  dropped, it decrements `entry.readers`. Once a retired entry reaches
-  `readers == 0`, `State::prune` removes it and returns the entry (and empty
-  outer key) to be dropped outside the lock.
-- **Borrowed lookups (`load_ref` / `invalidate`):** Cache hits, pending-load
-  joins, and invalidations look up `&Q` via `K: Borrow<Q>`. An owned `K` is
-  allocated via `ToOwned` only on an active-driver cache miss.
+Timing determines whether generations share a fetch. If both generations
+are waiting when a batch starts, they can receive the same result. If the
+second generation starts during the fetch, its number exceeds the cutoff
+and it waits for another batch. Reading an outcome or dropping a load
+releases its reader. The last reader releases the retired entry.
 
 ## Bounded concurrent joining
 
-`futures_util::future::join_all` switches from linear scanning to a per-future
-waker queue when given more than 30 futures. Using plain `join_all` on 100
-loads would make every load look like a foreign waker and allocate 100 waker
-registrations plus the queue.
+`rows` uses `join_all` directly for an iterator with an upper size bound of
+16 or less. Otherwise, it materializes groups of up to 16 and polls each
+group in a scan. Keeping groups small lets the current `futures-util`
+implementation share the caller's waker. If the collector uses distinct
+wakers, the loader registers waiters for them.
 
-`gqlift-loader` provides three collectors in `rows.rs` to stay on the no-waker
-fast path:
-
-- **`rows(futures)`:** For unboxed `!Unpin` futures. If the iterator's upper
-  size hint is at most 16, it delegates directly to `join_all`. Otherwise, it
-  materializes groups of 16 (`GROUP = 16`, well below `join_all`'s 30-future
-  cutoff) and polls each group linearly, preserving input order while keeping
-  every child on the driver's task waker.
-- **`try_rows(futures)`:** Wraps `rows` for `Result<T, E>` futures. It waits
-  for every future to complete (so all keys in the batch finish together) and
-  returns the first `Err` in input order.
-- **`rows_unpin(futures)`:** For `F: Future + Unpin` (such as `Pin<Box<F>>`).
-  Polls a single `Vec<MaybeDone<F>>` linearly in `Scan` with no grouping
-  overhead and no `Unpin` requirement on `F::Output`.
+`try_rows` waits for every outcome and returns the first error in input
+order. `rows_unpin` scans a single vector of movable futures, including
+`Pin<Box<F>>`. All three collectors preserve input order.
 
 ## Composing loader sets
 
-`Serve<C>` is the only trait the driver requires:
+The driver requires `Serve<C>`. The unit type stays pending, references
+delegate to their target, and pairs poll both children with `select`. If one
+child returns, the driver detects the unexpected completion.
 
-- `()` serves forever as `std::future::pending()`.
-- `&T` forwards to `T::serve`.
-- `(L, R)` polls both sides with `futures_util::future::select` so either child returning immediately ends serving and trips the driver assertion.
-- `MapContext<L, C, T>` projects `&C -> &T` via a function pointer once when
-  `serve` starts and delegates to `L::serve`. `Serve::map_context` constructs
-  the adapter. `MappedLoader<S, C>` infers the target from `S::Context`.
-- `loaders!` defines a named struct with optional generics and implements
-  `Serve<C>` by forming a right-nested tuple of field references
-  `(&self.a, (&self.b, &self.c))` inside a generic `__serve_fields` helper so
-  `Send` checking preserves field lifetimes.
-
-- `Progress` exposes `driver_id() -> DriverId` and
-  `with_waker(|waker| ...) -> Option<R>` as read-only public accessors so
-  external `Serve<C>` loaders can use the same driver-binding and zero-waker
-  fast path without accessing internal fields.
+`loaders!` generates a `Serve` implementation from the enabled fields of a
+named struct. It passes nested pairs of field references through
+`__serve_fields`. `MapContext` projects the driver's context to a source's
+context once when serving starts. The projection preserves cache identity.
 
 ## Lifecycle safety, cancellation, and misuse detection
 
-Every error returned by a load is classified into one of four `LoadError<E>`
-variants:
+When a driver ends, `Loader::unbind` drains consumer notifications and calls
+`State::cancel_pending`. The loader releases the lock before dropping
+discarded keys and waking consumers.
 
-| Variant | Cause |
+| State at teardown | What the next driver and the original reader observe |
 | --- | --- |
-| `LoadError::Backend(Arc<E>)` | `Source::fetch` returned a batch error or a per-key error. |
-| `LoadError::MissingRecord` | `Source::fetch` succeeded but omitted the requested key. |
-| `LoadError::Cancelled` | The load's bound driver ended before publishing its outcome, or an uncached load ran after a previous driver ended (`ever_bound == true`). |
-| `LoadError::Misuse(&'static str)` | Invalid lifecycle wiring; poisons the cache epoch until `Loader::reset`. |
+| Published outcome | The original reader can still read it. Current entries remain cached. |
+| Unpublished retired generation | The loader discards it. Its readers return `Cancelled`, and the key alone cannot cause a retry. |
+| Unpublished current entry | The key stays queued for retry. If readers remain, the loader assigns a fresh generation and resets the reader count. Old readers return `Cancelled` and cannot release a new reader's registration. |
 
-### How misuse and cancellation are enforced
+An uncached load before the first binding returns `Misuse`. After a driver
+ends, an uncached load returns `Cancelled` until another driver binds. Neither
+case prevents a later driver from serving the loader.
 
-- **Uncached load before any driver:** `State.ever_bound` starts `false`. An
-  uncached load with `state.driver.is_none()` returns `Misuse` when
-  `!ever_bound`, and `Cancelled` when `ever_bound`. Cached entries remain
-  readable even without an active driver.
-- **Driver-scoped load bindings:** `PublishedResult` records the `DriverId`
-  that published it. If a load bound to driver 1 is polled after driver 1 ended
-  and driver 2 started, it returns `Cancelled` unless driver 1 itself published
-  the outcome before ending.
-- **Concurrent drivers:** `Loader::bind` fails the epoch with `Misuse` if
-  `state.driver` is already bound to a different `DriverId`, or if `serve` is
-  polled outside an active `drive_with` poll (`progress.waker` is empty or
-  locked).
-- **Duplicate loader in one driver:** If the same `Loader` appears twice in one
-  loader set and a second `flush` enters while `state.flushing` is `true`,
-  `flush` fails the epoch with `Misuse`.
-- **Lock-safe teardown and panic recovery:** Every `Mutex::lock` recovers
-  poisoned guards via `PoisonError::into_inner` so a panic in a user `Key`
-  implementation or `Source` does not trigger secondary panics during `Drop`.
-  All user-owned values (keys, entries, unused results) and waker notifications
-  are dropped or woken after releasing `self.state`.
+Binding a loader twice in one driver, sharing it between concurrent drivers,
+or serving outside an active driver poll fails the cache epoch with
+`Misuse`. The binding check catches duplicates before any fetch, including
+retries. An overlapping flush also fails the epoch. Call `reset` with
+exclusive access after all drivers have ended to clear the failure.
+
+The loader recovers poisoned mutex guards during cleanup. User-defined key
+operations can still panic. See the [loader regression checks](regressions.md#loader-lifecycle)
+for the behaviors to preserve when changing these paths.

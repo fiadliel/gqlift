@@ -164,13 +164,13 @@ ID list into `Inputs`, and hands a borrowed slice to `Query::resolve_people`.
 
 ### Step 4: Execution and cooperative batching
 
-`execute` borrows `&mut Storage` exclusively, splits it into disjoint mutable
-destinations (one per selected object field), and hands a lazy operation
-factory to `gqlift_loader::drive_with`:
+`execute` borrows `&mut Storage` exclusively and splits it into disjoint
+destinations for selected object fields. The registered operation uses
+`gqlift::wiring::drive_operation` to drive the work and retain its encoding
+budget on the response.
 
-1. **Lazy construction:** `drive_with` constructs the operation future inside
-   the driver's own async state machine so a wide unpolled future is never
-   copied on the stack during initialization.
+1. **Lazy construction.** On the first poll, `gqlift_loader::drive_with`
+   constructs the operation future and binds the loaders before polling it.
 2. **Root execution:** `Query::resolve_people` runs and returns
    `Result<Vec<Person>, ResolverError>`.
 3. **Publication and freezing:** The engine clears `Storage.people` (keeping
@@ -184,21 +184,19 @@ factory to `gqlift_loader::drive_with`:
      `Cow::Borrowed(&cx.parent.name)` strings into their respective
      `ScalarColumn`s.
    - `company` runs for every `Person` in `&[Person]` concurrently via
-     `loading::rows`. Each resolver calls `cx.loaders.companies.load(person.company_id)`.
-5. **Batched loading:** When every runnable resolver is waiting on a loader,
-   `drive_with` polls the loader set's `Serve` future. All queued company IDs
-   across all `Person` rows—and across any other concurrent subtrees sharing
-   the same loader—coalesce into one `Source::fetch` batch. When the batch
-   publishes results, `Progress::published()` increments a revision counter and
-   the driver immediately re-polls the operation.
+     `gqlift::wiring::rows`. Each resolver calls `cx.loaders.companies.load(person.company_id)`.
+5. **Batched loading.** Each time the operation returns `Pending`, the
+   driver polls the loader set. Company IDs queued before the same fetch
+   share one batch, even across subtrees. Other fields can still be waiting
+   on unrelated I/O. Publication advances the driver's revision, so it polls
+   the operation again within its [cooperative polling limit](loader.md#cooperative-driver-loop).
 6. **Next level:** Once all `company` calls finish, `Storage.companies` fills
    with the returned `Company` models, freezes into `&[Company]`, and unblocks
    `company.name`.
 
-Notice what does *not* happen: there is no operation-wide depth barrier. If
-`GetPeople` also selected an unrelated root field `stats`, `stats` and its
-entire subtree progress independently of `people`, while still sharing loader
-batches whenever their demands are ready during the same driver poll.
+If `GetPeople` also selected an unrelated root field `stats`, its subtree
+could progress independently of `people`. A later call for a company ID
+already in the loader cache can reuse the outcome.
 
 ### Step 5: Completion and null propagation
 
@@ -235,6 +233,15 @@ order and appends UTF-8 JSON bytes directly to a caller-owned `Vec<u8>`:
 - If errors exist, `"errors"` is written with each error's public `message`,
   nonempty `locations` (interpreted path only), `path`, and nonempty
   `extensions`. Private backend `source()` chains are never serialized.
+
+With a response budget, `ResponseWriter` counts newly appended bytes. On
+overflow it rolls back that append, preserving any existing buffer prefix.
+GraphQL returns an `execution_limit` error with `resource = "response_bytes"`.
+An execution result includes `data: null`, while a rejected request keeps its
+request-error status and omits `data`. The replacement diagnostic can exceed
+the cap. A serialization error can leave partial output. See
+[execution budgets and timeouts](../reference/http.md#execution-budgets-and-timeouts)
+for transport-specific limits.
 
 When the response drops, borrows end. `Storage` keeps its allocated model
 vectors (and their capacity) until the next `execute` clears them or the caller

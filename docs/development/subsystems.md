@@ -122,9 +122,10 @@ Key structural properties of the dynamic path:
   every selection's parent tag and argument slot. Concrete parents pass through
   an owner check unchanged; abstract stores project through per-type helpers,
   avoiding one combined match over all parent and owner pairs.
-  Unlike the registered path's inline joins, dynamic execution boxes field
-  futures and allocates plan-shaped work trees, while reusing the exact same
-  `loading::drive`, `loading::rows_unpin`, `execution::join_fields`, input
+  Dynamic execution boxes field futures and allocates plan-shaped work
+  trees. It uses the same [loader driver](loader.md) as registered execution.
+  It joins movable futures with `gqlift_loader::rows_unpin` and uses
+  `execution::join_fields` for multi-row fields. Both paths share input
   coercion, shape publication, completion, and JSON encoding.
 
 ## Cross-cutting subsystems
@@ -194,29 +195,23 @@ never leaks private backend causes to clients:
 
 ### Authorization guards, execution budgets, and response policy
 
-Every reached selection passes through `execution::admit_selection` in a fixed
-order:
+For selections that use `execution::admit_selection`, the order matters.
 
-1. **Zero parent rows:** Skip argument errors, authorization, and budget
-   charging.
-2. **Argument errors:** Report the `InputError` as a `ResolverError` before
-   running authorization and without charging resolver calls.
-3. **Authorization and budget admission:** Run the field guard while charging
-   row 0 against the `ExecutionBudget` (`max_resolver_calls`,
-   `max_list_items`). On denial, charge remaining reached rows so denial
-   accounting matches normal execution.
-4. **Budget exhaustion:** When a limit is exceeded, `ExecutionBudget` records a
-   single `execution_limit` error, sets an atomic stop flag, wakes the
-   enclosing `QueryBoundary` or mutation-root `Boundary`, and drops pending
-   work. Queries discard partial data; mutations preserve earlier completed
-   roots where nullability permits; subscriptions get a fresh budget per event
-   attempt and leave the source open.
+1. With zero parent rows, skip argument errors, authorization, and charging.
+2. Report argument errors before running the guard or charging a resolver call.
+3. Charge the first row against `max_resolver_calls` before calling the
+   guard. If the guard denies access, charge the remaining reached rows
+   until the budget stops. List checks charge `max_list_items` when a
+   resolver returns a list.
+4. On exhaustion, the execution boundary drops pending work. Queries
+   discard partial data. Mutations preserve earlier completed roots where
+   nullability permits. GraphQL subscriptions start each event attempt with
+   a fresh budget, so a failed event can be followed by a successful one.
 
-Generated operations pass `Option<&ExecutionBudget>` through a single execution
-path rather than monomorphizing separate budgeted and unbudgeted future trees.
-That trades a small `Counted` enum wrapper per async field for ~30% faster
-compile/incremental builds and smaller binaries; unbudgeted queries and serial
-mutation roots still avoid `Boundary` boxing and skip budget atomics and locks.
+The generated execution path accepts an optional `ExecutionBudget`.
+The encoder checks `max_response_bytes` as it writes. For the scope of
+each limit, see [execution budgets and timeouts](../reference/http.md#execution-budgets-and-timeouts)
+and [MCP tool result budgets](../reference/mcp.md#tool-result-budgets).
 
 Each execution's `Storage` also owns a `ResponsePolicy` accumulator (reset on
 every attempt) that guards and resolvers can constrain. Completed `Response`

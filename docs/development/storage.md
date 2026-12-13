@@ -131,38 +131,23 @@ and hits `rustc` recursion and type-inference limits on wide or deep queries.
   - Completion and encoding functions are deduplicated across operations when
     their typed signatures and traversal bodies match.
 
-### No-waker loader fast path and bounded `loading::rows`
+### Sharing loader wakeups across rows
 
-**Problem:** In `futures_util::future::join_all`, collections larger than 30
-futures switch from linear scanning to a per-future waker queue. For 100
-concurrent DataLoader demands, plain `join_all` allocates 100 individual wakers
-plus the pending queue (101 allocations).
+The driver polls the operation again after a batch publishes. A load can
+skip registering a waiter when the active operation's driver ID and waker
+both match. A separate consumer needs its own notification even if its waker
+matches the one the loader cached before the driver moved to another task.
 
-**Techniques:**
+Generated resolvers use `gqlift::wiring::rows`, which reexports
+`gqlift_loader::rows`. It scans groups of up to 16 futures so the children
+can share the caller's waker. Interpreted execution uses
+`gqlift_loader::rows_unpin` for movable sibling and root futures and
+`execution::join_fields` for multi-row field execution with a shared budget.
 
-- **Driver-bound waker sharing:** `gqlift-loader` binds each `Loader` to the
-  active operation driver (`DriverId`). When a load future is polled with the
-  driver's own task waker, it stores *no* per-key waker at all—because the
-  driver automatically re-polls the operation whenever `Progress::published()`
-  advances the revision. Queuing 100 pending demands allocates once (for the
-  pending key vector) instead of 101 times.
-- **Cold foreign-waker fallback:** If a consumer is polled with a different
-  waker (for example, from a spawned task or a wake-filtering combinator), it
-  falls back to registering a waiter so correctness never depends on executor
-  waker stability.
-- **Bounded scanning groups (`loading::rows`):** For unboxed `!Unpin` futures,
-  `loading::rows` splits lists into groups of 16—staying below `join_all`'s
-  30-future cutoff—so every row shares the driver's waker while preserving row
-  order. On the interpreted path, `loading::rows_unpin` scans sibling subtrees
-  and roots in a single `Vec<MaybeDone<F>>` with zero group overhead, while
-  multi-row dynamic field resolution uses `execution::join_fields` over a
-  single `Vec<FieldSlot<F, T>>` with shared budget accounting.
-- **Bounded yield loop:** `drive_with` runs up to 32 poll/flush iterations per
-  poll before yielding via `cx.waker().wake_by_ref()`, preventing long chains
-  of immediately ready batches from starving other tasks on the executor.
-
-For a deeper walkthrough of `gqlift-loader`'s state machine, cache generations,
-pending queue, and lifecycle checks, see [Loader architecture](loader.md).
+The [loader regression checks](regressions.md#loader-lifecycle) inspect
+waiter registrations. Total allocations also depend on the collector,
+cache, queue, and batch sizes. See [Loader architecture](loader.md) for
+how the driver handles task migration, invalidation, and cancellation.
 
 ### Clean-column fast path to skip completion
 
