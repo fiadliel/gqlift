@@ -94,7 +94,7 @@ query SharedShifted($show: Boolean!, $fail: Boolean!) {
   people(ids: ["1"]) { id name @include(if: $show) friends { id fail @include(if: $fail) } }
 }
 query SharedAliased($show: Boolean!, $fail: Boolean!) {
-  people(ids: ["1"]) { other: id name @include(if: $show) friends { other: id fail @include(if: $fail) } }
+  people(ids: ["1"]) { other: id name @include(if: $show) peers: friends { friendId: id problem: fail @include(if: $fail) } }
 }
 query SharedOrdered($show: Boolean!, $fail: Boolean!) {
   people(ids: ["1"]) { name @include(if: $show) id friends { fail @include(if: $fail) id } }

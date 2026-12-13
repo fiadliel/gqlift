@@ -106,6 +106,16 @@ fn shared_helpers_across_operations() {
 }
 
 #[test]
+fn nested_aliases_only_change_operation_keys() {
+    let schema = "type Query { item: Item! } type Item { id: ID! child: Item }";
+    let first = "query First { item { id child { id } } }";
+    let second = "query Second { item { label: id nested: child { other: id } } }";
+    let generated = gqlift_build::generate(schema, &format!("{first} {second}")).unwrap();
+    // One completion and one encoding helper for each of the two levels.
+    assert_eq!(generated.matches("fn __gqlift_response_").count(), 4);
+}
+
+#[test]
 fn nested_scalar_helpers_share_only_repeated_single_parent_fields() {
     let generated = gqlift_build::generate(
         "type Query { item: Item items: [Item!]! } type Item { id: ID! name(n: Int!): String }",

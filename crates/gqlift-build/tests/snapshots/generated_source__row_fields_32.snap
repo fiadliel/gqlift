@@ -841,6 +841,7 @@ where
 pub mod operations {
     #[inline]
     fn __gqlift_response_0(
+        keys: &[&'static str; 32usize],
         column_0: &mut ::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_1: &mut ::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_2: &mut ::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
@@ -929,70 +930,70 @@ pub mod operations {
                         let column_0 = column_0.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field0", |cx| column_0.complete(row, cx)),
+                                completion.field(keys[0], |cx| column_0.complete(row, cx)),
                             );
                     }
                     2usize => {
                         let column_1 = column_1.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field1", |cx| column_1.complete(row, cx)),
+                                completion.field(keys[1], |cx| column_1.complete(row, cx)),
                             );
                     }
                     3usize => {
                         let column_2 = column_2.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field2", |cx| column_2.complete(row, cx)),
+                                completion.field(keys[2], |cx| column_2.complete(row, cx)),
                             );
                     }
                     4usize => {
                         let column_3 = column_3.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field3", |cx| column_3.complete(row, cx)),
+                                completion.field(keys[3], |cx| column_3.complete(row, cx)),
                             );
                     }
                     5usize => {
                         let column_4 = column_4.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field4", |cx| column_4.complete(row, cx)),
+                                completion.field(keys[4], |cx| column_4.complete(row, cx)),
                             );
                     }
                     6usize => {
                         let column_5 = column_5.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field5", |cx| column_5.complete(row, cx)),
+                                completion.field(keys[5], |cx| column_5.complete(row, cx)),
                             );
                     }
                     7usize => {
                         let column_6 = column_6.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field6", |cx| column_6.complete(row, cx)),
+                                completion.field(keys[6], |cx| column_6.complete(row, cx)),
                             );
                     }
                     8usize => {
                         let column_7 = column_7.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field7", |cx| column_7.complete(row, cx)),
+                                completion.field(keys[7], |cx| column_7.complete(row, cx)),
                             );
                     }
                     9usize => {
                         let column_8 = column_8.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field8", |cx| column_8.complete(row, cx)),
+                                completion.field(keys[8], |cx| column_8.complete(row, cx)),
                             );
                     }
                     10usize => {
                         let column_9 = column_9.as_mut().expect("included field column");
                         status
                             .merge(
-                                completion.field("field9", |cx| column_9.complete(row, cx)),
+                                completion.field(keys[9], |cx| column_9.complete(row, cx)),
                             );
                     }
                     11usize => {
@@ -1001,8 +1002,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field10", |cx| column_10.complete(row, cx)),
+                                completion.field(keys[10], |cx| column_10.complete(row, cx)),
                             );
                     }
                     12usize => {
@@ -1011,8 +1011,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field11", |cx| column_11.complete(row, cx)),
+                                completion.field(keys[11], |cx| column_11.complete(row, cx)),
                             );
                     }
                     13usize => {
@@ -1021,8 +1020,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field12", |cx| column_12.complete(row, cx)),
+                                completion.field(keys[12], |cx| column_12.complete(row, cx)),
                             );
                     }
                     14usize => {
@@ -1031,8 +1029,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field13", |cx| column_13.complete(row, cx)),
+                                completion.field(keys[13], |cx| column_13.complete(row, cx)),
                             );
                     }
                     15usize => {
@@ -1041,8 +1038,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field14", |cx| column_14.complete(row, cx)),
+                                completion.field(keys[14], |cx| column_14.complete(row, cx)),
                             );
                     }
                     16usize => {
@@ -1051,8 +1047,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field15", |cx| column_15.complete(row, cx)),
+                                completion.field(keys[15], |cx| column_15.complete(row, cx)),
                             );
                     }
                     17usize => {
@@ -1061,8 +1056,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field16", |cx| column_16.complete(row, cx)),
+                                completion.field(keys[16], |cx| column_16.complete(row, cx)),
                             );
                     }
                     18usize => {
@@ -1071,8 +1065,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field17", |cx| column_17.complete(row, cx)),
+                                completion.field(keys[17], |cx| column_17.complete(row, cx)),
                             );
                     }
                     19usize => {
@@ -1081,8 +1074,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field18", |cx| column_18.complete(row, cx)),
+                                completion.field(keys[18], |cx| column_18.complete(row, cx)),
                             );
                     }
                     20usize => {
@@ -1091,8 +1083,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field19", |cx| column_19.complete(row, cx)),
+                                completion.field(keys[19], |cx| column_19.complete(row, cx)),
                             );
                     }
                     21usize => {
@@ -1101,8 +1092,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field20", |cx| column_20.complete(row, cx)),
+                                completion.field(keys[20], |cx| column_20.complete(row, cx)),
                             );
                     }
                     22usize => {
@@ -1111,8 +1101,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field21", |cx| column_21.complete(row, cx)),
+                                completion.field(keys[21], |cx| column_21.complete(row, cx)),
                             );
                     }
                     23usize => {
@@ -1121,8 +1110,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field22", |cx| column_22.complete(row, cx)),
+                                completion.field(keys[22], |cx| column_22.complete(row, cx)),
                             );
                     }
                     24usize => {
@@ -1131,8 +1119,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field23", |cx| column_23.complete(row, cx)),
+                                completion.field(keys[23], |cx| column_23.complete(row, cx)),
                             );
                     }
                     25usize => {
@@ -1141,8 +1128,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field24", |cx| column_24.complete(row, cx)),
+                                completion.field(keys[24], |cx| column_24.complete(row, cx)),
                             );
                     }
                     26usize => {
@@ -1151,8 +1137,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field25", |cx| column_25.complete(row, cx)),
+                                completion.field(keys[25], |cx| column_25.complete(row, cx)),
                             );
                     }
                     27usize => {
@@ -1161,8 +1146,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field26", |cx| column_26.complete(row, cx)),
+                                completion.field(keys[26], |cx| column_26.complete(row, cx)),
                             );
                     }
                     28usize => {
@@ -1171,8 +1155,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field27", |cx| column_27.complete(row, cx)),
+                                completion.field(keys[27], |cx| column_27.complete(row, cx)),
                             );
                     }
                     29usize => {
@@ -1181,8 +1164,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field28", |cx| column_28.complete(row, cx)),
+                                completion.field(keys[28], |cx| column_28.complete(row, cx)),
                             );
                     }
                     30usize => {
@@ -1191,8 +1173,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field29", |cx| column_29.complete(row, cx)),
+                                completion.field(keys[29], |cx| column_29.complete(row, cx)),
                             );
                     }
                     31usize => {
@@ -1201,8 +1182,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field30", |cx| column_30.complete(row, cx)),
+                                completion.field(keys[30], |cx| column_30.complete(row, cx)),
                             );
                     }
                     32usize => {
@@ -1211,8 +1191,7 @@ pub mod operations {
                             .expect("included field column");
                         status
                             .merge(
-                                completion
-                                    .field("field31", |cx| column_31.complete(row, cx)),
+                                completion.field(keys[31], |cx| column_31.complete(row, cx)),
                             );
                     }
                     _ => {}
@@ -1223,6 +1202,7 @@ pub mod operations {
     }
     #[inline]
     fn __gqlift_response_1(
+        keys: &[&'static [u8]; 32usize],
         column_0: &::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_1: &::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_2: &::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
@@ -1267,7 +1247,7 @@ pub mod operations {
                         let column_0 = column_0.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field0\":",
+                                keys[0],
                                 |output| column_0.write(row, output),
                             )?;
                     }
@@ -1275,7 +1255,7 @@ pub mod operations {
                         let column_1 = column_1.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field1\":",
+                                keys[1],
                                 |output| column_1.write(row, output),
                             )?;
                     }
@@ -1283,7 +1263,7 @@ pub mod operations {
                         let column_2 = column_2.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field2\":",
+                                keys[2],
                                 |output| column_2.write(row, output),
                             )?;
                     }
@@ -1291,7 +1271,7 @@ pub mod operations {
                         let column_3 = column_3.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field3\":",
+                                keys[3],
                                 |output| column_3.write(row, output),
                             )?;
                     }
@@ -1299,7 +1279,7 @@ pub mod operations {
                         let column_4 = column_4.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field4\":",
+                                keys[4],
                                 |output| column_4.write(row, output),
                             )?;
                     }
@@ -1307,7 +1287,7 @@ pub mod operations {
                         let column_5 = column_5.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field5\":",
+                                keys[5],
                                 |output| column_5.write(row, output),
                             )?;
                     }
@@ -1315,7 +1295,7 @@ pub mod operations {
                         let column_6 = column_6.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field6\":",
+                                keys[6],
                                 |output| column_6.write(row, output),
                             )?;
                     }
@@ -1323,7 +1303,7 @@ pub mod operations {
                         let column_7 = column_7.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field7\":",
+                                keys[7],
                                 |output| column_7.write(row, output),
                             )?;
                     }
@@ -1331,7 +1311,7 @@ pub mod operations {
                         let column_8 = column_8.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field8\":",
+                                keys[8],
                                 |output| column_8.write(row, output),
                             )?;
                     }
@@ -1339,7 +1319,7 @@ pub mod operations {
                         let column_9 = column_9.as_ref().expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field9\":",
+                                keys[9],
                                 |output| column_9.write(row, output),
                             )?;
                     }
@@ -1349,7 +1329,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field10\":",
+                                keys[10],
                                 |output| column_10.write(row, output),
                             )?;
                     }
@@ -1359,7 +1339,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field11\":",
+                                keys[11],
                                 |output| column_11.write(row, output),
                             )?;
                     }
@@ -1369,7 +1349,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field12\":",
+                                keys[12],
                                 |output| column_12.write(row, output),
                             )?;
                     }
@@ -1379,7 +1359,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field13\":",
+                                keys[13],
                                 |output| column_13.write(row, output),
                             )?;
                     }
@@ -1389,7 +1369,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field14\":",
+                                keys[14],
                                 |output| column_14.write(row, output),
                             )?;
                     }
@@ -1399,7 +1379,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field15\":",
+                                keys[15],
                                 |output| column_15.write(row, output),
                             )?;
                     }
@@ -1409,7 +1389,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field16\":",
+                                keys[16],
                                 |output| column_16.write(row, output),
                             )?;
                     }
@@ -1419,7 +1399,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field17\":",
+                                keys[17],
                                 |output| column_17.write(row, output),
                             )?;
                     }
@@ -1429,7 +1409,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field18\":",
+                                keys[18],
                                 |output| column_18.write(row, output),
                             )?;
                     }
@@ -1439,7 +1419,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field19\":",
+                                keys[19],
                                 |output| column_19.write(row, output),
                             )?;
                     }
@@ -1449,7 +1429,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field20\":",
+                                keys[20],
                                 |output| column_20.write(row, output),
                             )?;
                     }
@@ -1459,7 +1439,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field21\":",
+                                keys[21],
                                 |output| column_21.write(row, output),
                             )?;
                     }
@@ -1469,7 +1449,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field22\":",
+                                keys[22],
                                 |output| column_22.write(row, output),
                             )?;
                     }
@@ -1479,7 +1459,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field23\":",
+                                keys[23],
                                 |output| column_23.write(row, output),
                             )?;
                     }
@@ -1489,7 +1469,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field24\":",
+                                keys[24],
                                 |output| column_24.write(row, output),
                             )?;
                     }
@@ -1499,7 +1479,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field25\":",
+                                keys[25],
                                 |output| column_25.write(row, output),
                             )?;
                     }
@@ -1509,7 +1489,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field26\":",
+                                keys[26],
                                 |output| column_26.write(row, output),
                             )?;
                     }
@@ -1519,7 +1499,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field27\":",
+                                keys[27],
                                 |output| column_27.write(row, output),
                             )?;
                     }
@@ -1529,7 +1509,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field28\":",
+                                keys[28],
                                 |output| column_28.write(row, output),
                             )?;
                     }
@@ -1539,7 +1519,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field29\":",
+                                keys[29],
                                 |output| column_29.write(row, output),
                             )?;
                     }
@@ -1549,7 +1529,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field30\":",
+                                keys[30],
                                 |output| column_30.write(row, output),
                             )?;
                     }
@@ -1559,7 +1539,7 @@ pub mod operations {
                             .expect("included field column");
                         writer
                             .field_literal(
-                                b"\"field31\":",
+                                keys[31],
                                 |output| column_31.write(row, output),
                             )?;
                     }
@@ -1925,6 +1905,76 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             )?;
             prepare(&variables, &mut scalar_cache)
         }
+        const __GQLIFT_KEYS_0: (&[&str; 32usize], &[&[u8]; 32usize]) = (
+            &[
+                "field0",
+                "field1",
+                "field2",
+                "field3",
+                "field4",
+                "field5",
+                "field6",
+                "field7",
+                "field8",
+                "field9",
+                "field10",
+                "field11",
+                "field12",
+                "field13",
+                "field14",
+                "field15",
+                "field16",
+                "field17",
+                "field18",
+                "field19",
+                "field20",
+                "field21",
+                "field22",
+                "field23",
+                "field24",
+                "field25",
+                "field26",
+                "field27",
+                "field28",
+                "field29",
+                "field30",
+                "field31",
+            ],
+            &[
+                b"\"field0\":",
+                b"\"field1\":",
+                b"\"field2\":",
+                b"\"field3\":",
+                b"\"field4\":",
+                b"\"field5\":",
+                b"\"field6\":",
+                b"\"field7\":",
+                b"\"field8\":",
+                b"\"field9\":",
+                b"\"field10\":",
+                b"\"field11\":",
+                b"\"field12\":",
+                b"\"field13\":",
+                b"\"field14\":",
+                b"\"field15\":",
+                b"\"field16\":",
+                b"\"field17\":",
+                b"\"field18\":",
+                b"\"field19\":",
+                b"\"field20\":",
+                b"\"field21\":",
+                b"\"field22\":",
+                b"\"field23\":",
+                b"\"field24\":",
+                b"\"field25\":",
+                b"\"field26\":",
+                b"\"field27\":",
+                b"\"field28\":",
+                b"\"field29\":",
+                b"\"field30\":",
+                b"\"field31\":",
+            ],
+        );
         use super::__gqlift_response_0 as __gqlift_complete_0;
         use super::__gqlift_response_1 as __gqlift_encode_0;
         #[inline]
@@ -2338,6 +2388,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
                                                             cx: &mut ::gqlift::wiring::output::Completion<'_>|
                                                         {
                                                             __gqlift_complete_0(
+                                                                __GQLIFT_KEYS_0.0,
                                                                 &mut *column_1,
                                                                 &mut *column_2,
                                                                 &mut *column_3,
@@ -2453,6 +2504,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
                                                     output: &mut ::gqlift::wiring::output::Buffer<'_>|
                                                 {
                                                     __gqlift_encode_0(
+                                                        __GQLIFT_KEYS_0.1,
                                                         column_1,
                                                         column_2,
                                                         column_3,

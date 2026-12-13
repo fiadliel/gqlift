@@ -78,11 +78,11 @@ fn name(field: &Field, owner: Option<usize>, encode: bool) -> proc_macro2::Ident
     )
 }
 
-/// Rename generated bindings without touching response keys, type tags, or other
-/// literals. Child helper names already identify their normalized definitions.
+/// Substitute generated bindings and key slots only. Type tags and selection
+/// indices remain literals, so incompatible conditional groups stay distinct.
 fn normalize(
     tokens: TokenStream,
-    names: &std::collections::BTreeMap<String, proc_macro2::Ident>,
+    names: &std::collections::BTreeMap<String, proc_macro2::TokenTree>,
 ) -> TokenStream {
     tokens
         .into_iter()
@@ -90,8 +90,7 @@ fn normalize(
             proc_macro2::TokenTree::Ident(ident) => names
                 .get(&ident.to_string())
                 .cloned()
-                .unwrap_or(ident)
-                .into(),
+                .unwrap_or_else(|| ident.into()),
             proc_macro2::TokenTree::Group(group) => {
                 let mut normalized =
                     proc_macro2::Group::new(group.delimiter(), normalize(group.stream(), names));
@@ -101,6 +100,32 @@ fn normalize(
             token => token,
         })
         .collect()
+}
+
+fn key_slot(index: usize) -> proc_macro2::Ident {
+    format_ident!("__gqlift_key_slot_{index}")
+}
+
+fn key_table(index: usize) -> proc_macro2::Ident {
+    format_ident!("__GQLIFT_KEYS_{index}")
+}
+
+// GraphQL response names contain only identifier characters.
+fn prefix(key: &str) -> proc_macro2::Literal {
+    proc_macro2::Literal::byte_string(format!("\"{key}\":").as_bytes())
+}
+
+fn response_key(field: &Field, encode: bool) -> TokenStream {
+    if field.parent.is_some() {
+        let slot = key_slot(field.index);
+        quote!(keys[#slot])
+    } else if encode {
+        let literal = prefix(&field.key);
+        quote!(#literal)
+    } else {
+        let key = &field.key;
+        quote!(#key)
+    }
 }
 
 fn call(
@@ -120,13 +145,26 @@ fn call(
         };
     }
     let function = name(field, owner, encode);
+    let keys = if field.parent.is_none() {
+        let table = key_table(field.index);
+        if encode {
+            quote!(#table.1)
+        } else {
+            quote!(#table.0)
+        }
+    } else {
+        // Preorder places the entire child layout immediately after this field.
+        // The child's array parameter fixes the length at compile time.
+        let slot = key_slot(field.index);
+        quote!(keys[#slot + 1..].first_chunk().expect("response key subtree"))
+    };
     let indices = flat::indices(&children, fields);
     let columns = indices.into_iter().map(column).collect::<Vec<_>>();
     let selection = field.conditional.then(|| quote!(selection,));
     if encode {
-        quote!(#function (#(#columns,)* #selection #row, #cx))
+        quote!(#function (#keys, #(#columns,)* #selection #row, #cx))
     } else {
-        quote!(#function (#(&mut *#columns,)* #selection #row, #cx))
+        quote!(#function (#keys, #(&mut *#columns,)* #selection #row, #cx))
     }
 }
 
@@ -140,6 +178,22 @@ pub(super) fn helpers(schema: &Schema, fields: &[Field], shared: &mut Helpers) -
         .rev()
         .filter(|field| field.composite().is_some())
     {
+        // Keep all concrete variants in one preorder layout. A branch filters
+        // its columns by owner, but its key slots must still index this layout.
+        let layout = flat::indices(field.children(), fields);
+        let count = layout.len();
+        if count == 0 {
+            continue;
+        }
+        if field.parent.is_none() {
+            let table = key_table(field.index);
+            let keys = layout.iter().map(|&i| &fields[i].key);
+            let prefixes = keys.clone().map(|key| prefix(key));
+            helpers.push(quote! {
+                const #table: (&[&str; #count], &[&[u8]; #count]) =
+                    (&[#(#keys),*], &[#(#prefixes),*]);
+            });
+        }
         let owners = if field.output().is_abstract() {
             field
                 .output()
@@ -157,6 +211,11 @@ pub(super) fn helpers(schema: &Schema, fields: &[Field], shared: &mut Helpers) -
             let indices = flat::indices(&children, fields);
             for encode in [false, true] {
                 let function = name(field, owner, encode);
+                let key_type = if encode {
+                    quote!(&'static [u8])
+                } else {
+                    quote!(&'static str)
+                };
                 let parameters = indices
                     .iter()
                     .map(|&index| {
@@ -193,17 +252,20 @@ pub(super) fn helpers(schema: &Schema, fields: &[Field], shared: &mut Helpers) -
                     indices
                         .iter()
                         .enumerate()
-                        .map(|(local, &index)| (column(index).to_string(), column(local))),
+                        .map(|(local, &index)| (column(index).to_string(), column(local).into())),
                 );
-                // Only identifiers are normalized. Selection group and field
-                // indices remain part of the key, so shifted conditional groups
-                // cannot reuse a helper that reads different selection slots.
+                for (slot, &index) in layout.iter().enumerate() {
+                    names.insert(
+                        key_slot(index).to_string(),
+                        proc_macro2::Literal::usize_unsuffixed(slot).into(),
+                    );
+                }
                 let signature = normalize(
-                    quote!((#(#parameters)* #selection row: usize, #cx) -> #output { #body }),
+                    quote!((keys: &[#key_type; #count], #(#parameters)* #selection row: usize, #cx) -> #output { #body }),
                     &names,
                 );
                 let shared = shared.intern(&signature);
-                dependencies.insert(function.to_string(), shared.clone());
+                dependencies.insert(function.to_string(), shared.clone().into());
                 if field.parent.is_none() {
                     helpers.push(quote!(use super::#shared as #function;));
                 }
@@ -262,7 +324,7 @@ pub(super) fn completion(
         return quote!(::gqlift::wiring::output::CompletionStatus::Complete);
     }
     let values = selected.iter().map(|&index| {
-        let field = &fields[index]; let col = column(index); let key = &field.key;
+        let field = &fields[index]; let col = column(index); let key = response_key(field, false);
         let leaf = if field.output().is_empty_abstract() {
             quote!(|_, _| unreachable!("abstract output has no concrete types"))
         } else if field.output().is_abstract() {
@@ -334,8 +396,7 @@ pub(super) fn encoding(
         .map(|&index| {
             let field = &fields[index];
             let col = column(index);
-            // GraphQL response names contain only identifier characters.
-            let key = proc_macro2::Literal::byte_string(format!("\"{}\":", field.key).as_bytes());
+            let key = response_key(field, true);
             let write = encoding_value(field, fields, row);
             let body = quote!(writer.field_literal(#key, |output| #write)?;);
             if field.conditional {

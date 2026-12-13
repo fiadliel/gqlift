@@ -233,8 +233,8 @@ fn shared_conditional_groups_preserve_selection_slots_order_aliases_and_error_pa
         ),
         (
             "SharedAliased",
-            r#"{"data":{"people":[{"other":"1","friends":[{"other":"2"}]}]}}"#,
-            r#"{"data":{"people":[{"other":"1","name":"Ada","friends":[{"other":"2"}]}]}}"#,
+            r#"{"data":{"people":[{"other":"1","peers":[{"friendId":"2"}]}]}}"#,
+            r#"{"data":{"people":[{"other":"1","name":"Ada","peers":[{"friendId":"2"}]}]}}"#,
         ),
         (
             "SharedOrdered",
@@ -254,9 +254,14 @@ fn shared_conditional_groups_preserve_selection_slots_order_aliases_and_error_pa
                         let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                         assert!(body["data"].is_null());
                         assert_eq!(body["errors"].as_array().unwrap().len(), 1);
+                        let (parent, child) = if name == "SharedAliased" {
+                            ("peers", "problem")
+                        } else {
+                            ("friends", "fail")
+                        };
                         assert_eq!(
                             body["errors"][0]["path"],
-                            serde_json::json!(["people", 0, "friends", 0, "fail"])
+                            serde_json::json!(["people", 0, parent, 0, child])
                         );
                     } else {
                         assert_eq!(

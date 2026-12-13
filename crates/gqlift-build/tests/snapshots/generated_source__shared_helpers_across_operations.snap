@@ -1054,6 +1054,7 @@ where
 pub mod operations {
     #[inline]
     fn __gqlift_response_0(
+        keys: &[&'static str; 33usize],
         column_0: &mut ::gqlift::wiring::output::ScalarCell<'_>,
         column_1: &mut ::gqlift::wiring::output::ScalarCell<'_>,
         column_2: &mut ::gqlift::wiring::output::ScalarCell<'_>,
@@ -1092,44 +1093,45 @@ pub mod operations {
     ) -> ::gqlift::wiring::output::CompletionStatus {
         {
             let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
-            status.merge(completion.field("field0", |cx| column_0.complete(row, cx)));
-            status.merge(completion.field("field1", |cx| column_1.complete(row, cx)));
-            status.merge(completion.field("field2", |cx| column_2.complete(row, cx)));
-            status.merge(completion.field("field3", |cx| column_3.complete(row, cx)));
-            status.merge(completion.field("field4", |cx| column_4.complete(row, cx)));
-            status.merge(completion.field("field5", |cx| column_5.complete(row, cx)));
-            status.merge(completion.field("field6", |cx| column_6.complete(row, cx)));
-            status.merge(completion.field("field7", |cx| column_7.complete(row, cx)));
-            status.merge(completion.field("field8", |cx| column_8.complete(row, cx)));
-            status.merge(completion.field("field9", |cx| column_9.complete(row, cx)));
-            status.merge(completion.field("field10", |cx| column_10.complete(row, cx)));
-            status.merge(completion.field("field11", |cx| column_11.complete(row, cx)));
-            status.merge(completion.field("field12", |cx| column_12.complete(row, cx)));
-            status.merge(completion.field("field13", |cx| column_13.complete(row, cx)));
-            status.merge(completion.field("field14", |cx| column_14.complete(row, cx)));
-            status.merge(completion.field("field15", |cx| column_15.complete(row, cx)));
-            status.merge(completion.field("field16", |cx| column_16.complete(row, cx)));
-            status.merge(completion.field("field17", |cx| column_17.complete(row, cx)));
-            status.merge(completion.field("field18", |cx| column_18.complete(row, cx)));
-            status.merge(completion.field("field19", |cx| column_19.complete(row, cx)));
-            status.merge(completion.field("field20", |cx| column_20.complete(row, cx)));
-            status.merge(completion.field("field21", |cx| column_21.complete(row, cx)));
-            status.merge(completion.field("field22", |cx| column_22.complete(row, cx)));
-            status.merge(completion.field("field23", |cx| column_23.complete(row, cx)));
-            status.merge(completion.field("field24", |cx| column_24.complete(row, cx)));
-            status.merge(completion.field("field25", |cx| column_25.complete(row, cx)));
-            status.merge(completion.field("field26", |cx| column_26.complete(row, cx)));
-            status.merge(completion.field("field27", |cx| column_27.complete(row, cx)));
-            status.merge(completion.field("field28", |cx| column_28.complete(row, cx)));
-            status.merge(completion.field("field29", |cx| column_29.complete(row, cx)));
-            status.merge(completion.field("field30", |cx| column_30.complete(row, cx)));
-            status.merge(completion.field("field31", |cx| column_31.complete(row, cx)));
-            status.merge(completion.field("field32", |cx| column_32.complete(row, cx)));
+            status.merge(completion.field(keys[0], |cx| column_0.complete(row, cx)));
+            status.merge(completion.field(keys[1], |cx| column_1.complete(row, cx)));
+            status.merge(completion.field(keys[2], |cx| column_2.complete(row, cx)));
+            status.merge(completion.field(keys[3], |cx| column_3.complete(row, cx)));
+            status.merge(completion.field(keys[4], |cx| column_4.complete(row, cx)));
+            status.merge(completion.field(keys[5], |cx| column_5.complete(row, cx)));
+            status.merge(completion.field(keys[6], |cx| column_6.complete(row, cx)));
+            status.merge(completion.field(keys[7], |cx| column_7.complete(row, cx)));
+            status.merge(completion.field(keys[8], |cx| column_8.complete(row, cx)));
+            status.merge(completion.field(keys[9], |cx| column_9.complete(row, cx)));
+            status.merge(completion.field(keys[10], |cx| column_10.complete(row, cx)));
+            status.merge(completion.field(keys[11], |cx| column_11.complete(row, cx)));
+            status.merge(completion.field(keys[12], |cx| column_12.complete(row, cx)));
+            status.merge(completion.field(keys[13], |cx| column_13.complete(row, cx)));
+            status.merge(completion.field(keys[14], |cx| column_14.complete(row, cx)));
+            status.merge(completion.field(keys[15], |cx| column_15.complete(row, cx)));
+            status.merge(completion.field(keys[16], |cx| column_16.complete(row, cx)));
+            status.merge(completion.field(keys[17], |cx| column_17.complete(row, cx)));
+            status.merge(completion.field(keys[18], |cx| column_18.complete(row, cx)));
+            status.merge(completion.field(keys[19], |cx| column_19.complete(row, cx)));
+            status.merge(completion.field(keys[20], |cx| column_20.complete(row, cx)));
+            status.merge(completion.field(keys[21], |cx| column_21.complete(row, cx)));
+            status.merge(completion.field(keys[22], |cx| column_22.complete(row, cx)));
+            status.merge(completion.field(keys[23], |cx| column_23.complete(row, cx)));
+            status.merge(completion.field(keys[24], |cx| column_24.complete(row, cx)));
+            status.merge(completion.field(keys[25], |cx| column_25.complete(row, cx)));
+            status.merge(completion.field(keys[26], |cx| column_26.complete(row, cx)));
+            status.merge(completion.field(keys[27], |cx| column_27.complete(row, cx)));
+            status.merge(completion.field(keys[28], |cx| column_28.complete(row, cx)));
+            status.merge(completion.field(keys[29], |cx| column_29.complete(row, cx)));
+            status.merge(completion.field(keys[30], |cx| column_30.complete(row, cx)));
+            status.merge(completion.field(keys[31], |cx| column_31.complete(row, cx)));
+            status.merge(completion.field(keys[32], |cx| column_32.complete(row, cx)));
             status
         }
     }
     #[inline]
     fn __gqlift_response_1(
+        keys: &[&'static [u8]; 33usize],
         column_0: &::gqlift::wiring::output::ScalarCell<'_>,
         column_1: &::gqlift::wiring::output::ScalarCell<'_>,
         column_2: &::gqlift::wiring::output::ScalarCell<'_>,
@@ -1168,62 +1170,39 @@ pub mod operations {
     ) -> ::std::result::Result<(), ::gqlift::wiring::output::Aborted> {
         {
             let mut writer = ::gqlift::wiring::output::ObjectWriter::new(output);
-            writer.field_literal(b"\"field0\":", |output| column_0.write(row, output))?;
-            writer.field_literal(b"\"field1\":", |output| column_1.write(row, output))?;
-            writer.field_literal(b"\"field2\":", |output| column_2.write(row, output))?;
-            writer.field_literal(b"\"field3\":", |output| column_3.write(row, output))?;
-            writer.field_literal(b"\"field4\":", |output| column_4.write(row, output))?;
-            writer.field_literal(b"\"field5\":", |output| column_5.write(row, output))?;
-            writer.field_literal(b"\"field6\":", |output| column_6.write(row, output))?;
-            writer.field_literal(b"\"field7\":", |output| column_7.write(row, output))?;
-            writer.field_literal(b"\"field8\":", |output| column_8.write(row, output))?;
-            writer.field_literal(b"\"field9\":", |output| column_9.write(row, output))?;
-            writer
-                .field_literal(b"\"field10\":", |output| column_10.write(row, output))?;
-            writer
-                .field_literal(b"\"field11\":", |output| column_11.write(row, output))?;
-            writer
-                .field_literal(b"\"field12\":", |output| column_12.write(row, output))?;
-            writer
-                .field_literal(b"\"field13\":", |output| column_13.write(row, output))?;
-            writer
-                .field_literal(b"\"field14\":", |output| column_14.write(row, output))?;
-            writer
-                .field_literal(b"\"field15\":", |output| column_15.write(row, output))?;
-            writer
-                .field_literal(b"\"field16\":", |output| column_16.write(row, output))?;
-            writer
-                .field_literal(b"\"field17\":", |output| column_17.write(row, output))?;
-            writer
-                .field_literal(b"\"field18\":", |output| column_18.write(row, output))?;
-            writer
-                .field_literal(b"\"field19\":", |output| column_19.write(row, output))?;
-            writer
-                .field_literal(b"\"field20\":", |output| column_20.write(row, output))?;
-            writer
-                .field_literal(b"\"field21\":", |output| column_21.write(row, output))?;
-            writer
-                .field_literal(b"\"field22\":", |output| column_22.write(row, output))?;
-            writer
-                .field_literal(b"\"field23\":", |output| column_23.write(row, output))?;
-            writer
-                .field_literal(b"\"field24\":", |output| column_24.write(row, output))?;
-            writer
-                .field_literal(b"\"field25\":", |output| column_25.write(row, output))?;
-            writer
-                .field_literal(b"\"field26\":", |output| column_26.write(row, output))?;
-            writer
-                .field_literal(b"\"field27\":", |output| column_27.write(row, output))?;
-            writer
-                .field_literal(b"\"field28\":", |output| column_28.write(row, output))?;
-            writer
-                .field_literal(b"\"field29\":", |output| column_29.write(row, output))?;
-            writer
-                .field_literal(b"\"field30\":", |output| column_30.write(row, output))?;
-            writer
-                .field_literal(b"\"field31\":", |output| column_31.write(row, output))?;
-            writer
-                .field_literal(b"\"field32\":", |output| column_32.write(row, output))?;
+            writer.field_literal(keys[0], |output| column_0.write(row, output))?;
+            writer.field_literal(keys[1], |output| column_1.write(row, output))?;
+            writer.field_literal(keys[2], |output| column_2.write(row, output))?;
+            writer.field_literal(keys[3], |output| column_3.write(row, output))?;
+            writer.field_literal(keys[4], |output| column_4.write(row, output))?;
+            writer.field_literal(keys[5], |output| column_5.write(row, output))?;
+            writer.field_literal(keys[6], |output| column_6.write(row, output))?;
+            writer.field_literal(keys[7], |output| column_7.write(row, output))?;
+            writer.field_literal(keys[8], |output| column_8.write(row, output))?;
+            writer.field_literal(keys[9], |output| column_9.write(row, output))?;
+            writer.field_literal(keys[10], |output| column_10.write(row, output))?;
+            writer.field_literal(keys[11], |output| column_11.write(row, output))?;
+            writer.field_literal(keys[12], |output| column_12.write(row, output))?;
+            writer.field_literal(keys[13], |output| column_13.write(row, output))?;
+            writer.field_literal(keys[14], |output| column_14.write(row, output))?;
+            writer.field_literal(keys[15], |output| column_15.write(row, output))?;
+            writer.field_literal(keys[16], |output| column_16.write(row, output))?;
+            writer.field_literal(keys[17], |output| column_17.write(row, output))?;
+            writer.field_literal(keys[18], |output| column_18.write(row, output))?;
+            writer.field_literal(keys[19], |output| column_19.write(row, output))?;
+            writer.field_literal(keys[20], |output| column_20.write(row, output))?;
+            writer.field_literal(keys[21], |output| column_21.write(row, output))?;
+            writer.field_literal(keys[22], |output| column_22.write(row, output))?;
+            writer.field_literal(keys[23], |output| column_23.write(row, output))?;
+            writer.field_literal(keys[24], |output| column_24.write(row, output))?;
+            writer.field_literal(keys[25], |output| column_25.write(row, output))?;
+            writer.field_literal(keys[26], |output| column_26.write(row, output))?;
+            writer.field_literal(keys[27], |output| column_27.write(row, output))?;
+            writer.field_literal(keys[28], |output| column_28.write(row, output))?;
+            writer.field_literal(keys[29], |output| column_29.write(row, output))?;
+            writer.field_literal(keys[30], |output| column_30.write(row, output))?;
+            writer.field_literal(keys[31], |output| column_31.write(row, output))?;
+            writer.field_literal(keys[32], |output| column_32.write(row, output))?;
             writer.finish()
         }
     }
@@ -1271,6 +1250,78 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 value
             }
         }
+        const __GQLIFT_KEYS_0: (&[&str; 33usize], &[&[u8]; 33usize]) = (
+            &[
+                "field0",
+                "field1",
+                "field2",
+                "field3",
+                "field4",
+                "field5",
+                "field6",
+                "field7",
+                "field8",
+                "field9",
+                "field10",
+                "field11",
+                "field12",
+                "field13",
+                "field14",
+                "field15",
+                "field16",
+                "field17",
+                "field18",
+                "field19",
+                "field20",
+                "field21",
+                "field22",
+                "field23",
+                "field24",
+                "field25",
+                "field26",
+                "field27",
+                "field28",
+                "field29",
+                "field30",
+                "field31",
+                "field32",
+            ],
+            &[
+                b"\"field0\":",
+                b"\"field1\":",
+                b"\"field2\":",
+                b"\"field3\":",
+                b"\"field4\":",
+                b"\"field5\":",
+                b"\"field6\":",
+                b"\"field7\":",
+                b"\"field8\":",
+                b"\"field9\":",
+                b"\"field10\":",
+                b"\"field11\":",
+                b"\"field12\":",
+                b"\"field13\":",
+                b"\"field14\":",
+                b"\"field15\":",
+                b"\"field16\":",
+                b"\"field17\":",
+                b"\"field18\":",
+                b"\"field19\":",
+                b"\"field20\":",
+                b"\"field21\":",
+                b"\"field22\":",
+                b"\"field23\":",
+                b"\"field24\":",
+                b"\"field25\":",
+                b"\"field26\":",
+                b"\"field27\":",
+                b"\"field28\":",
+                b"\"field29\":",
+                b"\"field30\":",
+                b"\"field31\":",
+                b"\"field32\":",
+            ],
+        );
         use super::__gqlift_response_0 as __gqlift_complete_0;
         use super::__gqlift_response_1 as __gqlift_encode_0;
         #[inline]
@@ -1609,6 +1660,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                                     cx: &mut ::gqlift::wiring::output::Completion<'_>|
                                                 {
                                                     __gqlift_complete_0(
+                                                        __GQLIFT_KEYS_0.0,
                                                         &mut *column_1,
                                                         &mut *column_2,
                                                         &mut *column_3,
@@ -1717,6 +1769,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                             output: &mut ::gqlift::wiring::output::Buffer<'_>|
                                         {
                                             __gqlift_encode_0(
+                                                __GQLIFT_KEYS_0.1,
                                                 column_1,
                                                 column_2,
                                                 column_3,
@@ -2116,6 +2169,78 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 value
             }
         }
+        const __GQLIFT_KEYS_1: (&[&str; 33usize], &[&[u8]; 33usize]) = (
+            &[
+                "field0",
+                "field1",
+                "field2",
+                "field3",
+                "field4",
+                "field5",
+                "field6",
+                "field7",
+                "field8",
+                "field9",
+                "field10",
+                "field11",
+                "field12",
+                "field13",
+                "field14",
+                "field15",
+                "field16",
+                "field17",
+                "field18",
+                "field19",
+                "field20",
+                "field21",
+                "field22",
+                "field23",
+                "field24",
+                "field25",
+                "field26",
+                "field27",
+                "field28",
+                "field29",
+                "field30",
+                "field31",
+                "field32",
+            ],
+            &[
+                b"\"field0\":",
+                b"\"field1\":",
+                b"\"field2\":",
+                b"\"field3\":",
+                b"\"field4\":",
+                b"\"field5\":",
+                b"\"field6\":",
+                b"\"field7\":",
+                b"\"field8\":",
+                b"\"field9\":",
+                b"\"field10\":",
+                b"\"field11\":",
+                b"\"field12\":",
+                b"\"field13\":",
+                b"\"field14\":",
+                b"\"field15\":",
+                b"\"field16\":",
+                b"\"field17\":",
+                b"\"field18\":",
+                b"\"field19\":",
+                b"\"field20\":",
+                b"\"field21\":",
+                b"\"field22\":",
+                b"\"field23\":",
+                b"\"field24\":",
+                b"\"field25\":",
+                b"\"field26\":",
+                b"\"field27\":",
+                b"\"field28\":",
+                b"\"field29\":",
+                b"\"field30\":",
+                b"\"field31\":",
+                b"\"field32\":",
+            ],
+        );
         use super::__gqlift_response_0 as __gqlift_complete_1;
         use super::__gqlift_response_1 as __gqlift_encode_1;
         #[inline]
@@ -2463,6 +2588,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                                     cx: &mut ::gqlift::wiring::output::Completion<'_>|
                                                 {
                                                     __gqlift_complete_1(
+                                                        __GQLIFT_KEYS_1.0,
                                                         &mut *column_2,
                                                         &mut *column_3,
                                                         &mut *column_4,
@@ -2577,6 +2703,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                             output: &mut ::gqlift::wiring::output::Buffer<'_>|
                                         {
                                             __gqlift_encode_1(
+                                                __GQLIFT_KEYS_1.1,
                                                 column_2,
                                                 column_3,
                                                 column_4,
