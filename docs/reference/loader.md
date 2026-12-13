@@ -29,7 +29,10 @@ For futures that implement `Unpin`, including `Pin<Box<F>>`, `rows_unpin`
 uses a smaller scanning collector with the same ordering and shared-waker
 behavior. It adds no per-row boxes and accepts outputs that are not `Unpin`.
 
-For a loader with `String` keys, `load_ref("user-1")` skips the temporary `String`
+For a loader with `String` keys, `load_ref`, `reload_ref`, and `invalidate` accept
+`&str`, `&String`, and `&Cow<str>`. Pass a single ID as `load_ref(cx.args.id)`
+or use `load_ref(id)` for each item in `cx.args.ids.iter()`.
+Borrowed lookups skip the temporary `String`
 allocation on cache hits and when joining pending loads. Keep the borrowed key
 alive until its load future ends; use `load(key)` when the future should own its key.
 

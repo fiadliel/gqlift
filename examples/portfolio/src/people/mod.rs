@@ -38,14 +38,9 @@ impl query::groups::People for Api {
         &self,
         cx: query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Self::ModelPerson>> {
-        try_rows(
-            cx.args
-                .ids
-                .iter()
-                .map(|id| cx.loaders.people.load_ref(id.as_ref())),
-        )
-        .await
-        .map_err(Into::into)
+        try_rows(cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)))
+            .await
+            .map_err(Into::into)
     }
 }
 

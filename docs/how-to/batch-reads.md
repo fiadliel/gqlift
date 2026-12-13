@@ -106,7 +106,7 @@ temporary `String` allocations:
 use gqlift_loader::try_rows;
 
 let users = try_rows(
-    cx.args.ids.iter().map(|id| cx.loaders.users.load_ref(id.as_ref())),
+    cx.args.ids.iter().map(|id| cx.loaders.users.load_ref(id)),
 )
 .await?;
 ```

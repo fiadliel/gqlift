@@ -332,12 +332,12 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
         calls: &CALLS,
     };
     let resolver = Resolver::<TestSchema>::builder().build().unwrap();
-    let requests = AtomicUsize::new(0);
-    let router = gqlift_axum::router_with_context(api, resolver, move |_| {
-        let name = match requests.fetch_add(1, Ordering::Relaxed) {
-            0 => "Ada",
-            1 => "Grace",
-            _ => panic!("unexpected context creation"),
+    let router = gqlift_axum::router_with_context(api, resolver, |_, parts| {
+        assert_eq!(parts.extensions.get::<Metadata>().unwrap().0, "Ada");
+        let name = match parts.headers["x-user"].to_str().unwrap() {
+            "ada" => "Ada",
+            "grace" => "Grace",
+            _ => panic!("unexpected user"),
         };
         ResolverContext::new(Context { name }, ())
     })
@@ -352,9 +352,13 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
         .await
         .unwrap();
     assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
-    for expected in ["Ada: hello!", "Grace: hello!"] {
+    for (user, expected) in [("ada", "Ada: hello!"), ("grace", "Grace: hello!")] {
         let body = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;
-        let response = router.clone().oneshot(request(body)).await.unwrap();
+        let mut request = request(body);
+        request
+            .headers_mut()
+            .insert("x-user", user.parse().unwrap());
+        let response = router.clone().oneshot(request).await.unwrap();
         assert_eq!(json(response).await["data"]["value"], expected);
     }
 }

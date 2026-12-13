@@ -255,13 +255,7 @@ impl schema::objects::Query for Api {
         &'a self,
         cx: query::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
-        Ok(loading::try_rows(
-            cx.args
-                .ids
-                .iter()
-                .map(|id| cx.loaders.load_ref(id.as_ref())),
-        )
-        .await?)
+        Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
     }
 }
 
@@ -293,7 +287,7 @@ impl schema::objects::Mutation for Api {
         cx.loaders
             .source
             .update(cx.request.tenant, &input.id, name, status, note)?;
-        Ok(cx.loaders.reload_ref(input.id.as_ref()).await?)
+        Ok(cx.loaders.reload_ref(&input.id).await?)
     }
     async fn resolve_rename_person<'a>(
         &'a self,

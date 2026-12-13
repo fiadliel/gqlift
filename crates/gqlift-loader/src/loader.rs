@@ -1,7 +1,7 @@
 //! Public loader operations and cache epoch management.
 
 use std::{
-    borrow::Borrow,
+    borrow::{Borrow, Cow},
     collections::HashMap,
     future::poll_fn,
     hash::Hash,
@@ -13,6 +13,19 @@ use crate::{
     cache::{PendingKeys, State},
     request::Request,
 };
+
+/// Selects the borrowed lookup type `Q` for a loader with cache key `K`.
+///
+/// Ordinary keys use their own type. A borrowed `Cow` can also look up its
+/// contents directly, such as a `Cow<str>` ID in a `String` cache.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a lookup key for a loader keyed by `{K}`",
+    note = "for String keys, pass &str, &String, or &Cow<str>"
+)]
+pub trait KeyRef<K, Q: ?Sized>: Borrow<Q> {}
+
+impl<K: Borrow<Q>, Q: ?Sized> KeyRef<K, Q> for Q {}
+impl<Q: ToOwned + ?Sized> KeyRef<Q::Owned, Q> for Cow<'_, Q> {}
 
 /// A request-local memoizing loader. The application owns its source and lifetime.
 /// Invalid serving returns [`LoadError::Misuse`](crate::LoadError::Misuse) until [`Self::reset`] begins a new epoch.
@@ -81,10 +94,11 @@ impl<S: Source> Loader<S> {
     /// Unread queued keys are removed unless an older generation needs an outcome.
     ///
     /// The key may be a borrowed form of [`Source::Key`], such as `str` for `String`.
-    pub fn invalidate<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> bool
+    pub fn invalidate<Q: Eq + Hash + ?Sized>(&self, key: &(impl KeyRef<S::Key, Q> + ?Sized)) -> bool
     where
         S::Key: Borrow<Q>,
     {
+        let key: &Q = key.borrow();
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((key, entry)) = state.entries.remove_entry(key) {
             // remove_entry returns an owned key; explicit S::Key lookups below
@@ -138,7 +152,7 @@ impl<S: Source> Loader<S> {
         self.load_ref(&key).await
     }
 
-    /// Await an outcome using a borrowed key, such as `&str` for a `String` key.
+    /// Await an outcome using a borrowed key, such as `&str` or `&Cow<str>` for a `String` key.
     /// Keys are copied into owned form only when a new demand must be queued;
     /// cached outcomes and loads joining pending demands need no owned key copy.
     /// The borrowed key must remain available until the load future ends.
@@ -153,11 +167,15 @@ impl<S: Source> Loader<S> {
     ///
     /// # Errors
     /// Returns the same backend and lifecycle errors as [`Self::load`].
-    pub async fn load_ref<Q>(&self, key: &Q) -> LoadResult<Loaded<S::Value>, S::Error>
+    pub async fn load_ref<Q>(
+        &self,
+        key: &(impl KeyRef<S::Key, Q> + Sync + ?Sized),
+    ) -> LoadResult<Loaded<S::Value>, S::Error>
     where
         S::Key: Borrow<Q>,
         Q: Eq + Hash + ToOwned<Owned = S::Key> + Sync + ?Sized,
     {
+        let key: &Q = key.borrow();
         let mut request = Request::new(&self.state, key);
         poll_fn(|cx| request.poll_load(cx)).await
     }
@@ -173,11 +191,15 @@ impl<S: Source> Loader<S> {
     ///
     /// # Errors
     /// Returns the same backend and lifecycle errors as [`Self::load`].
-    pub async fn reload_ref<Q>(&self, key: &Q) -> LoadResult<Loaded<S::Value>, S::Error>
+    pub async fn reload_ref<Q>(
+        &self,
+        key: &(impl KeyRef<S::Key, Q> + Sync + ?Sized),
+    ) -> LoadResult<Loaded<S::Value>, S::Error>
     where
         S::Key: Borrow<Q>,
         Q: Eq + Hash + ToOwned<Owned = S::Key> + Sync + ?Sized,
     {
+        let key: &Q = key.borrow();
         self.invalidate(key);
         self.load_ref(key).await
     }

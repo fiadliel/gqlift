@@ -42,11 +42,11 @@ pub struct gqlift_loader::Loader<S: gqlift_loader::Source>
 pub gqlift_loader::Loader::source: S
 impl<S: gqlift_loader::Source> gqlift_loader::Loader<S>
 pub fn gqlift_loader::Loader<S>::has_pending(&self) -> bool
-pub fn gqlift_loader::Loader<S>::invalidate<Q: core::cmp::Eq + core::hash::Hash + ?core::marker::Sized>(&self, &Q) -> bool where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>
+pub fn gqlift_loader::Loader<S>::invalidate<Q: core::cmp::Eq + core::hash::Hash + ?core::marker::Sized>(&self, &impl gqlift_loader::KeyRef<<S as gqlift_loader::Source>::Key, Q> + ?core::marker::Sized) -> bool where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>
 pub async fn gqlift_loader::Loader<S>::load(&self, <S as gqlift_loader::Source>::Key) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error>
-pub async fn gqlift_loader::Loader<S>::load_ref<Q>(&self, &Q) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
+pub async fn gqlift_loader::Loader<S>::load_ref<Q>(&self, &impl gqlift_loader::KeyRef<<S as gqlift_loader::Source>::Key, Q> + core::marker::Sync + ?core::marker::Sized) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
 pub fn gqlift_loader::Loader<S>::new(S) -> Self
-pub async fn gqlift_loader::Loader<S>::reload_ref<Q>(&self, &Q) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
+pub async fn gqlift_loader::Loader<S>::reload_ref<Q>(&self, &impl gqlift_loader::KeyRef<<S as gqlift_loader::Source>::Key, Q> + core::marker::Sync + ?core::marker::Sized) -> gqlift_loader::LoadResult<gqlift_loader::Loaded<<S as gqlift_loader::Source>::Value>, <S as gqlift_loader::Source>::Error> where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>, Q: core::cmp::Eq + core::hash::Hash + alloc::borrow::ToOwned<Owned = <S as gqlift_loader::Source>::Key> + core::marker::Sync + ?core::marker::Sized
 pub fn gqlift_loader::Loader<S>::reset(&mut self)
 impl<S: gqlift_loader::Source + core::default::Default> core::default::Default for gqlift_loader::Loader<S>
 pub fn gqlift_loader::Loader<S>::default() -> Self
@@ -81,6 +81,9 @@ pub type gqlift_loader::Projected<V, T>::Target = T
 pub fn gqlift_loader::Projected<V, T>::deref(&self) -> &T
 impl<V, T: core::fmt::Debug + ?core::marker::Sized> core::fmt::Debug for gqlift_loader::Projected<V, T>
 pub fn gqlift_loader::Projected<V, T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift_loader::KeyRef<K, Q: ?core::marker::Sized>: core::borrow::Borrow<Q>
+impl<K: core::borrow::Borrow<Q>, Q: ?core::marker::Sized> gqlift_loader::KeyRef<K, Q> for Q
+impl<Q: alloc::borrow::ToOwned + ?core::marker::Sized> gqlift_loader::KeyRef<<Q as alloc::borrow::ToOwned>::Owned, Q> for alloc::borrow::Cow<'_, Q>
 pub trait gqlift_loader::Serve<C: core::marker::Sync>: core::marker::Sync
 pub fn gqlift_loader::Serve::map_context<Request: core::marker::Sync>(self, fn(&Request) -> &C) -> gqlift_loader::MapContext<Self, Request, C> where Self: core::marker::Sized
 pub fn gqlift_loader::Serve::serve(&self, &C, &gqlift_loader::Progress) -> impl core::future::future::Future<Output = ()> + core::marker::Send

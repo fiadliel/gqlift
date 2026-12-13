@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `router_with_context` now passes request parts to the context factory. Use
+  `|api, _| api.context()` if the factory needs only the API.
+- String loaders accept `&Cow<str>` directly in `load_ref`, `reload_ref`, and
+  `invalidate`, including IDs from generated argument lists.
+
 - Build-time REST endpoints accept `.on_null(Response::empty(404))` for nullable
   root projections. Generated endpoints use the same policy as `.with_on_null(...)`.
 

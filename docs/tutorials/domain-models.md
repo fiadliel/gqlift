@@ -200,7 +200,7 @@ impl Api {
 Delete `examples/cli.rs` and `examples/static.rs`. They query the greeting field,
 which you replaced with `people` in this lesson.
 
-Replace `src/main.rs` with this server. Pass `Api::context` to
+Replace `src/main.rs` with this server. Call `Api::context` from
 `router_with_context` so the router creates a context for each request.
 The API and store stay shared, and GET, HEAD, and POST still work at `/graphql`.
 
@@ -219,7 +219,7 @@ fn app() -> Result<axum::Router, Whatever> {
         .error_disclosure(ErrorDisclosure::Detailed)
         .build()
         .whatever_context("Could not initialize the GraphQL resolver")?;
-    Ok(gqlift_axum::router_with_context(api, resolver, Api::context))
+    Ok(gqlift_axum::router_with_context(api, resolver, |api, _| api.context()))
 }
 
 #[snafu::report]

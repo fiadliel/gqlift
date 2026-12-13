@@ -131,6 +131,38 @@ fn borrowed_string_keys_share_owned_demands_and_cached_outcomes() {
 }
 
 #[test]
+fn cow_ids_share_string_lookups_and_cache_invalidation() {
+    use std::borrow::Cow;
+
+    let loader = string_loader(true);
+    let ids = [Cow::Borrowed("ok"), Cow::Owned("ok".to_owned())];
+    let (single, list) = drive(
+        async {
+            futures_util::join!(
+                loader.load_ref("ok"),
+                try_rows(ids.iter().map(|id| loader.load_ref(id)))
+            )
+        },
+        &loader,
+        &7,
+    )
+    .now_or_never()
+    .unwrap();
+    let single = single.unwrap();
+    for row in list.unwrap() {
+        assert!(std::ptr::eq(&*single, &*row));
+    }
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+    let fresh = drive(loader.reload_ref(&ids[1]), &loader, &7)
+        .now_or_never()
+        .unwrap()
+        .unwrap();
+    assert_eq!(*fresh, 9);
+    assert!(loader.invalidate(&ids[0]));
+    assert!(!loader.invalidate("ok"));
+}
+
+#[test]
 fn reload_ref_refreshes_cached_values_and_errors() {
     fn assert_send(_: &impl Send) {}
 

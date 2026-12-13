@@ -30,7 +30,8 @@ It requires `Request = ()` and `Loaders = ()`. Layers such as
 
 Use `gqlift_axum::router_with_context(api, resolver, Api::context)` to create
 [fresh loaders from shared state](../../docs/tutorials/domain-models.md#4-update-the-execution-entry-points)
-for each request. When setup needs HTTP headers or async work, use an ordinary
+for each request. The factory receives `&Api` and `&http::request::Parts` for
+access to headers and extensions. When setup can fail or needs async work, use an ordinary
 Axum handler with `GraphqlRequest` last. Create the context there, then call
 `GraphqlRequest::execute`. See the
 [Axum reference](../../docs/reference/axum.md#request-resources).

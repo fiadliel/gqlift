@@ -87,22 +87,22 @@ where
     A: Send + Sync + 'static,
     R: Executable<A, Request = (), Loaders = ()>,
 {
-    router_with_context(api, resolver, |_| ResolverContext::empty())
+    router_with_context(api, resolver, |_, _| ResolverContext::empty())
 }
 
 /// Serve GET, HEAD, and POST at `/graphql` with a fresh context per request.
 ///
 /// The router shares the API, resolver, and factory. After extracting a
-/// [`GraphqlRequest`], it calls `context(&api)` once before the execution
-/// timeout starts. Pass a method such as `Api::context` to build loaders
-/// from shared application state. Route layers apply as for [`router`].
+/// [`GraphqlRequest`], it calls `context(&api, request.parts())` once before
+/// the execution timeout starts. Read headers or middleware extensions from
+/// the parts and return an owned context. Route layers apply as for [`router`].
 ///
-/// For headers, authentication extractors, or asynchronous setup, use
+/// For fallible setup, authentication extractors, or asynchronous work, use
 /// [`GraphqlRequest::execute`] in a custom handler.
 pub fn router_with_context<A, R>(
     api: A,
     resolver: Resolver<R>,
-    context: impl Fn(&A) -> ResolverContext<R::Request, R::Loaders> + Send + Sync + 'static,
+    context: impl Fn(&A, &Parts) -> ResolverContext<R::Request, R::Loaders> + Send + Sync + 'static,
 ) -> axum::Router
 where
     A: Send + Sync + 'static,
@@ -115,7 +115,7 @@ where
         let state = Arc::clone(&state);
         async move {
             let (api, resolver, context) = &*state;
-            let context = context(api);
+            let context = context(api, request.parts());
             request.execute(resolver, api, &context).await
         }
     };

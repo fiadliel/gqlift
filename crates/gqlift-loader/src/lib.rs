@@ -19,7 +19,7 @@ pub use source::__serve_fields;
 pub use driver::{DriverId, Progress, drive, drive_with};
 pub use error::{LoadError, LoadResult};
 pub use handles::{Loaded, Projected};
-pub use loader::Loader;
+pub use loader::{KeyRef, Loader};
 pub use rows::{rows, rows_unpin, try_rows};
 pub use source::{MapContext, MappedLoader, Serve, Source, SourceRows};
 

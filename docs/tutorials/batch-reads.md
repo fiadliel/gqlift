@@ -117,7 +117,7 @@ impl schema::objects::Query for Api {
         cx: schema::objects::query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
-            cx.args.ids.iter().map(|id| cx.loaders.load_ref(id.as_ref())),
+            cx.args.ids.iter().map(|id| cx.loaders.load_ref(id)),
         ).await?)
     }
 }

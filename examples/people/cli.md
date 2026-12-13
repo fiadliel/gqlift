@@ -213,7 +213,7 @@ tests, construct arguments with `person::args::Name::new(...)`.
 Generated argument fields show their borrowing types in rustdoc. A scalar text
 argument such as the defaulted `prefix` uses `Option<&str>`: omission receives
 the default and explicit null becomes `None`. The list argument `ids` is a slice
-of `Cow<str>` items. `load_ref(id.as_ref())` looks up each borrowed ID and only
+of `Cow<str>` items. `load_ref(id)` looks up each borrowed ID and only
 creates an owned string key when needed by the loader.
 
 The CLI uses the one-call request path:
