@@ -2,12 +2,13 @@
 
 use std::{
     future::{Future, poll_fn},
+    mem::DropGuard,
     pin::pin,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     task::{Poll, Waker},
 };
 
-use futures_util::lock::Mutex as WakerSlot;
+use futures_util::lock::{Mutex as WakerSlot, MutexGuard};
 
 use crate::Serve;
 
@@ -20,6 +21,8 @@ pub struct DriverId(usize);
 pub struct Progress {
     pub(crate) id: DriverId,
     revision: AtomicUsize,
+    // Keep the cached clone between polls, but expose it only during a poll.
+    polling: AtomicBool,
     // Access is confined to serialized driver polls. try_lock avoids the
     // per-instance OS mutex allocation on platforms with boxed mutexes.
     pub(crate) waker: WakerSlot<Option<Waker>>,
@@ -31,6 +34,7 @@ impl Default for Progress {
         Self {
             id: DriverId(NEXT_DRIVER.fetch_add(1, Ordering::Relaxed)),
             revision: AtomicUsize::new(0),
+            polling: AtomicBool::new(false),
             waker: WakerSlot::new(None),
         }
     }
@@ -49,8 +53,15 @@ impl Progress {
     /// implementations can compare a consumer's waker against this waker via
     /// [`Waker::will_wake`] to avoid per-key waker storage on the driver task.
     pub fn with_waker<R>(&self, f: impl FnOnce(&Waker) -> R) -> Option<R> {
-        let current = self.waker.try_lock()?;
+        let current = self.active_waker()?;
         current.as_ref().map(f)
+    }
+
+    pub(crate) fn active_waker(&self) -> Option<MutexGuard<'_, Option<Waker>>> {
+        if !self.polling.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.waker.try_lock()
     }
 
     fn revision(&self) -> usize {
@@ -68,13 +79,18 @@ impl Progress {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn set_waker(&self, waker: &Waker) {
+    #[must_use = "keep the guard alive for the duration of the driver poll"]
+    pub(crate) fn enter_poll<'a>(&'a self, waker: &Waker) -> impl Drop + use<'a> {
         let mut current = self.waker.try_lock().expect("driver polls are exclusive");
         if !current.as_ref().is_some_and(|old| old.will_wake(waker)) {
             let previous = current.replace(waker.clone());
             drop(current);
             drop(previous);
         }
+        self.polling.store(true, Ordering::Relaxed);
+        DropGuard::new(&self.polling, |polling| {
+            polling.store(false, Ordering::Relaxed);
+        })
     }
 }
 
@@ -112,7 +128,7 @@ pub async fn drive_with<C: Sync, L: Serve<C>, F: Future>(
     let mut sources = pin!(loaders.serve(context, &progress));
     let mut started = false;
     poll_fn(|cx| {
-        progress.set_waker(cx.waker());
+        let _poll = progress.enter_poll(cx.waker());
         let mut poll_sources = |cx: &mut std::task::Context<'_>| {
             assert!(
                 sources.as_mut().poll(cx).is_pending(),

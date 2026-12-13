@@ -31,7 +31,7 @@ impl<S: Source> Loader<S> {
     ) -> bool {
         // Driver polls are serialized, so this lock is uncontended. Failure to
         // acquire it also signals invalid serving rather than ordinary contention.
-        let current = progress.waker.try_lock();
+        let current = progress.active_waker();
         let waker = current.as_ref().and_then(|current| current.as_ref());
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.failure.is_some() {

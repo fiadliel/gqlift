@@ -2069,6 +2069,62 @@ impl Wake for DropCheckingWake {
 }
 
 #[test]
+fn serving_teardown_cannot_observe_a_previous_poll_waker() {
+    struct Observer(AtomicBool);
+    impl Serve<()> for Observer {
+        async fn serve(&self, (): &(), progress: &Progress) {
+            let _guard = std::mem::DropGuard::new(progress, |progress| {
+                self.0
+                    .store(progress.with_waker(|_| ()).is_none(), Ordering::Relaxed);
+            });
+            poll_fn(|cx| {
+                assert_eq!(
+                    progress.with_waker(|waker| waker.will_wake(cx.waker())),
+                    Some(true)
+                );
+                Poll::<()>::Pending
+            })
+            .await;
+        }
+    }
+
+    enum Exit {
+        Cancel,
+        Complete,
+        Panic,
+    }
+    for outcome in [Exit::Cancel, Exit::Complete, Exit::Panic] {
+        let observer = Observer(AtomicBool::new(false));
+        let mut first = true;
+        let operation = poll_fn(|_| {
+            if std::mem::take(&mut first) {
+                return Poll::Pending;
+            }
+            match outcome {
+                Exit::Cancel => Poll::Pending,
+                Exit::Complete => Poll::Ready(()),
+                Exit::Panic => panic!("operation failed"),
+            }
+        });
+        let mut driver = Box::pin(drive(operation, &observer, &()));
+        let first_waker = Waker::from(Arc::new(WakeCount::default()));
+        let mut cx = Context::from_waker(&first_waker);
+        assert!(driver.as_mut().poll(&mut cx).is_pending());
+        let waker = Waker::from(Arc::new(WakeCount::default()));
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            driver.as_mut().poll(&mut Context::from_waker(&waker))
+        }));
+        match outcome {
+            Exit::Cancel => assert!(result.unwrap().is_pending()),
+            Exit::Complete => assert!(result.unwrap().is_ready()),
+            Exit::Panic => assert!(result.is_err()),
+        }
+        drop(driver);
+        assert!(observer.0.load(Ordering::Relaxed));
+    }
+}
+
+#[test]
 fn driver_wakers_drop_after_unlocking_on_replacement_and_teardown() {
     let loader = drop_checking_loader(false);
     let progress = Arc::new(Progress::default());
@@ -2079,24 +2135,29 @@ fn driver_wakers_drop_after_unlocking_on_replacement_and_teardown() {
         }))
     };
     let waker = make_waker();
-    progress.set_waker(&waker);
+    drop(progress.enter_poll(&waker));
     drop(waker);
-    progress.set_waker(Waker::noop());
+    assert_unlocked_drops(&loader, 0);
+    assert!(progress.with_waker(|_| ()).is_none());
+    drop(progress.enter_poll(Waker::noop()));
     assert_unlocked_drops(&loader, 1);
 
     let waker = make_waker();
-    progress.set_waker(&waker);
+    let poll = progress.enter_poll(&waker);
     assert!(loader.bind(&progress, &waker, true));
+    drop(poll);
     drop(waker);
 
-    progress.set_waker(Waker::noop());
+    let poll = progress.enter_poll(Waker::noop());
     assert_unlocked_drops(&loader, 1);
     assert!(loader.bind(&progress, Waker::noop(), false));
+    drop(poll);
     assert_unlocked_drops(&loader, 2);
 
     let waker = make_waker();
-    progress.set_waker(&waker);
+    let poll = progress.enter_poll(&waker);
     assert!(loader.bind(&progress, &waker, false));
+    drop(poll);
     drop(waker);
     let id = progress.id;
     drop(progress);
@@ -2141,7 +2202,7 @@ fn consumer_wakers_drop_after_unlocking_on_cancellation_and_repoll() {
 fn serving_wakers_drop_after_unlocking_on_replacement_notification_and_teardown() {
     let loader = drop_checking_loader(false);
     let progress = Arc::new(Progress::default());
-    progress.set_waker(Waker::noop());
+    let _poll = progress.enter_poll(Waker::noop());
     let make_waker = || {
         Waker::from(Arc::new(DropCheckingWake {
             _probe: DropProbe(Arc::downgrade(&loader)),
