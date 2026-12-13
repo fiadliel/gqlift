@@ -152,7 +152,7 @@ where
         let driver = driver
             .as_mut()
             .expect("an active driver owns pending loads");
-        let foreign = !cx.waker().will_wake(&driver.waker);
+        let foreign = !active_driver.shares_poll(cx.waker());
         let previous =
             entry.register_waiter(&mut self.waiter, foreign.then(|| cx.waker()), last_waiter);
         if foreign {

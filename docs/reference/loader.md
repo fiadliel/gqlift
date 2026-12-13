@@ -100,10 +100,11 @@ sets, prefer a named struct so callers can access loaders by name.
 
 Use one active driver per loader set. Before any driver has bound, an uncached
 load returns `Misuse`. After a driver ends, an uncached load returns `Cancelled`
-unless another driver is active. Load futures with their own wakers, including
-those in spawned tasks awaited by the operation, register notifications with
-the owning driver. Repolling with a different waker updates that registration;
-dropping a consumer releases it. Tasks must not outlive the operation while
+unless another driver is active. Loads polled directly by the operation with
+its current waker share the driver's wakeup. Separately polled loads register
+their own notifications, even if they use the same waker as the driver.
+Repolling updates that registration. Dropping a consumer releases it.
+Tasks must not outlive the operation while
 expecting its driver to fetch more data.
 
 Each load future binds to the driver active when it first waits. If that driver
@@ -306,9 +307,9 @@ combinators, and compose them alongside `Loader<S>` inside `loaders!`.
 - `Progress::driver_id()` returns the active driver's opaque `DriverId` so your
   loader can bind pending requests to one driver and detect concurrent drivers.
 - `Progress::with_waker(|waker| ...)` borrows the active driver's task waker
-  during a driver poll (returning `None` outside a driver poll). Compare
-  `cx.waker()` against it with `Waker::will_wake` to share the driver's poll
-  loop without storing per-key wakers on the common path.
+  during a driver poll (returning `None` outside a driver poll). A driver can
+  move between tasks. Keep separate consumers registered even when their
+  wakers match a previously observed driver waker.
 
 When implementing a custom serving combinator instead of delegating to existing
 `Serve` implementations, initially poll each child's serving future to bind it

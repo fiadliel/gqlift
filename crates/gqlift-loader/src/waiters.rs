@@ -15,7 +15,7 @@ pub(crate) struct WakerKey {
 }
 
 impl WakerKey {
-    fn new(waker: &Waker) -> Self {
+    pub(crate) fn new(waker: &Waker) -> Self {
         // These are the same identities compared by Waker::will_wake. Store
         // addresses without dereferencing them or retaining non-Send pointers.
         Self {

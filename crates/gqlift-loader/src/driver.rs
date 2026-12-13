@@ -1,6 +1,7 @@
 //! Operation-owned driving and publication progress.
 
 use std::{
+    cell::Cell,
     future::{Future, poll_fn},
     mem::DropGuard,
     pin::pin,
@@ -10,11 +11,34 @@ use std::{
 
 use futures_util::lock::{Mutex as WakerSlot, MutexGuard};
 
-use crate::Serve;
+use crate::{Serve, waiters::WakerKey};
 
 /// Opaque identity of one active [`drive`] or [`drive_with`] operation driver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DriverId(usize);
+
+thread_local! {
+    // A cached driver waker can be stale when a serving child is idle.
+    // Only loads polled by this operation with its current waker share its wakeup.
+    static ACTIVE_OPERATION: Cell<Option<(DriverId, WakerKey)>> = const { Cell::new(None) };
+}
+
+impl DriverId {
+    fn poll_operation<F: Future>(
+        self,
+        operation: std::pin::Pin<&mut F>,
+        cx: &mut std::task::Context<'_>,
+    ) -> Poll<F::Output> {
+        let previous = ACTIVE_OPERATION.replace(Some((self, WakerKey::new(cx.waker()))));
+        // Restore the outer operation on nested drives, including unwinding.
+        let _restore = DropGuard::new(previous, |previous| ACTIVE_OPERATION.set(previous));
+        operation.poll(cx)
+    }
+
+    pub(crate) fn shares_poll(self, waker: &Waker) -> bool {
+        ACTIVE_OPERATION.get() == Some((self, WakerKey::new(waker)))
+    }
+}
 
 /// The driver's identity, task waker, and publication revision. Ordinary loads
 /// share this task's polling; load futures with other wakers register notifications.
@@ -49,9 +73,8 @@ impl Progress {
 
     /// Borrow the active driver's current task waker during a driver poll.
     ///
-    /// Returns `None` if called outside an active driver poll. Custom [`Serve`]
-    /// implementations can compare a consumer's waker against this waker via
-    /// [`Waker::will_wake`] to avoid per-key waker storage on the driver task.
+    /// Returns `None` if called outside an active driver poll. Matching wakers
+    /// alone do not guarantee that the driver will repoll a separate consumer.
     pub fn with_waker<R>(&self, f: impl FnOnce(&Waker) -> R) -> Option<R> {
         let current = self.active_waker()?;
         current.as_ref().map(f)
@@ -146,7 +169,7 @@ pub async fn drive_with<C: Sync, L: Serve<C>, F: Future>(
             started = true;
         }
         for _ in 0..32 {
-            if let Poll::Ready(output) = operation.as_mut().poll(cx) {
+            if let Poll::Ready(output) = progress.id.poll_operation(operation.as_mut(), cx) {
                 return Poll::Ready(output);
             }
             let before = progress.revision();

@@ -1509,37 +1509,123 @@ fn hot_key_waiters_survive_repolling_and_bulk_cancellation() {
 }
 
 #[test]
+fn separate_consumers_are_woken_across_driver_migration() {
+    for nested in [false, true] {
+        for cancel in [false, true] {
+            for before_move in [false, true] {
+                let loaders = [loader(!cancel)];
+                let serving = UnorderedLoaders(&loaders);
+                let operation = std::future::pending::<()>();
+                let mut driver: std::pin::Pin<Box<dyn Future<Output = ()> + '_>> = if nested {
+                    Box::pin(drive(operation, &serving, &7))
+                } else {
+                    Box::pin(drive(operation, &loaders[0], &7))
+                };
+                let original = Arc::new(WakeCount::default());
+                let first = Waker::from(original.clone());
+                let second = Waker::from(Arc::new(WakeCount::default()));
+                let mut first_cx = Context::from_waker(&first);
+                let mut second_cx = Context::from_waker(&second);
+                assert!(driver.as_mut().poll(&mut first_cx).is_pending());
+                if !before_move {
+                    assert!(driver.as_mut().poll(&mut second_cx).is_pending());
+                }
+
+                // Join an existing demand so waking the serving child cannot
+                // mask a missing consumer notification.
+                let mut other = Box::pin(loaders[0].load(1));
+                let independent = Waker::from(Arc::new(NoopWake));
+                assert!(
+                    other
+                        .as_mut()
+                        .poll(&mut Context::from_waker(&independent))
+                        .is_pending()
+                );
+                let mut consumer = Box::pin(loaders[0].load(1));
+                assert!(consumer.as_mut().poll(&mut first_cx).is_pending());
+                original.0.store(0, Ordering::Relaxed);
+
+                assert!(driver.as_mut().poll(&mut second_cx).is_pending());
+                if cancel {
+                    drop(driver);
+                }
+                assert!(
+                    original.0.load(Ordering::Relaxed) > 0,
+                    "nested={nested}, cancel={cancel}, before_move={before_move}"
+                );
+                let result = consumer.now_or_never().unwrap();
+                if cancel {
+                    assert_cancelled(result);
+                } else {
+                    assert_eq!(*result.unwrap(), 7);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_driver_restores_the_outer_operation_poll() {
+    for unwind in [false, true] {
+        let loader = loader(false);
+        let operation = async {
+            let mut consumer = pin!(loader.load(1));
+            let nested = poll_fn(|cx| {
+                // Both operations use the same task waker. Only the outer
+                // operation is driving this loader.
+                assert!(consumer.as_mut().poll(cx).is_pending());
+                assert_eq!(loader.state.lock().unwrap().entries[&1].waiters.len(), 1);
+                assert!(!unwind, "nested operation failed");
+                Poll::Ready(())
+            });
+            let result = AssertUnwindSafe(drive(nested, &(), &()))
+                .catch_unwind()
+                .await;
+            assert_eq!(result.is_err(), unwind);
+            consumer.await
+        };
+        let mut driver = pin!(drive(operation, &loader, &7));
+        let waker = Waker::from(Arc::new(NoopWake));
+        let mut cx = Context::from_waker(&waker);
+        assert!(driver.as_mut().poll(&mut cx).is_pending());
+        assert!(loader.state.lock().unwrap().entries[&1].waiters.is_empty());
+        loader.source.ready.store(true, Ordering::Relaxed);
+        assert_eq!(*driver.now_or_never().unwrap().unwrap(), 7);
+    }
+}
+
+#[test]
 fn repolling_updates_the_consumer_waker_and_can_return_to_the_driver_waker() {
     for return_to_driver in [false, true] {
         let loader = loader(false);
-        let mut owner = Box::pin(drive(loader.load(1), &loader, &7));
+        let first = Arc::new(WakeCount::default());
+        let second = Arc::new(WakeCount::default());
+        let mut consumer = Box::pin(loader.load(1));
+        let operation = async {
+            for task in [&first, &second] {
+                let waker = Waker::from(Arc::clone(task));
+                assert!(
+                    consumer
+                        .as_mut()
+                        .poll(&mut Context::from_waker(&waker))
+                        .is_pending()
+                );
+            }
+            if return_to_driver {
+                poll_fn(|cx| {
+                    assert!(consumer.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+                assert!(loader.state.lock().unwrap().entries[&1].waiters.is_empty());
+            }
+            loader.load(1).await
+        };
+        let mut owner = Box::pin(drive(operation, &loader, &7));
         let waker = Waker::from(Arc::new(NoopWake));
         let mut cx = Context::from_waker(&waker);
         assert!(owner.as_mut().poll(&mut cx).is_pending());
-        let first = Arc::new(WakeCount::default());
-        let first_waker = Waker::from(Arc::clone(&first));
-        let second = Arc::new(WakeCount::default());
-        let second_waker = Waker::from(Arc::clone(&second));
-        let mut consumer = Box::pin(loader.load(1));
-        assert!(
-            consumer
-                .as_mut()
-                .poll(&mut Context::from_waker(&first_waker))
-                .is_pending()
-        );
-        assert!(
-            consumer
-                .as_mut()
-                .poll(&mut Context::from_waker(&second_waker))
-                .is_pending()
-        );
-        drop(first_waker);
         assert_eq!(Arc::strong_count(&first), 1);
-        if return_to_driver {
-            assert!(consumer.as_mut().poll(&mut cx).is_pending());
-            assert!(loader.state.lock().unwrap().entries[&1].waiters.is_empty());
-        }
-        drop(second_waker);
 
         loader.source.ready.store(true, Ordering::Relaxed);
         assert_eq!(*owner.now_or_never().unwrap().unwrap(), 7);
