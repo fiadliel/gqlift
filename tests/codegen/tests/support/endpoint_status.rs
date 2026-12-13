@@ -783,6 +783,55 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
 }
 
 #[test]
+fn conditional_get_owns_etag_even_when_the_projection_is_null() {
+    let endpoint = super::schema::operations::null::endpoints::missing().unwrap();
+    let context = super::ResolverContext::new(super::AtomicUsize::new(0), ());
+    let null = super::block_on(endpoint.run(&super::Api, &context).call()).unwrap();
+    let mut request = axum::http::HeaderMap::new();
+    request.insert("if-none-match", "*".parse().unwrap());
+    let missing = endpoint
+        .respond(null.clone())
+        .request_headers(&request)
+        .call()
+        .unwrap();
+    assert_eq!(missing.status(), 404);
+    assert!(!missing.headers().contains_key("etag"));
+
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("etag", "\"custom\"".parse().unwrap());
+    assert!(
+        endpoint
+            .respond(null.clone())
+            .headers(headers.clone())
+            .call()
+            .is_err()
+    );
+    let required =
+        Response::empty(404).header("eTaG", json!({"required":true,"schema":{"type":"string"}}));
+    let plain = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
+        .unwrap()
+        .with_method(Method::Get)
+        .unwrap()
+        .project("missing")
+        .unwrap()
+        .with_on_null(required.clone())
+        .unwrap();
+    let response = plain.respond(null).headers(headers).call().unwrap();
+    assert_eq!(response.headers()["etag"], "\"custom\"");
+    for invalid in [
+        plain.with_conditional_get(),
+        endpoint.with_on_null(required).unwrap(),
+    ] {
+        assert_matches!(
+            invalid.validate_http(),
+            Err(Error::Contract {
+                source: ContractError::OnNullEtagConflict
+            })
+        );
+    }
+}
+
+#[test]
 fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_schema() {
     // Error-free null projection triggers on_null (404 empty, no ETag even with conditional GET).
     let endpoint = super::schema::operations::null::endpoints::missing().unwrap();

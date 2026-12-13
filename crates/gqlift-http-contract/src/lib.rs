@@ -303,6 +303,8 @@ pub enum Error {
     NotModifiedRequiresGet,
     /// A manual 304 response has no corresponding 200 response.
     NotModifiedRequiresOk,
+    /// Conditional GET owns ETag and omits it on the empty null outcome.
+    OnNullEtagConflict,
     /// Conditional GET requires one JSON 200 response on GET and owns `If-None-Match`.
     ConditionalGetPolicy,
     /// Registration attempted to override a declared method.
@@ -427,6 +429,7 @@ impl Error {
             | Self::BodylessResponseExamples { .. } => "endpoint_response",
             Self::NotModifiedRequiresGet
             | Self::NotModifiedRequiresOk
+            | Self::OnNullEtagConflict
             | Self::ConditionalGetPolicy => "endpoint_response_policy",
             Self::MethodConflict { .. } => "endpoint_method_conflict",
             Self::MethodOperation { .. } => "endpoint_method",
@@ -475,6 +478,9 @@ impl fmt::Display for ErrorDetail<'_> {
             Error::NotModifiedRequiresOk => {
                 f.write_str("a manually declared 304 response requires a 200 response alternative")
             }
+            Error::OnNullEtagConflict => f.write_str(
+                "on_null cannot require ETag when conditional GET is enabled",
+            ),
             Error::ConditionalGetPolicy => f.write_str(
                 "conditional GET requires one JSON 200 response on a declared GET endpoint and owns If-None-Match",
             ),
@@ -840,13 +846,22 @@ impl Response {
     ///
     /// # Errors
     /// Rejects non-empty bodies, incompatible statuses, bodyless examples, or invalid headers.
-    pub fn validate_on_null(&self) -> Result<(), Error> {
+    /// Conditional GET owns `ETag` and cannot supply it on this outcome.
+    pub fn validate_on_null(&self, conditional_get: bool) -> Result<(), Error> {
         if self.body != ResponseBody::Empty {
             return Err(Error::OnNullRequiresEmptyBody {
                 status: self.status,
             });
         }
-        self.validate_branch()
+        self.validate_branch()?;
+        if conditional_get
+            && self.headers.iter().any(|(name, definition)| {
+                name.eq_ignore_ascii_case("etag") && definition["required"] == true
+            })
+        {
+            return Err(Error::OnNullEtagConflict);
+        }
+        Ok(())
     }
 }
 

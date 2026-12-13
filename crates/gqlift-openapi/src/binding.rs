@@ -230,7 +230,8 @@ impl<O: OperationType> Endpoint<O> {
     /// Rejects non-empty bodies, invalid statuses, or invalid response headers. Full
     /// nullable-projection and status-uniqueness checks run in [`Self::validate_http`].
     pub fn with_on_null(mut self, response: crate::Response) -> Result<Self, Error> {
-        response.validate_on_null()?;
+        // Check the completed conditional GET policy in validate_http, in either builder order.
+        response.validate_on_null(false)?;
         self.on_null = Some(response);
         Ok(self)
     }
@@ -279,7 +280,7 @@ impl<O: OperationType> Endpoint<O> {
             self.validate_method(method)?;
         }
         if let Some(on_null) = &self.on_null {
-            on_null.validate_on_null()?;
+            on_null.validate_on_null(self.conditional_get)?;
             let Some(projection) = &self.projection else {
                 return Err(Error::OnNullRequiresNullableProjection);
             };

@@ -231,6 +231,18 @@ fn on_null_validates_projection_and_response_before_generation() {
         );
     }
     check(Some("books"), Response::empty(204)).unwrap();
+    let mut conditional = endpoint("/books", vec![]);
+    conditional.method = Method::Get;
+    conditional.conditional_get = true;
+    conditional.projection = Some("result".into());
+    for required in [false, true] {
+        conditional.on_null = Some(Response::empty(404).header(
+            "eTaG",
+            serde_json::json!({"required":required, "schema":{"type":"string"}}),
+        ));
+        let result = validate(&schema, &document, std::slice::from_ref(&conditional));
+        assert_eq!(result.is_err(), required);
+    }
     for response in [
         Response::json(404),
         Response::empty(200),

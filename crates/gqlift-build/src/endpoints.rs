@@ -187,7 +187,9 @@ pub(crate) fn validate(
         gqlift_http_contract::vary_fields(endpoint.vary.iter().map(String::as_str))
             .map_err(contract)?;
         if let Some(response) = &endpoint.on_null {
-            response.validate_on_null().map_err(contract)?;
+            response
+                .validate_on_null(endpoint.conditional_get)
+                .map_err(contract)?;
             if endpoint
                 .responses
                 .iter()

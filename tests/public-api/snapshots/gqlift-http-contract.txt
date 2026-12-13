@@ -86,6 +86,7 @@ pub gqlift_http_contract::Error::MethodOperation::kind: gqlift_http_contract::Op
 pub gqlift_http_contract::Error::MethodOperation::method: gqlift_http_contract::Method
 pub gqlift_http_contract::Error::NotModifiedRequiresGet
 pub gqlift_http_contract::Error::NotModifiedRequiresOk
+pub gqlift_http_contract::Error::OnNullEtagConflict
 pub gqlift_http_contract::Error::OnNullRequiresEmptyBody
 pub gqlift_http_contract::Error::OnNullRequiresEmptyBody::status: u16
 pub gqlift_http_contract::Error::PathPlaceholderMismatch
@@ -240,7 +241,7 @@ pub fn gqlift_http_contract::Response::location_fields(&self) -> core::result::R
 pub fn gqlift_http_contract::Response::stream(gqlift_http_contract::StreamFormat) -> Self
 pub fn gqlift_http_contract::Response::validate(&self) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::Response::validate_branch(&self) -> core::result::Result<(), gqlift_http_contract::Error>
-pub fn gqlift_http_contract::Response::validate_on_null(&self) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::Response::validate_on_null(&self, bool) -> core::result::Result<(), gqlift_http_contract::Error>
 impl core::clone::Clone for gqlift_http_contract::Response
 pub fn gqlift_http_contract::Response::clone(&self) -> Self
 impl core::fmt::Debug for gqlift_http_contract::Response

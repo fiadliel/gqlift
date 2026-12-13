@@ -126,6 +126,11 @@ impl<O: OperationType> Endpoint<O> {
         };
         let mut headers = headers;
         let mut status = status;
+        if self.conditional_get && headers.contains_key(header::ETAG) {
+            return Err(Error::message(
+                "ETag is owned by the conditional GET policy".into(),
+            ));
+        }
         if output.is_null
             && let Some(on_null) = &self.on_null
         {
@@ -145,11 +150,6 @@ impl<O: OperationType> Endpoint<O> {
             });
         }
         if self.conditional_get {
-            if headers.contains_key(header::ETAG) {
-                return Err(Error::message(
-                    "ETag is owned by the conditional GET policy".into(),
-                ));
-            }
             if status.is_some() {
                 return Err(Error::message(
                     "Conditional GET selects its HTTP status automatically".into(),

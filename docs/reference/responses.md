@@ -144,7 +144,8 @@ the operation still reject fixed-endpoint success, including outside a projectio
 
 The endpoint transport owns `Content-Type`, `Content-Length`, `Transfer-Encoding`,
 and `Cache-Control`; application `.headers(...)` cannot override them. Conditional
-GET owns ETag, and a Location template owns its generated header. Application
+GET owns ETag even for `on_null` responses. These omit ETag, so their declarations
+cannot require it. A Location template owns its generated header. Application
 `Vary` values merge with schema and endpoint dependencies. OpenAPI response
 descriptions, examples, and additional error metadata document outcomes; they
 do not independently change the runtime response.
