@@ -587,8 +587,10 @@ async fn response_alternatives_select_status_and_headers_after_execution() {
 #[tokio::test]
 async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
     use gqlift_openapi::Method;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::{TcpListener, TcpStream};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+    };
 
     async fn handler(request: EndpointRequest) -> Result<EndpointResponse, EndpointError> {
         let path = request.parts().uri.path();
@@ -1336,6 +1338,44 @@ async fn route_options_apply_fresh_limits_and_cancel_on_timeout() {
     assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
     assert_eq!(api.dropped.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn endpoint_error_chain_keeps_each_layer_and_reports_the_cause_once() {
+    use std::error::Error;
+
+    use gqlift::contract::ProjectionError;
+
+    let json = serde_json::from_str::<Value>("{").unwrap_err();
+    let detail = json.to_string();
+    let error = EndpointError::from(EndpointErrorKind::Execution(ExecutionError::Projection {
+        source: ProjectionError::Encoding { source: json },
+    }));
+    let kind = error.source().unwrap();
+    let execution = kind.source().unwrap();
+    let projection = execution.source().unwrap();
+    let cause = projection.source().unwrap();
+    assert!(kind.is::<EndpointErrorKind>());
+    assert!(execution.is::<ExecutionError>());
+    assert!(projection.is::<ProjectionError>());
+    assert!(cause.is::<serde_json::Error>());
+    assert!(cause.source().is_none());
+    assert_eq!(
+        [
+            error.to_string(),
+            kind.to_string(),
+            execution.to_string(),
+            projection.to_string(),
+            cause.to_string()
+        ],
+        [
+            "HTTP 500 Internal Server Error",
+            "Could not produce the endpoint response",
+            "Endpoint projection failed",
+            "Projected response encoding failed",
+            detail.as_str(),
+        ]
+    );
 }
 
 #[tokio::test]

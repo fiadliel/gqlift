@@ -34,6 +34,8 @@
 
 use std::{borrow::Cow, marker::PhantomData, sync::OnceLock};
 
+use snafu::ResultExt;
+
 use crate::scalar::{Error, Kind, Scalar, Value};
 
 mod syntax;
@@ -72,8 +74,7 @@ impl IRegexp {
     /// the Rust regex engine's compilation limits.
     pub fn new(expression: &str) -> Result<Self, CompileError> {
         let mapped = syntax::translate(expression)?;
-        let compiled =
-            regex::Regex::new(&mapped).map_err(|source| CompileError::Backend { source })?;
+        let compiled = regex::Regex::new(&mapped).context(BackendSnafu)?;
         Ok(Self {
             expression: expression.to_owned(),
             compiled,

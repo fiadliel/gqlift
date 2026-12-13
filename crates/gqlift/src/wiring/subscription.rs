@@ -8,6 +8,7 @@ use std::{
 };
 
 use futures_util::StreamExt;
+use snafu::ResultExt;
 
 use crate::{
     BorrowedResolverContext,
@@ -143,7 +144,7 @@ where
             let response = with_deadline(&mut deadline, async {
                 let (request, loaders) = (self.event_context)()
                     .await
-                    .map_err(|source| Error::Context { source })?;
+                    .context(crate::subscription::ContextSnafu)?;
                 // Created after event resources so cancellation clears models before
                 // dropping the request and loaders they were resolved with.
                 executed = true;

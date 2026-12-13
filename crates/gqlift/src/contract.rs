@@ -5,12 +5,14 @@
 
 mod scalars;
 
-use crate::wiring::output::{EncodingError, ResponseWriter};
-
-use crate::input::{Input, InputError, Value};
-
-pub use crate::wiring::input::{Expr, Variable};
-pub use crate::wiring::output::{Aborted, Buffer};
+pub use crate::wiring::{
+    input::{Expr, Variable},
+    output::{Aborted, Buffer},
+};
+use crate::{
+    input::{Input, InputError, Value},
+    wiring::output::{EncodingError, ResponseWriter},
+};
 
 /// A selected output's wire type, independent of Rust storage layout.
 #[derive(Debug)]
@@ -359,7 +361,7 @@ pub enum ProjectionError {
     #[snafu(display("Projected response exceeds the response byte limit"))]
     ResponseLimit,
     /// Direct JSON encoding failed.
-    #[snafu(display("Projected response encoding failed: {source}"))]
+    #[snafu(display("Projected response encoding failed"))]
     Encoding {
         /// Underlying serialization error.
         source: serde_json::Error,
@@ -376,14 +378,14 @@ pub enum ProjectionError {
 #[non_exhaustive]
 pub enum ExecutionError {
     /// Invalid endpoint parameters or operation variables; no resolver ran.
-    #[snafu(display("Invalid endpoint inputs: {source}"))]
+    #[snafu(display("Invalid endpoint inputs"))]
     #[snafu(context(false))]
     Input {
         /// Retained coercion diagnostic, including its input path.
         source: InputError,
     },
     /// Request policy prevented operation execution.
-    #[snafu(display("Endpoint request rejected: {source}"))]
+    #[snafu(display("Endpoint request rejected"))]
     Request {
         /// Retained policy failure and any private cause.
         source: crate::ResolverError,
@@ -395,13 +397,13 @@ pub enum ExecutionError {
         errors: Vec<crate::FieldError>,
     },
     /// The successful output could not be serialized.
-    #[snafu(display("Endpoint response encoding failed: {source}"))]
+    #[snafu(display("Endpoint response encoding failed"))]
     Encoding {
         /// Underlying serialization failure.
         source: serde_json::Error,
     },
     /// Invalid projection or a response without successful data.
-    #[snafu(display("Endpoint projection failed: {source}"))]
+    #[snafu(display("Endpoint projection failed"))]
     Projection {
         /// Retained projection diagnostic.
         source: ProjectionError,

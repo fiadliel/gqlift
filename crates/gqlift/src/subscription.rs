@@ -205,12 +205,14 @@ pub enum Error {
     },
     /// Fresh request state and loaders could not be constructed for an event.
     #[snafu(display("Subscription event resources could not be created."))]
+    #[snafu(visibility(pub(crate)))]
     Context {
         /// Retained application failure, such as expired authorization.
         source: crate::ResolverError,
     },
     /// An event response could not be encoded.
     #[snafu(display("The subscription response could not be encoded."))]
+    #[snafu(context(false))]
     Encoding {
         /// Retained encoder failure.
         source: serde_json::Error,
@@ -218,10 +220,4 @@ pub enum Error {
     /// Subscription setup or event execution exceeded its configured timeout.
     #[snafu(display("The subscription timed out."))]
     Timeout,
-}
-
-impl From<serde_json::Error> for Error {
-    fn from(source: serde_json::Error) -> Self {
-        Self::Encoding { source }
-    }
 }

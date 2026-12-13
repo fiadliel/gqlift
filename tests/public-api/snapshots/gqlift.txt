@@ -1272,7 +1272,7 @@ pub gqlift::subscription::Error::Stream::source: gqlift::ResolverError
 pub gqlift::subscription::Error::Timeout
 impl core::convert::From<gqlift::input::InputError> for gqlift::subscription::Error where gqlift::input::InputError: core::convert::Into<gqlift::input::InputError>
 pub fn gqlift::subscription::Error::from(gqlift::input::InputError) -> Self
-impl core::convert::From<serde_json::error::Error> for gqlift::subscription::Error
+impl core::convert::From<serde_json::error::Error> for gqlift::subscription::Error where serde_json::error::Error: core::convert::Into<serde_json::error::Error>
 pub fn gqlift::subscription::Error::from(serde_json::error::Error) -> Self
 impl core::error::Error for gqlift::subscription::Error where Self: core::fmt::Debug + core::fmt::Display
 pub fn gqlift::subscription::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>

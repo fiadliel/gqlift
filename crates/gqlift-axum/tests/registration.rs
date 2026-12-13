@@ -516,6 +516,13 @@ async fn write_methods_share_routing_documentation_and_allow_headers() {
             .id(id)
             .call()
             .unwrap_err();
+        let cause = std::error::Error::source(&error).unwrap();
+        assert!(cause.is::<gqlift_openapi::Error>());
+        assert_eq!(
+            error.to_string(),
+            "Invalid OpenAPI document or endpoint declaration"
+        );
+        assert!(cause.to_string().contains("endpoint_method"));
         assert_matches!(error, EndpointRegistrationError::Document {
             source: gqlift_openapi::Error::Contract {
                 source: gqlift_openapi::ContractError::MethodOperation {

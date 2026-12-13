@@ -25,7 +25,7 @@ use apollo_compiler::{
 use gqlift_frontend::collect;
 pub use limits::{Limits, LimitsBuilder};
 pub use operation::ParsedOperation;
-use snafu::Snafu;
+use snafu::{ResultExt, Snafu};
 
 use crate::{
     dynamic::{self, Expr, InputType, Plan, Selection, Variable},
@@ -462,7 +462,7 @@ impl Interpreter {
             roots,
             introspection,
         )
-        .map_err(|source| Error::Plan { source })?;
+        .context(PlanSnafu)?;
         #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
         let plan = plan.with_operation_name(operation.name.as_ref().map(ToString::to_string));
         #[cfg(feature = "operation-directives")]
@@ -492,7 +492,7 @@ impl Interpreter {
                 })
                 .collect::<Result<Vec<_>, Error>>()?;
             plan.with_operation_directives(directives)
-                .map_err(|source| Error::Plan { source })?
+                .context(PlanSnafu)?
         };
         Ok(plan)
     }

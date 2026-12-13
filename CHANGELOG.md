@@ -4,6 +4,9 @@
 
 ### REST and Axum
 
+- Endpoint errors now display each layer of context separately. Follow
+  `std::error::Error::source` to inspect the underlying cause. HTTP response
+  bodies are unchanged.
 - `router_with_context` now passes request parts to the context factory. Use
   `|api, _| api.context()` if the factory needs only the API.
 - REST endpoints can bind the entire JSON request object to an input variable

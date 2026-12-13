@@ -503,7 +503,10 @@ pub enum EndpointRegistrationError {
     #[snafu(display("EndpointRouter requires a document with no registered routes"))]
     ExistingRoutes,
     /// Invalid operation, bindings, metadata, or document references.
-    #[snafu(display("{source}"))]
+    #[snafu(
+        context(false),
+        display("Invalid OpenAPI document or endpoint declaration")
+    )]
     Document {
         /// Typed document registration failure.
         source: gqlift_openapi::Error,
@@ -532,7 +535,7 @@ pub enum EndpointRegistrationError {
         reason: &'static str,
     },
     /// JSON encoding failed for the `OpenAPI` document.
-    #[snafu(display("OpenAPI document encoding failed: {source}"))]
+    #[snafu(context(false), display("OpenAPI document encoding failed"))]
     Encoding {
         /// Underlying JSON encoding error.
         source: serde_json::Error,
@@ -547,16 +550,4 @@ fn is_valid_response_key(status: &str) -> bool {
             && status
                 .parse::<u16>()
                 .is_ok_and(|code| (100..600).contains(&code)))
-}
-
-impl From<gqlift_openapi::Error> for EndpointRegistrationError {
-    fn from(source: gqlift_openapi::Error) -> Self {
-        Self::Document { source }
-    }
-}
-
-impl From<serde_json::Error> for EndpointRegistrationError {
-    fn from(source: serde_json::Error) -> Self {
-        Self::Encoding { source }
-    }
 }

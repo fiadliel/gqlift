@@ -41,6 +41,8 @@ use gqlift::{
     schema::Definition,
 };
 use sha2::{Digest, Sha256};
+#[cfg(gqlift_interpreter)]
+use snafu::ResultExt;
 use snafu::Snafu;
 pub use variables::{IndexedJson, JsonVariables, validate_json};
 
@@ -432,7 +434,7 @@ impl<S: Definition> Resolver<S> {
             let schema = S::RUNTIME_SCHEMA.ok_or(Error::DynamicDisabled)?;
             Some(
                 gqlift::interpreter::Interpreter::with_limits(schema, limits)
-                    .map_err(|source| Error::Preparation { source })?
+                    .context(PreparationSnafu)?
                     .with_error_disclosure(error_disclosure),
             )
         } else {
@@ -555,15 +557,11 @@ impl<S: Definition> Resolver<S> {
     #[cfg(gqlift_interpreter)]
     fn prepare(&self, text: &str, name: Option<&str>) -> Result<Resolved<S>, Error> {
         let interpreter = self.interpreter.as_ref().ok_or(Error::DocumentsDisabled)?;
-        let parsed = interpreter
-            .parse(text, name)
-            .map_err(|source| Error::Preparation { source })?;
+        let parsed = interpreter.parse(text, name).context(PreparationSnafu)?;
         if let Some(&registered) = self.documents.get(parsed.normalized().as_str()) {
             return Ok(Resolved::Registered(registered));
         }
-        let plan = parsed
-            .prepare()
-            .map_err(|source| Error::Preparation { source })?;
+        let plan = parsed.prepare().context(PreparationSnafu)?;
         if plan.kind() == operation::Kind::Subscription && !self.runtime_subscriptions {
             return Err(Error::RuntimeSubscriptionsDisabled);
         }

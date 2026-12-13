@@ -5,6 +5,7 @@ use gqlift::{
     contract::{EncodedEndpoint, Execute, OperationType},
     input::VariableValues,
 };
+use snafu::ResultExt;
 
 use crate::{Endpoint, ExecutionError, ParameterPairs};
 
@@ -12,13 +13,13 @@ use crate::{Endpoint, ExecutionError, ParameterPairs};
 #[derive(Debug, snafu::Snafu)]
 pub enum StreamError {
     /// The declaration cannot represent a subscription stream.
-    #[snafu(display("Invalid subscription endpoint: {source}"))]
+    #[snafu(display("Invalid subscription endpoint"))]
     Contract {
         /// Endpoint contract diagnostic.
         source: crate::Error,
     },
     /// Input, source, resource, or event execution failed.
-    #[snafu(display("Subscription endpoint failed: {source}"))]
+    #[snafu(display("Subscription endpoint failed"))]
     Subscription {
         /// Retained subscription failure.
         source: gqlift::subscription::Error,
@@ -106,17 +107,14 @@ impl<O: OperationType> Endpoint<O> {
         S: FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + Send,
         SendFut: Future<Output = std::ops::ControlFlow<()>> + Send,
     {
-        self.validate_http()
-            .map_err(|source| StreamError::Contract { source })?;
+        self.validate_http().context(ContractSnafu)?;
         if self.stream_format().is_none() {
             return Err(StreamError::Contract {
                 source: gqlift_http_contract::Error::StreamingPolicy.into(),
             });
         }
         let operation = async {
-            let variables = self
-                .bind(path, query, body)
-                .map_err(|source| gqlift::subscription::Error::Input { source })?;
+            let variables = self.bind(path, query, body)?;
             let options = gqlift::subscription::Options::builder()
                 .maybe_limits(limits)
                 .maybe_timeout(timeout)
@@ -131,9 +129,7 @@ impl<O: OperationType> Endpoint<O> {
             )
             .await
         };
-        operation
-            .await
-            .map_err(|source| StreamError::Subscription { source })
+        operation.await.context(SubscriptionSnafu)
     }
     /// Bind HTTP inputs, execute with temporary storage, and return owned JSON.
     ///
@@ -212,9 +208,7 @@ impl<O: OperationType> Endpoint<O> {
             + Send
             + 'a,
     {
-        let variables = self
-            .bind(path, query, body)
-            .map_err(|source| ExecutionError::Input { source })?;
+        let variables = self.bind(path, query, body)?;
         let mut body = Vec::new();
         let mut fields = self.location_fields();
         let encoded = O::run_into_with_context(
@@ -267,9 +261,7 @@ impl<O: OperationType> Endpoint<O> {
         let context = context.into_resolver_context();
         async move {
             gqlift::__gqlift_operation!(O::CONTRACT.kind, Some(O::CONTRACT.name), {
-                let variables = self
-                    .bind(path, query, body)
-                    .map_err(|source| ExecutionError::Input { source })?;
+                let variables = self.bind(path, query, body)?;
                 let original_len = output.len();
                 let result = O::run_into(
                     api,

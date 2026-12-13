@@ -1,6 +1,5 @@
 //! Fixed-endpoint SSE transport and OpenAPI contracts.
 
-use super::*;
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -13,6 +12,8 @@ use gqlift_openapi::{
     EndpointProblem, Method, Response, StreamFormat,
 };
 use tower::ServiceExt;
+
+use super::*;
 
 async fn ticks(
     Extension(endpoint): Extension<Arc<Endpoint<schema::operations::ticks::Op>>>,
@@ -592,9 +593,16 @@ fn fixed_sse_rejects_incompatible_policies_before_opening_a_source() {
                 )
                 .call()
                 .await;
+            let error = result.unwrap_err();
+            assert_eq!(error.to_string(), "Invalid subscription endpoint");
+            assert!(
+                std::error::Error::source(&error)
+                    .unwrap()
+                    .is::<gqlift_openapi::Error>()
+            );
             assert!(matches!(
-                result,
-                Err(gqlift_openapi::StreamError::Contract { .. })
+                error,
+                gqlift_openapi::StreamError::Contract { .. }
             ));
         });
     }

@@ -64,9 +64,9 @@ pub gqlift_axum::EndpointRegistrationError::InvalidDefaultResponse::reason: &'st
 pub gqlift_axum::EndpointRegistrationError::InvalidDefaultResponse::status: alloc::string::String
 pub gqlift_axum::EndpointRegistrationError::MissingMethod
 pub gqlift_axum::EndpointRegistrationError::ResponseHandler
-impl core::convert::From<gqlift_openapi::Error> for gqlift_axum::EndpointRegistrationError
+impl core::convert::From<gqlift_openapi::Error> for gqlift_axum::EndpointRegistrationError where gqlift_openapi::Error: core::convert::Into<gqlift_openapi::Error>
 pub fn gqlift_axum::EndpointRegistrationError::from(gqlift_openapi::Error) -> Self
-impl core::convert::From<serde_json::error::Error> for gqlift_axum::EndpointRegistrationError
+impl core::convert::From<serde_json::error::Error> for gqlift_axum::EndpointRegistrationError where serde_json::error::Error: core::convert::Into<serde_json::error::Error>
 pub fn gqlift_axum::EndpointRegistrationError::from(serde_json::error::Error) -> Self
 impl core::error::Error for gqlift_axum::EndpointRegistrationError where Self: core::fmt::Debug + core::fmt::Display
 pub fn gqlift_axum::EndpointRegistrationError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>

@@ -50,7 +50,7 @@ pub enum EndpointConfigurationError {
         route: Option<gqlift_openapi::Method>,
     },
     /// The handler selected an invalid response or omitted a required header.
-    #[snafu(display("{source}"))]
+    #[snafu(display("Endpoint response violates its HTTP contract"))]
     Response {
         /// Response contract diagnostic.
         source: gqlift_openapi::Error,
@@ -139,13 +139,13 @@ impl EndpointErrorKind {
 impl std::fmt::Display for EndpointErrorKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Application { source } => write!(f, "Endpoint application failed: {source}"),
+            Self::Application { .. } => f.write_str("Endpoint application failed"),
             Self::NotAcceptable => f.write_str("Accept must allow the streaming representation"),
-            Self::Configuration { source } => write!(f, "Invalid endpoint configuration: {source}"),
+            Self::Configuration { .. } => f.write_str("Invalid endpoint configuration"),
             Self::MethodNotAllowed { allow } => {
                 write!(f, "Endpoint method not allowed; use {allow}")
             }
-            Self::Path(source) => write!(f, "Invalid endpoint path parameters: {source}"),
+            Self::Path(_) => f.write_str("Invalid endpoint path parameters"),
             Self::PathEncoding => {
                 f.write_str("Invalid percent encoding in endpoint path parameters")
             }
@@ -153,19 +153,12 @@ impl std::fmt::Display for EndpointErrorKind {
                 f.write_str("Invalid percent encoding or UTF-8 in endpoint query parameters")
             }
             Self::BodyTooLarge => f.write_str("Endpoint request body exceeds the configured limit"),
-            Self::BodyRead(source) => write!(f, "Endpoint body read failed: {source}"),
+            Self::BodyRead(_) => f.write_str("Endpoint body read failed"),
             Self::UnsupportedMediaType => {
                 f.write_str("A nonempty endpoint body requires application/json")
             }
-            Self::Json(source) => write!(f, "Invalid endpoint JSON body: {source}"),
-            Self::Execution(ExecutionError::Fields { errors }) => {
-                f.write_str("Endpoint execution failed")?;
-                for error in errors {
-                    write!(f, "; {:?}: {}", error.path, error.error)?;
-                }
-                Ok(())
-            }
-            Self::Execution(error) => write!(f, "{error}"),
+            Self::Json(_) => f.write_str("Invalid endpoint JSON body"),
+            Self::Execution(_) => f.write_str("Could not produce the endpoint response"),
             Self::Timeout => f.write_str("Endpoint execution timed out"),
         }
     }
@@ -345,7 +338,14 @@ impl From<EndpointErrorKind> for EndpointError {
 }
 impl std::fmt::Display for EndpointError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.kind.fmt(f)
+        write!(f, "HTTP {}", self.status())?;
+        // A batch has no single source for the individual field diagnostics.
+        if let EndpointErrorKind::Execution(ExecutionError::Fields { errors }) = &self.kind {
+            for error in errors {
+                write!(f, "; {:?}: {}", error.path, error.error)?;
+            }
+        }
+        Ok(())
     }
 }
 impl std::error::Error for EndpointError {

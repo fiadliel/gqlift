@@ -79,7 +79,7 @@ impl fmt::Display for Error {
             Self::DuplicateName(location, name) => {
                 write!(f, "Duplicate {location} binding: {name}")
             }
-            Self::Contract(error) => error.fmt(f),
+            Self::Contract(_) => f.write_str("Invalid HTTP input bindings"),
         }
     }
 }
@@ -194,6 +194,16 @@ mod tests {
             resolve(&BTreeSet::new(), variables, [query]),
             Err(Error::DuplicateDeclaration(name)) if name == "id"
         ));
+    }
+
+    #[test]
+    fn missing_path_binding_retains_the_contract_error() {
+        let path = placeholders("/items/{id}").unwrap();
+        let error = resolve(&path, [], []).unwrap_err();
+        assert_eq!(error.to_string(), "Invalid HTTP input bindings");
+        let cause = std::error::Error::source(&error).unwrap();
+        assert!(cause.is::<crate::Error>());
+        assert!(cause.to_string().contains("id"));
     }
 
     #[test]
