@@ -309,6 +309,31 @@ fn input_failures_add_readable_reasons_and_preserve_codes() {
 }
 
 #[test]
+fn argument_binding_stops_evaluating_after_the_first_error() {
+    use input::{Argument, Expr, Input, Scalar, Type};
+
+    let required = |name| Argument {
+        name,
+        ty: Type::Scalar(Scalar::Int),
+        value: Expr::Missing,
+        default: Expr::Missing,
+    };
+    let mut evaluated = 0;
+    let values = [Input::Null, Input::Missing]
+        .into_iter()
+        .inspect(|_| evaluated += 1);
+    let error = input::bind_evaluated_arguments(
+        &[required("first"), required("second")],
+        values,
+        &mut input::NoCache,
+    )
+    .unwrap_err();
+    assert_eq!(evaluated, 1);
+    assert_eq!(error.code(), "input_non_null");
+    assert_eq!(error.path(), &[PathSegment::OwnedField("first".into())]);
+}
+
+#[test]
 fn input_type_mismatches_retain_expected_and_received_types() {
     use std::error::Error as _;
 

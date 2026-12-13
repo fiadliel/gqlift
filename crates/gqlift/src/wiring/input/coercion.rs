@@ -117,50 +117,44 @@ fn coerce<'a, const GRAPHQL: bool>(
     value: Value<'a>,
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Value<'a>, InputError> {
-    if let TypeKind::Nullable(inner) = ty.kind() {
-        return if matches!(value, Value::Null) {
-            Ok(value)
-        } else {
+    match ty.kind() {
+        TypeKind::Nullable(_) if matches!(value, Value::Null) => Ok(value),
+        TypeKind::Nullable(inner) => {
             coerce::<GRAPHQL>(inner, value, scalars).map_err(|error| error.with_expected_type(ty))
-        };
-    }
-    if matches!(value, Value::Null) {
-        return Err(InputError::new(InputErrorKind::NonNull));
-    }
-    if let TypeKind::List(item) = ty.kind() {
-        let mut values = match value {
-            Value::List(values) => values,
-            value if GRAPHQL => vec![value],
-            value => return Err(InputError::type_mismatch(ty, &value)),
-        };
-        for (index, value) in values.iter_mut().enumerate() {
-            *value = coerce::<GRAPHQL>(item, std::mem::replace(value, Value::Null), scalars)
-                .map_err(|error| error.under(PathSegment::Index(index)))?;
         }
-        return Ok(Value::List(values));
+        _ if matches!(value, Value::Null) => Err(InputError::new(InputErrorKind::NonNull)),
+        TypeKind::List(item) => {
+            let mut values = match value {
+                Value::List(values) => values,
+                value if GRAPHQL => vec![value],
+                value => return Err(InputError::type_mismatch(ty, &value)),
+            };
+            for (index, value) in values.iter_mut().enumerate() {
+                *value = coerce::<GRAPHQL>(item, std::mem::replace(value, Value::Null), scalars)
+                    .map_err(|error| error.under(PathSegment::Index(index)))?;
+            }
+            Ok(Value::List(values))
+        }
+        TypeKind::Object(definition) => coerce_object::<GRAPHQL>(ty, definition, value, scalars),
+        TypeKind::Custom(definition) => scalars.validate(definition, value),
+        // Check the wire representation before numeric conversion. Only GraphQL
+        // accepts integers as IDs.
+        TypeKind::Scalar(Scalar::Id) if !GRAPHQL && !matches!(value, Value::Text(_)) => {
+            Err(InputError::type_mismatch(ty, &value))
+        }
+        kind @ (TypeKind::Scalar(_) | TypeKind::Enum(_)) => coerce_leaf(ty, kind, value),
     }
-    if let TypeKind::Object(definition) = ty.kind() {
-        return coerce_object::<GRAPHQL>(ty, definition, value, scalars);
-    }
-    // Endpoint ID inputs require JSON strings. GraphQL also accepts integers.
-    if !GRAPHQL
-        && matches!(ty.kind(), TypeKind::Scalar(Scalar::Id))
-        && !matches!(value, Value::Text(_))
-    {
-        return Err(InputError::type_mismatch(ty, &value));
-    }
-    if let TypeKind::Custom(definition) = ty.kind() {
-        return scalars.validate(definition, value);
-    }
-    coerce_leaf(ty, value)
 }
 
 // Built-in conversion is independent of list policy and scalar storage. Keep its
 // implementation in one place, while allowing inlining into hot binding paths.
 #[inline]
-fn coerce_leaf<'a>(ty: &dyn TypeShape, value: Value<'a>) -> Result<Value<'a>, InputError> {
-    let value = value.resolve_number();
-    match (ty.kind(), value) {
+fn coerce_leaf<'a>(
+    ty: &dyn TypeShape,
+    kind: TypeKind<'_>,
+    value: Value<'a>,
+) -> Result<Value<'a>, InputError> {
+    match (kind, value.resolve_number()) {
         (TypeKind::Enum(definition), Value::Enum(value) | Value::Text(value)) => {
             if definition.values.contains(&value.as_ref()) {
                 Ok(Value::Enum(value))

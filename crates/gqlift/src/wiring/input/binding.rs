@@ -146,18 +146,10 @@ pub fn bind_arguments_cached<'a>(
     variables: &[Input<Value<'a>>],
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    definitions
+    let values = definitions
         .iter()
-        .map(|definition| {
-            bind(
-                definition.name,
-                definition.ty,
-                expression(definition.value, variables),
-                definition.default,
-                scalars,
-            )
-        })
-        .collect()
+        .map(|arg| expression(arg.value, variables));
+    bind_evaluated_arguments(definitions, values, scalars)
 }
 
 /// Bind selection-specific expressions against a shared field argument contract.
@@ -173,20 +165,8 @@ pub fn bind_argument_expressions_cached<'a>(
     variables: &[Input<Value<'a>>],
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    assert_eq!(definitions.len(), expressions.len());
-    definitions
-        .iter()
-        .zip(expressions)
-        .map(|(definition, &value)| {
-            bind(
-                definition.name,
-                definition.ty,
-                expression(value, variables),
-                definition.default,
-                scalars,
-            )
-        })
-        .collect()
+    let values = expressions.iter().map(|&expr| expression(expr, variables));
+    bind_evaluated_arguments(definitions, values, scalars)
 }
 
 /// Coerce evaluated operation directive arguments against their schema contract.
@@ -201,18 +181,20 @@ pub fn bind_argument_values_cached<'a>(
     values: Vec<Input<Value<'a>>>,
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    assert_eq!(definitions.len(), values.len());
+    bind_evaluated_arguments(definitions, values.into_iter(), scalars)
+}
+
+// Generated and runtime expressions use different storage. Evaluate on demand
+// so binding stops at the first error without materializing another value vector.
+pub(crate) fn bind_evaluated_arguments<'a>(
+    definitions: &[Argument],
+    values: impl ExactSizeIterator<Item = Input<Value<'a>>>,
+    scalars: &mut impl ScalarCache<'a>,
+) -> Result<Vec<Input<Value<'a>>>, InputError> {
+    assert_eq!(definitions.len(), values.len(), "validated argument slots");
     definitions
         .iter()
         .zip(values)
-        .map(|(definition, value)| {
-            bind(
-                definition.name,
-                definition.ty,
-                value,
-                definition.default,
-                scalars,
-            )
-        })
+        .map(|(arg, value)| bind(arg.name, arg.ty, value, arg.default, scalars))
         .collect()
 }

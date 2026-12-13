@@ -11,6 +11,7 @@ mod custom;
 mod decode;
 mod descriptor;
 
+pub(crate) use binding::bind_evaluated_arguments;
 pub(crate) use descriptor::TypeDisplay;
 
 pub use binding::{

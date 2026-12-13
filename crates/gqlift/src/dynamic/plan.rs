@@ -652,23 +652,10 @@ impl Plan {
     ) -> Result<Vec<Input<input::Value<'a>>>, InputError> {
         let selected = &self.selections[selection];
         let definitions = self.schema.fields[selected.field].arguments;
-        assert_eq!(
-            selected.arguments.len(),
-            definitions.len(),
-            "validated argument slots"
-        );
-        definitions
+        let values = selected
+            .arguments
             .iter()
-            .zip(&selected.arguments)
-            .map(|(definition, expression)| {
-                input::coerce_input_cached(
-                    definition.name,
-                    &definition.ty,
-                    expression.evaluate(variables),
-                    || input::expression(definition.default, &[]),
-                    scalars,
-                )
-            })
-            .collect()
+            .map(|expr| expr.evaluate(variables));
+        input::bind_evaluated_arguments(definitions, values, scalars)
     }
 }
