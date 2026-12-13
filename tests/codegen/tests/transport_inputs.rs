@@ -1,4 +1,4 @@
-//! Exercise one operation through the public GraphQL, REST and MCP HTTP paths.
+//! Compare registered and interpreted GraphQL with REST and MCP on identical wire inputs.
 use std::sync::Arc;
 
 use axum::{body::to_bytes, http::StatusCode};
@@ -21,12 +21,76 @@ use transport::{
     app,
 };
 
-// Columns are GraphQL, REST and MCP. Ok contains the resolver observation,
-// Err the variable that should fail before execution.
-async fn check(raw: &str, expected: [Result<&str, &str>; 3]) {
+// Success records the resolver observation. Failure records the complete input path.
+type Expected<'a> = Result<&'a str, &'a Value>;
+
+// Run both plans explicitly so a change to HTTP dispatch cannot hide a divergence.
+async fn check_graphql(raw: &str, expected: Expected<'_>) {
+    use gqlift::{ResolverContext, schema::Executable};
+    use transport::schema;
+
+    static PLAN: std::sync::LazyLock<gqlift::dynamic::Plan> = std::sync::LazyLock::new(|| {
+        gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)
+            .unwrap()
+            .prepare(
+                include_str!("../transport-input-operations.graphql"),
+                Some("Inspect"),
+            )
+            .unwrap()
+    });
+
+    let variables: gqlift_server::JsonVariables<'_> = serde_json::from_str(raw).unwrap();
+    let mut registered_error = None;
+    for dynamic in [false, true] {
+        let api = Api::default();
+        let context = ResolverContext::borrowed(&(), &());
+        let mut output = Vec::new();
+        let result = if dynamic {
+            schema::Definition::run_dynamic_into(&api, context, &PLAN, &variables, &mut output)
+                .await
+        } else {
+            schema::Definition::run_registered_into(
+                schema::registered::Operation::by_name("Inspect").unwrap(),
+                &api,
+                context,
+                &variables,
+                &mut output,
+            )
+            .await
+        };
+        let calls = api.0.into_inner().unwrap();
+        let case = format!("dynamic={dynamic} {raw}");
+        match expected {
+            Ok(value) => {
+                result.unwrap();
+                assert_eq!(calls, [value], "{case}");
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&output).unwrap(),
+                    json!({"data":{"inspect":value}}),
+                    "{case}"
+                );
+            }
+            Err(path) => {
+                let Err(gqlift::operation::Error::Input { source }) = result else {
+                    panic!("expected input rejection for {case}");
+                };
+                assert!(calls.is_empty() && output.is_empty(), "{case}");
+                assert_eq!(&json!(source.path()), path, "{case}");
+                if dynamic {
+                    assert_eq!(registered_error, Some(source.code()), "{case}");
+                } else {
+                    registered_error = Some(source.code());
+                }
+            }
+        }
+    }
+}
+
+async fn check(raw: &str, graphql: Expected<'_>, endpoint: Expected<'_>) {
+    check_graphql(raw, graphql).await;
     let api = Arc::new(Api::default());
     let router = app(&api);
-    for (transport, expected) in [Graphql, Rest, Mcp].into_iter().zip(expected) {
+    for (transport, expected) in [(Graphql, graphql), (Rest, endpoint), (Mcp, endpoint)] {
         let response = router
             .clone()
             .oneshot(transport.request(raw))
@@ -51,20 +115,21 @@ async fn check(raw: &str, expected: [Result<&str, &str>; 3]) {
                     }
                 }
             }
-            Err(field) => {
+            Err(path) => {
                 assert_eq!(calls.len(), 0, "{context}");
                 match transport {
                     Graphql => {
                         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{context}");
                         assert_eq!(
-                            body["errors"][0]["extensions"]["inputPath"][0], field,
+                            &body["errors"][0]["extensions"]["inputPath"], path,
                             "{context}"
                         );
                     }
                     Rest => {
                         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{context}");
-                        assert_eq!(body["errors"][0]["path"][0], "body", "{context}");
-                        assert_eq!(body["errors"][0]["path"][1], field, "{context}");
+                        let mut external = path.as_array().unwrap().clone();
+                        external.insert(0, json!("body"));
+                        assert_eq!(body["errors"][0]["path"], json!(external), "{context}");
                     }
                     Mcp => {
                         assert_eq!(status, StatusCode::OK, "{context}");
@@ -73,7 +138,7 @@ async fn check(raw: &str, expected: [Result<&str, &str>; 3]) {
                         let error: Value = serde_json::from_str(text).unwrap();
                         assert_eq!(error["error"], "invalid_input", "{context}");
                         let diagnostic = &error["errors"][0];
-                        assert_eq!(diagnostic["extensions"]["inputPath"][0], field, "{context}");
+                        assert_eq!(&diagnostic["extensions"]["inputPath"], path, "{context}");
                         assert!(diagnostic["extensions"]["code"].is_string(), "{context}");
                         assert!(diagnostic["message"].is_string(), "{context}");
                     }
@@ -105,42 +170,55 @@ async fn shared_inputs() {
             r#"[]|2|1|{"x":false}"#,
         ),
     ] {
-        check(raw, [Ok(observed); 3]).await;
+        check(raw, Ok(observed), Ok(observed)).await;
     }
 }
 
 #[tokio::test]
 async fn rejected_before_execution() {
-    for (raw, field) in [
-        (r#"{"number":2147483648}"#, "number"),
-        (r#"{"number":1.00000000000000000001}"#, "number"),
-        (r#"{"number":null}"#, "number"),
-        (r#"{"ids":["1",null]}"#, "ids"),
-        (r#"{"ids":[9007199254740992.0]}"#, "ids"),
-        (r#"{"ids":[18446744073709551616]}"#, "ids"),
-        (r#"{"weight":1e999}"#, "weight"),
-        (r#"{"data":{"n":18446744073709551616}}"#, "data"),
+    for (raw, path) in [
+        (r#"{"number":2147483648}"#, json!(["number"])),
+        (r#"{"number":1.00000000000000000001}"#, json!(["number"])),
+        (r#"{"number":null}"#, json!(["number"])),
+        (r#"{"ids":["1",null]}"#, json!(["ids", 1])),
+        (r#"{"ids":[9007199254740992.0]}"#, json!(["ids", 0])),
+        (r#"{"ids":[18446744073709551616]}"#, json!(["ids", 0])),
+        (r#"{"weight":1e999}"#, json!(["weight"])),
+        (
+            r#"{"data":{"n":18446744073709551616}}"#,
+            json!(["data", "n"]),
+        ),
+        (
+            r#"{"data":{"rows":[{},{"id":18446744073709551616}]}}"#,
+            json!(["data", "rows", 1, "id"]),
+        ),
+        (
+            r#"{"ids":["ok",1.00000000000000000001]}"#,
+            json!(["ids", 1]),
+        ),
     ] {
-        check(raw, [Err(field); 3]).await;
+        check(raw, Err(&path), Err(&path)).await;
     }
 }
 
 #[tokio::test]
 async fn endpoint_policy() {
-    let singleton = Ok(r#"["7"]|0|1|missing"#);
-    check(r#"{"ids":"7"}"#, [singleton, Err("ids"), Err("ids")]).await;
+    check(
+        r#"{"ids":"7"}"#,
+        Ok(r#"["7"]|0|1|missing"#),
+        Err(&json!(["ids"])),
+    )
+    .await;
     check(
         r#"{"ids":[9007199254740993,18446744073709551615,-9223372036854775808]}"#,
-        [
-            Ok(r#"["9007199254740993","18446744073709551615","-9223372036854775808"]|0|1|missing"#),
-            Err("ids"),
-            Err("ids"),
-        ],
+        Ok(r#"["9007199254740993","18446744073709551615","-9223372036854775808"]|0|1|missing"#),
+        Err(&json!(["ids", 0])),
     )
     .await;
     check(
         r#"{"extra":true}"#,
-        [Ok("[]|0|1|missing"), Err("extra"), Err("extra")],
+        Ok("[]|0|1|missing"),
+        Err(&json!(["extra"])),
     )
     .await;
 }
@@ -216,7 +294,7 @@ async fn private_keys_preserve_json_shape() {
             r#"[]|0|1|[{"$serde_json::private::Number":"not a number","x":1},{"$serde_json::private::RawValue":null}]"#,
         ),
     ] {
-        check(raw, [Ok(observed); 3]).await;
+        check(raw, Ok(observed), Ok(observed)).await;
     }
 }
 
@@ -226,7 +304,8 @@ async fn private_keys_cannot_supply_an_int() {
         r#"{"number":{"$serde_json::private::Number":"42"}}"#,
         r#"{"number":{"$serde_json::private::RawValue":"42"}}"#,
     ] {
-        check(raw, [Err("number"); 3]).await;
+        let path = json!(["number"]);
+        check(raw, Err(&path), Err(&path)).await;
     }
 }
 

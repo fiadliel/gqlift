@@ -17,7 +17,7 @@ use gqlift_axum::{EndpointHandler, EndpointRouter, GraphqlRequest, McpRequest};
 use gqlift_mcp::{McpServer, Tool};
 use gqlift_openapi::{Document, Endpoint, Method};
 
-mod schema {
+pub(super) mod schema {
     gqlift::include_schema!("transport-inputs.rs");
 }
 pub(super) use schema::operations::inspect::Op;
@@ -75,7 +75,7 @@ pub(super) fn app_with_options(
         |api: &Arc<Api>| api.as_ref(),
         |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
     );
-    let mut routes = EndpointRouter::builder()
+    let mut endpoints = EndpointRouter::builder()
         .document(Document::new("Inputs", "1"))
         .options(options.clone().unwrap_or_default())
         .build()
@@ -84,14 +84,14 @@ pub(super) fn app_with_options(
         .unwrap()
         .with_method(Method::Post)
         .unwrap();
-    routes.route_with(endpoint, &handler).call().unwrap();
+    endpoints.route_with(endpoint, &handler).call().unwrap();
     let resolver = Arc::new(
         gqlift_server::Resolver::<schema::Definition>::builder()
             .build()
             .unwrap(),
     );
     let server = Arc::new(mcp_server());
-    let router = routes
+    let router = endpoints
         .into_router()
         .unwrap()
         .route(
