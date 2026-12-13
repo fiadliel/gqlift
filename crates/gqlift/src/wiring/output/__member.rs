@@ -52,6 +52,18 @@ impl<'a, T: Copy> Project<'a, CopyValue<T>, Direct> for T {
     }
 }
 
+// Only lossless integer conversions to GraphQL Int. Wider types require
+// an application-defined range check and error policy.
+macro_rules! widen_int {
+    ($($ty:ty),*) => {$(
+        impl<'a> Project<'a, CopyValue<i32>, Direct> for $ty {
+            type Value = i32;
+            fn project(&'a self) -> i32 { i32::from(*self) }
+        }
+    )*};
+}
+widen_int!(i8, i16, u8, u16);
+
 impl<'a, 'input: 'a, C: crate::scalar::Scalar> Project<'a, Custom<C>, Direct> for C::Value<'input> {
     type Value = C::Value<'a>;
 

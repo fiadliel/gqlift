@@ -277,6 +277,64 @@ impl<O: OperationType> EndpointInput for Provider<'_, O> {
     }
 }
 
+/// A single input-object variable bound to an entire transport object.
+#[derive(Clone, Copy)]
+pub struct ObjectInput {
+    pub(super) variable: &'static Variable,
+    object: &'static gqlift::wiring::input::Object,
+}
+
+impl ObjectInput {
+    /// Returns `None` for scalar, enum and list variables.
+    #[must_use]
+    pub fn new(variable: &'static Variable) -> Option<Self> {
+        let Type::Object(object) = non_null(variable.ty) else {
+            return None;
+        };
+        Some(Self {
+            variable,
+            object: object(),
+        })
+    }
+
+    /// The GraphQL variable name without the dollar sign.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        self.variable.name
+    }
+
+    /// The GraphQL input type name used in JSON Schema definitions.
+    #[must_use]
+    pub fn object_name(self) -> &'static str {
+        self.object.name
+    }
+
+    /// Read a shape-validated object, borrowing its values and declared field names.
+    ///
+    /// # Errors
+    /// Reports unexpected fields before coercion checks for missing required fields.
+    pub fn read(self, body: &dyn VariableValues) -> Result<Input<Value<'_>>, InputError> {
+        let mut fields = Vec::new();
+        let mut unknown: Option<String> = None;
+        let under_root = |error: InputError| error.under(PathSegment::Field(self.name()));
+        body.visit_names(&mut |name| {
+            if let Some(field) = self.object.fields.iter().find(|f| f.name == name) {
+                fields.push((Cow::Borrowed(field.name), body.get(name)?));
+            } else if unknown.as_deref().is_none_or(|first| name < first) {
+                unknown = Some(name.to_owned());
+            }
+            Ok(())
+        })
+        .map_err(under_root)?;
+        if let Some(name) = unknown {
+            return Err(under_root(
+                InputError::new(InputErrorKind::UnknownField).under(PathSegment::OwnedField(name)),
+            ));
+        }
+        Ok(Input::Value(Value::Object(fields)))
+    }
+}
+
 impl<O: OperationType> Provider<'_, O> {
     fn read(&self, i: usize, parameter: &Parameter) -> Result<Input<Value<'_>>, InputError> {
         let name = parameter.variable.name;
@@ -284,13 +342,9 @@ impl<O: OperationType> Provider<'_, O> {
             let Some(body) = self.body else {
                 return Ok(Input::Missing);
             };
-            let mut fields = Vec::new();
-            body.visit_names(&mut |field| {
-                fields.push((Cow::Owned(field.to_owned()), body.get(field)?));
-                Ok(())
-            })
-            .map_err(|error| error.under(PathSegment::Field(name)))?;
-            return Ok(Input::Value(Value::Object(fields)));
+            return ObjectInput::new(parameter.variable)
+                .expect("validated body root")
+                .read(body);
         }
         if parameter.source == Source::Body {
             return self

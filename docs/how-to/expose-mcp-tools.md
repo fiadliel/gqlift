@@ -77,6 +77,9 @@ while editing tool definitions.
 
 - Use `.project("field")` to unwrap an unconditional root field into
   `structuredContent` without a top-level wrapper object.
+- For a mutation with only `$input: AddBookInput!`, use
+  `Tool::<add_book::Op>::new().input_root("input")?` to expose the input
+  fields directly as tool arguments, like REST's `body_root`.
 - For a nullable lookup, use `.project("author")?.on_null("Author not found.")`
   to return a tool error when the resolver finds no match. By default a null
   result succeeds.

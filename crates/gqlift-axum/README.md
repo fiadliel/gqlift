@@ -36,6 +36,9 @@ Axum handler with `GraphqlRequest` last. Create the context there, then call
 `GraphqlRequest::execute`. See the
 [Axum reference](../../docs/reference/axum.md#request-resources).
 
+An inline resolver needs its generated schema type. Pass
+`Resolver::<schema::Definition>::builder().build()?` as the second argument.
+
 ## Add a transport
 
 | Feature | Adds | Guide |

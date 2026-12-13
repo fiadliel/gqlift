@@ -388,7 +388,8 @@ operations or runtime dispatch are needed. See
 
 Direct and renamed member entries borrow text through deref coercion, borrow
 custom scalars through their codecs, and copy numbers, Booleans, and generated
-enums. They also convert [mapped domain enums](#domain-enum-mappings) by reference.
+enums. GraphQL `Int` also accepts `i8`, `i16`, `u8`, and `u16` members through
+lossless conversion to `i32`, including inside options and lists. They also convert [mapped domain enums](#domain-enum-mappings) by reference.
 They preserve options and nested lists, allocating an output vector for each
 list. At each nullable boundary, a member may be either `T` or `Option<T>`;
 non-optional values become `Some(...)`. For example, a `String` member can

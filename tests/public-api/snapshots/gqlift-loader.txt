@@ -40,6 +40,8 @@ pub type gqlift_loader::Loaded<V>::Target = V
 pub fn gqlift_loader::Loaded<V>::deref(&self) -> &V
 pub struct gqlift_loader::Loader<S: gqlift_loader::Source>
 pub gqlift_loader::Loader::source: S
+impl<S: gqlift_loader::Source<Context = ()>> gqlift_loader::Loader<S>
+pub fn gqlift_loader::Loader<S>::without_context<Request: core::marker::Sync>(S) -> gqlift_loader::MappedLoader<S, Request>
 impl<S: gqlift_loader::Source> gqlift_loader::Loader<S>
 pub fn gqlift_loader::Loader<S>::has_pending(&self) -> bool
 pub fn gqlift_loader::Loader<S>::invalidate<Q: core::cmp::Eq + core::hash::Hash + ?core::marker::Sized>(&self, &impl gqlift_loader::KeyRef<<S as gqlift_loader::Source>::Key, Q> + ?core::marker::Sized) -> bool where <S as gqlift_loader::Source>::Key: core::borrow::Borrow<Q>

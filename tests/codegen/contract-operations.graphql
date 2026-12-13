@@ -107,3 +107,5 @@ query FilterPeople($id: ID!, "Search criteria." $input: Filter!, $limit: Int! = 
   chosen: echoIds(ids: [$id], filter: $input)
   people(limit: $limit) { id }
 }
+
+query SearchByTitle($input: Lookup!) { people(lookup: $input) { id } }

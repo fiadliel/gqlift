@@ -46,6 +46,14 @@ impl<S: Source + Default> Default for Loader<S> {
     }
 }
 
+impl<S: Source<Context = ()>> Loader<S> {
+    /// Create a loader that ignores the surrounding request.
+    /// Use [`crate::MappedLoader<S, Request>`] in a named loader set.
+    pub fn without_context<Request: Sync>(source: S) -> crate::MappedLoader<S, Request> {
+        crate::MapContext::new(Self::new(source), |_| &())
+    }
+}
+
 impl<S: Source> Loader<S> {
     /// Create an empty loader owning its backend.
     pub fn new(source: S) -> Self {

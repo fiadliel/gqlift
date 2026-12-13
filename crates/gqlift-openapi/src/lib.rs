@@ -29,8 +29,8 @@ mod schema;
 use std::collections::BTreeMap;
 
 pub use binding::{
-    Binding, Decoded, Endpoint, INPUT_ERROR_CODES, InputDiagnostic, ParameterPairs, Variables,
-    argument_message, input_error_status,
+    Binding, Decoded, Endpoint, INPUT_ERROR_CODES, InputDiagnostic, ObjectInput, ParameterPairs,
+    Variables, argument_message, input_error_status,
 };
 pub use document::{Document, EndpointMetadata, SecurityRequirements};
 pub use execution::{EndpointOutput, StreamError};

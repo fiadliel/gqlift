@@ -78,8 +78,10 @@ to handle each read's error separately.
 Set `Source::Context` to the data the source needs. When `Schema::Request`
 contains that data, import `gqlift_loader::Serve` and use
 `Loader::new(source).map_context(|request: &Request| &request.tenant)`.
-Store the result as `MappedLoader<UsersSource, Request>` and call `load_ref`
-as usual. If the request changes, adapt the projection in one place.
+
+For a source with `Context = ()`, use `Loader::without_context(source)`.
+In both cases, store the result as `MappedLoader<UsersSource, Request>`
+and call `load_ref` as usual.
 See [Different source contexts](../../docs/reference/loader.md#different-source-contexts)
 for a working example with two sources.
 

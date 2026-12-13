@@ -38,22 +38,36 @@ impl ArgumentIndex {
 pub(super) struct Arguments<'a> {
     values: &'a dyn VariableValues,
     index: Option<&'a ArgumentIndex>,
+    root: Option<gqlift_openapi::ObjectInput>,
 }
 
 impl<'a> Arguments<'a> {
     pub(super) fn new(
         values: &'a dyn VariableValues,
         index: Option<&'a ArgumentIndex>,
+        root: Option<gqlift_openapi::ObjectInput>,
     ) -> Result<Self, CallError> {
         // Shape errors are JSON-RPC invalid params. Name and coercion errors
         // belong to execution and must remain visible as tool errors.
         values.validate().map_err(|_| CallError::InvalidArguments)?;
-        Ok(Self { values, index })
+        Ok(Self {
+            values,
+            index,
+            root,
+        })
     }
 }
 
 impl EndpointInput for Arguments<'_> {
     fn validate_for(&self, declarations: &[Variable]) -> Result<(), InputError> {
+        if let Some(root) = self.root {
+            return match declarations {
+                [v] if v.name == root.name() => Ok(()),
+                _ => Err(InputError::new(
+                    gqlift::input::InputErrorKind::SchemaMismatch,
+                )),
+            };
+        }
         if let Some(index) = self.index.filter(|index| index.matches(declarations)) {
             validate_variable_names(self.values, |name| index.names.contains(name))
         } else {
@@ -64,6 +78,13 @@ impl EndpointInput for Arguments<'_> {
     }
 
     fn get_at(&self, _: usize, name: &str) -> Result<Input<Value<'_>>, InputError> {
+        if let Some(root) = self.root {
+            return if root.name() == name {
+                root.read(self.values)
+            } else {
+                Ok(Input::Missing)
+            };
+        }
         self.values.get(name)
     }
 }
@@ -97,7 +118,7 @@ mod tests {
     fn index_only_applies_to_matching_declarations() {
         let index = ArgumentIndex::new(DECLARATIONS).unwrap();
         let data = json!({"a": 1, "h": 2});
-        let args = Arguments::new(&data, Some(&index)).unwrap();
+        let args = Arguments::new(&data, Some(&index), None).unwrap();
         args.validate_for(DECLARATIONS).unwrap();
         assert_eq!(
             json!(args.validate_for(&DECLARATIONS[..7]).unwrap_err().path()),
@@ -108,7 +129,7 @@ mod tests {
             matches!(args.get_at(0, "h").unwrap(), Input::Value(Value::JsonNumber(n)) if n == "2")
         );
         assert!(matches!(
-            Arguments::new(&json!([]), Some(&index)),
+            Arguments::new(&json!([]), Some(&index), None),
             Err(CallError::InvalidArguments)
         ));
     }
@@ -135,7 +156,7 @@ mod tests {
         let index = ArgumentIndex::new(DECLARATIONS).unwrap();
         for index in [None, Some(&index)] {
             let names = Names::default();
-            let args = Arguments::new(&names, index).unwrap();
+            let args = Arguments::new(&names, index, None).unwrap();
             let error = args.validate_for(DECLARATIONS).unwrap_err();
             assert_eq!(error.code(), "input_unknown_variable");
             assert_eq!(json!(error.path()), json!(["xxx"]));

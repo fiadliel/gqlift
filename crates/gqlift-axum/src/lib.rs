@@ -97,6 +97,9 @@ where
 /// the execution timeout starts. Read headers or middleware extensions from
 /// the parts and return an owned context. Route layers apply as for [`router`].
 ///
+/// When building the resolver inline, use `Resolver::<schema::Definition>::builder()`
+/// to identify the generated schema.
+///
 /// For fallible setup, authentication extractors, or asynchronous work, use
 /// [`GraphqlRequest::execute`] in a custom handler.
 pub fn router_with_context<A, R>(

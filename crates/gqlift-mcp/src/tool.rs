@@ -5,7 +5,7 @@ use gqlift::{
     contract::{OperationType, Projection},
     operation::Kind,
 };
-use gqlift_openapi::OperationSchema;
+use gqlift_openapi::{ObjectInput, OperationSchema};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -61,6 +61,7 @@ pub struct Tool<O: OperationType> {
     title: Option<String>,
     description: Option<String>,
     projection: Option<Projection>,
+    input_root: Option<ObjectInput>,
     on_null: Option<String>,
     annotations: ToolAnnotations,
     operation: PhantomData<fn() -> O>,
@@ -69,6 +70,7 @@ pub struct Tool<O: OperationType> {
 pub(crate) struct ToolParts {
     pub definition: ToolDefinition,
     pub projection: Option<Projection>,
+    pub input_root: Option<ObjectInput>,
     pub on_null: Option<String>,
 }
 
@@ -93,6 +95,7 @@ impl<O: OperationType> Tool<O> {
             title: None,
             description: contract.description.map(str::to_owned),
             projection: None,
+            input_root: None,
             on_null: None,
             annotations: ToolAnnotations {
                 title: None,
@@ -126,6 +129,21 @@ impl<O: OperationType> Tool<O> {
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self
+    }
+
+    /// Bind the whole arguments object to one variable. Empty arguments supply `{}`.
+    ///
+    /// # Errors
+    /// The named variable must be the operation's only variable and have an input object type.
+    pub fn input_root(mut self, name: &str) -> Result<Self, Error> {
+        let root = match O::CONTRACT.variables {
+            [variable] if variable.name == name => ObjectInput::new(variable),
+            _ => None,
+        };
+        self.input_root = Some(root.ok_or_else(|| Error::InvalidInputRoot {
+            variable: name.to_owned(),
+        })?);
+        Ok(self)
     }
 
     /// Project an unconditional root response key instead of returning the full
@@ -197,17 +215,30 @@ impl<O: OperationType> Tool<O> {
         } else {
             OperationSchema::with_projection(contract, self.projection.as_ref())?
         };
+        let mut input_schema = schema.variables;
+        if let Some(root) = self.input_root {
+            // Retain definitions for recursive fields and nested input objects.
+            let mut flat = input_schema["$defs"][root.object_name()].clone();
+            flat["type"] = Value::from("object");
+            flat["$schema"] = input_schema["$schema"].take();
+            flat["$defs"] = input_schema["$defs"].take();
+            if let Some(description) = input_schema["properties"][root.name()].get("description") {
+                flat["description"] = description.clone();
+            }
+            input_schema = flat;
+        }
         let definition = ToolDefinition {
             name: self.name,
             title: self.title,
             description: self.description,
-            input_schema: schema.variables,
+            input_schema,
             output_schema: schema.data,
             annotations: self.annotations,
         };
         Ok(ToolParts {
             definition,
             projection: self.projection,
+            input_root: self.input_root,
             on_null: self.on_null,
         })
     }

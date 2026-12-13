@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- MCP tools with one input-object variable can use `.input_root("input")?`
+  to accept flat arguments. REST `body_root` reports unexpected wrapper fields
+  before missing required fields.
+- `Loader::without_context(source)` adapts a source with `Context = ()` to a
+  request-driven loader set.
+- `fields!` widens `i8`, `u8`, `i16`, and `u16` members to GraphQL `Int`.
+- Build diagnostics show syntax error details once at the source location.
+
 - `gqlift_build::Compiler` accepts `.enum_mapping(...)` for exhaustive conversions
   between generated and domain enums, including direct `fields!` projections.
 

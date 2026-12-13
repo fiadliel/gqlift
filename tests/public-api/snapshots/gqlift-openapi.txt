@@ -250,6 +250,17 @@ pub gqlift_openapi::InputDiagnostic::detail: alloc::string::String
 pub gqlift_openapi::InputDiagnostic::path: alloc::vec::Vec<gqlift::PathSegment>
 impl core::fmt::Debug for gqlift_openapi::InputDiagnostic
 pub fn gqlift_openapi::InputDiagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_openapi::ObjectInput
+impl gqlift_openapi::ObjectInput
+pub fn gqlift_openapi::ObjectInput::argument_diagnostic(self, &gqlift::input::error::InputError) -> (alloc::string::String, &[gqlift::PathSegment])
+impl gqlift_openapi::ObjectInput
+pub fn gqlift_openapi::ObjectInput::name(self) -> &'static str
+pub fn gqlift_openapi::ObjectInput::new(&'static gqlift::wiring::input::descriptor::Variable) -> core::option::Option<Self>
+pub fn gqlift_openapi::ObjectInput::object_name(self) -> &'static str
+pub fn gqlift_openapi::ObjectInput::read(self, &dyn gqlift::input::value::VariableValues) -> core::result::Result<gqlift::input::presence::Input<gqlift::input::value::Value<'_>>, gqlift::input::error::InputError>
+impl core::clone::Clone for gqlift_openapi::ObjectInput
+pub fn gqlift_openapi::ObjectInput::clone(&self) -> Self
+impl core::marker::Copy for gqlift_openapi::ObjectInput
 pub struct gqlift_openapi::OperationSchema
 pub gqlift_openapi::OperationSchema::data: serde_json::value::Value
 pub gqlift_openapi::OperationSchema::variables: serde_json::value::Value

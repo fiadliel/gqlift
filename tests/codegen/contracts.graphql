@@ -12,6 +12,7 @@ input Filter {
   weights: [Float!] = 100000000000000000000
   matrix: [[Int!]] = 1
 }
+input Lookup { "Display title." title: String! status: Status next: Lookup }
 interface Node { id: ID! }
 "A person."
 type Person implements Node { id: ID! "Display name." name: String! @deprecated(reason: "Use displayName") note: String }
@@ -20,7 +21,7 @@ type ValidationError { field: String! reason: String! }
 union CreatePersonResult = Person | PersonExists | ValidationError
 type Query {
   "People in display order."
-  people(limit: Int! = 2, filter: Filter, score: Score): [Person!]!
+  people(limit: Int! = 2, filter: Filter, score: Score, lookup: Lookup): [Person!]!
   node: Node!
   count: Int!
   missing("Status to find." status: Status): String

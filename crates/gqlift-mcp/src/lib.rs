@@ -32,6 +32,14 @@ pub enum Error {
         /// GraphQL operation name.
         operation: &'static str,
     },
+    /// A flat tool must bind its sole input-object variable.
+    #[snafu(display(
+        "mcp_invalid_input_root: expected {variable:?} to be the only variable and have an input object type"
+    ))]
+    InvalidInputRoot {
+        /// Requested variable name.
+        variable: String,
+    },
     /// Tool name must be non-empty.
     #[snafu(display("mcp_invalid_name: tool name must not be empty"))]
     EmptyName,

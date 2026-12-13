@@ -35,6 +35,7 @@ type ErasedCallFn<A, C, L> = for<'a> fn(
 
 struct RegisteredTool<A, C, L> {
     definition: ToolDefinition,
+    input_root: Option<gqlift_openapi::ObjectInput>,
     index: Option<ArgumentIndex>,
     variables: &'static [gqlift::contract::Variable],
     on_null: Option<String>,
@@ -167,6 +168,7 @@ impl<A, C, L> McpServer<A, C, L> {
             definition,
             projection,
             on_null,
+            input_root,
         } = tool.into_parts()?;
         if self.tools.contains_key(&definition.name) {
             return Err(Error::DuplicateTool {
@@ -187,6 +189,7 @@ impl<A, C, L> McpServer<A, C, L> {
             name,
             RegisteredTool {
                 definition,
+                input_root,
                 index: ArgumentIndex::new(O::CONTRACT.variables),
                 variables: O::CONTRACT.variables,
                 on_null,
@@ -227,6 +230,7 @@ impl<A, C, L> McpServer<A, C, L> {
             definition,
             projection,
             on_null,
+            input_root,
         } = tool.into_parts()?;
         if self.tools.contains_key(&definition.name) {
             return Err(Error::DuplicateTool {
@@ -260,6 +264,7 @@ impl<A, C, L> McpServer<A, C, L> {
             definition.name.clone(),
             RegisteredTool {
                 definition,
+                input_root,
                 index: ArgumentIndex::new(O::CONTRACT.variables),
                 variables: O::CONTRACT.variables,
                 on_null,
@@ -325,7 +330,7 @@ impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
                 name: name.to_owned(),
             });
         };
-        let arguments = Arguments::new(arguments, tool.index.as_ref())?;
+        let arguments = Arguments::new(arguments, tool.index.as_ref(), tool.input_root)?;
         let output = (tool.call)(
             tool.projection.as_ref(),
             api,
@@ -343,8 +348,15 @@ impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
         Ok(output)
     }
 
-    pub(super) fn variables(&self, name: &str) -> &'static [gqlift::contract::Variable] {
-        self.tools[name].variables
+    pub(super) fn inputs(
+        &self,
+        name: &str,
+    ) -> (
+        &'static [gqlift::contract::Variable],
+        Option<gqlift_openapi::ObjectInput>,
+    ) {
+        let tool = &self.tools[name];
+        (tool.variables, tool.input_root)
     }
 
     /// Handle one stateless MCP `2026-07-28` JSON-RPC 2.0 message without HTTP

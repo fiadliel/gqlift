@@ -57,6 +57,13 @@ impl fmt::Display for Diagnostics {
             gqlift_frontend::ordered_diagnostics(&self.errors).zip(&self.hints)
         {
             let mut report = diagnostic.error.to_report(diagnostic.sources, Color::Never);
+            // Apollo repeats the parser message in the heading and span label.
+            // Keep the detail beside the offending token, including EOF.
+            if diagnostic.error.location().is_some()
+                && diagnostic.error.to_string().starts_with("syntax error: ")
+            {
+                report.with_message("GraphQL syntax error");
+            }
             if let Some(hint) = hint {
                 report.with_help(hint);
             }

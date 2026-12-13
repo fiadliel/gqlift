@@ -159,6 +159,26 @@ pub fn argument_message(error: &InputError, variables: &[gqlift::contract::Varia
     detail(error, &subject("argument", name, tail), ty)
 }
 
+impl super::ObjectInput {
+    /// Describe a flat tool input failure and omit the internal variable from its path.
+    #[must_use]
+    pub fn argument_diagnostic(self, error: &InputError) -> (String, &[PathSegment]) {
+        let path = error.path();
+        if path.first().and_then(field_name) != Some(self.name()) {
+            return (error.message().into_owned(), path);
+        }
+        let tail = &path[1..];
+        let label = tail.first().and_then(field_name).map_or_else(
+            || "Arguments".into(),
+            |name| subject("argument", name, &tail[1..]),
+        );
+        (
+            detail(error, &label, nested_type(self.variable.ty, tail)),
+            tail,
+        )
+    }
+}
+
 impl<O: OperationType> Endpoint<O> {
     /// Describe an input failure using HTTP locations and external binding names.
     /// The original code, variable path, type context, and private cause remain intact

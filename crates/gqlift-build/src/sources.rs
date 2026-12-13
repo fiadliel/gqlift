@@ -91,6 +91,23 @@ mod tests {
     use crate::{Compiler, ConfigError};
 
     #[test]
+    fn sdl_syntax_diagnostic_is_printed_once() {
+        let Err(Error::Validation { source }) = schema(vec![(
+            Path::new("schema.graphql"),
+            "type Query { book: String".into(),
+        )]) else {
+            panic!("expected invalid SDL")
+        };
+        let report = source.to_string();
+        assert_eq!(
+            report.matches("expected R_CURLY, got EOF").count(),
+            1,
+            "{report}"
+        );
+        assert!(report.contains("schema.graphql:1:26"), "{report}");
+    }
+
+    #[test]
     fn multi_file_extensions_fragments_and_empty_inputs() {
         let dir = tempfile::tempdir().unwrap();
         let path = |name| dir.path().join(name);

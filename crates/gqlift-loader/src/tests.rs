@@ -2723,6 +2723,32 @@ fn projections_retain_the_selected_row_and_batch_after_loader_teardown() {
     assert_eq!(dropped.load(Ordering::Relaxed), 0b11111);
 }
 
+#[test]
+fn unit_context_source_ignores_the_driver_request() {
+    loaders! {
+        struct Mixed {
+            independent: MappedLoader<Failing, usize>,
+            contextual: Loader<Backend>,
+        }
+    }
+    let loaders = Mixed {
+        independent: Loader::without_context(Failing {
+            batch: false,
+            calls: AtomicUsize::new(0),
+        }),
+        contextual: loader(true),
+    };
+    let (independent, contextual) = drive(
+        join(loaders.independent.load(2), loaders.contextual.load(1)),
+        &loaders,
+        &7,
+    )
+    .now_or_never()
+    .unwrap();
+    assert_eq!(*independent.unwrap(), 42);
+    assert_eq!(*contextual.unwrap(), 7);
+}
+
 struct Failing {
     batch: bool,
     calls: AtomicUsize,

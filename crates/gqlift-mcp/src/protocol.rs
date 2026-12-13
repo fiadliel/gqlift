@@ -245,7 +245,7 @@ fn limit_error(id: &Value, budget: &ExecutionBudget) -> JsonRpcOutcome {
         }],
     };
     // A correlated limit diagnostic must still be deliverable at a zero cap.
-    ok_response(id, format_execution_error(&source, &[]))
+    ok_response(id, format_execution_error(&source, (&[], None)))
 }
 
 fn tool_value(id: &Value, result: Value, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome {
@@ -303,7 +303,10 @@ fn encode_tool_success(id: &Value, body: Vec<u8>, limit: usize) -> serde_json::R
 
 fn format_execution_error(
     error: &ExecutionError,
-    variables: &[gqlift::contract::Variable],
+    (variables, root): (
+        &[gqlift::contract::Variable],
+        Option<gqlift_openapi::ObjectInput>,
+    ),
 ) -> Value {
     // MCP text carries JSON. Write the same public objects as GraphQL directly
     // into it so no parser can reinterpret extension values or drop locations.
@@ -311,12 +314,16 @@ fn format_execution_error(
     match error {
         ExecutionError::Input { source } => {
             payload.extend_from_slice(br#"{"error":"invalid_input","errors":["#);
+            let (message,path) = match root {
+                Some(root) => root.argument_diagnostic(source),
+                None => (gqlift_openapi::argument_message(source, variables), source.path()),
+            };
             let mut diagnostic = json!({
-                "message": gqlift_openapi::argument_message(source, variables),
+                "message": message,
                 "extensions": {"code": source.code()},
             });
-            if !source.path().is_empty() {
-                diagnostic["extensions"]["inputPath"] = json!(source.path());
+            if !path.is_empty() {
+                diagnostic["extensions"]["inputPath"] = json!(path);
             }
             serde_json::to_writer(&mut payload, &diagnostic).expect("JSON value");
         }
@@ -535,7 +542,7 @@ where
                 tool_value(id, tool_error(payload.to_string()), context.options.budget)
             }
             CallError::Execution { source } => {
-                tool_value(id, format_execution_error(&source, server.variables(&name)), context.options.budget)
+                tool_value(id, format_execution_error(&source, server.inputs(&name)), context.options.budget)
             }
         })
 }
@@ -770,7 +777,7 @@ mod tests {
             &ExecutionError::Fields {
                 errors: vec![field.clone(), field],
             },
-            &[],
+            (&[], None),
         );
         let text = result["content"][0]["text"].as_str().unwrap();
         let entry = json!({"message":"Unavailable","extensions":{"code":"offline","retry":true},

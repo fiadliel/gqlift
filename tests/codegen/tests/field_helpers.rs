@@ -26,7 +26,7 @@ struct Person {
     name: Arc<str>,
     coerced_name: CoercedText,
     note: Option<String>,
-    age: Option<i32>,
+    age: Option<u16>,
     active: bool,
     rating: f64,
     r#type: &'static str,
@@ -42,7 +42,7 @@ struct Child {
 }
 #[derive(Clone, Copy)]
 struct Badge {
-    rank: i32,
+    rank: u8,
 }
 struct Api(Person);
 
@@ -125,9 +125,9 @@ macro_rules! resolve_field {
 
 struct NonOptionalPerson {
     note: String,
-    age: i32,
+    age: i8,
     labels: Vec<String>,
-    matrix: Vec<Vec<i32>>,
+    matrix: Vec<Vec<i16>>,
 }
 
 struct NonOptionalApi;
@@ -172,7 +172,7 @@ fn nullable_fields_accept_non_optional_members_at_each_list_level() {
         note: "borrowed".into(),
         age: 37,
         labels: vec!["label".into()],
-        matrix: vec![vec![1, 2], vec![]],
+        matrix: vec![vec![1, i16::MIN], vec![]],
     };
     let note = resolve_field!(&NonOptionalApi, &parent, resolve_note, Note).unwrap();
     std::assert_matches!(note, Cow::Borrowed(_));
@@ -187,7 +187,7 @@ fn nullable_fields_accept_non_optional_members_at_each_list_level() {
     assert_eq!(label.as_ptr(), parent.labels[0].as_ptr());
     assert_eq!(
         resolve_field!(&NonOptionalApi, &parent, resolve_matrix, Matrix),
-        Some(vec![Some(vec![Some(1), Some(2)]), Some(vec![])]),
+        Some(vec![Some(vec![Some(1), Some(-32768)]), Some(vec![])]),
     );
 }
 
@@ -216,7 +216,7 @@ fn helpers_borrow_members_without_copying_text_and_preserve_nulls() {
             assert_eq!(note.as_ptr(), parent.note.as_ref().unwrap().as_ptr());
         }
         let age = resolve_field!(&api, &parent, resolve_age, Age);
-        assert_eq!(age, parent.age);
+        assert_eq!(age, parent.age.map(i32::from));
     }
 }
 

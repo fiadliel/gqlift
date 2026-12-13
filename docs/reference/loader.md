@@ -278,6 +278,10 @@ async fn example() -> Result<(), gqlift_loader::LoadError<std::io::Error>> {
 `UserContext` through `Source::Context`. The field declaration gives Rust
 enough information to infer the closure parameter type.
 
+If `Users` needs no request data, set its `Context = ()` and construct the
+same `MappedLoader<Users, Request>` field with `Loader::without_context(Users)`.
+When the entire driver uses `()`, `Loader::new(Users)` works directly.
+
 For an existing loader, use `(&users).map_context(|cx: &Request| &cx.users)`
 to borrow it. A projection can also wrap a whole set, and projections can
 nest. Use `MapContext::new(set, project)` for the same adapter without

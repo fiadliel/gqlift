@@ -39,7 +39,7 @@ Register each compiled query or mutation with `Tool::<operation::Op>::new()`:
 | `name` | `CONTRACT.name` | `.name(...)` |
 | `title` | None | `.title(...)` |
 | `description` | `CONTRACT.description` (from `operations.graphql`) | `.description(...)` |
-| `inputSchema` | `OperationSchema.variables` (JSON Schema 2020-12, `additionalProperties: false`) | — |
+| `inputSchema` | `OperationSchema.variables` (JSON Schema 2020-12, `additionalProperties: false`) | `.input_root("input")?` |
 | `outputSchema` | `OperationSchema.data` (or projected root field via `.project(...)`) | `.project(...)` |
 | `annotations.readOnlyHint` | `true` for queries, `false` for mutations | `.read_only(...)` |
 | `annotations.destructiveHint` | `false` for queries, omitted for mutations | `.destructive(...)` |
@@ -49,6 +49,13 @@ Register each compiled query or mutation with `Tool::<operation::Op>::new()`:
 Each input property uses the operation variable's description. If the variable
 has no description and directly supplies exactly one field argument, it
 inherits that argument's schema description.
+
+For an operation with a single input-object variable, `.input_root("input")?`
+binds the whole arguments object to `$input`. Clients pass `{"title":"Dune"}`
+instead of `{"input":{"title":"Dune"}}`. Discovery, error messages and `inputPath`
+use the flat shape. Empty arguments supply `{}`, so field defaults apply and the
+variable itself is always present. Omit this option to allow omitting or passing
+null for the whole variable.
 
 A projected null is a successful result by default. `Tool::on_null(message)`
 requires a nullable root projection and removes null from the success schema.

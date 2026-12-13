@@ -24,6 +24,8 @@ pub fn gqlift_mcp::CallError::backtrace(&self) -> core::option::Option<&std::bac
 pub gqlift_mcp::Error::DuplicateTool
 pub gqlift_mcp::Error::DuplicateTool::name: alloc::string::String
 pub gqlift_mcp::Error::EmptyName
+pub gqlift_mcp::Error::InvalidInputRoot
+pub gqlift_mcp::Error::InvalidInputRoot::variable: alloc::string::String
 pub gqlift_mcp::Error::Projection
 pub gqlift_mcp::Error::Projection::source: gqlift::contract::ProjectionError
 pub gqlift_mcp::Error::Schema
@@ -81,6 +83,7 @@ impl<O: gqlift::contract::OperationType> gqlift_mcp::Tool<O>
 pub fn gqlift_mcp::Tool<O>::description(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_mcp::Tool<O>::destructive(self, bool) -> Self
 pub fn gqlift_mcp::Tool<O>::idempotent(self, bool) -> Self
+pub fn gqlift_mcp::Tool<O>::input_root(self, &str) -> core::result::Result<Self, gqlift_mcp::Error>
 pub fn gqlift_mcp::Tool<O>::name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_mcp::Tool<O>::new() -> Self
 pub fn gqlift_mcp::Tool<O>::on_null(self, impl core::convert::Into<alloc::string::String>) -> Self

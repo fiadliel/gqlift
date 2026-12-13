@@ -19,6 +19,8 @@ pub type SourceRows<K, V, E> = Result<Vec<(K, Result<V, E>)>, E>;
 pub trait Source: Sync {
     /// Data needed by this source. Keep result-affecting data fixed per cache epoch.
     ///
+    /// If this source needs no request data, set `Context = ()` and construct
+    /// it with [`crate::Loader::without_context`] for a non-unit request.
     /// When the application request contains this context, use [`Serve::map_context`]
     /// to borrow it. Only the projection depends on the surrounding request type.
     ///

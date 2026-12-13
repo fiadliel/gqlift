@@ -79,6 +79,9 @@ For infallible sources, set `type Error = !`.
 
 ## 3. Compose multiple loaders
 
+For a source with `Context = ()`, use `Loader::without_context(source)` in a
+loader set driven by a request. Declare the field as `MappedLoader<MySource, Request>`.
+
 Use `Serve::map_context` to borrow `request.tenant` for `UsersSource`.
 Here `TeamsSource` uses the full `Request`. Both can share one loader set.
 

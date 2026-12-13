@@ -1766,9 +1766,88 @@ fn budget_follows_response_into_projection_and_success_encoding() {
     }
 }
 
+fn mcp_rpc(
+    server: &gqlift_mcp::McpServer<Api, AtomicUsize, ()>,
+) -> impl Fn(&str, serde_json::Value) -> serde_json::Value + '_ {
+    use gqlift_mcp::JsonRpcOutcome;
+    use serde_json::Value;
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    move |method: &str, mut params: Value| {
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": gqlift_mcp::PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {}
+        });
+        let body = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+        let JsonRpcOutcome::Response(mut response) =
+            block_on(server.handle_jsonrpc(body.to_string().as_bytes(), &Api, &context))
+        else {
+            panic!("expected JSON-RPC response");
+        };
+        response["result"].take()
+    }
+}
+
+#[test]
+fn mcp_input_root_matches_discovery_execution_and_diagnostics() {
+    use gqlift_mcp::{McpServer, Tool};
+    use schema::operations::{find, people, search_by_title};
+    use serde_json::Value;
+
+    let mut server = McpServer::new("contracts", "1");
+    assert!(Tool::<find::Op>::new().input_root("state").is_err());
+    assert!(Tool::<people::Op>::new().input_root("filter").is_err());
+    let search = || Tool::<search_by_title::Op>::new().name("search");
+    assert!(search().input_root("wrong").is_err());
+    server
+        .register(search().input_root("input").unwrap())
+        .unwrap();
+
+    let rpc = mcp_rpc(&server);
+    let list = rpc("tools/list", json!({}));
+    let flat = &list["tools"][0]["inputSchema"];
+    assert_eq!(flat["type"], "object");
+    assert_eq!(flat["required"], json!(["title"]));
+    assert_eq!(flat["properties"]["title"]["description"], "Display title.");
+    assert!(flat["properties"].get("input").is_none());
+    assert_eq!(
+        flat["$defs"]["Lookup"]["properties"]["next"],
+        flat["properties"]["next"]
+    );
+    assert!(
+        flat["properties"]["next"]
+            .to_string()
+            .contains("#/$defs/Lookup")
+    );
+    let call = |arguments: Value| rpc("tools/call", json!({"name":"search","arguments":arguments}));
+    assert!(call(json!({"title":"Ada"}))["structuredContent"]["people"].is_array());
+    for (arguments, field, message) in [
+        (
+            json!({"input":{"title":"Ada"}}),
+            "input",
+            r#"Argument "input" is not allowed."#,
+        ),
+        (json!({}), "title", r#"Argument "title" is required."#),
+        (
+            json!({"title":"Ada","status":"INVALID"}),
+            "status",
+            r#"Argument "status" must be one of "ACTIVE", "ARCHIVED"."#,
+        ),
+    ] {
+        let response = call(arguments);
+        assert_eq!(response["isError"], true);
+        let payload: Value =
+            serde_json::from_str(response["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(payload["errors"][0]["message"], message);
+        assert_eq!(
+            payload["errors"][0]["extensions"]["inputPath"],
+            json!([field])
+        );
+    }
+}
+
 #[test]
 fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
-    use gqlift_mcp::{JsonRpcOutcome, McpServer, Tool};
+    use gqlift_mcp::{McpServer, Tool};
     use schema::operations::{find, people};
     use serde_json::Value;
 
@@ -1793,21 +1872,7 @@ fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
         .register(tool().name("find").on_null("No match."))
         .unwrap();
     server.register(tool().name("optional")).unwrap();
-
-    let context = ResolverContext::new(AtomicUsize::new(0), ());
-    let rpc = |method: &str, mut params: Value| {
-        params["_meta"] = json!({
-            "io.modelcontextprotocol/protocolVersion": gqlift_mcp::PROTOCOL_VERSION,
-            "io.modelcontextprotocol/clientCapabilities": {}
-        });
-        let body = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
-        let JsonRpcOutcome::Response(mut response) =
-            block_on(server.handle_jsonrpc(body.to_string().as_bytes(), &Api, &context))
-        else {
-            panic!("expected JSON-RPC response");
-        };
-        response["result"].take()
-    };
+    let rpc = mcp_rpc(&server);
     let list = rpc("tools/list", json!({}));
     let tools = &list["tools"];
     assert_eq!(
@@ -1838,4 +1903,24 @@ fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
     let optional = rpc("tools/call", json!({"name":"optional","arguments":{}}));
     assert_eq!(optional.get("structuredContent"), Some(&Value::Null));
     assert_ne!(optional["isError"], true);
+}
+
+#[test]
+fn body_root_reports_unknown_wrapper_before_missing_required_fields() {
+    use gqlift_openapi::{Binding, Endpoint};
+    let endpoint = Endpoint::<schema::operations::search_by_title::Op>::new(
+        "/",
+        &[Binding::BodyRoot { variable: "input" }],
+    )
+    .unwrap();
+    let body = json!({"input":{"title":"Ada"}});
+    let error = endpoint
+        .bind(&[], &[], Some(&body))
+        .unwrap()
+        .decode()
+        .unwrap_err();
+    let diagnostic = endpoint.input_diagnostic(&error);
+    assert_eq!(diagnostic.code, "input_unknown_field");
+    assert_eq!(diagnostic.detail, r#"Body field "input" is not allowed."#);
+    assert_eq!(json!(diagnostic.path), json!(["body", "input"]));
 }

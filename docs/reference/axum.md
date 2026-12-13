@@ -31,6 +31,17 @@ Read headers from `parts.headers` or a principal installed by middleware from
 `parts.extensions`. If your context needs only the API, pass
 `|api, _| api.context()`. For asynchronous setup or early rejection, use a custom handler.
 
+When constructing the resolver inline, specify `Resolver::<schema::Definition>`.
+The API and context types alone do not identify which generated schema to use.
+
+```rust,ignore
+let router = gqlift_axum::router_with_context(
+    api,
+    gqlift_server::Resolver::<schema::Definition>::builder().build()?,
+    |api, parts| api.context(parts),
+);
+```
+
 `GraphqlRequest` is a body-consuming Axum extractor for query-only GET/HEAD and JSON POST endpoints.
 `GraphqlResponse` implements `IntoResponse` without reencoding the generated JSON.
 Use ordinary handlers to construct your application's generic request context and
