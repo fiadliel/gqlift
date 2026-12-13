@@ -1,5 +1,7 @@
 //! Response traversal, assembly, and shared completion and encoding helpers.
 
+use sha2::{Digest, Sha256};
+
 use super::{Field, Schema, TokenStream, column, columns, flat, format_ident, quote};
 
 /// Share traversal groups across registered operations. Conditional groups keep
@@ -16,7 +18,10 @@ impl Helpers {
         if let Some(name) = self.names.get(&key) {
             return name.clone();
         }
-        let name = format_ident!("__gqlift_response_{}", self.definitions.len());
+        // Keep imports in unrelated operation files stable when an earlier
+        // selection introduces a new helper. Intern by the full signature.
+        let hash = format!("{:x}", Sha256::digest(key.as_bytes()));
+        let name = format_ident!("__gqlift_response_{}", &hash[..16]);
         self.names.insert(key, name.clone());
         self.definitions.push(quote! {
             #[inline]

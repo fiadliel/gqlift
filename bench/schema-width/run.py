@@ -26,7 +26,8 @@ fn main() {
     if dispatch { println!("cargo:rustc-cfg=runtime_dispatch"); }
     let output=std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let start=std::time::Instant::now();
-    gqlift_build::Compiler::builder().schema("schema.graphql")
+    // Keep the two-file layout measured and copied by this benchmark.
+    gqlift_build::Compiler::builder().schema("schema.graphql").split_files(false)
         .operations("operations.graphql").runtime_dispatch(dispatch).introspection(false)
         .output(output.join("schema.rs")).build().compile().unwrap();
     std::fs::write(output.join("generation.json"),format!(

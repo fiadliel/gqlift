@@ -12,7 +12,14 @@ const SCHEMA: &str = "type Query { person: Person! other: Other! } type Person {
 const OPERATIONS: &str = "query First($prefix: String) { person { name(prefix: $prefix) } } query Second { other { name } }";
 
 fn compile(root: &Path, runtime: bool) {
-    compile_mode(root, runtime, true);
+    Compiler::builder()
+        .schema(root.join("schema.graphql"))
+        .operations(root.join("operations.graphql"))
+        .output(root.join("schema.rs"))
+        .runtime_dispatch(runtime)
+        .build()
+        .compile()
+        .unwrap();
 }
 
 fn compile_mode(root: &Path, runtime: bool, split: bool) {
@@ -144,6 +151,31 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
                 <= 20 // Includes the shared resolver trait module.
         );
     }
+}
+
+#[test]
+fn changing_a_shared_response_shape_preserves_other_operation_files() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fixture(root);
+    compile(root, false);
+    age_files(root);
+    let before = snapshot(root);
+
+    // Both operations initially share a one-column response. Give the first
+    // operation a second column, leaving the original shape to the second.
+    fs::write(
+        root.join("operations.graphql"),
+        OPERATIONS.replace("name(prefix: $prefix)", "name(prefix: $prefix) plain: name"),
+    )
+    .unwrap();
+    compile(root, false);
+    let after = snapshot(root);
+    let parts = Path::new("schema.rs.parts");
+    let shared = parts.join("operations/shared.rs");
+    let second = parts.join(filename("operations", "second"));
+    assert_ne!(before[&shared].0, after[&shared].0);
+    assert_eq!(before[&second], after[&second]);
 }
 
 #[test]
@@ -487,10 +519,10 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
             fs::read_to_string(parts.join("keep-directory/keep.txt")).unwrap(),
             "unowned too"
         );
-        let default = expanded(&output);
+        let compact = expanded(&output);
         assert_eq!(
             prettyplease::unparse(&expanded_split),
-            prettyplease::unparse(&default)
+            prettyplease::unparse(&compact)
         );
         assert_eq!(
             fs::read_to_string(parts.join("manifest")).unwrap(),
@@ -508,7 +540,7 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
 }
 
 #[test]
-fn default_output_has_an_entry_and_resolver_module_and_uses_the_output_lock() {
+fn compact_output_has_an_entry_and_resolver_module_and_uses_the_output_lock() {
     let root = tempfile::tempdir().unwrap();
     fixture(root.path());
     compile_mode(root.path(), false, false);

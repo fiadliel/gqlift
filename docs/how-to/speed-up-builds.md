@@ -31,17 +31,21 @@ Normal dev builds retain file and line numbers for backtraces. Use
 
 ## Choose a generated source layout
 
-For large schemas, enable `.split_files(true)`. Both layouts put resolver traits
+By default, the compiler splits generated Rust into files for individual
+operations and object contexts. Use `.split_files(false)` when you need a
+compact two-file layout. Both layouts put resolver traits
 in `<output>.parts/objects.rs` so rust-analyzer can generate implementations
 with qualified field contexts.
 
 | Setting | Output | Compilation behavior |
 | --- | --- | --- |
-| `.split_files(false)` (default) | An entry file and the resolver module. | Each file changes only when its contents change. |
-| `.split_files(true)` | Additional files for object contexts and operations. | Unchanged files keep their contents and timestamps, helping rustc reuse its incremental cache. |
+| `.split_files(false)` | An entry file and the resolver module. | Each file changes only when its contents change. |
+| `.split_files(true)` (default) | Additional files for object contexts and operations. | Unchanged files keep their contents and timestamps, helping rustc reuse its incremental cache. |
 
 Both settings produce the same module tree and public API. All generated files
-belong to the crate that includes them. To reuse compiled schema code across
+belong to the crate that includes them. Split generation names shared response
+helpers by their signatures, so adding a new selection shape does not renumber
+helpers imported by unrelated operations. To reuse compiled schema code across
 application edits, use [separate library crates](#share-schema-and-dispatch-libraries).
 
 ## Keep CI configuration consistent
@@ -101,7 +105,6 @@ To separate schema contracts, dispatch, and application code:
            .schema("schema.graphql")
            .schema_module("::api_core::schema")
            .runtime_dispatch(true)
-           .split_files(true)
            .build()
            .compile_or_exit();
    }

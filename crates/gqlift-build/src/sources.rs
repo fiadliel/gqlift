@@ -112,6 +112,7 @@ mod tests {
         let compiler = Compiler::builder()
             .schemas([&extra, &schema])
             .operation_files([&query, &placeholder, &fragment])
+            .split_files(false) // Inspect operation declarations in the entry file.
             .output(&output)
             .build();
         compiler.compile().unwrap();
@@ -128,6 +129,7 @@ mod tests {
         Compiler::builder()
             .schema(&schema)
             .operation_files(Vec::<PathBuf>::new())
+            .split_files(false)
             .output(&output)
             .build()
             .compile()

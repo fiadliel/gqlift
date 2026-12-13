@@ -649,7 +649,7 @@ pub struct Compiler {
     /// ownership metadata in both modes. Changing the filename does not retire an old output.
     #[builder(into, default = PathBuf::from("schema.rs"))]
     output: PathBuf,
-    /// Split object contexts and registered operations into separate files (default: false).
+    /// Split object contexts and registered operations into separate files (default: true).
     ///
     /// The output remains the entry file used by `include_schema!`. Its sibling
     /// `<output>.parts` directory holds generated parts and ownership metadata.
@@ -657,7 +657,7 @@ pub struct Compiler {
     /// Disabling this prunes obsolete parts and retains the resolver module.
     /// A valid retry reclaims tracked partial output after an interrupted update.
     /// Concurrent readers may briefly observe files from different generations.
-    #[builder(default)]
+    #[builder(default = true)]
     split_files: bool,
     /// Emit schema-level metadata and dispatch for the optional interpreter.
     ///

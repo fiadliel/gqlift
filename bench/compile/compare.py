@@ -21,7 +21,8 @@ BUILD = '''fn main() {
     println!("cargo:rerun-if-changed=operations.graphql");
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let start = std::time::Instant::now();
-    gqlift_build::Compiler::builder().schema("schema.graphql")
+    // Keep the two-file layout measured and copied by this benchmark.
+    gqlift_build::Compiler::builder().schema("schema.graphql").split_files(false)
         .operations("operations.graphql").runtime_dispatch(DYNAMIC)
         .output(out.join("schema.rs")).build().compile().unwrap();
     std::fs::write(out.join("generation.json"), format!(

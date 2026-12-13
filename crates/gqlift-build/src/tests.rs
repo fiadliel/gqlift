@@ -696,14 +696,13 @@ fn repeated_operations_share_decoders_and_static_response_groups() {
                 _ => None,
             })
             .unwrap();
-        // First and Second share a completion/encoding pair. The different
-        // response key in Aliased must retain a separate pair.
+        // All three operations pass their own response keys to the same pair.
         assert_eq!(
             operations
                 .iter()
                 .filter(|item| matches!(item, syn::Item::Fn(_)))
                 .count(),
-            4
+            2
         );
         for operation in operations.iter().filter_map(|item| match item {
             syn::Item::Mod(module) => Some(module),
@@ -776,16 +775,20 @@ fn nested_response_groups_ignore_column_offsets_but_preserve_response_shape() {
         let root = format!("__gqlift_{mode}_0");
         let first = helper("first", &root);
         assert_eq!(first, helper("shifted", &format!("__gqlift_{mode}_1")));
-        for different in ["aliased", "ordered", "list"] {
-            assert_ne!(first, helper(different, &root));
-        }
+        // Both scalar columns use the same representation. Their keys and
+        // order come from the operation, while list traversal needs its own pair.
+        assert_eq!(first, helper("aliased", &root));
+        assert_eq!(first, helper("ordered", &root));
+        assert_ne!(first, helper("list", &root));
     }
+    // Each traversal needs a root pair and a child pair. The single friend
+    // uses ScalarCell children, while the list uses ScalarColumn children.
     assert_eq!(
         operations
             .iter()
             .filter(|item| matches!(item, syn::Item::Fn(_)))
             .count(),
-        12
+        8
     );
 }
 
@@ -851,8 +854,8 @@ fn conditional_response_groups_share_only_matching_selection_indices() {
             // Renaming columns is safe; renumbering the selection group or
             // its fields would read another operation's inclusion slots.
             assert_ne!(first, helper("shifted", &format!("__gqlift_{mode}_1")));
-            assert_ne!(first, helper("aliased", &alias));
-            assert_ne!(first, helper("ordered", &alias));
+            assert_eq!(first, helper("aliased", &alias));
+            assert_eq!(first, helper("ordered", &alias));
         }
     }
 }
@@ -2465,6 +2468,7 @@ fn compile_preserves_paths_and_unchanged_output() {
         .schema(&schema)
         .operations(&operations)
         .output(&output)
+        .split_files(false) // Inspect the operation module in the entry file below.
         .build();
     fs::write(&schema, "type Query { hello: Missing }").unwrap();
     fs::write(&operations, "query Q { hello }").unwrap();

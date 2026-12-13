@@ -19,7 +19,7 @@ expression: generated
 )]
 pub mod operations {
     #[inline]
-    fn __gqlift_response_0(
+    fn __gqlift_response_837f5212bd787c4a(
         keys: &[&'static str; 32usize],
         column_0: &mut ::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_1: &mut ::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
@@ -380,7 +380,7 @@ pub mod operations {
         }
     }
     #[inline]
-    fn __gqlift_response_1(
+    fn __gqlift_response_2bc7099f85b57c73(
         keys: &[&'static [u8]; 32usize],
         column_0: &::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
         column_1: &::std::option::Option<::gqlift::wiring::output::ScalarColumn<'_>>,
@@ -1154,8 +1154,8 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
                 b"\"field31\":",
             ],
         );
-        use super::__gqlift_response_0 as __gqlift_complete_0;
-        use super::__gqlift_response_1 as __gqlift_encode_0;
+        use super::__gqlift_response_837f5212bd787c4a as __gqlift_complete_0;
+        use super::__gqlift_response_2bc7099f85b57c73 as __gqlift_encode_0;
         #[inline]
         fn __gqlift_assemble<'a>(
             columns: (

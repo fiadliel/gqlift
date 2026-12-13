@@ -15,6 +15,9 @@ use tower::ServiceExt;
 
 include!(concat!(env!("OUT_DIR"), "/rest-server.rs"));
 
+#[path = "support/generated.rs"]
+mod generated;
+
 mod published_build {
     include!(concat!(env!("OUT_DIR"), "/rest-build.rs"));
 
@@ -28,14 +31,7 @@ mod published_build {
             include_str!(concat!(env!("OUT_DIR"), "/rest-schema.rs")),
             "The test schema must use the published build configuration.",
         );
-        assert_eq!(
-            std::fs::read_to_string(concat!(
-                env!("OUT_DIR"),
-                "/rest-checked-schema.rs.parts/objects.rs"
-            ))
-            .unwrap(),
-            include_str!(concat!(env!("OUT_DIR"), "/rest-schema.rs.parts/objects.rs")),
-        );
+        super::generated::assert_same_parts("rest");
     }
 }
 

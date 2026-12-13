@@ -19,7 +19,7 @@ expression: generated
 )]
 pub mod operations {
     #[inline]
-    fn __gqlift_response_0(
+    fn __gqlift_response_7851f6b6af9056f5(
         keys: &[&'static str; 33usize],
         column_0: &mut ::gqlift::wiring::output::ScalarCell<'_>,
         column_1: &mut ::gqlift::wiring::output::ScalarCell<'_>,
@@ -96,7 +96,7 @@ pub mod operations {
         }
     }
     #[inline]
-    fn __gqlift_response_1(
+    fn __gqlift_response_05168070bfe527f1(
         keys: &[&'static [u8]; 33usize],
         column_0: &::gqlift::wiring::output::ScalarCell<'_>,
         column_1: &::gqlift::wiring::output::ScalarCell<'_>,
@@ -288,8 +288,8 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 b"\"field32\":",
             ],
         );
-        use super::__gqlift_response_0 as __gqlift_complete_0;
-        use super::__gqlift_response_1 as __gqlift_encode_0;
+        use super::__gqlift_response_7851f6b6af9056f5 as __gqlift_complete_0;
+        use super::__gqlift_response_05168070bfe527f1 as __gqlift_encode_0;
         #[inline]
         fn __gqlift_assemble<'a>(
             columns: (
@@ -1207,8 +1207,8 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 b"\"field32\":",
             ],
         );
-        use super::__gqlift_response_0 as __gqlift_complete_1;
-        use super::__gqlift_response_1 as __gqlift_encode_1;
+        use super::__gqlift_response_7851f6b6af9056f5 as __gqlift_complete_1;
+        use super::__gqlift_response_05168070bfe527f1 as __gqlift_encode_1;
         #[inline]
         fn __gqlift_assemble<'a>(
             columns: (

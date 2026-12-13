@@ -31,7 +31,8 @@ fn main() {
     if guarded { println!("cargo:rustc-cfg=field_guards"); }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let start = std::time::Instant::now();
-    gqlift_build::Compiler::builder().schema("schema.graphql")
+    // Keep the two-file layout measured and copied by this benchmark.
+    gqlift_build::Compiler::builder().schema("schema.graphql").split_files(false)
         .operations("operations.graphql").runtime_dispatch(true).introspection(false)
         .authorize_field(guarded).build().compile().unwrap();
     std::fs::write(out.join("generation.json"), format!(

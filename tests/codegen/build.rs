@@ -219,6 +219,7 @@ fn introspection() -> Result<(), Box<dyn std::error::Error>> {
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
         .introspection(false)
+        .split_files(false) // The test checks the entry file for introspection metadata.
         .schema("introspection.graphql")
         .operations("introspection-disabled-operations.graphql")
         .output("introspection-disabled.rs")
@@ -405,6 +406,7 @@ fn operation_contracts() -> Result<(), Box<dyn std::error::Error>> {
             .scalar("Score", "::gqlift::scalars::BoundedU32<1, 10>")
             .scalar("JSON", "::gqlift::scalars::serde_json::Json")
             .operation_contracts(enabled)
+            .split_files(false) // The test compares operation declarations in the entry files.
             .endpoints(if enabled {
                 endpoints.clone()
             } else {
