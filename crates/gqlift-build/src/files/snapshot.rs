@@ -1,24 +1,17 @@
 //! Check by default. Only an explicit update may publish a new baseline.
 
-use std::{collections::BTreeSet, fmt::Write, fs, io, path::Path};
+use std::{collections::BTreeSet, fmt::Write, fs, path::Path};
 
-use super::publish;
+use super::{optional_io, publish};
 use crate::FileError;
 
 const HEADER: &str = "# gqlift operation snapshot v1\n";
 
 pub(crate) fn check(path: &Path, body: &str, update: bool) -> Result<(), FileError> {
     publish::regular(path)?;
-    let previous = match fs::read_to_string(path) {
-        Ok(text) => text.replace("\r\n", "\n"),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(source) => {
-            return Err(FileError::Io {
-                path: path.to_owned(),
-                source,
-            });
-        }
-    };
+    let previous = optional_io(path, fs::read_to_string(path))?
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     let expected = format!("{HEADER}{body}");
     if previous == expected {
         return Ok(());

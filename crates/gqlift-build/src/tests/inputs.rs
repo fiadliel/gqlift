@@ -119,15 +119,6 @@ fn scalar_registration_diagnostics_are_structured() {
         })
     );
     assert_matches!(
-        generate(vec![("Positive".into(), "&".into())]),
-        Err(Error::Config {
-            source: ConfigError::ScalarBinding {
-                reason: ScalarBindingReason::InvalidCodec { .. },
-                ..
-            }
-        })
-    );
-    assert_matches!(
         generate(vec![
             ("Positive".into(), "i32".into()),
             ("Positive".into(), "u32".into())
@@ -153,7 +144,17 @@ fn scalar_registration_diagnostics_are_structured() {
     );
     let reason = std::error::Error::source(&error).unwrap();
     assert_eq!(reason.to_string(), "Invalid Rust scalar codec path \"&\".");
-    assert!(reason.source().unwrap().is::<syn::Error>());
+    assert_matches!(
+        reason.downcast_ref::<ScalarBindingReason>(),
+        Some(ScalarBindingReason::InvalidCodec { codec, .. }) if codec == "&"
+    );
+    let parser = reason.source().unwrap();
+    assert!(parser.is::<syn::Error>());
+    let messages = [error.to_string(), reason.to_string(), parser.to_string()];
+    let report = snafu::Report::from_error(error).to_string();
+    for message in messages {
+        assert_eq!(report.matches(&message).count(), 1, "{report}");
+    }
 }
 
 #[test]

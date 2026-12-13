@@ -2,8 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use snafu::ResultExt;
+
 use crate::{
     Compiler, ConfigError, EnumMapping, Error, codegen, endpoints,
+    error::InvalidSchemaModuleSnafu,
     sources::{self, Sources},
 };
 
@@ -110,12 +113,7 @@ impl Options<'_> {
             schema_module: self
                 .schema_module
                 .map(|path| {
-                    syn::parse_str::<syn::Path>(path).map_err(|source| {
-                        ConfigError::InvalidSchemaModule {
-                            path: path.to_owned(),
-                            source,
-                        }
-                    })
+                    syn::parse_str::<syn::Path>(path).context(InvalidSchemaModuleSnafu { path })
                 })
                 .transpose()?,
         };

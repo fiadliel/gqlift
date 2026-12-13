@@ -5,14 +5,26 @@ pub(super) mod snapshot;
 #[cfg(test)]
 mod tests;
 
-use crate::{Error, GeneratedSyntaxSnafu, IoSnafu};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+};
+
 use quote::quote;
 use sha2::{Digest, Sha256};
 use snafu::ResultExt;
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+
+use crate::{Error, FileError, GeneratedSyntaxSnafu, IoSnafu};
+
+/// Only missing output files and directories count as absent. Keep all other
+/// failures attached to the path that was accessed.
+pub(super) fn optional_io<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, FileError> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        other => other.context(IoSnafu { path }).map(Some),
+    }
+}
 
 pub(super) fn write(output: &Path, file: syn::File, split: bool) -> Result<(), Error> {
     let name = output

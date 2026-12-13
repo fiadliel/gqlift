@@ -20,6 +20,7 @@ pub enum ScalarBindingReason {
     InvalidTarget,
     /// The codec is not a syntactically valid Rust type path.
     #[snafu(display("Invalid Rust scalar codec path {codec:?}."))]
+    #[snafu(visibility(pub(crate)))]
     InvalidCodec {
         /// Rejected Rust type path.
         codec: String,
@@ -176,6 +177,7 @@ pub enum ConfigError {
     },
     /// An invalid or missing custom scalar registration.
     #[snafu(display("Invalid Rust codec binding for scalar {scalar:?}."))]
+    #[snafu(visibility(pub(crate)))]
     ScalarBinding {
         /// GraphQL scalar name.
         scalar: String,
@@ -193,6 +195,7 @@ pub enum ConfigError {
     },
     /// `schema_module` is not a syntactically valid Rust module path.
     #[snafu(display("Invalid Rust schema module path {path:?}."))]
+    #[snafu(visibility(pub(crate)))]
     InvalidSchemaModule {
         /// Rejected Rust module path.
         path: String,

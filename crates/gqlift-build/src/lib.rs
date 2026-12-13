@@ -259,8 +259,10 @@ impl<S: compiler_builder::State> CompilerBuilder<S> {
     /// use gqlift_build::{Compiler, EnumMapping};
     /// let compiler = Compiler::builder()
     ///     .enum_mapping("Role", "crate::domain::Role")
-    ///     .enum_mapping("Status", EnumMapping::new("::domain::Status")
-    ///         .variant("ARCHIVED", "Retired"));
+    ///     .enum_mapping(
+    ///         "Status",
+    ///         EnumMapping::new("::domain::Status").variant("ARCHIVED", "Retired"),
+    ///     );
     /// ```
     pub fn enum_mapping(
         mut self,
@@ -366,11 +368,8 @@ fn output_path(output: &Path, out_dir: Option<std::ffi::OsString>) -> Result<Pat
 pub fn write_if_changed(path: impl AsRef<Path>, content: impl AsRef<[u8]>) -> Result<(), Error> {
     let path = path.as_ref();
     let content = content.as_ref();
-    match fs::read(path) {
-        Ok(existing) if existing == content => return Ok(()),
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => Err(error).context(IoSnafu { path })?,
+    if files::optional_io(path, fs::read(path))?.as_deref() == Some(content) {
+        return Ok(());
     }
     fs::write(path, content).context(IoSnafu { path })?;
     Ok(())

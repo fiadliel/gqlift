@@ -2,8 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::types::{named, scalar};
-use super::{Error, Schema, TokenStream, format_ident, names, quote};
+use snafu::{IntoError, ResultExt};
+
+use super::{
+    Error, Schema, TokenStream, format_ident, names, quote,
+    types::{named, scalar},
+};
+use crate::error::{InvalidCodecSnafu, ScalarBindingSnafu};
 
 pub(super) fn custom(schema: &Schema, name: &str) -> bool {
     scalar(name).is_none()
@@ -14,11 +19,9 @@ pub(super) fn custom(schema: &Schema, name: &str) -> bool {
 }
 
 fn error(name: &str, reason: crate::ScalarBindingReason) -> Error {
-    crate::ConfigError::ScalarBinding {
-        scalar: name.to_owned(),
-        reason,
-    }
-    .into()
+    ScalarBindingSnafu { scalar: name }
+        .into_error(reason)
+        .into()
 }
 
 pub(super) struct Binding<'a> {
@@ -43,15 +46,13 @@ pub(super) fn validate_bindings<'a>(
         }
         let ident = names::object_trait(name);
         names::register(&mut seen, "scalars", ident.to_string(), name.clone())?;
-        let codec: syn::TypePath = syn::parse_str(codec).map_err(|source| {
-            error(
-                name,
-                crate::ScalarBindingReason::InvalidCodec {
-                    codec: codec.clone(),
-                    source,
-                },
-            )
-        })?;
+        let codec: syn::TypePath = syn::parse_str(codec)
+            .context(InvalidCodecSnafu {
+                codec: codec.as_str(),
+            })
+            .context(ScalarBindingSnafu {
+                scalar: name.as_str(),
+            })?;
         validated.push(Binding { name, ident, codec });
     }
     Ok(validated)

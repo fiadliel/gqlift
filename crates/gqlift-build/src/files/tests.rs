@@ -315,24 +315,57 @@ fn every_staging_and_publication_failure_restores_previous_files_and_allows_retr
 }
 
 #[test]
+fn optional_io_only_ignores_missing_files() {
+    let path = Path::new("schema.rs");
+    assert_eq!(super::optional_io(path, Ok(42)).unwrap(), Some(42));
+    let missing = io::Result::<()>::Err(io::ErrorKind::NotFound.into());
+    assert_eq!(super::optional_io(path, missing).unwrap(), None);
+
+    let denied = io::Error::new(io::ErrorKind::PermissionDenied, "access denied");
+    let error = super::optional_io::<()>(path, Err(denied)).unwrap_err();
+    assert_eq!(error.to_string(), "Cannot access file schema.rs.");
+    let cause = std::error::Error::source(&error)
+        .unwrap()
+        .downcast_ref::<io::Error>()
+        .unwrap();
+    assert_eq!(cause.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(cause.to_string(), "access denied");
+}
+
+#[test]
 fn failed_rollback_retains_backups_and_a_recovery_map() {
     let root = tempfile::tempdir().unwrap();
     let output = root.path().join("schema.rs");
     let parts = root.path().join("schema.rs.parts");
     publish::write(&output, &parts, old_parts()).unwrap();
     let error = publish::write_with(&output, &parts, new_parts(), |step, path| {
-        if step == publish::Step::Rollback
-            || (step == publish::Step::Replace && path.ends_with("b.rs"))
-        {
-            Err(io::Error::other("injected failure"))
+        if step == publish::Step::Rollback {
+            Err(io::Error::other("rollback failed"))
+        } else if step == publish::Step::Replace && path.ends_with("b.rs") {
+            Err(io::Error::other("replacement failed"))
         } else {
             Ok(())
         }
     })
     .unwrap_err();
-    let crate::FileError::OutputRollback { recovery, .. } = error else {
+    let crate::FileError::OutputRollback {
+        recovery,
+        source,
+        rollback,
+    } = error
+    else {
         panic!("expected rollback failure")
     };
+    for (failure, file, message) in [
+        (source, "b.rs", "replacement failed"),
+        (rollback, "a.rs", "rollback failed"),
+    ] {
+        let crate::FileError::Io { path, source } = *failure else {
+            panic!("expected I/O failure")
+        };
+        assert!(path.ends_with(file));
+        assert_eq!(source.to_string(), message);
+    }
     assert!(
         fs::read_to_string(recovery.join("recovery.txt"))
             .unwrap()

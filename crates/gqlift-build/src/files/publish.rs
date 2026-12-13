@@ -1,8 +1,5 @@
 //! Track pending ownership, stage changes, then publish files and prune old parts.
 
-use super::Parts;
-use crate::{FileError as Error, IoSnafu};
-use snafu::ResultExt;
 use std::{
     collections::BTreeSet,
     fmt::Write as _,
@@ -12,6 +9,11 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::SystemTime,
 };
+
+use snafu::ResultExt;
+
+use super::{Parts, optional_io};
+use crate::{FileError as Error, IoSnafu};
 
 const HEADER: &str = "gqlift generated parts v1\n";
 const PENDING_HEADER: &str = "gqlift pending publication v1\n";
@@ -25,46 +27,29 @@ pub(super) fn error(path: &Path, message: &str) -> Error {
 }
 
 pub(super) fn regular(path: &Path) -> Result<(), Error> {
-    match fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => {
+    match optional_io(path, fs::symlink_metadata(path))? {
+        Some(m) if m.file_type().is_symlink() => {
             Err(error(path, "generated output must not be a symlink"))
         }
-        Ok(m) if !m.is_file() => Err(error(path, "expected a generated file")),
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(source) => Err(Error::Io {
-            path: path.to_owned(),
-            source,
-        }),
+        Some(m) if !m.is_file() => Err(error(path, "expected a generated file")),
+        _ => Ok(()),
     }
 }
 
 fn directory(path: &Path) -> Result<(), Error> {
-    match fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() || !m.is_dir() => Err(error(
+    match optional_io(path, fs::symlink_metadata(path))? {
+        Some(m) if m.file_type().is_symlink() || !m.is_dir() => Err(error(
             path,
             "expected an output directory, without symlinks",
         )),
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(source) => Err(Error::Io {
-            path: path.to_owned(),
-            source,
-        }),
+        _ => Ok(()),
     }
 }
 
 fn owned(manifest: &Path) -> Result<BTreeSet<PathBuf>, Error> {
     regular(manifest)?;
-    let text = match fs::read_to_string(manifest) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        Err(source) => {
-            return Err(Error::Io {
-                path: manifest.to_owned(),
-                source,
-            });
-        }
+    let Some(text) = optional_io(manifest, fs::read_to_string(manifest))? else {
+        return Ok(BTreeSet::new());
     };
     let text = text
         .strip_prefix(HEADER)
@@ -94,15 +79,8 @@ struct Pending {
 impl Pending {
     fn read(path: &Path) -> Result<Self, Error> {
         regular(path)?;
-        let text = match fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(source) => {
-                return Err(Error::Io {
-                    path: path.to_owned(),
-                    source,
-                });
-            }
+        let Some(text) = optional_io(path, fs::read_to_string(path))? else {
+            return Ok(Self::default());
         };
         let text = text
             .strip_prefix(PENDING_HEADER)
@@ -160,13 +138,13 @@ pub(super) fn atomic_write(
             .set_times(fs::FileTimes::new().set_modified(modified))
             .context(IoSnafu { path })?;
     }
-    next.persist(path).map_err(|e| Error::Io {
-        path: path.to_owned(),
-        source: e.error,
-    })?;
+    next.persist(path)
+        .map_err(|e| e.error)
+        .context(IoSnafu { path })?;
     Ok(())
 }
 
+#[derive(Default)]
 struct PreviousRecord {
     bytes: Option<Vec<u8>>,
     modified: Option<SystemTime>,
@@ -174,20 +152,13 @@ struct PreviousRecord {
 
 impl PreviousRecord {
     fn read(path: &Path) -> Result<Self, Error> {
-        match fs::metadata(path) {
-            Ok(metadata) => Ok(Self {
-                bytes: Some(fs::read(path).context(IoSnafu { path })?),
-                modified: Some(metadata.modified().context(IoSnafu { path })?),
-            }),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self {
-                bytes: None,
-                modified: None,
-            }),
-            Err(source) => Err(Error::Io {
-                path: path.to_owned(),
-                source,
-            }),
-        }
+        let Some(metadata) = optional_io(path, fs::metadata(path))? else {
+            return Ok(Self::default());
+        };
+        Ok(Self {
+            bytes: Some(fs::read(path).context(IoSnafu { path })?),
+            modified: Some(metadata.modified().context(IoSnafu { path })?),
+        })
     }
 
     fn restore(&self, path: &Path) -> Result<(), Error> {
@@ -200,27 +171,14 @@ impl PreviousRecord {
 }
 
 fn remove_file(path: &Path) -> Result<(), Error> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(source) => Err(Error::Io {
-            path: path.to_owned(),
-            source,
-        }),
-    }
+    optional_io(path, fs::remove_file(path))?;
+    Ok(())
 }
 
 fn stage_files(path: &Path) -> Result<Option<Vec<PathBuf>>, Error> {
     directory(path)?;
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(Error::Io {
-                path: path.to_owned(),
-                source,
-            });
-        }
+    let Some(entries) = optional_io(path, fs::read_dir(path))? else {
+        return Ok(None);
     };
     let mut files = Vec::new();
     for entry in entries {
@@ -330,11 +288,7 @@ pub(super) fn write_with(
     }
     let mut prepared = Vec::new();
     for (path, source) in plan {
-        let old = match fs::read(&path) {
-            Ok(old) => Some(old),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(source) => return Err(Error::Io { path, source }),
-        };
+        let old = optional_io(&path, fs::read(&path))?;
         if old.as_deref() == source.as_deref().map(str::as_bytes) {
             continue;
         }
@@ -408,15 +362,9 @@ fn next_stage_name(parts_dir: &Path, pending: &Pending) -> Result<PathBuf, Error
         if pending.stages.contains(&name) {
             continue;
         }
-        match fs::symlink_metadata(parts_dir.join(&name)) {
-            Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(name),
-            Err(source) => {
-                return Err(Error::Io {
-                    path: parts_dir.join(name),
-                    source,
-                });
-            }
+        let path = parts_dir.join(&name);
+        if optional_io(&path, fs::symlink_metadata(&path))?.is_none() {
+            return Ok(name);
         }
     }
 }
@@ -472,11 +420,7 @@ fn publish_changes(
             Some(next) => fs::rename(next, &change.path),
             None => fs::remove_file(&change.path),
         });
-        if let Err(source) = result {
-            let source = Error::Io {
-                path: change.path.clone(),
-                source,
-            };
+        if let Err(source) = result.context(IoSnafu { path: &change.path }) {
             let mut rollback = None;
             for changed in changes[..index].iter().rev() {
                 let result =
@@ -484,11 +428,10 @@ fn publish_changes(
                         Some(old) => fs::rename(old, &changed.path),
                         None => fs::remove_file(&changed.path),
                     });
-                if let Err(source) = result {
-                    rollback.get_or_insert(Error::Io {
-                        path: changed.path.clone(),
-                        source,
-                    });
+                if let Err(error) = result.context(IoSnafu {
+                    path: &changed.path,
+                }) {
+                    rollback.get_or_insert(error);
                 }
             }
             return Err(if let Some(rollback) = rollback {
