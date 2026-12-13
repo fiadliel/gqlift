@@ -31,11 +31,11 @@ futures-channel = { version = "0.3", features = ["sink"], optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"], optional = true }
 
 [dev-dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 gqlift-build = { path = "../gqlift-build" }
 tokio-tungstenite = "0.29"
 serde_json = "1"
-tokio = { version = "1.54", features = ["macros", "rt", "test-util", "net"] }
+tokio = { version = "1.54", features = ["macros", "rt", "test-util", "net", "io-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints]

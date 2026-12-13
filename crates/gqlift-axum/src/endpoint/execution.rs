@@ -1,6 +1,7 @@
 //! HTTP execution policy and fixed JSON response conversion.
 
 use axum::{
+    body::{Body, Bytes},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -10,6 +11,7 @@ use gqlift::{
     operation::{ExecutionResult, ExecutionStatus, Kind},
 };
 use gqlift_openapi::{Endpoint, EndpointOutput, ResponseOutput};
+use http_body_util::{BodyExt, Empty};
 
 use super::{EndpointError, EndpointErrorKind, EndpointRequest, routing::validate_method};
 use crate::RouteOptions;
@@ -308,7 +310,15 @@ impl EndpointResponse {
     #[must_use]
     pub fn into_inner(self) -> Response {
         let (status, headers, body, _) = self.0.into_parts();
-        let mut response = Response::new(axum::body::Body::from(body));
+        let body = match status {
+            StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED => {
+                // Axum infers Content-Length from an exact size before stripping HEAD
+                // bodies. MapFrame preserves end-of-stream but drops the zero size hint.
+                Body::new(Empty::<Bytes>::new().map_frame(std::convert::identity))
+            }
+            _ => Body::from(body),
+        };
+        let mut response = Response::new(body);
         *response.status_mut() = status;
         *response.headers_mut() = headers;
         response

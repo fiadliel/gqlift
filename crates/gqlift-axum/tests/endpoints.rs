@@ -585,6 +585,71 @@ async fn response_alternatives_select_status_and_headers_after_execution() {
 }
 
 #[tokio::test]
+async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
+    use gqlift_openapi::Method;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    async fn handler(request: EndpointRequest) -> Result<EndpointResponse, EndpointError> {
+        let path = request.parts().uri.path();
+        let endpoint = Endpoint::<Fixed<false>>::new(path, &[])
+            .unwrap()
+            .with_method(Method::Get)
+            .unwrap();
+        let endpoint = if path == "/empty" {
+            endpoint
+                .with_responses(vec![gqlift_openapi::Response::empty(204)])
+                .unwrap()
+        } else {
+            endpoint.with_conditional_get()
+        };
+        request
+            .execute(
+                &endpoint,
+                &Api::default(),
+                &ResolverContext::<(), ()>::default(),
+            )
+            .await
+    }
+
+    let app = Router::new()
+        .route("/empty", any(handler))
+        .route("/fixed", any(handler));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    for method in ["GET", "HEAD"] {
+        for (path, condition, status) in
+            [("/empty", "", 204), ("/fixed", "If-None-Match: *\r\n", 304)]
+        {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            let request = format!(
+                "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{condition}Connection: close\r\n\r\n"
+            );
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut response = String::new();
+            tokio::time::timeout(Duration::from_secs(5), stream.read_to_string(&mut response))
+                .await
+                .unwrap()
+                .unwrap();
+            let (head, body) = response.split_once("\r\n\r\n").unwrap();
+            assert!(
+                head.starts_with(&format!("HTTP/1.1 {status} ")),
+                "{response}"
+            );
+            assert!(body.is_empty());
+            let headers = head.to_ascii_lowercase();
+            assert!(!headers.contains("\r\ncontent-length:"), "{method} {head}");
+            assert!(
+                !headers.contains("\r\ntransfer-encoding:"),
+                "{method} {head}"
+            );
+        }
+    }
+    server.abort();
+}
+
+#[tokio::test]
 async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints() {
     use gqlift_axum::{EndpointHandler, EndpointRouter};
     use gqlift_openapi::{Document, Method};
@@ -650,8 +715,13 @@ async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints
             if status == 304 {
                 assert!(body.is_null());
                 assert!(!headers.contains_key(header::CONTENT_TYPE));
+                assert!(!headers.contains_key(header::CONTENT_LENGTH));
             } else if method == "HEAD" {
                 assert!(body.is_null());
+                assert_eq!(
+                    headers[header::CONTENT_LENGTH],
+                    first[header::CONTENT_LENGTH]
+                );
             } else {
                 assert_eq!(body, json!({"ok":true}));
             }
