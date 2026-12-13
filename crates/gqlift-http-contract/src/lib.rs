@@ -705,6 +705,7 @@ impl Response {
     /// Placeholders occupy whole path segments, for example `/people/{id}`.
     /// Values are percent-encoded as path segments. Fields must be unconditional,
     /// non-null ID, String, Int, Boolean, or enum fields. Validation runs when installing the response.
+    /// Rendering also rejects a path that starts with `//` after substitution.
     #[must_use]
     pub fn location(mut self, template: impl Into<String>) -> Self {
         self.location = Some(template.into());

@@ -126,9 +126,47 @@ pub(crate) fn apply(
             location.push_str(segment);
         }
     }
+    // An empty first placeholder can turn a valid template into a network-path reference.
+    if !location.starts_with('/') || location.starts_with("//") {
+        return Err(invalid("Rendered Location must start with a single slash"));
+    }
     headers.insert(
         header::LOCATION,
         HeaderValue::from_str(&location).map_err(|error| invalid(error.to_string()))?,
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn location_checks_the_leading_slash_after_substitution() {
+        let fields = ResponseFieldValues::from([("name".into(), Some(String::new()))]);
+        let mut headers = HeaderMap::new();
+        let response = Response::json(201).location("/{name}/people");
+        response.location_fields().unwrap();
+        assert!(matches!(
+            apply(&response, &fields, &mut headers),
+            Err(Error::Contract {
+                source: gqlift_http_contract::Error::LocationTemplate { .. }
+            })
+        ));
+        assert!(!headers.contains_key(header::LOCATION));
+
+        for (template, expected) in [
+            ("/{name}", "/"),
+            ("/people/{name}/details", "/people//details"),
+        ] {
+            let mut headers = HeaderMap::new();
+            apply(
+                &Response::json(201).location(template),
+                &fields,
+                &mut headers,
+            )
+            .unwrap();
+            assert_eq!(headers[header::LOCATION], expected);
+        }
+    }
 }

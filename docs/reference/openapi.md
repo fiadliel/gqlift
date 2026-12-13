@@ -381,6 +381,9 @@ also use a nullable object with an `on_null` response.
 Templates must be origin-relative ASCII paths starting with one `/`, without
 query strings or fragments. Field values are percent-encoded as path segments:
 an ID of `a/b` produces `/people/a%2Fb`. Dot-only values are encoded as well.
+If an empty first field makes the path start with `//`, response construction
+fails. For example, an empty `name` is valid in `/people/{name}` but would
+turn `/{name}/people` into `//people`.
 The runtime reads completed response columns directly, without parsing the
 encoded JSON or running resolvers again.
 
