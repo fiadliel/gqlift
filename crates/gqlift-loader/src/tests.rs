@@ -318,10 +318,11 @@ fn invalidating_an_unread_queued_key_skips_its_fetch_and_allows_reloading() {
         let mut consumer = Box::pin(loader.load(1));
         assert!(consumer.as_mut().poll(&mut cx).is_pending());
         if indexed {
-            assert!(loader.invalidate(&1));
-            drop(consumer);
-            consumer = Box::pin(loader.load(1));
-            assert!(consumer.as_mut().poll(&mut cx).is_pending());
+            let mut other = Box::pin(loader.load(2));
+            assert!(other.as_mut().poll(&mut cx).is_pending());
+            assert!(loader.invalidate(&2));
+            drop(other);
+            assert!(loader.state.lock().unwrap().pending.indexed.is_some());
         }
         drop(consumer);
         assert!(loader.has_pending());
@@ -362,6 +363,76 @@ fn invalidating_an_unread_queued_key_preserves_other_demands() {
     assert!(owner.as_mut().poll(&mut cx).is_pending());
     assert_eq!(*first.now_or_never().unwrap().unwrap(), 8);
     assert_eq!(*last.now_or_never().unwrap().unwrap(), 8);
+}
+
+#[test]
+fn repeated_cancellation_releases_empty_queues_and_bounds_sparse_queues() {
+    let loader = loader(true);
+    let mut cx = Context::from_waker(Waker::noop());
+    for _ in 0..256 {
+        let mut driver = Box::pin(drive(std::future::pending::<()>(), &loader, &7));
+        assert!(driver.as_mut().poll(&mut cx).is_pending());
+        let mut demand = Box::pin(loader.load(1));
+        assert!(demand.as_mut().poll(&mut cx).is_pending());
+        assert!(loader.invalidate(&1));
+        drop(driver);
+        assert_cancelled(demand.now_or_never().unwrap());
+    }
+    assert!(loader.state.lock().unwrap().pending.indexed.is_none());
+
+    let mut driver = pin!(drive(std::future::pending::<()>(), &loader, &7));
+    assert!(driver.as_mut().poll(&mut cx).is_pending());
+    let mut live = Box::pin(loader.load(2));
+    assert!(live.as_mut().poll(&mut cx).is_pending());
+    for _ in 0..256 {
+        let mut demand = Box::pin(loader.load(1));
+        assert!(demand.as_mut().poll(&mut cx).is_pending());
+        assert!(loader.invalidate(&1));
+        drop(demand);
+    }
+    {
+        let state = loader.state.lock().unwrap();
+        let slots = &state.pending.indexed.as_ref().unwrap().slots;
+        assert_eq!(slots, &[Some(2)]);
+        assert!(slots.capacity() <= 16);
+    }
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 0);
+    assert!(driver.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(*live.now_or_never().unwrap().unwrap(), 7);
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn cancellation_compacts_a_large_batch_and_preserves_retry_order() {
+    let loader = Loader::new(ControlledBackend::default());
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut owner = Box::pin(drive(std::future::pending::<()>(), &loader, &7));
+    assert!(owner.as_mut().poll(&mut cx).is_pending());
+    let mut consumers = Vec::new();
+    for key in (0..128).rev() {
+        let mut consumer = Box::pin(loader.load(key));
+        assert!(consumer.as_mut().poll(&mut cx).is_pending());
+        consumers.push(consumer);
+        if !matches!(key, 3 | 51 | 119) {
+            assert!(loader.invalidate(&key));
+        }
+    }
+    drop(owner);
+    {
+        let state = loader.state.lock().unwrap();
+        let slots = &state.pending.indexed.as_ref().unwrap().slots;
+        assert_eq!(slots, &[Some(119), Some(51), Some(3)]);
+        assert!(slots.capacity() <= 16);
+    }
+    // Removing a survivor must use its updated slot.
+    assert!(loader.invalidate(&51));
+    loader.source.released.store(1, Ordering::Relaxed);
+    let result = drive(loader.load(3), &loader, &7).now_or_never().unwrap();
+    assert_eq!(*result.unwrap(), 8);
+    assert_eq!(*loader.source.batches.lock().unwrap(), [vec![119, 3]]);
+    for consumer in consumers {
+        assert_cancelled(consumer.now_or_never().unwrap());
+    }
 }
 
 #[test]
@@ -1896,17 +1967,21 @@ fn invalidated_queued_keys_drop_after_unlocking() {
         let mut cx = Context::from_waker(Waker::noop());
         let mut owner = pin!(drive(std::future::pending::<()>(), &*loader, &()));
         assert!(owner.as_mut().poll(&mut cx).is_pending());
-        let mut consumer = Box::pin(loader.load(loader.source.key(1)));
-        assert!(consumer.as_mut().poll(&mut cx).is_pending());
         if indexed {
-            assert!(loader.invalidate(&loader.source.key(1)));
-            drop(consumer);
-            assert!(!loader.has_pending());
+            let mut other = Box::pin(loader.load(loader.source.key(2)));
+            assert!(other.as_mut().poll(&mut cx).is_pending());
+            let mut survivor = Box::pin(loader.load(loader.source.key(1)));
+            assert!(survivor.as_mut().poll(&mut cx).is_pending());
+            assert!(loader.invalidate(&loader.source.key(2)));
+            let clones = loader.source.key_clones.load(Ordering::Relaxed);
+            // Removing the first slot compacts the surviving key into it.
+            drop(other);
+            assert_eq!(loader.source.key_clones.load(Ordering::Relaxed), clones);
             assert_unlocked_drops(&loader, 0);
-            consumer = Box::pin(loader.load(loader.source.key(1)));
+        } else {
+            let mut consumer = Box::pin(loader.load(loader.source.key(1)));
             assert!(consumer.as_mut().poll(&mut cx).is_pending());
         }
-        drop(consumer);
 
         let drops = loader.source.key_drops.load(Ordering::Relaxed);
         assert!(loader.invalidate(&loader.source.key(1)));

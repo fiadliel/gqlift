@@ -92,9 +92,39 @@ impl<K: Clone + Eq + Hash> PendingKeys<K> {
         self.index();
         let indexed = self.indexed.as_mut().expect("indexed pending keys");
         if let Some((queued, slot)) = indexed.queued.remove_entry(key) {
-            (indexed.slots[slot].take(), Some(queued))
+            let removed = indexed.slots[slot].take();
+            self.compact();
+            (removed, Some(queued))
         } else {
             (None, None)
+        }
+    }
+
+    // Compact only after at least half the slots have been vacated, keeping
+    // bulk removals linear. Move live keys in demand order without cloning them.
+    fn compact(&mut self) {
+        let Some(index) = &mut self.indexed else {
+            return;
+        };
+        let live = index.queued.len();
+        if live == 0 {
+            self.indexed = None;
+            return;
+        }
+        if live > index.slots.len() / 2 {
+            return;
+        }
+        index.slots.retain(Option::is_some);
+        for (slot, key) in index.slots.iter().flatten().enumerate() {
+            *index.queued.get_mut(key).expect("queued key") = slot;
+        }
+        // Leave room for reloads without retaining a formerly large batch.
+        let target = (live * 2).max(8);
+        if index.slots.capacity() / 2 >= target {
+            index.slots.shrink_to(target);
+        }
+        if index.queued.capacity() / 2 >= target {
+            index.queued.shrink_to(target);
         }
     }
 
@@ -237,6 +267,7 @@ impl<K: Clone + Eq + Hash, V, E> State<K, V, E> {
                 discarded.push(key);
                 discarded.extend(index.slots[slot].take());
             }
+            self.pending.compact();
         }
         discarded
     }
