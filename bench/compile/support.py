@@ -20,6 +20,7 @@ STAGES = {
     "noop": "noop_build", "resolver": "resolver_edit", "schema": "schema_edit",
     "operation": "query_edit", "schema_comment": "schema_comment_edit",
     "schema_unused": "unused_type_edit",
+    "field": "field_addition", "alias": "nested_alias_edit", "selection": "selection_edit",
 }
 
 
@@ -185,8 +186,8 @@ def verify_output(command, log, timeout, expected):
 
 def measurements(manifest, suite):
     """Normalize stage results without admitting failed or unverified timings."""
-    stages = ["generation", "check", "compile", *manifest.get(
-        "edit_stages", ["noop", "resolver", "schema", "operation"])]
+    stages = [] if suite == "incremental" else ["generation", "check", "compile"]
+    stages.extend(manifest.get("edit_stages", ["noop", "resolver", "schema", "operation"]))
     for case in manifest["cases"]:
         dimensions = {key: case[key] for key in ("engine", "axis", "size", "operations") if key in case}
         baseline = case.get("base", {})
@@ -204,6 +205,8 @@ def measurements(manifest, suite):
                 observation["reason"] = "baseline build or response validation failed"
             elif record.get("contaminated"):
                 observation["reason"] = "dependency rebuild or Cargo lock wait"
+            elif record.get("regression"):
+                observation["reason"] = record["regression"]
             elif stage == "generation" and not baseline.get("build_script_ran"):
                 observation["reason"] = "generator did not run for this sample"
             elif record.get("exit_code", 0) != 0 or "seconds" not in record:
@@ -212,9 +215,14 @@ def measurements(manifest, suite):
                 record.get("execute", {}) if suite == "comparison"
                 else case.get(stage + "_execute", {})).get("verified"):
                 observation["reason"] = "edited response validation failed"
+            elif suite == "incremental" and "changed" not in record:
+                observation["reason"] = "generated file validation incomplete"
             else:
                 observation.update(status="passed", value=record["seconds"])
             yield observation
+            if suite == "incremental" and observation["status"] == "passed":
+                yield {**observation, "name": "generated_files_changed", "unit": "files",
+                       "dimensions": {**dimensions, "edit": stage}, "value": len(record["changed"])}
         if baseline_valid and "bytes" in case.get("generation", {}):
             yield {"name": "generated_source_size", "unit": "bytes", "dimensions": dimensions,
                    "sample": case["sample"], "status": "passed", "value": case["generation"]["bytes"]}
@@ -240,7 +248,7 @@ def summarize(observations, requested):
 
 
 class Run:
-    """Save partial results on failure and use one metrics schema for both suites."""
+    """Save partial results on failure and use one metrics schema across suites."""
 
     def __init__(self, output, manifest, suite):
         self.output, self.manifest, self.suite = output, manifest, suite

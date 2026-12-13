@@ -17,6 +17,11 @@ description = "Compare compilation of equivalent Gqlift and async-graphql schema
 dir = "{{config_root}}"
 run = "python3 bench/compile/run.py compare"
 
+[tasks.bench-compile-incremental]
+description = "Measure incremental builds and check split-file reuse"
+dir = "{{config_root}}"
+run = "python3 bench/compile/run.py incremental"
+
 [tasks.bench-report]
 description = "Report saved compile benchmark metrics"
 dir = "{{config_root}}"

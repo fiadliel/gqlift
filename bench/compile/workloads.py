@@ -48,7 +48,7 @@ def method(owner, name, context, output, body, asynchronous=False):
         -> impl Future<Output=Result<{output}, gqlift::ResolverError>> + Send + 'a {{ {body} }}'''
 
 
-def objects(count):
+def objects(count, *, add_field=False):
     schema = ["enum Status { READY DONE }", "type Query { " + " ".join(
         f"object{i}: Object{i}!" for i in range(count)) + " }"]
     query_methods, impls, models, types, selected = [], [], [], [], []
@@ -75,6 +75,9 @@ def objects(count):
             method(owner, "tags", "Tags", "Vec<Cow<'a, str>>",
                    '''ready(Ok(vec![Cow::Borrowed(cx.parent.label.as_str()), Cow::Borrowed("tag")]))'''),
         ]
+        if add_field and index == 0:
+            schema[-1] = schema[-1].replace("id: ID!", "rank: Int! id: ID!")
+            fields.insert(0, method(owner, "rank", "Rank", "i32", "ready(Ok(cx.parent.index))"))
         impls.append(f"impl schema::objects::Object{index} for Api {{" + "\n".join(fields) + "}")
         selected.append(f"object{index} {{ id label score active rating status tags }}")
         expected[owner] = {"id": f"id{index}", "label": f"object{index}", "score": index,

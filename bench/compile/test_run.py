@@ -12,6 +12,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+import incremental
 import run as runner
 import support
 from support import Run, invoke, lock_experiment, measurements, summarize, verify_output
@@ -111,6 +112,47 @@ class ResultTests(unittest.TestCase):
                     with Run(Path(directory), manifest, "comparison") as run:
                         run.finish()
                 self.assertEqual(json.loads((Path(directory) / "metrics.json").read_text())["status"], "failed")
+
+
+class IncrementalTests(unittest.TestCase):
+    def test_isolated_edits(self):
+        base, expected = incremental.fixture(3)
+        for edit, paths in {
+            "resolver": {"src/main.rs"},
+            "field": {"schema.graphql", "src/main.rs"},
+            "alias": {"operations.graphql"},
+            "selection": {"operations.graphql"},
+        }.items():
+            files, rows = incremental.fixture(3, edit)
+            self.assertEqual({name for name in base if base[name] != files[name]}, paths)
+            self.assertEqual(rows[1:], expected[1:])
+            self.assertEqual(rows == expected, edit in ("resolver", "field"))
+
+    def test_selection_reuse_detects_timestamp_only_changes_and_excludes_timings(self):
+        prefix = "schema.rs.parts/operations/"
+        first, second, shared = (prefix + f for f in ("q0_a.rs", "q1_b.rs", "shared.rs"))
+        before = {name: ("hash", 1) for name in (first, second, shared)}
+        after = {**before, first: ("changed", 2), shared: ("changed", 2)}
+        row = {"sample": 0, "base": {"exit_code": 0}, "execute": {"verified": True}}
+        record = row["selection"] = {"seconds": 1, "exit_code": 0, "fixture_recompiled": True}
+        row["selection_execute"] = {"verified": True}
+        manifest = {"cases": [row], "edit_stages": ["selection"]}
+        incremental.check_reuse(record, before, after, "selection")
+        samples = list(measurements(manifest, "incremental"))
+        self.assertEqual([item["value"] for item in samples], [1, 2])
+        after[second] = ("hash", 2)
+        incremental.check_reuse(record, before, after, "selection")
+        failed, = measurements(manifest, "incremental")
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn(second, failed["reason"])
+
+    def test_unexpected_changes_fail(self):
+        for edit in incremental.EDITS:
+            for path in ("operations/q1_b.rs", "objects/object1_b.rs"):
+                with self.subTest(edit=edit, path=path):
+                    record = {"fixture_recompiled": edit != "noop"}
+                    incremental.check_reuse(record, {"schema.rs.parts/" + path: ("a", 1)}, {}, edit)
+                    self.assertIn("regression", record)
 
 
 class ProcessTests(unittest.TestCase):
@@ -248,7 +290,7 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(parser.prog.endswith(command))
 
     def test_invalid_options_and_help_never_start_a_suite(self):
-        for command, option in (("scaling", "--widths"), ("compare", "--counts")):
+        for command, option in (("scaling", "--widths"), ("compare", "--counts"), ("incremental", "--count")):
             for arguments, expected in ((["--unknown-option"], 2), ([option, "bad"], 2), (["--help"], 0)):
                 with self.subTest(command=command, arguments=arguments), patch(command + ".run_suite") as execute:
                     output = io.StringIO()

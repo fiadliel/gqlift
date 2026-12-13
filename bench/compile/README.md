@@ -5,9 +5,10 @@ Use mise to run the maintained compile benchmarks from the repository root:
 ```sh
 mise run bench-compile
 mise run bench-compile-compare
+mise run bench-compile-incremental
 ```
 
-Both tasks use one runner, shared fixture handling, and the same metrics format.
+All three tasks use one runner, shared fixture handling, and the same metrics format.
 They require Python 3.9 or later, the active Rust toolchain, and cached Cargo
 dependencies. They run one compiler command at a time.
 
@@ -15,7 +16,8 @@ dependencies. They run one compiler command at a time.
 | --- | --- |
 | `bench-compile` | Query width, operation count, and optional object, nesting, and dependency-chain sizes |
 | `bench-compile-compare` | Equivalent object schemas using registered and interpreted Gqlift execution and async-graphql Object and SimpleObject |
-| `bench-report` | Saved results from either suite; runs no compiler |
+| `bench-compile-incremental` | Independent edits to a multi-operation schema using the compiler's default split layout |
+| `bench-report` | Saved results from any suite without running a compiler |
 
 The default scaling run selects query widths 1, 10, and 100 and an operation
 count of 10, with three samples per case. To select a larger matrix, pass
@@ -37,7 +39,37 @@ mise run bench-compile -- --reuse-source --isolated-edits --object-counts 10 50 
 The [comparison workload](COMPARISON.md) describes the engine APIs and the checks
 that ensure their schemas and responses match.
 
-## Measurement scenarios
+## Incremental regression checks
+
+The incremental suite builds a Cargo dev fixture with interpreter support and
+one registered query per object. It defaults to 12 objects and three samples.
+Use at least two objects so every edit has an unrelated query to check.
+
+```sh
+mise run bench-compile-incremental -- --count 12 --samples 1
+mise run bench-compile-incremental -- --reuse-source --count 12 --samples 3
+mise run bench-report -- target/compile-incremental
+```
+
+Each sample starts with a no-op build. The runner restores and verifies the
+baseline before each edit, then times Cargo and checks every registered response
+outside the timed interval. Edit order is seeded by sample number.
+
+| Metric | Edit |
+| --- | --- |
+| `resolver_edit` | Return an owned label instead of borrowing it |
+| `field_addition` | Add an unselected rank field and its resolver to Object0 |
+| `nested_alias_edit` | Alias Object0.label to caption in Q0 |
+| `selection_edit` | Remove Object0.active from Q0, changing a shared response shape |
+
+`generated_files_changed` counts added, removed, modified, and timestamp-only
+changes to the entry file and compiler-owned Rust parts. The manifest lists
+their paths per edit. A no-op or resolver edit must leave all generated files
+untouched. Changes to unrelated query or object context files fail the run
+and exclude the affected timing. Compare timings on the same host. The suite
+enforces file reuse and response correctness without machine-specific time limits.
+
+## Scaling and comparison measurements
 
 Both suites measure these scenarios. Fixture setup, dependency warmup, and
 response validation run outside the measured commands.
@@ -63,7 +95,7 @@ it has no separate generation metric.
 ## Sources and caches
 
 Each suite creates a source snapshot, stable fixture paths, and a persistent Cargo
-cache. The defaults are `target/compile-scaling/` and `target/compile-comparison/`.
+cache. The defaults are `target/compile-scaling/`, `target/compile-comparison/`, and `target/compile-incremental/`.
 Subsequent runs require `--reuse-source`; the runner never replaces an existing
 snapshot or cleans compiler artifacts. To measure a changed library checkout,
 select a new `--experiment-dir`.
@@ -82,7 +114,7 @@ and warm dependencies. The runner rejects compiler and profile overrides that
 would make direct `rustc` measurements differ from Cargo builds. Run only one
 experiment at a time on an idle machine.
 
-Both suites reject `RUSTC_BOOTSTRAP` and enable Cargo fingerprint logging for all
+All suites reject `RUSTC_BOOTSTRAP` and enable Cargo fingerprint logging for all
 builds, including ordinary scaling runs. Fingerprint details can make stderr logs
 larger, but help explain unexpected rebuilds without rerunning the compiler.
 
@@ -104,7 +136,7 @@ If the baseline build is contaminated, the runner skips the direct `rustc` stage
 and marks the case as failed.
 Partial results remain available after failures or interruption.
 
-Report one run or recursively report runs from either suite:
+Report one run or recursively report runs from any suite:
 
 ```sh
 mise run bench-report -- target/compile-scaling target/compile-comparison

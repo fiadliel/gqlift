@@ -82,6 +82,7 @@ def report(paths):
 
 def main(argv=None):
     import compare
+    import incremental
     import scaling
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -90,6 +91,7 @@ def main(argv=None):
     for name, module, help_text in (
         ("scaling", scaling, "measure schema shapes and independent edits"),
         ("compare", compare, "compare equivalent schemas across execution engines"),
+        ("incremental", incremental, "measure split-file rebuilds and check generated file reuse"),
     ):
         child = commands.add_parser(name, help=help_text, description=module.__doc__)
         module.add_arguments(child)
