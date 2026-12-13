@@ -245,6 +245,30 @@ fn enum_defaults_presence_literals_lists_and_original_names_match_on_both_paths(
 }
 
 #[test]
+fn shared_contexts_preserve_field_identity_and_direct_construction() {
+    use std::any::TypeId;
+
+    use schema::objects::query::{Accept, Echo, args};
+
+    assert_ne!(
+        TypeId::of::<Accept<'static, Api>>(),
+        TypeId::of::<Echo<'static, Api>>()
+    );
+    let state = State::default();
+    let cx = Echo::<Api> {
+        parent: (),
+        args: args::Echo::new(Status::InProgress),
+        request: &state,
+        loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    };
+    assert!(cx.directives().unwrap().is_empty());
+    let Echo { args, .. } = cx;
+    let _: args::Echo<'_> = args;
+    assert_eq!(args.value, Status::InProgress);
+}
+
+#[test]
 fn native_enum_variables_and_direct_argument_construction_use_the_generated_type() {
     use schema::{
         objects::{Query as _, query},

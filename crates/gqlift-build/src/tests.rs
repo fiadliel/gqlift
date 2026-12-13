@@ -1825,6 +1825,39 @@ fn shared_contexts_only_cover_plain_fields_on_the_same_object() {
 }
 
 #[test]
+fn argument_contexts_share_across_shapes_but_keep_field_specific_inputs() {
+    let code = generate_options()
+        .schema(
+            "directive @marked on FIELD_DEFINITION
+             type Query {
+                 first: Int second: Int
+                 byId(id: ID!): Child byName(name: String): Child
+                 marked(id: ID!): Child @marked
+                 planned(id: ID!): Child
+             }
+             type Child { only(id: ID!): Int }",
+        )
+        .schema_path("schema")
+        .operations("query Read { byName { only(id: 1) } }")
+        .operations_path("operations")
+        .lookahead_fields(&["Query.planned".into()])
+        .call()
+        .unwrap();
+    let compact = code.replace(char::is_whitespace, "");
+    assert_eq!(compact.matches("pubstruct__GqliftArgsContext<").count(), 1);
+    assert_eq!(compact.matches("pubstruct__GqliftContext<").count(), 1);
+    for name in ["ById", "ByName"] {
+        assert!(compact.contains(&format!(
+            "pubtype{name}<'a,A>=__GqliftArgsContext<'a,A,args::{name}<'a>>;"
+        )));
+    }
+    for name in ["Marked", "Planned", "Only"] {
+        assert!(code.contains(&format!("pub struct {name}<'a, A:")));
+        assert!(code.contains(&format!("pub args: args::{name}<'a>")));
+    }
+}
+
+#[test]
 fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
     fn resolver(code: &str) -> String {
         let file = syn::parse_file(code).unwrap();

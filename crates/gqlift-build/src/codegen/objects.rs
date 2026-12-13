@@ -351,35 +351,54 @@ impl<'a> Emitter<'a> {
     ) -> TokenStream {
         let owner = object.owner;
         let mut contexts = Vec::new();
-        // Within one object the parent, operation context and loader policy are fixed.
-        // Leave singletons alone so they don't need a marker or a type alias.
+        // Parent, operation context and loader policy are fixed within one
+        // object. Lookahead and directive metadata are field-specific.
         let shareable = |name: &str, field: &FieldDefinition| {
-            field.arguments.is_empty()
-                && field.directives.is_empty()
+            field.directives.is_empty()
                 && !self.analysis.requested_lookahead.contains(&(owner, name))
         };
-        let share = fields
-            .iter()
-            .filter(|(name, field)| shareable(name, field))
+        let eligible = fields.iter().filter(|(name, field)| shareable(name, field));
+        let share_plain = eligible
+            .clone()
+            .filter(|(_, field)| field.arguments.is_empty())
+            .nth(1)
+            .is_some();
+        let share_args = eligible
+            .filter(|(_, field)| !field.arguments.is_empty())
             .nth(1)
             .is_some();
         let mut markers = Vec::new();
+        let mut emitted_args = false;
         for (name, field) in fields {
             let element = directives.field(owner, name, &field.directives);
-            if share && shareable(name, field) {
+            let plain = field.arguments.is_empty();
+            let repeated = if plain { share_plain } else { share_args };
+            if !repeated || !shareable(name, field) {
+                contexts.push(self.context(object, name, field, &element, false));
+                continue;
+            }
+
+            let context = names::field_context(name);
+            let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
+            let target = if plain {
                 if markers.is_empty() {
                     contexts.push(self.context(object, name, field, &element, true));
                 }
-                let context = names::field_context(name);
-                let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
-                contexts.push(quote! {
-                    #[doc = #docs]
-                    pub type #context<'a, A> = __GqliftContext<'a, A, __gqlift_tags::#context>;
-                });
-                markers.push(context);
+                markers.push(context.clone());
+                quote!(__GqliftContext<'a, A, __gqlift_tags::#context>)
             } else {
-                contexts.push(self.context(object, name, field, &element, false));
-            }
+                if !emitted_args {
+                    contexts.push(self.context(object, name, field, &element, true));
+                    emitted_args = true;
+                }
+                // Each field already has a distinct argument view, even when
+                // its decoder is shared. No additional marker is needed.
+                quote!(__GqliftArgsContext<'a, A, args::#context<'a>>)
+            };
+            contexts.push(quote! {
+                #[doc = #docs]
+                pub type #context<'a, A> = #target;
+            });
         }
         // Project the unit argument through a named marker. This keeps contexts
         // distinct without adding a field to resolver context literals.
@@ -405,26 +424,34 @@ impl<'a> Emitter<'a> {
         shared: bool,
     ) -> TokenStream {
         let schema = self.analysis.schema;
-        let field_context = if shared {
-            super::format_ident!("__GqliftContext")
-        } else {
-            names::field_context(name)
+        let (field_context, parameter, args_type) = match (shared, field.arguments.is_empty()) {
+            (true, true) => (
+                super::format_ident!("__GqliftContext"),
+                quote!(, F: __gqlift_tags::__Field),
+                quote!(F::Args),
+            ),
+            (true, false) => (
+                super::format_ident!("__GqliftArgsContext"),
+                quote!(, F: ::std::marker::Copy),
+                quote!(F),
+            ),
+            (false, plain) => {
+                let context = names::field_context(name);
+                let args = if plain {
+                    quote!(())
+                } else {
+                    quote!(args::#context<'a>)
+                };
+                (context, TokenStream::new(), args)
+            }
         };
-        let marker_param = shared.then(|| quote!(, F: __gqlift_tags::__Field));
-        let marker_arg = shared.then(|| quote!(, F));
+        let type_arg = shared.then(|| quote!(, F));
         let owner = object.owner;
         let parent = if object.root {
             quote!(())
         } else {
             let model = model_type(schema, owner, &quote!(A));
             quote!(&'a #model)
-        };
-        let args_type = if shared {
-            quote!(F::Args)
-        } else if field.arguments.is_empty() {
-            quote!(())
-        } else {
-            quote!(args::#field_context<'a>)
         };
         let operation_context = self.analysis.options.operation_directives.then(|| {
             quote! {
@@ -456,7 +483,7 @@ impl<'a> Emitter<'a> {
             });
         quote! {
             #docs
-            pub struct #field_context<'a, A: super::super::Schema + ?Sized #marker_param> {
+            pub struct #field_context<'a, A: super::super::Schema + ?Sized #parameter> {
                 /// Application model for this row; root fields use `()`.
                 pub parent: #parent,
                 /// Typed field arguments; argument-free fields use `()`.
@@ -469,11 +496,11 @@ impl<'a> Emitter<'a> {
                 #loaders
                 #lookahead_context
             }
-            impl<A: super::super::Schema + ?Sized #marker_param> ::std::marker::Copy for #field_context<'_, A #marker_arg> {}
-            impl<A: super::super::Schema + ?Sized #marker_param> ::std::clone::Clone for #field_context<'_, A #marker_arg> {
+            impl<A: super::super::Schema + ?Sized #parameter> ::std::marker::Copy for #field_context<'_, A #type_arg> {}
+            impl<A: super::super::Schema + ?Sized #parameter> ::std::clone::Clone for #field_context<'_, A #type_arg> {
                 fn clone(&self) -> Self { *self }
             }
-            impl<A: super::super::Schema + ?Sized #marker_param> #field_context<'_, A #marker_arg> {
+            impl<A: super::super::Schema + ?Sized #parameter> #field_context<'_, A #type_arg> {
                 /// Schema annotations explicitly applied to this field, in declaration order.
                 ///
                 /// # Errors
