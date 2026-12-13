@@ -571,6 +571,40 @@ fn cached_dynamic_plans_accept_a_fresh_budget_for_each_request() {
 }
 
 #[test]
+fn dropping_a_pending_mutation_root_releases_the_budget_waker() {
+    use std::{
+        future::{Future, pending},
+        pin::pin,
+        task::{Context, Wake, Waker},
+    };
+
+    struct Task;
+    impl Wake for Task {
+        fn wake(self: Arc<Self>) {}
+    }
+
+    let budget = ExecutionBudget::new(ExecutionLimits::default());
+    let task = Arc::new(Task);
+    let weak = Arc::downgrade(&task);
+    {
+        let mut root = pin!(gqlift::execution::root(
+            Some(&budget),
+            pending::<()>(),
+            |_| ()
+        ));
+        let waker = Waker::from(task);
+        assert!(
+            root.as_mut()
+                .poll(&mut Context::from_waker(&waker))
+                .is_pending()
+        );
+        drop(waker);
+        assert!(weak.upgrade().is_some());
+    }
+    assert!(weak.upgrade().is_none());
+}
+
+#[test]
 fn boundary_wakes_and_drops_every_pending_foreign_row_future() {
     use std::{
         future::{Future, pending},

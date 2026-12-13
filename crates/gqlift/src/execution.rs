@@ -313,20 +313,21 @@ impl<F: Future<Output = crate::Result<T>>, T, C: ListCheck<T>> Future for Counte
     }
 }
 
-/// Owns cancellation of the entire query or currently executing mutation root.
-#[doc(hidden)]
-pub struct Boundary<'a, F, H> {
-    future: Pin<Box<F>>,
+/// Owns the budget's waker for one query or the active serial mutation root.
+struct BudgetRegistration<'a> {
     budget: &'a ExecutionBudget,
-    abort: Option<H>,
 }
-impl<F: Future, H> Boundary<'_, F, H> {
-    fn poll_work(&mut self, cx: &mut Context<'_>) -> Result<Poll<F::Output>, ResolverError> {
+impl BudgetRegistration<'_> {
+    fn poll_work<F: Future>(
+        &self,
+        future: Pin<&mut F>,
+        cx: &mut Context<'_>,
+    ) -> Result<Poll<F::Output>, ResolverError> {
         self.budget.register(cx.waker());
         if let Some(error) = self.budget.error() {
             return Err(error);
         }
-        let result = self.future.as_mut().poll(cx);
+        let result = future.poll(cx);
         // Exhaustion wins even when this poll finishes a mutation root: that
         // root is reported as interrupted rather than retaining its result.
         if let Some(error) = self.budget.error() {
@@ -335,15 +336,7 @@ impl<F: Future, H> Boundary<'_, F, H> {
         Ok(result)
     }
 }
-impl<F: Future, H: FnOnce(ResolverError) -> F::Output + Unpin> Future for Boundary<'_, F, H> {
-    type Output = F::Output;
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.get_mut();
-        this.poll_work(cx)
-            .unwrap_or_else(|error| Poll::Ready(this.abort.take().expect("active boundary")(error)))
-    }
-}
-impl<F, H> Drop for Boundary<'_, F, H> {
+impl Drop for BudgetRegistration<'_> {
     fn drop(&mut self) {
         let waker = self
             .budget
@@ -357,35 +350,41 @@ impl<F, H> Drop for Boundary<'_, F, H> {
 }
 
 pin_project_lite::pin_project! {
-    /// Mutation-root cancellation boundary without boxing unbudgeted roots.
-    #[project = RootBoundaryProj]
+    /// Serial execution keeps only the active root future inline.
     #[doc(hidden)]
-    pub enum RootBoundary<'a, F, H> {
-        Unrestricted { #[pin] future: F },
-        Budgeted { boundary: Boundary<'a, F, H> },
+    pub struct RootBoundary<'a, F, H> {
+        // Release the budget's waker before dropping the pending work.
+        registration: Option<BudgetRegistration<'a>>,
+        #[pin]
+        future: F,
+        abort: Option<H>,
     }
 }
 impl<F: Future, H: FnOnce(ResolverError) -> F::Output + Unpin> Future for RootBoundary<'_, F, H> {
     type Output = F::Output;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project() {
-            RootBoundaryProj::Unrestricted { future } => future.poll(cx),
-            RootBoundaryProj::Budgeted { boundary } => Pin::new(boundary).poll(cx),
-        }
+        let this = self.project();
+        let Some(registration) = this.registration else {
+            return this.future.poll(cx);
+        };
+        registration
+            .poll_work(this.future, cx)
+            .unwrap_or_else(|error| Poll::Ready(this.abort.take().expect("active boundary")(error)))
     }
 }
 
 /// Query cancellation produces an operation error without retaining partial data.
 #[doc(hidden)]
 pub struct QueryBoundary<'a, F> {
-    inner: Boundary<'a, F, ()>,
+    registration: BudgetRegistration<'a>,
+    future: Pin<Box<F>>,
 }
 impl<'b, F: Future<Output = crate::Response<'b, D>>, D> Future for QueryBoundary<'_, F> {
     type Output = crate::Response<'b, D>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        self.get_mut()
-            .inner
-            .poll_work(cx)
+        let this = self.get_mut();
+        this.registration
+            .poll_work(this.future.as_mut(), cx)
             .unwrap_or_else(|error| Poll::Ready(crate::wiring::aborted(error)))
     }
 }
@@ -393,11 +392,8 @@ impl<'b, F: Future<Output = crate::Response<'b, D>>, D> Future for QueryBoundary
 #[doc(hidden)]
 pub fn query<F>(budget: &ExecutionBudget, future: F) -> QueryBoundary<'_, F> {
     QueryBoundary {
-        inner: Boundary {
-            future: Box::pin(future),
-            budget,
-            abort: None,
-        },
+        registration: BudgetRegistration { budget },
+        future: Box::pin(future),
     }
 }
 
@@ -568,15 +564,10 @@ pub fn root<
     future: F,
     abort: H,
 ) -> RootBoundary<'a, F, H> {
-    match budget {
-        Some(budget) => RootBoundary::Budgeted {
-            boundary: Boundary {
-                future: Box::pin(future),
-                budget,
-                abort: Some(abort),
-            },
-        },
-        None => RootBoundary::Unrestricted { future },
+    RootBoundary {
+        registration: budget.map(|budget| BudgetRegistration { budget }),
+        future,
+        abort: budget.map(|_| abort),
     }
 }
 
