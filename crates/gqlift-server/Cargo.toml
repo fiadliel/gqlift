@@ -16,8 +16,13 @@ path = "../../bench/json/input.rs"
 harness = false
 
 [[bench]]
-name = "json-writing"
-path = "../../bench/json/writing.rs"
+name = "json-escaping"
+path = "../../bench/json/escaping.rs"
+harness = false
+
+[[bench]]
+name = "response-encoding"
+path = "../../bench/json/response.rs"
 harness = false
 
 [dependencies]

@@ -116,7 +116,7 @@ impl ScalarCell<'_> {
     /// Panics if `row` is not zero.
     ///
     /// # Errors
-    /// Uses the common response writer's result type; normalized scalars encode infallibly.
+    /// Returns [`Aborted`] if the output buffer reaches its byte limit before encoding completes.
     #[inline]
     pub fn write(&self, row: usize, output: &mut Buffer<'_>) -> Result<(), Aborted> {
         assert_eq!(row, 0);
@@ -235,7 +235,7 @@ impl ScalarColumn<'_> {
     /// Panics if `row` is outside the published rows.
     ///
     /// # Errors
-    /// Uses the common response writer's result type; normalized scalars encode infallibly.
+    /// Returns [`Aborted`] if the output buffer reaches its byte limit before encoding completes.
     #[inline]
     pub fn write(&self, row: usize, output: &mut Buffer<'_>) -> Result<(), Aborted> {
         if let Node::Value(value) = &self.rows[row] {
@@ -306,33 +306,35 @@ fn complete(
     }
 }
 
+// Keep the direct Node::Value branches in ScalarCell and ScalarColumn.
+// Routing every primitive through list traversal slows the scalar_column benchmark.
+#[inline]
 fn write(
     node: &Node<Value<'_>>,
     items: &[Node<Value<'_>>],
     output: &mut Buffer<'_>,
 ) -> Result<(), Aborted> {
-    fn leaf(node: &Node<Value<'_>>, output: &mut Buffer<'_>) -> Result<(), Aborted> {
-        match node {
-            Node::Value(value) => crate::json::scalar(output, value),
-            Node::Null | Node::Error(_) => output.extend_from_slice(b"null"),
-            Node::List(_) => unreachable!("list encoding uses topology"),
-        }
+    match node {
+        Node::List(range) => write_list(&items[range.clone()], items, output),
+        _ => write_leaf(node, output),
     }
-    if let Node::List(range) = node {
-        output.push(b'[')?;
-        for (offset, index) in range.clone().enumerate() {
-            if offset != 0 {
-                output.push(b',')?;
-            }
-            if matches!(items[index], Node::List(_)) {
-                write(&items[index], items, output)?;
-            } else {
-                leaf(&items[index], output)?;
-            }
-        }
-        output.push(b']')
-    } else {
-        leaf(node, output)
+}
+
+// Ranges in nested lists are relative to the entire item column.
+fn write_list(
+    rows: &[Node<Value<'_>>],
+    items: &[Node<Value<'_>>],
+    output: &mut Buffer<'_>,
+) -> Result<(), Aborted> {
+    crate::json::array(output, rows, |output, row| write(row, items, output))
+}
+
+#[inline]
+pub(super) fn write_leaf(node: &Node<Value<'_>>, output: &mut Buffer<'_>) -> Result<(), Aborted> {
+    match node {
+        Node::Value(value) => crate::json::scalar(output, value),
+        Node::Null | Node::Error(_) => output.extend_from_slice(b"null"),
+        Node::List(_) => unreachable!("scalar list must have a List shape"),
     }
 }
 

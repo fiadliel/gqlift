@@ -1,30 +1,29 @@
-# JSON input and writing comparisons
+# JSON input, escaping and response encoding
 
-Compare request decoding, variable binding, and response writing on matching
-workloads. Run from the repository root; omit `--offline` if dependencies
-aren't cached.
+Run these Criterion targets from the repository root. Omit `--offline` if
+dependencies are missing from the local cache.
 
-These Criterion benchmarks compare JSON implementations using the same workloads.
-The input benchmarks measure two tasks separately:
-
-- Decode a request into an owned, typed value.
-- Decode a request and bind its variables using either an owned
-  `serde_json::Value` or the production borrowed variable decoder.
-
-The writer benchmarks compare response encoding and reuse output buffers.
-
-Run both benchmark targets:
+| Target | What it measures |
+| --- | --- |
+| `json-input` | Request decoding with and without variable binding, including dropping the results |
+| `json-escaping` | Interchangeable string escaping implementations in a fixed, synthetic traversal |
+| `response-encoding` | Runtime writers for integer cells, scalar columns, flat and nested lists, object rows, structured custom scalars and error extensions |
 
 ```sh
-cargo bench -p gqlift-server --bench json-writing --offline
 cargo bench -p gqlift-server --bench json-input --offline
+cargo bench -p gqlift-server --bench json-escaping --offline
+cargo bench -p gqlift-server --bench response-encoding --offline
 ```
 
-The input benchmarks time parsing, variable binding where applicable, and dropping
-the results. They exclude fixture setup and checks that the implementations
-produce equivalent output. The writer benchmarks time buffer clearing and
-encoding. They allocate buffer capacity before timing. These benchmarks measure
-JSON processing, not server throughput.
+Use `response-encoding` to evaluate changes to the runtime. It prepares completed
+values and checks their JSON before timing. Each iteration clears a reusable
+buffer and encodes the result. The bounded list has exactly enough space for its
+encoded bytes. The two nested list cases encode identical values through typed
+and normalized scalar columns. Resolver execution and HTTP handling are outside
+the timed region.
+
+Use `json-escaping` to compare string libraries. Its traversal writes JSON directly
+and bypasses the runtime encoder.
 
 Criterion controls warmup, iteration counts, sampling, and statistical comparisons.
 Criterion saves results in `target/criterion/` and an HTML report at
@@ -36,13 +35,13 @@ conclusions.
 To run a specific workload, pass a filter after `--`:
 
 ```sh
-cargo bench -p gqlift-server --bench json-writing --offline -- 'json-writing/tiny'
+cargo bench -p gqlift-server --bench response-encoding --offline -- 'response-encoding/object_rows'
 ```
 
-To check every case without collecting timing samples, add `-- --test`:
+Check the fixtures without collecting timing samples with `-- --test`.
 
 ```sh
-cargo bench -p gqlift-server --bench json-input --offline -- --test
+cargo bench -p gqlift-server --bench json-escaping --bench response-encoding --offline -- --test
 ```
 
 To compare revisions, follow these steps:
@@ -50,13 +49,13 @@ To compare revisions, follow these steps:
 1. Save a baseline for the first revision:
 
    ```sh
-   cargo bench -p gqlift-server --bench json-writing --offline -- --save-baseline before
+   cargo bench -p gqlift-server --bench response-encoding --offline -- --save-baseline before
    ```
 
 2. Switch to the changed revision and compare it with the saved baseline:
 
    ```sh
-   cargo bench -p gqlift-server --bench json-writing --offline -- --baseline before
+   cargo bench -p gqlift-server --bench response-encoding --offline -- --baseline before
    ```
 
 Keep the compiler, profile, target, flags, and cache settings the same for both runs.

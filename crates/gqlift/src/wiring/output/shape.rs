@@ -165,11 +165,7 @@ impl<'a, C: Codec> Shape<'a> for Scalar<C> {
         output: &mut Buffer<'_>,
         _: &mut impl FnMut(&Self::Leaf, &mut Buffer<'_>) -> Result<(), Aborted>,
     ) -> Result<(), Aborted> {
-        match node {
-            Node::Value(value) => crate::json::scalar(output, value),
-            Node::Null | Node::Error(_) => output.extend_from_slice(b"null"),
-            Node::List(_) => unreachable!("scalar list must have a List shape"),
-        }
+        super::scalar::write_leaf(node, output)
     }
 }
 
@@ -397,14 +393,9 @@ impl<'a, S: Shape<'a>> Shape<'a> for List<S> {
     ) -> Result<(), Aborted> {
         match node {
             Node::List(range) => {
-                output.push(b'[')?;
-                for (offset, index) in range.clone().enumerate() {
-                    if offset != 0 {
-                        output.push(b',')?;
-                    }
-                    S::write(&items[index], items, output, leaf)?;
-                }
-                output.push(b']')
+                crate::json::array(output, &items[range.clone()], |output, item| {
+                    S::write(item, items, output, leaf)
+                })
             }
             Node::Null | Node::Error(_) => output.extend_from_slice(b"null"),
             Node::Value(_) => unreachable!("list shape requires a range"),

@@ -28,9 +28,9 @@ dir = "{{config_root}}"
 run = "python3 bench/compile/run.py report"
 
 [tasks.bench-json]
-description = "Run the Criterion JSON input and writing benchmarks"
+description = "Benchmark JSON input, string escaping and response encoding"
 dir = "{{config_root}}"
-run = "cargo bench -p gqlift-server --bench json-input --bench json-writing"
+run = "cargo bench -p gqlift-server --bench json-input --bench json-escaping --bench response-encoding"
 
 [tasks.bench-futures]
 description = "Run the Criterion benchmarks for generated futures"

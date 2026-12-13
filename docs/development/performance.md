@@ -4,6 +4,10 @@ For end-to-end HTTP measurements and comparisons with other servers, use the
 [zrk HTTP harness](../../bench/http/README.md). It supports local managed People
 servers, externally managed targets, and generators on other Rex hosts.
 
+For changes to the response writers, use the [JSON benchmarks](../../bench/json/README.md).
+The `response-encoding` target times completed values in reusable buffers.
+The `json-escaping` target compares string libraries in a synthetic traversal.
+
 The test and timing probe share a resolver fixture and generated operations.
 To measure current future and output sizes and execution costs:
 

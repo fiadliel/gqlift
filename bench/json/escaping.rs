@@ -1,5 +1,5 @@
 //! Compare interchangeable string writers in the same direct response traversal.
-//! Run with `cargo bench -p gqlift-server --bench json-writing --offline`.
+//! Run with `cargo bench -p gqlift-server --bench json-escaping --offline`.
 
 use std::hint::black_box;
 
@@ -92,7 +92,7 @@ fn benchmarks(c: &mut Criterion) {
         assert_eq!(extracted, serializer);
         let _: serde_json::Value = serde_json::from_slice(&extracted).unwrap();
         let bytes = extracted.len();
-        let mut group = c.benchmark_group(format!("json-writing/{name}"));
+        let mut group = c.benchmark_group(format!("json-escaping/{name}"));
         group.throughput(Throughput::Bytes(bytes as u64));
         writer::<Extracted>(&mut group, "extracted", text, rows, extracted);
         writer::<SonicFormatter>(&mut group, "sonic_formatter", text, rows, formatter);

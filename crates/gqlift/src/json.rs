@@ -1,8 +1,8 @@
-//! JSON encoding for format-neutral error payloads.
+//! Direct JSON encoding for completed scalars, response lists and error payloads.
 
 use crate::{
     ExtensionValue, FieldError,
-    wiring::output::{Aborted, Buffer, Value},
+    wiring::output::{Aborted, Buffer, ObjectWriter, Value},
 };
 
 /// Error payloads contain only built-in values. Their writers can abort
@@ -32,12 +32,22 @@ pub(crate) fn request_error_into(
 }
 
 pub(crate) fn errors_into(output: &mut Buffer<'_>, errors: &[FieldError]) -> Result<(), Aborted> {
+    array(output, errors, field_error_into)
+}
+
+/// Write array delimiters and separators once for all response element types.
+#[inline]
+pub(crate) fn array<'a, T>(
+    output: &mut Buffer<'_>,
+    items: &'a [T],
+    mut write: impl FnMut(&mut Buffer<'_>, &'a T) -> Result<(), Aborted>,
+) -> Result<(), Aborted> {
     output.push(b'[')?;
-    for (index, error) in errors.iter().enumerate() {
+    for (index, item) in items.iter().enumerate() {
         if index != 0 {
             output.push(b',')?;
         }
-        field_error_into(output, error)?;
+        write(output, item)?;
     }
     output.push(b']')
 }
@@ -46,18 +56,14 @@ pub(crate) fn field_error_into(output: &mut Buffer<'_>, error: &FieldError) -> R
     output.extend_from_slice(b"{\"message\":")?;
     output.write_str(error.message())?;
     if !error.locations.is_empty() {
-        output.extend_from_slice(b",\"locations\":[")?;
-        for (index, location) in error.locations.iter().enumerate() {
-            if index != 0 {
-                output.push(b',')?;
-            }
+        output.extend_from_slice(b",\"locations\":")?;
+        array(output, &error.locations, |output, location| {
             output.extend_from_slice(b"{\"line\":")?;
             integer_into(output, location.line)?;
             output.extend_from_slice(b",\"column\":")?;
             integer_into(output, location.column)?;
-            output.push(b'}')?;
-        }
-        output.push(b']')?;
+            output.push(b'}')
+        })?;
     }
     if !error.path.is_empty() {
         output.extend_from_slice(b",\"path\":")?;
@@ -89,16 +95,11 @@ fn map_into(
     output: &mut Buffer<'_>,
     entries: &std::collections::BTreeMap<String, ExtensionValue>,
 ) -> Result<(), Aborted> {
-    output.push(b'{')?;
-    for (index, (key, value)) in entries.iter().enumerate() {
-        if index != 0 {
-            output.push(b',')?;
-        }
-        output.write_str(key)?;
-        output.push(b':')?;
-        extension_into(output, value)?;
+    let mut object = ObjectWriter::new(output);
+    for (key, value) in entries {
+        object.field(key, |output| extension_into(output, value))?;
     }
-    output.push(b'}')
+    object.finish()
 }
 
 fn extension_into(output: &mut Buffer<'_>, value: &ExtensionValue) -> Result<(), Aborted> {
@@ -109,16 +110,7 @@ fn extension_into(output: &mut Buffer<'_>, value: &ExtensionValue) -> Result<(),
         ExtensionValue::Float(value) => float_into(output, *value),
         ExtensionValue::Boolean(value) => boolean_into(output, *value),
         ExtensionValue::Map(entries) => map_into(output, entries),
-        ExtensionValue::List(items) => {
-            output.push(b'[')?;
-            for (index, value) in items.iter().enumerate() {
-                if index != 0 {
-                    output.push(b',')?;
-                }
-                extension_into(output, value)?;
-            }
-            output.push(b']')
-        }
+        ExtensionValue::List(items) => array(output, items, extension_into),
     }
 }
 
@@ -139,18 +131,11 @@ fn boolean_into(output: &mut Buffer<'_>, value: bool) -> Result<(), Aborted> {
 }
 
 fn path_into(output: &mut Buffer<'_>, path: &[crate::PathSegment]) -> Result<(), Aborted> {
-    output.push(b'[')?;
-    for (index, segment) in path.iter().enumerate() {
-        if index != 0 {
-            output.push(b',')?;
-        }
-        match segment {
-            crate::PathSegment::Field(key) => output.write_str(key)?,
-            crate::PathSegment::OwnedField(key) => output.write_str(key)?,
-            crate::PathSegment::Index(index) => integer_into(output, *index)?,
-        }
-    }
-    output.push(b']')
+    array(output, path, |output, segment| match segment {
+        crate::PathSegment::Field(key) => output.write_str(key),
+        crate::PathSegment::OwnedField(key) => output.write_str(key),
+        crate::PathSegment::Index(index) => integer_into(output, *index),
+    })
 }
 
 pub(crate) fn scalar(output: &mut Buffer<'_>, value: &Value<'_>) -> Result<(), Aborted> {
@@ -163,16 +148,7 @@ pub(crate) fn scalar(output: &mut Buffer<'_>, value: &Value<'_>) -> Result<(), A
         Value::UInt64(value) => integer_into(output, *value),
         Value::Float(value) => float_into(output, *value),
         Value::Boolean(value) => boolean_into(output, *value),
-        Value::List(values) => {
-            output.push(b'[')?;
-            for (index, value) in values.iter().enumerate() {
-                if index != 0 {
-                    output.push(b',')?;
-                }
-                scalar(output, value)?;
-            }
-            output.push(b']')
-        }
+        Value::List(values) => array(output, values, scalar),
         Value::Object(fields) => {
             output.push(b'{')?;
             for (index, (key, value)) in fields.iter().enumerate() {
@@ -185,5 +161,70 @@ pub(crate) fn scalar(output: &mut Buffer<'_>, value: &Value<'_>) -> Result<(), A
             }
             output.push(b'}')
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wiring::output::WriteError;
+
+    fn check_limits(expected: &[u8], encode: impl Fn(&mut Buffer<'_>) -> Result<(), Aborted>) {
+        for limit in 0..=expected.len() {
+            let mut bytes = b":".to_vec();
+            let mut buffer = Buffer::bounded(&mut bytes, limit);
+            let result = encode(&mut buffer);
+            if limit == expected.len() {
+                result.unwrap();
+                assert_eq!(&bytes[1..], expected);
+            } else {
+                assert_eq!(result, Err(Aborted));
+                assert!(matches!(
+                    buffer.take_error(),
+                    Some(WriteError::LimitExceeded)
+                ));
+                assert!(bytes.len() <= limit + 1);
+            }
+            assert_eq!(bytes[0], b':');
+        }
+    }
+
+    #[test]
+    fn scalar_objects_keep_wire_order_and_escape_nested_values() {
+        let value = Value::Object(vec![
+            (
+                "z\"".into(),
+                Value::List(vec![
+                    Value::Text("é\n".into()),
+                    Value::UInt64(u64::MAX),
+                    Value::Object(vec![]),
+                ]),
+            ),
+            ("a".into(), Value::List(vec![])),
+        ]);
+        check_limits(
+            r#"{"z\"":["é\n",18446744073709551615,{}],"a":[]}"#.as_bytes(),
+            |output| scalar(output, &value),
+        );
+    }
+
+    #[test]
+    fn error_extensions_keep_key_order_and_encode_nonfinite_floats_as_null() {
+        let value = ExtensionValue::Map(
+            [
+                ("z".into(), ExtensionValue::List(vec![])),
+                (
+                    "a".into(),
+                    ExtensionValue::List(vec![
+                        ExtensionValue::Float(f64::NAN),
+                        ExtensionValue::Boolean(true),
+                    ]),
+                ),
+            ]
+            .into(),
+        );
+        check_limits(br#"{"a":[null,true],"z":[]}"#, |output| {
+            extension_into(output, &value)
+        });
     }
 }
