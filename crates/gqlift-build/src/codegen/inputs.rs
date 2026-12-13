@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use apollo_compiler::ast::InputValueDefinition;
 
-pub(super) use arguments::contracts;
+pub(super) use arguments::{ArgumentBuffers, contracts, view_method};
 pub(super) use descriptors::{default, descriptor};
 pub(super) use operation::operation;
 

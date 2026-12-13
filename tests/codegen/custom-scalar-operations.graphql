@@ -50,3 +50,9 @@ query SharedObject($value: JSONObject!) {
   first: object(value: $value)
   second: object(value: $value)
 }
+
+query SharedFilters($a: Filter!, $b: Filter!) {
+  filteredObject(input: $a)
+  nested(input: $b)
+  other: nested(input: $a)
+}

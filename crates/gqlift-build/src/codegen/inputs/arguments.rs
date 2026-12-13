@@ -1,16 +1,56 @@
 //! Schema-level per-field argument views (`args::*`) and owned buffers (`Values_*`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use apollo_compiler::ast::{FieldDefinition, InputValueDefinition};
 
 use super::super::{
-    Error, Ident, Schema, TokenStream, Type, format_ident, names, quote, scalars,
+    Error, Ident, Schema, SchemaAnalysis, TokenStream, Type, format_ident, names, quote, scalars,
     types::{named, text},
 };
 use super::{
     Presence, decode_argument, default, descriptor, field_name, has_custom, owned, presence,
 };
+
+/// Only the decoder and owned storage are shared. Argument order is significant
+/// for positional binding. Apollo compares definitions structurally, ignoring
+/// source locations but retaining defaults, directives and descriptions.
+#[derive(Default)]
+pub(in super::super) struct ArgumentBuffers<'a> {
+    aliases: BTreeMap<(&'a str, &'a str), &'a str>,
+}
+
+impl<'a> ArgumentBuffers<'a> {
+    pub(in super::super) fn new(schema: &'a Schema, reachable: &BTreeSet<String>) -> Self {
+        let mut buffers = Self::default();
+        for owner in reachable {
+            let Some(object) = schema.types[owner.as_str()].as_object() else {
+                continue;
+            };
+            let mut first = HashMap::new();
+            for field in object
+                .fields
+                .values()
+                .filter(|field| !field.arguments.is_empty())
+            {
+                let name = field.name.as_str();
+                let buffer = *first.entry(field.arguments.as_slice()).or_insert(name);
+                if buffer != name {
+                    buffers.aliases.insert((object.name.as_str(), name), buffer);
+                }
+            }
+        }
+        buffers
+    }
+
+    pub(in super::super) fn get<'b>(&'b self, owner: &str, name: &'b str) -> &'b str {
+        self.aliases.get(&(owner, name)).copied().unwrap_or(name)
+    }
+}
+
+pub(in super::super) fn view_method(name: &str) -> Ident {
+    format_ident!("view_{}", names::field_context(name))
+}
 
 fn object(schema: &Schema, ty: &Type) -> bool {
     matches!(ty, Type::Named(_) | Type::NonNullNamed(_))
@@ -34,6 +74,7 @@ fn view_type(schema: &Schema, ty: &Type, prefix: &TokenStream) -> TokenStream {
 }
 
 fn view_signature(schema: &Schema, definition: &FieldDefinition, args: &Ident) -> TokenStream {
+    let method = view_method(definition.name.as_str());
     if definition
         .arguments
         .iter()
@@ -42,9 +83,9 @@ fn view_signature(schema: &Schema, definition: &FieldDefinition, args: &Ident) -
         // Associated scalar families make containing input objects invariant.
         // Execution already borrows Values<'a> for 'a, so preserve that lifetime
         // instead of requiring the compiler to shorten an opaque family.
-        quote!(fn view(&'input self) -> args::#args<'input>)
+        quote!(fn #method(&'input self) -> args::#args<'input>)
     } else {
-        quote!(fn view<'a>(&'a self) -> args::#args<'a> where 'input: 'a)
+        quote!(fn #method<'a>(&'a self) -> args::#args<'a> where 'input: 'a)
     }
 }
 
@@ -131,29 +172,40 @@ fn binding_contract(
     })
 }
 
-pub(in super::super) fn contracts(
-    schema: &Schema,
+fn argument_type(argument: &InputValueDefinition, ty: TokenStream) -> TokenStream {
+    match presence(argument) {
+        Presence::Required => ty,
+        Presence::Defaulted => quote!(::std::option::Option<#ty>),
+        Presence::Optional => quote!(::gqlift::input::Input<#ty>),
+    }
+}
+
+fn storage_contract(
+    analysis: &SchemaAnalysis<'_>,
+    owner: &str,
     name: &str,
     definition: &FieldDefinition,
+    values: &Ident,
     registered: bool,
-    runtime_dispatch: bool,
-    emit_reborrow: bool,
-) -> Result<(TokenStream, TokenStream), Error> {
-    if definition.arguments.is_empty() {
-        return Ok((TokenStream::new(), TokenStream::new()));
+) -> Result<TokenStream, Error> {
+    let buffer = analysis.argument_buffers.get(owner, name);
+    if buffer != name {
+        let shared = format_ident!("Values_{}", names::field_context(buffer));
+        return Ok(quote!(pub(in super::super) type #values<'a> = #shared<'a>;));
     }
-    let args = names::field_context(name);
-    let values = format_ident!("Values_{args}");
-    let mut stored = Vec::new();
-    let mut borrowed = Vec::new();
-    let mut views = Vec::new();
-    let mut reborrows = Vec::new();
-    let mut parameters = Vec::new();
-    let mut fields = Vec::new();
+    let schema = analysis.schema;
+    let bind = registered || analysis.options.runtime_dispatch;
+    let bindings = bind
+        .then(|| binding_contract(schema, definition, values, registered))
+        .transpose()?;
+    let emit_reborrow = analysis.has_custom_arguments && bind;
     let mut argument_names = BTreeMap::new();
-    let emit_reborrow = emit_reborrow && (registered || runtime_dispatch);
+    let mut stored = Vec::new();
+    let mut reborrows = Vec::new();
     for argument in &definition.arguments {
-        descriptor(schema, &argument.ty, &quote!(super::super::))?;
+        if !bind {
+            descriptor(schema, &argument.ty, &quote!(super::super::))?;
+        }
         let field = field_name(argument.name.as_str())?;
         names::register(
             &mut argument_names,
@@ -162,6 +214,57 @@ pub(in super::super) fn contracts(
             argument.name.to_string(),
         )?;
         let own = owned(schema, &argument.ty, true, &quote!(super::super::));
+        let ty = argument_type(argument, own);
+        stored.push(quote!(pub(in super::super) #field: #ty,));
+        if emit_reborrow {
+            let reborrowed = super::reborrow_field(
+                schema,
+                argument,
+                &quote!(self.#field),
+                &quote!(super::super::),
+                false,
+            );
+            reborrows.push(quote!(#field: #reborrowed,));
+        }
+    }
+    let reborrow = emit_reborrow.then(|| {
+        quote! {
+            impl<'input> #values<'input> {
+                #[must_use]
+                pub(in super::super) fn __gqlift_reborrow<'__reborrow>(&'__reborrow self) -> #values<'__reborrow> {
+                    #values { #(#reborrows)* _lifetime: ::std::marker::PhantomData }
+                }
+            }
+        }
+    });
+    Ok(quote! {
+        #[derive(Debug)]
+        pub(in super::super) struct #values<'a> { #(#stored)* pub(in super::super) _lifetime: ::std::marker::PhantomData<&'a ()> }
+        #bindings
+        #reborrow
+    })
+}
+
+pub(in super::super) fn contracts(
+    analysis: &SchemaAnalysis<'_>,
+    owner: &str,
+    name: &str,
+    definition: &FieldDefinition,
+    registered: bool,
+) -> Result<(TokenStream, TokenStream), Error> {
+    if definition.arguments.is_empty() {
+        return Ok((TokenStream::new(), TokenStream::new()));
+    }
+    let schema = analysis.schema;
+    let args = names::field_context(name);
+    let values = format_ident!("Values_{args}");
+    let storage = storage_contract(analysis, owner, name, definition, &values, registered)?;
+    let mut borrowed = Vec::new();
+    let mut views = Vec::new();
+    let mut parameters = Vec::new();
+    let mut fields = Vec::new();
+    for argument in &definition.arguments {
+        let field = field_name(argument.name.as_str())?;
         let view = view_type(schema, &argument.ty, &quote!(super::super::super::));
         let name = &argument.name;
         let docs = match presence(argument) {
@@ -187,42 +290,10 @@ pub(in super::super) fn contracts(
         let access = view_access(schema, argument, &field);
         fields.push(field.clone());
         views.push(quote!(#access,));
-        if emit_reborrow {
-            let reborrowed = super::reborrow_field(
-                schema,
-                argument,
-                &quote!(self.#field),
-                &quote!(super::super::),
-                false,
-            );
-            reborrows.push(quote!(#field: #reborrowed,));
-        }
-        let (param_ty, stored_ty) = match presence(argument) {
-            Presence::Required => (view, own),
-            Presence::Defaulted => (
-                quote!(::std::option::Option<#view>),
-                quote!(::std::option::Option<#own>),
-            ),
-            Presence::Optional => (
-                quote!(::gqlift::input::Input<#view>),
-                quote!(::gqlift::input::Input<#own>),
-            ),
-        };
+        let param_ty = argument_type(argument, view);
         parameters.push(quote!(#field: #param_ty));
-        stored.push(quote!(pub(in super::super) #field: #stored_ty,));
         borrowed.push(quote!(#[doc = #docs] pub #field: #param_ty,));
     }
-    let bindings = (registered || runtime_dispatch)
-        .then(|| binding_contract(schema, definition, &values, registered))
-        .transpose()?;
-    let reborrow_method = emit_reborrow.then(|| {
-        quote! {
-            #[must_use]
-            pub(in super::super) fn __gqlift_reborrow<'__reborrow>(&'__reborrow self) -> #values<'__reborrow> {
-                #values { #(#reborrows)* _lifetime: ::std::marker::PhantomData }
-            }
-        }
-    });
     let view_signature = view_signature(schema, definition, &args);
     Ok((
         quote! {
@@ -239,14 +310,11 @@ pub(in super::super) fn contracts(
             }
         },
         quote! {
-            #[derive(Debug)]
-            pub(in super::super) struct #values<'a> { #(#stored)* pub(in super::super) _lifetime: ::std::marker::PhantomData<&'a ()> }
-            #bindings
+            #storage
             impl<'input> #values<'input> {
                 pub(in super::super) #view_signature {
                     args::#args::new(#(#views)*)
                 }
-                #reborrow_method
             }
         },
     ))

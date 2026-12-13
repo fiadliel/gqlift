@@ -369,6 +369,7 @@ struct SchemaAnalysis<'a> {
     options: Options<'a>,
     scalar_bindings: Vec<scalars::Binding<'a>>,
     groups: groups::Groups,
+    argument_buffers: inputs::ArgumentBuffers<'a>,
     operation_roots: BTreeSet<String>,
     reachable: BTreeSet<String>,
     /// Derived from `options.introspection_enabled` and whether runtime dispatch
@@ -461,6 +462,7 @@ impl<'a> SchemaAnalysis<'a> {
             options,
             scalar_bindings,
             groups: groups::Groups::new(schema, &operation_roots, options.schema_groups)?,
+            argument_buffers: inputs::ArgumentBuffers::new(schema, &reachable),
             operation_roots,
             reachable,
             emit_introspection,

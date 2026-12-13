@@ -405,6 +405,28 @@ fn both(name: &str, variables: &Value) -> Value {
 }
 
 #[test]
+fn shared_decoders_preserve_field_types_and_per_selection_values() {
+    use std::any::TypeId;
+
+    use schema::objects::query::args::{FilteredObject, Nested};
+
+    assert_ne!(
+        TypeId::of::<FilteredObject<'static>>(),
+        TypeId::of::<Nested<'static>>()
+    );
+    assert_eq!(
+        both(
+            "SharedFilters",
+            &json!({
+                "a": {"values": [1, null], "payload": {"label": "first"}},
+                "b": {"values": [42], "payload": {"label": "second"}}
+            })
+        ),
+        json!({"data": {"filteredObject": {"label": "first"}, "nested": [42], "other": [1, null]}})
+    );
+}
+
+#[test]
 fn exact_boundaries_and_literals_round_trip_on_both_paths() {
     let int_max = u32::try_from(i32::MAX).unwrap();
     for value in [1, int_max, int_max + 1, u32::MAX] {

@@ -102,8 +102,13 @@ impl Source<'_> {
         let definition = self.definition;
         let object_id = self.object_id;
         let output_name = self.ty.named();
-        let argument_values = (!definition.arguments.is_empty())
-            .then(|| inputs::values(owner, name, &TokenStream::new()));
+        let argument_values = (!definition.arguments.is_empty()).then(|| {
+            inputs::values(
+                owner,
+                cx.argument_buffers.get(owner, name),
+                &TokenStream::new(),
+            )
+        });
         let args_meta = argument_values
             .as_ref()
             .map_or_else(|| quote!(&[]), |values| quote!(#values::ARGUMENTS));
@@ -131,7 +136,8 @@ impl Source<'_> {
             guard_field.map(|field| quote!(&super::#field)),
         );
         let args = if let Some(variant) = entry.argument_variant {
-            quote!({ let Arguments::#variant(values) = arguments else { unreachable!("source arguments") }; values.view() })
+            let view = inputs::view_method(name);
+            quote!({ let Arguments::#variant(values) = arguments else { unreachable!("source arguments") }; values.#view() })
         } else {
             quote!({
                 let _ = arguments;

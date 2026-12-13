@@ -1862,6 +1862,57 @@ fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
 }
 
 #[test]
+fn argument_buffers_group_only_identical_definitions_within_an_owner() {
+    let code = generate_options()
+        .schema(
+            "directive @marked on ARGUMENT_DEFINITION
+             type Query {
+                 first(n: Int = 1, s: String): Int
+                 changed(n: Int = 2, s: String): Int
+                 second(n: Int = 1, s: String): String
+                 reversed(s: String, n: Int = 1): Int
+                 marked(n: Int = 1 @marked, s: String): Int
+                 other: Other
+             }
+             type Other { third(n: Int = 1, s: String): Int }",
+        )
+        .schema_path("schema")
+        .operations("query Read { second }")
+        .operations_path("operations")
+        .runtime_dispatch(true)
+        .introspection(false)
+        .call()
+        .unwrap();
+    let compact = code.replace(char::is_whitespace, "");
+    assert!(compact.contains("typeValues_Second<'a>=Values_First<'a>"));
+    for field in ["First", "Changed", "Reversed", "Marked", "Third"] {
+        assert!(compact.contains(&format!("structValues_{field}<'a>")));
+    }
+    assert_eq!(
+        compact
+            .matches("objects::query::Values_First::decode")
+            .count(),
+        1
+    );
+    assert!(!compact.contains("objects::query::Values_Second::decode"));
+}
+
+#[test]
+fn registered_shards_bind_arguments_when_only_an_alias_is_selected() {
+    let code = generate_options()
+        .schema("type Query { first(n: Int!): Int second(n: Int!): Int }")
+        .schema_path("schema")
+        .operations("query Read { second(n: 2) }")
+        .operations_path("operations")
+        .schema_module("crate::core_schema")
+        .call()
+        .unwrap();
+    assert!(code.contains("struct Values_First"));
+    assert!(code.contains("type Values_Second"));
+    assert_eq!(code.matches("fn bind(").count(), 1);
+}
+
+#[test]
 fn argument_views_are_scoped_by_object_and_separate_from_context_names() {
     let code = generate(
             "type Query { a: A b: A_B } type A { B_c(value: Int): String B_cArgs: String } type A_B { c(value: Int): String }",

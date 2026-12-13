@@ -198,8 +198,9 @@ fn arguments(root: &Field) -> TokenStream {
         quote!(())
     } else {
         let slot = format_ident!("arguments_{}", root.index);
+        let view = super::inputs::view_method(&root.name);
         quote!(inputs.#slot.as_ref()
-            .map_err(|source| ::gqlift::subscription::Error::Input { source: source.clone() })?.view())
+            .map_err(|source| ::gqlift::subscription::Error::Input { source: source.clone() })?.#view())
     }
 }
 

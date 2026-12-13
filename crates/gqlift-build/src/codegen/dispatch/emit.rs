@@ -85,9 +85,17 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
 }
 
 fn routes(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
-    let argument_variants = &parts.field_table.argument_variants;
-    let argument_reborrows = &parts.field_table.argument_reborrows;
+    // Box typed payloads so an unrelated large input cannot inflate every selection.
+    let argument_variants = parts.field_table.arguments.values().map(|group| {
+        let variant = &group.variant;
+        let values = &group.values;
+        quote!(#variant(::std::boxed::Box<#values<'a>>),)
+    });
     let reborrow_arguments = cx.has_custom_arguments.then(|| {
+        let argument_reborrows = parts.field_table.arguments.values().map(|group| {
+            let variant = &group.variant;
+            quote!(Self::#variant(values) => Arguments::#variant(::std::boxed::Box::new(values.__gqlift_reborrow())),)
+        });
         quote! {
             impl Arguments<'_> {
                 #[must_use]
@@ -270,26 +278,32 @@ fn storage(parents: &parents::Generated) -> TokenStream {
     }
 }
 
+fn field_pattern(fields: &[usize]) -> TokenStream {
+    let patterns = fields.chunk_by(|a, b| *b == *a + 1).map(|group| {
+        let first = group[0];
+        let last = group[group.len() - 1];
+        if first == last {
+            quote!(#first)
+        } else {
+            quote!(#first..=#last)
+        }
+    });
+    quote!(#(#patterns)|*)
+}
+
 fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
-    let bindings = &table.bindings;
-    let mut no_argument_binding = TokenStream::new();
-    if !table.no_arguments.is_empty() {
-        let patterns = table
-            .no_arguments
-            .chunk_by(|a, b| *b == *a + 1)
-            .map(|group| {
-                let first = group[0];
-                let last = group[group.len() - 1];
-                if first == last {
-                    quote!(#first)
-                } else {
-                    quote!(#first..=#last)
-                }
-            });
-        no_argument_binding = quote!(#(#patterns)|* => Arguments::None,);
-    }
+    let bindings = table.arguments.values().map(|group| {
+        let pattern = field_pattern(&group.fields);
+        let variant = &group.variant;
+        let values = &group.values;
+        quote!(#pattern => Arguments::#variant(::std::boxed::Box::new(#values::decode(values, scalar_cache)?)),)
+    });
+    let no_argument_binding = (!table.no_arguments.is_empty()).then(|| {
+        let pattern = field_pattern(&table.no_arguments);
+        quote!(#pattern => Arguments::None,)
+    });
     let decoded_arguments = quote!(match selection.field { #(#bindings)* #no_argument_binding _ => unreachable!("schema field") });
-    let (binding_method, decoded_arguments) = if table.argument_variants.is_empty() {
+    let (binding_method, decoded_arguments) = if table.arguments.is_empty() {
         (quote!(map), decoded_arguments)
     } else {
         (

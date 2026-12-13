@@ -239,8 +239,13 @@ impl Field<'_> {
             quote!(::std::option::Option::None),
             |id| quote!(::std::option::Option::Some(#id)),
         );
-        let argument_values = (!definition.arguments.is_empty())
-            .then(|| inputs::values(owner, name, &TokenStream::new()));
+        let argument_values = (!definition.arguments.is_empty()).then(|| {
+            inputs::values(
+                owner,
+                cx.argument_buffers.get(owner, name),
+                &TokenStream::new(),
+            )
+        });
         let args_meta = argument_values
             .as_ref()
             .map_or_else(|| quote!(&[]), |values| quote!(#values::ARGUMENTS));
@@ -262,10 +267,11 @@ impl Field<'_> {
         });
         let entry = table.push(metadata, argument_values.as_ref(), guard_field);
         let (bind, invocation_args) = if let Some(variant) = entry.argument_variant {
+            let view = inputs::view_method(name);
             let bind = quote! {
                 let Arguments::#variant(values) = arguments else { unreachable!("schema argument tag") };
             };
-            (bind, quote!(values.view()))
+            (bind, quote!(values.#view()))
         } else {
             (quote!(arguments.expect_none();), quote!(()))
         };

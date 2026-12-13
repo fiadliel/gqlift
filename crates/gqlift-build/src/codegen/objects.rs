@@ -71,7 +71,15 @@ impl<'a> Emitter<'a> {
             .iter()
             .flat_map(|operation| &operation.fields)
             .filter(|field| !field.argument_definitions.is_empty())
-            .map(|field| (field.owner.as_str(), field.name.as_str()))
+            .flat_map(|field| {
+                // A shard may select only an alias. Emit its shared buffer and bind method too.
+                let owner = field.owner.as_str();
+                let name = field.name.as_str();
+                [
+                    (owner, name),
+                    (owner, analysis.argument_buffers.get(owner, name)),
+                ]
+            })
             .collect::<BTreeSet<_>>();
         // Dynamic dispatch invokes application methods directly. Only registered
         // selections need opaque compiled helpers; built-in typename and event
@@ -158,12 +166,11 @@ impl<'a> Emitter<'a> {
         let mut argument_resolvers = Vec::new();
         for (name, field) in object_fields(schema, owner, self.analysis.emit_introspection) {
             let (args, values) = inputs::contracts(
-                schema,
+                self.analysis,
+                owner,
                 name,
                 &field,
                 self.registered_arguments.contains(&(owner, name)),
-                self.analysis.options.runtime_dispatch,
-                self.analysis.has_custom_arguments,
             )?;
             arguments.push(args);
             buffers.push(values);
@@ -254,14 +261,8 @@ impl<'a> Emitter<'a> {
             }
             let registered = self.registered_arguments.contains(&(owner, name));
             if registered || runtime_dispatch {
-                let (args, values) = inputs::contracts(
-                    schema,
-                    name,
-                    &field,
-                    registered,
-                    runtime_dispatch,
-                    self.analysis.has_custom_arguments,
-                )?;
+                let (args, values) =
+                    inputs::contracts(self.analysis, owner, name, &field, registered)?;
                 if builtin(name) {
                     builtin_arguments.push(args);
                 }

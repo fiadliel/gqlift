@@ -66,6 +66,7 @@ struct DispatchContext<'a> {
     authorize_field: bool,
     emit_introspection: bool,
     groups: &'a super::groups::Groups,
+    argument_buffers: &'a super::inputs::ArgumentBuffers<'a>,
     instrumented_resolvers: &'a BTreeSet<(&'a str, &'a str)>,
     requested_lookahead: &'a BTreeSet<(&'a str, &'a str)>,
     guards: &'a super::guards::Generator,
@@ -76,18 +77,23 @@ struct DispatchContext<'a> {
     operation_directives: bool,
 }
 
+struct ArgumentGroup {
+    variant: Ident,
+    values: TokenStream,
+    fields: Vec<usize>,
+}
+
 /// Shared field-index space populated sequentially by `fields` and `subscriptions`.
 ///
 /// Every entry is registered through [`Self::push`], which hands out the next
 /// field index and updates `metadata`, argument dispatch (`no_arguments` or
-/// `argument_variants`/`bindings`), and `guard_fields` together.
+/// `arguments`), and `guard_fields` together.
 #[derive(Default)]
 struct FieldTable {
     metadata: Vec<TokenStream>,
     guard_fields: Vec<TokenStream>,
-    argument_variants: Vec<TokenStream>,
-    argument_reborrows: Vec<TokenStream>,
-    bindings: Vec<TokenStream>,
+    // Keyed by the fully qualified path to the shared buffer.
+    arguments: std::collections::BTreeMap<String, ArgumentGroup>,
     no_arguments: Vec<usize>,
 }
 
@@ -106,18 +112,16 @@ impl FieldTable {
         let index = self.metadata.len();
         self.metadata.push(metadata);
         let argument_variant = if let Some(values) = argument_values {
-            let variant = format_ident!("Field_{index}");
-            // Box typed payloads so an unrelated large input cannot inflate
-            // every bound selection. No-argument variants need no box.
-            self.argument_variants
-                .push(quote!(#variant(::std::boxed::Box<#values<'a>>),));
-            self.argument_reborrows.push(
-                quote!(Self::#variant(values) => Arguments::#variant(::std::boxed::Box::new(values.__gqlift_reborrow())),),
-            );
-            self.bindings.push(
-                quote!(#index => Arguments::#variant(::std::boxed::Box::new(#values::decode(values, scalar_cache)?)),),
-            );
-            Some(variant)
+            let group = self
+                .arguments
+                .entry(values.to_string())
+                .or_insert_with(|| ArgumentGroup {
+                    variant: format_ident!("Field_{index}"),
+                    values: values.clone(),
+                    fields: Vec::new(),
+                });
+            group.fields.push(index);
+            Some(group.variant.clone())
         } else {
             self.no_arguments.push(index);
             None
@@ -193,6 +197,7 @@ pub(super) fn generate(
         authorize_field,
         emit_introspection,
         groups: &analysis.groups,
+        argument_buffers: &analysis.argument_buffers,
         instrumented_resolvers: &analysis.instrumented_resolvers,
         requested_lookahead: &analysis.requested_lookahead,
         guards,
