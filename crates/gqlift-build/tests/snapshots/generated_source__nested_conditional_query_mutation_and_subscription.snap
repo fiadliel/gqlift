@@ -1687,6 +1687,10 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                     _types: ::std::marker::PhantomData,
                 };
                 let mut errors = ::std::vec::Vec::new();
+                let mut completion = ::gqlift::wiring::output::Completion::builder()
+                    .errors(&mut errors)
+                    .on_error(on_error)
+                    .build();
                 let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
                 if !status.propagates_null() {
                     if ::gqlift::execution::stopped(budget) {
@@ -1799,61 +1803,47 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                         clean &= column_1.is_clean();
                         clean &= column_2.is_clean();
                         clean &= column_3.is_clean();
-                        status = if clean && !cfg!(debug_assertions) {
-                            ::gqlift::wiring::output::CompletionStatus::Complete
-                        } else {
-                            let mut scratch = ::std::vec::Vec::new();
-                            let mut completion = ::gqlift::wiring::output::Completion::builder()
-                                .errors(if clean { &mut scratch } else { &mut errors })
-                                .on_error(on_error)
-                                .build();
-                            let result = {
-                                let column_0 = &mut column_0;
-                                let column_1 = &mut column_1;
-                                let column_2 = &mut column_2;
-                                let column_3 = &mut column_3;
-                                {
-                                    let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
-                                    status
-                                        .merge(
-                                            completion
-                                                .field(
-                                                    "first",
-                                                    |cx| {
-                                                        column_0
-                                                            .complete(
-                                                                0,
-                                                                cx,
-                                                                |
-                                                                    row: &mut ::gqlift::wiring::output::RowId,
-                                                                    cx: &mut ::gqlift::wiring::output::Completion<'_>|
-                                                                {
-                                                                    __gqlift_complete_0(
-                                                                        __GQLIFT_KEYS_0.0,
-                                                                        &mut *column_1,
-                                                                        &mut *column_2,
-                                                                        &mut *column_3,
-                                                                        row.0,
-                                                                        cx,
-                                                                    )
-                                                                },
-                                                            )
-                                                    },
-                                                ),
-                                        );
-                                    status
-                                }
-                            };
-                            if clean {
-                                debug_assert!(
-                                    ! result.propagates_null() && scratch.is_empty(),
-                                    "clean mutation root must produce no completion failures"
-                                );
-                                ::gqlift::wiring::output::CompletionStatus::Complete
-                            } else {
-                                result
-                            }
-                        };
+                        status = completion
+                            .mutation_root(
+                                clean,
+                                |completion| {
+                                    let column_0 = &mut column_0;
+                                    let column_1 = &mut column_1;
+                                    let column_2 = &mut column_2;
+                                    let column_3 = &mut column_3;
+                                    {
+                                        let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                                        status
+                                            .merge(
+                                                completion
+                                                    .field(
+                                                        "first",
+                                                        |cx| {
+                                                            column_0
+                                                                .complete(
+                                                                    0,
+                                                                    cx,
+                                                                    |
+                                                                        row: &mut ::gqlift::wiring::output::RowId,
+                                                                        cx: &mut ::gqlift::wiring::output::Completion<'_>|
+                                                                    {
+                                                                        __gqlift_complete_0(
+                                                                            __GQLIFT_KEYS_0.0,
+                                                                            &mut *column_1,
+                                                                            &mut *column_2,
+                                                                            &mut *column_3,
+                                                                            row.0,
+                                                                            cx,
+                                                                        )
+                                                                    },
+                                                                )
+                                                        },
+                                                    ),
+                                            );
+                                        status
+                                    }
+                                },
+                            );
                         data.column_0 = ::std::option::Option::Some(column_0);
                         data.column_1 = ::std::option::Option::Some(column_1);
                         data.column_2 = ::std::option::Option::Some(column_2);
@@ -1922,57 +1912,43 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                         let mut clean = true;
                         clean &= column_4.is_clean();
                         clean &= column_5.is_clean();
-                        status = if clean && !cfg!(debug_assertions) {
-                            ::gqlift::wiring::output::CompletionStatus::Complete
-                        } else {
-                            let mut scratch = ::std::vec::Vec::new();
-                            let mut completion = ::gqlift::wiring::output::Completion::builder()
-                                .errors(if clean { &mut scratch } else { &mut errors })
-                                .on_error(on_error)
-                                .build();
-                            let result = {
-                                let column_4 = &mut column_4;
-                                let column_5 = &mut column_5;
-                                {
-                                    let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
-                                    status
-                                        .merge(
-                                            completion
-                                                .field(
-                                                    "second",
-                                                    |cx| {
-                                                        column_4
-                                                            .complete(
-                                                                0,
-                                                                cx,
-                                                                |
-                                                                    row: &mut ::gqlift::wiring::output::RowId,
-                                                                    cx: &mut ::gqlift::wiring::output::Completion<'_>|
-                                                                {
-                                                                    __gqlift_complete_4(
-                                                                        __GQLIFT_KEYS_4.0,
-                                                                        &mut *column_5,
-                                                                        row.0,
-                                                                        cx,
-                                                                    )
-                                                                },
-                                                            )
-                                                    },
-                                                ),
-                                        );
-                                    status
-                                }
-                            };
-                            if clean {
-                                debug_assert!(
-                                    ! result.propagates_null() && scratch.is_empty(),
-                                    "clean mutation root must produce no completion failures"
-                                );
-                                ::gqlift::wiring::output::CompletionStatus::Complete
-                            } else {
-                                result
-                            }
-                        };
+                        status = completion
+                            .mutation_root(
+                                clean,
+                                |completion| {
+                                    let column_4 = &mut column_4;
+                                    let column_5 = &mut column_5;
+                                    {
+                                        let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                                        status
+                                            .merge(
+                                                completion
+                                                    .field(
+                                                        "second",
+                                                        |cx| {
+                                                            column_4
+                                                                .complete(
+                                                                    0,
+                                                                    cx,
+                                                                    |
+                                                                        row: &mut ::gqlift::wiring::output::RowId,
+                                                                        cx: &mut ::gqlift::wiring::output::Completion<'_>|
+                                                                    {
+                                                                        __gqlift_complete_4(
+                                                                            __GQLIFT_KEYS_4.0,
+                                                                            &mut *column_5,
+                                                                            row.0,
+                                                                            cx,
+                                                                        )
+                                                                    },
+                                                                )
+                                                        },
+                                                    ),
+                                            );
+                                        status
+                                    }
+                                },
+                            );
                         data.column_4 = ::std::option::Option::Some(column_4);
                         data.column_5 = ::std::option::Option::Some(column_5);
                     }

@@ -81,6 +81,28 @@ pub struct Completion<'a> {
 }
 
 impl Completion<'_> {
+    /// Complete one serial root, reusing the traversal path across roots.
+    /// Debug builds verify the clean fast path against full completion.
+    #[inline]
+    pub fn mutation_root(
+        &mut self,
+        clean: bool,
+        run: impl FnOnce(&mut Self) -> CompletionStatus,
+    ) -> CompletionStatus {
+        if !clean {
+            return run(self);
+        }
+        if cfg!(debug_assertions) {
+            let before = self.errors.len();
+            let status = run(self);
+            debug_assert!(
+                !status.propagates_null() && self.errors.len() == before,
+                "clean mutation root must produce no completion failures"
+            );
+        }
+        CompletionStatus::Complete
+    }
+
     pub(super) fn failure_status(&self) -> CompletionStatus {
         match self.on_error {
             crate::execution::ErrorBehavior::Propagate => CompletionStatus::PropagateNull,

@@ -120,26 +120,10 @@ pub(super) fn execution(
                         let #pattern = ::gqlift::execution::root(budget, #call, |error| #interrupted).await;
                         #(let mut #selected = #selected;)*
                         #clean
-                        status = if clean && !cfg!(debug_assertions) {
-                            ::gqlift::wiring::output::CompletionStatus::Complete
-                        } else {
-                            let mut scratch = ::std::vec::Vec::new();
-                            let mut completion = ::gqlift::wiring::output::Completion::builder().errors(if clean {
-                                &mut scratch
-                            } else {
-                                &mut errors
-                            }).on_error(on_error).build();
-                            let result = { #(let #selected = &mut #selected;)* #complete };
-                            if clean {
-                                debug_assert!(
-                                    !result.propagates_null() && scratch.is_empty(),
-                                    "clean mutation root must produce no completion failures"
-                                );
-                                ::gqlift::wiring::output::CompletionStatus::Complete
-                            } else {
-                                result
-                            }
-                        };
+                        status = completion.mutation_root(clean, |completion| {
+                            #(let #selected = &mut #selected;)*
+                            #complete
+                        });
                         #(#assignments)*
                     }
                 }
@@ -164,6 +148,8 @@ pub(super) fn execution(
             #slots
             let mut data = Data { #(#columns: ::std::option::Option::None,)* #selection_init _types: ::std::marker::PhantomData };
             let mut errors = ::std::vec::Vec::new();
+            let mut completion = ::gqlift::wiring::output::Completion::builder()
+                .errors(&mut errors).on_error(on_error).build();
             let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
             #steps
             ::gqlift::wiring::completed(data, errors, status)

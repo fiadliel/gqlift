@@ -1064,14 +1064,7 @@ fn invalidation_preserves_pending_consumers_and_releases_unobserved_generations(
                     if abandon_all {
                         drop(first);
                         drop(sibling);
-                        poll_fn(|_| {
-                            if loader.source.calls.load(Ordering::Relaxed) > 0 {
-                                Poll::Ready(())
-                            } else {
-                                Poll::Pending
-                            }
-                        })
-                        .await;
+                        assert!(!loader.has_pending());
                     } else {
                         let first = first.await.unwrap();
                         assert_eq!(**first, 0);
@@ -1081,12 +1074,22 @@ fn invalidation_preserves_pending_consumers_and_releases_unobserved_generations(
                         assert_eq!(**sibling, 0);
                         drop(sibling);
                     }
-                    assert!(loader.source.values.lock().unwrap()[0].upgrade().is_none());
+                    // Dropping both readers before dispatch removes the invalidated
+                    // generation without fetching it. Otherwise its value must be gone.
+                    let prior_fetches = usize::from(after_completion || !abandon_all);
+                    assert_eq!(loader.source.calls.load(Ordering::Relaxed), prior_fetches);
+                    if prior_fetches != 0 {
+                        assert!(loader.source.values.lock().unwrap()[0].upgrade().is_none());
+                    }
                     let fresh = loader.load(1).await.unwrap();
-                    assert_eq!(**fresh, 1);
+                    assert_eq!(**fresh, prior_fetches);
                     assert!(loader.invalidate(&1));
                     drop(fresh);
-                    assert!(loader.source.values.lock().unwrap()[1].upgrade().is_none());
+                    assert!(
+                        loader.source.values.lock().unwrap()[prior_fetches]
+                            .upgrade()
+                            .is_none()
+                    );
                 },
                 &loader,
                 &(),
