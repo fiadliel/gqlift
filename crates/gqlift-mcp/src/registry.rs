@@ -36,6 +36,8 @@ type ErasedCallFn<A, C, L> = for<'a> fn(
 struct RegisteredTool<A, C, L> {
     definition: ToolDefinition,
     index: Option<ArgumentIndex>,
+    variables: &'static [gqlift::contract::Variable],
+    on_null: Option<String>,
     projection: Option<Projection>,
     call: ErasedCallFn<A, C, L>,
 }
@@ -53,6 +55,12 @@ pub enum CallError {
     /// Tool arguments must be a JSON object.
     #[snafu(display("MCP tool arguments must be a JSON object"))]
     InvalidArguments,
+    /// A nullable projection configured with [`Tool::on_null`] returned null.
+    #[snafu(display("{message}"))]
+    NotFound {
+        /// Public message configured at registration.
+        message: String,
+    },
     /// GraphQL variable binding, request policy, field execution, or encoding failed.
     #[snafu(transparent)]
     Execution {
@@ -155,7 +163,11 @@ impl<A, C, L> McpServer<A, C, L> {
             })
         }
 
-        let (definition, projection) = tool.into_parts()?;
+        let crate::tool::ToolParts {
+            definition,
+            projection,
+            on_null,
+        } = tool.into_parts()?;
         if self.tools.contains_key(&definition.name) {
             return Err(Error::DuplicateTool {
                 name: definition.name,
@@ -176,6 +188,8 @@ impl<A, C, L> McpServer<A, C, L> {
             RegisteredTool {
                 definition,
                 index: ArgumentIndex::new(O::CONTRACT.variables),
+                variables: O::CONTRACT.variables,
+                on_null,
                 projection,
                 call,
             },
@@ -209,7 +223,11 @@ impl<A, C, L> McpServer<A, C, L> {
             + Sync
             + 'static,
     {
-        let (definition, projection) = tool.into_parts()?;
+        let crate::tool::ToolParts {
+            definition,
+            projection,
+            on_null,
+        } = tool.into_parts()?;
         if self.tools.contains_key(&definition.name) {
             return Err(Error::DuplicateTool {
                 name: definition.name,
@@ -243,6 +261,8 @@ impl<A, C, L> McpServer<A, C, L> {
             RegisteredTool {
                 definition,
                 index: ArgumentIndex::new(O::CONTRACT.variables),
+                variables: O::CONTRACT.variables,
+                on_null,
                 projection,
                 call,
             },
@@ -313,7 +333,18 @@ impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
             &arguments,
         )
         .await?;
+        if output.is_null
+            && let Some(message) = &tool.on_null
+        {
+            return Err(CallError::NotFound {
+                message: message.clone(),
+            });
+        }
         Ok(output)
+    }
+
+    pub(super) fn variables(&self, name: &str) -> &'static [gqlift::contract::Variable] {
+        self.tools[name].variables
     }
 
     /// Handle one stateless MCP `2026-07-28` JSON-RPC 2.0 message without HTTP

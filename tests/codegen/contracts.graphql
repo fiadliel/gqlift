@@ -23,7 +23,7 @@ type Query {
   people(limit: Int! = 2, filter: Filter, score: Score): [Person!]!
   node: Node!
   count: Int!
-  missing: String
+  missing("Status to find." status: Status): String
   fail: String
   score: Score!
   echoIds(ids: [ID!]!, matrix: [[Int!]], filter: Filter, filters: [Filter!], json: JSON, jsons: [JSON!], choice: Choice): [ID!]!

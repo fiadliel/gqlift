@@ -207,7 +207,9 @@ fn null_and_errors_remain_distinct_and_wrong_operations_do_not_write() {
     let state = AtomicUsize::new(0);
     let context = ResolverContext::borrowed(&state, &());
     let mut storage = null::Storage::default();
-    let response = block_on(null::execute(&Api, context, &mut storage));
+    let variables = json!({});
+    let inputs = null::decode(&variables).unwrap();
+    let response = block_on(null::execute(&Api, context, &inputs, &mut storage));
     let projection = Projection::field(&null::CONTRACT, "missing").unwrap();
     let mut bytes = Vec::new();
     response
@@ -1762,4 +1764,78 @@ fn budget_follows_response_into_projection_and_success_encoding() {
         assert_eq!(output, b"prefix");
         assert!(budget.stats().stopped);
     }
+}
+
+#[test]
+fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
+    use gqlift_mcp::{JsonRpcOutcome, McpServer, Tool};
+    use schema::operations::{find, people};
+    use serde_json::Value;
+
+    let mut server = McpServer::new("contracts", "1");
+    assert!(
+        server
+            .register(Tool::<find::Op>::new().on_null("Missing"))
+            .is_err()
+    );
+    assert!(
+        server
+            .register(
+                Tool::<people::Op>::new()
+                    .project("count")
+                    .unwrap()
+                    .on_null("Missing")
+            )
+            .is_err()
+    );
+    let tool = || Tool::<find::Op>::new().project("missing").unwrap();
+    server
+        .register(tool().name("find").on_null("No match."))
+        .unwrap();
+    server.register(tool().name("optional")).unwrap();
+
+    let context = ResolverContext::new(AtomicUsize::new(0), ());
+    let rpc = |method: &str, mut params: Value| {
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": gqlift_mcp::PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {}
+        });
+        let body = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+        let JsonRpcOutcome::Response(mut response) =
+            block_on(server.handle_jsonrpc(body.to_string().as_bytes(), &Api, &context))
+        else {
+            panic!("expected JSON-RPC response");
+        };
+        response["result"].take()
+    };
+    let list = rpc("tools/list", json!({}));
+    let tools = &list["tools"];
+    assert_eq!(
+        tools[0]["inputSchema"]["properties"]["state"]["description"],
+        "Status to find."
+    );
+    assert_eq!(tools[0]["outputSchema"]["type"], "string");
+    assert_eq!(tools[1]["outputSchema"]["type"], json!(["string", "null"]));
+
+    let error = |arguments: Value| {
+        let result = rpc("tools/call", json!({"name":"find","arguments":arguments}));
+        assert_eq!(result["isError"], true);
+        assert!(result.get("structuredContent").is_none());
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let invalid = error(json!({"state":"BAD"}));
+    assert_eq!(invalid["error"], "invalid_input");
+    assert_eq!(
+        invalid["errors"][0],
+        json!({
+            "message": r#"Argument "state" must be one of "ACTIVE", "ARCHIVED"."#,
+            "extensions":{"code":"input_enum_value","inputPath":["state"]}
+        })
+    );
+    let missing = error(json!({"state":"ACTIVE"}));
+    assert_eq!(missing["error"], "not_found");
+    assert_eq!(missing["errors"][0]["message"], "No match.");
+    let optional = rpc("tools/call", json!({"name":"optional","arguments":{}}));
+    assert_eq!(optional.get("structuredContent"), Some(&Value::Null));
+    assert_ne!(optional["isError"], true);
 }

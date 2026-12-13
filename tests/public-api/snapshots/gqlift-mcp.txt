@@ -6,6 +6,8 @@ pub use gqlift_mcp::ProjectionError
 pub gqlift_mcp::CallError::Execution
 pub gqlift_mcp::CallError::Execution::source: gqlift::contract::ExecutionError
 pub gqlift_mcp::CallError::InvalidArguments
+pub gqlift_mcp::CallError::NotFound
+pub gqlift_mcp::CallError::NotFound::message: alloc::string::String
 pub gqlift_mcp::CallError::UnknownTool
 pub gqlift_mcp::CallError::UnknownTool::name: alloc::string::String
 impl core::convert::From<gqlift::contract::ExecutionError> for gqlift_mcp::CallError where gqlift::contract::ExecutionError: core::convert::Into<gqlift::contract::ExecutionError>
@@ -81,6 +83,7 @@ pub fn gqlift_mcp::Tool<O>::destructive(self, bool) -> Self
 pub fn gqlift_mcp::Tool<O>::idempotent(self, bool) -> Self
 pub fn gqlift_mcp::Tool<O>::name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_mcp::Tool<O>::new() -> Self
+pub fn gqlift_mcp::Tool<O>::on_null(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_mcp::Tool<O>::open_world(self, bool) -> Self
 pub fn gqlift_mcp::Tool<O>::project(self, &str) -> core::result::Result<Self, gqlift_mcp::Error>
 pub fn gqlift_mcp::Tool<O>::read_only(self, bool) -> Self

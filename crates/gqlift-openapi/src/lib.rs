@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 
 pub use binding::{
     Binding, Decoded, Endpoint, INPUT_ERROR_CODES, InputDiagnostic, ParameterPairs, Variables,
-    input_error_status,
+    argument_message, input_error_status,
 };
 pub use document::{Document, EndpointMetadata, SecurityRequirements};
 pub use execution::{EndpointOutput, StreamError};

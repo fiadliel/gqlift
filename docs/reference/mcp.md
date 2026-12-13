@@ -46,6 +46,15 @@ Register each compiled query or mutation with `Tool::<operation::Op>::new()`:
 | `annotations.idempotentHint` | `true` for queries, omitted for mutations | `.idempotent(...)` |
 | `annotations.openWorldHint` | Omitted | `.open_world(...)` |
 
+Each input property uses the operation variable's description. If the variable
+has no description and directly supplies exactly one field argument, it
+inherits that argument's schema description.
+
+A projected null is a successful result by default. `Tool::on_null(message)`
+requires a nullable root projection and removes null from the success schema.
+A null result then returns `CallError::NotFound` to direct callers and
+`isError: true` with the public message and no `structuredContent` over JSON-RPC.
+
 All successful `server/discover`, `ping`, `tools/list`, and `tools/call`
 results include `"resultType": "complete"`. `server/discover` and `tools/list`
 advertise `"cacheScope": "public"` and `"ttlMs"` (default `3600000`; configure
@@ -79,14 +88,14 @@ responses set `Cache-Control: no-store`.
 
 For a tool failure, parse `result.content[0].text` as JSON. Its `error` field
 classifies the failure as `invalid_input`, `request_rejected`,
-`execution_failed`, or `internal_error`. The `errors` array contains public
-GraphQL diagnostics in selection order. Input failures include the stable
-code and any nested input path. Field failures retain response paths and
+`execution_failed`, `not_found`, or `internal_error`. The `errors` array contains public
+diagnostics in selection order. Input messages name the tool argument and
+list allowed enum values. They retain the stable code and any nested input path. Field failures retain response paths and
 available query locations. Private causes and encoder details stay out of
 the reply.
 
 ```json
-{"error":"invalid_input","errors":[{"message":"Invalid key","extensions":{"code":"invalid_key","inputPath":["keys",2]}}]}
+{"error":"invalid_input","errors":[{"message":"Argument \"keys[2]\": Invalid key","extensions":{"code":"invalid_key","inputPath":["keys",2]}}]}
 ```
 
 ## Tool result budgets

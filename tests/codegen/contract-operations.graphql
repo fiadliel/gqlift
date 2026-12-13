@@ -102,3 +102,4 @@ mutation CreatePerson($name: String!) {
     ... on ValidationError { field reason }
   }
 }
+query Find($state: Status) { missing(status: $state) }

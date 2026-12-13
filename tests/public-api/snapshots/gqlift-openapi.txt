@@ -253,6 +253,7 @@ pub gqlift_openapi::OperationSchema::data: serde_json::value::Value
 pub gqlift_openapi::OperationSchema::variables: serde_json::value::Value
 impl gqlift_openapi::OperationSchema
 pub fn gqlift_openapi::OperationSchema::new(&'static gqlift::contract::Operation) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::OperationSchema::non_null_projection(&gqlift::contract::Projection) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::OperationSchema::with_projection(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>) -> core::result::Result<Self, gqlift_openapi::Error>
 pub struct gqlift_openapi::ResponseOutput
 impl gqlift_openapi::ResponseOutput
@@ -269,6 +270,7 @@ pub fn gqlift_openapi::Variables<'_, O>::decode(&self) -> core::result::Result<g
 pub const gqlift_openapi::DEFAULT_ERROR_STATUSES: [http::status::StatusCode; 7]
 pub const gqlift_openapi::INPUT_ERROR_CODES: &[&str]
 pub const gqlift_openapi::STREAM_ERROR_STATUSES: [http::status::StatusCode; 2]
+pub fn gqlift_openapi::argument_message(&gqlift::input::error::InputError, &[gqlift::wiring::input::descriptor::Variable]) -> alloc::string::String
 pub fn gqlift_openapi::input_error_status(&str) -> http::status::StatusCode
 pub const fn gqlift_openapi::method_allows(gqlift_http_contract::Method, gqlift::operation::Kind) -> bool
 pub const fn gqlift_openapi::operation_kind(gqlift::operation::Kind) -> gqlift_http_contract::OperationKind

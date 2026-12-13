@@ -61,8 +61,15 @@ pub struct Tool<O: OperationType> {
     title: Option<String>,
     description: Option<String>,
     projection: Option<Projection>,
+    on_null: Option<String>,
     annotations: ToolAnnotations,
     operation: PhantomData<fn() -> O>,
+}
+
+pub(crate) struct ToolParts {
+    pub definition: ToolDefinition,
+    pub projection: Option<Projection>,
+    pub on_null: Option<String>,
 }
 
 impl<O: OperationType> Default for Tool<O> {
@@ -86,6 +93,7 @@ impl<O: OperationType> Tool<O> {
             title: None,
             description: contract.description.map(str::to_owned),
             projection: None,
+            on_null: None,
             annotations: ToolAnnotations {
                 title: None,
                 read_only_hint: Some(read_only),
@@ -130,6 +138,14 @@ impl<O: OperationType> Tool<O> {
         Ok(self)
     }
 
+    /// Report a null projected result as a not-found tool error with this public message.
+    /// Registration requires a nullable root projection. By default null is a success.
+    #[must_use]
+    pub fn on_null(mut self, message: impl Into<String>) -> Self {
+        self.on_null = Some(message.into());
+        self
+    }
+
     /// Override the `readOnlyHint` annotation.
     #[must_use]
     pub fn read_only(mut self, value: bool) -> Self {
@@ -162,7 +178,7 @@ impl<O: OperationType> Tool<O> {
     ///
     /// # Errors
     /// Rejects subscriptions, empty names, or unrepresentable scalar schemas.
-    pub(crate) fn into_parts(self) -> Result<(ToolDefinition, Option<Projection>), Error> {
+    pub(crate) fn into_parts(self) -> Result<ToolParts, Error> {
         let contract = O::CONTRACT;
         if matches!(contract.kind, Kind::Subscription) {
             return Err(Error::UnsupportedOperationKind {
@@ -172,7 +188,15 @@ impl<O: OperationType> Tool<O> {
         if self.name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
-        let schema = OperationSchema::with_projection(contract, self.projection.as_ref())?;
+        let schema = if self.on_null.is_some() {
+            let projection = self
+                .projection
+                .as_ref()
+                .ok_or(gqlift_openapi::Error::OnNullRequiresNullableProjection)?;
+            OperationSchema::non_null_projection(projection)?
+        } else {
+            OperationSchema::with_projection(contract, self.projection.as_ref())?
+        };
         let definition = ToolDefinition {
             name: self.name,
             title: self.title,
@@ -181,7 +205,11 @@ impl<O: OperationType> Tool<O> {
             output_schema: schema.data,
             annotations: self.annotations,
         };
-        Ok((definition, self.projection))
+        Ok(ToolParts {
+            definition,
+            projection: self.projection,
+            on_null: self.on_null,
+        })
     }
 }
 

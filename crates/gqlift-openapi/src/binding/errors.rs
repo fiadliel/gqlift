@@ -113,6 +113,7 @@ fn subject(location: &str, name: &str, tail: &[PathSegment]) -> String {
     let kind = match location {
         "path" => "Path parameter",
         "query" => "Query parameter",
+        "argument" => "Argument",
         _ => "Body field",
     };
     format!("{kind} {name:?}")
@@ -139,6 +140,23 @@ fn detail(error: &InputError, subject: &str, ty: Option<Type>) -> String {
         "invalid_json" => format!("{subject} must contain valid JSON."),
         _ => format!("{subject}: {}", error.message()),
     }
+}
+
+/// Describe a tool input failure using argument names and JSON types.
+#[must_use]
+pub fn argument_message(error: &InputError, variables: &[gqlift::contract::Variable]) -> String {
+    let Some(name) = error.path().first().and_then(field_name) else {
+        return error.message().into_owned();
+    };
+    if error.code() == "input_unknown_variable" {
+        return format!("Unknown argument {name:?}.");
+    }
+    let tail = &error.path()[1..];
+    let ty = variables
+        .iter()
+        .find(|variable| variable.name == name)
+        .and_then(|variable| nested_type(variable.ty, tail));
+    detail(error, &subject("argument", name, tail), ty)
 }
 
 impl<O: OperationType> Endpoint<O> {

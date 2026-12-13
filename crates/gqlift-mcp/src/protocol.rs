@@ -245,7 +245,7 @@ fn limit_error(id: &Value, budget: &ExecutionBudget) -> JsonRpcOutcome {
         }],
     };
     // A correlated limit diagnostic must still be deliverable at a zero cap.
-    ok_response(id, format_execution_error(&source))
+    ok_response(id, format_execution_error(&source, &[]))
 }
 
 fn tool_value(id: &Value, result: Value, budget: Option<&ExecutionBudget>) -> JsonRpcOutcome {
@@ -301,14 +301,24 @@ fn encode_tool_success(id: &Value, body: Vec<u8>, limit: usize) -> serde_json::R
     Ok(bytes)
 }
 
-fn format_execution_error(error: &ExecutionError) -> Value {
+fn format_execution_error(
+    error: &ExecutionError,
+    variables: &[gqlift::contract::Variable],
+) -> Value {
     // MCP text carries JSON. Write the same public objects as GraphQL directly
     // into it so no parser can reinterpret extension values or drop locations.
     let mut payload = Vec::new();
     match error {
         ExecutionError::Input { source } => {
             payload.extend_from_slice(br#"{"error":"invalid_input","errors":["#);
-            source.encode_into(&mut payload);
+            let mut diagnostic = json!({
+                "message": gqlift_openapi::argument_message(source, variables),
+                "extensions": {"code": source.code()},
+            });
+            if !source.path().is_empty() {
+                diagnostic["extensions"]["inputPath"] = json!(source.path());
+            }
+            serde_json::to_writer(&mut payload, &diagnostic).expect("JSON value");
         }
         ExecutionError::Request { source } => {
             payload.extend_from_slice(br#"{"error":"request_rejected","errors":["#);
@@ -326,7 +336,10 @@ fn format_execution_error(error: &ExecutionError) -> Value {
         _ => payload.extend_from_slice(br#"{"error":"internal_error","errors":[{"message":"Tool execution failed.","extensions":{"code":"internal_error"}}"#),
     }
     payload.extend_from_slice(b"]}");
-    let text = String::from_utf8(payload).expect("public error JSON is UTF-8");
+    tool_error(String::from_utf8(payload).expect("public error JSON is UTF-8"))
+}
+
+fn tool_error(text: String) -> Value {
     json!({
         "resultType": "complete",
         "content": [{
@@ -517,8 +530,12 @@ where
                 INVALID_PARAMS,
                 "Invalid params: arguments must be a JSON object",
             ),
+            CallError::NotFound { message } => {
+                let payload = json!({"error":"not_found","errors":[{"message":message,"extensions":{"code":"not_found"}}]});
+                tool_value(id, tool_error(payload.to_string()), context.options.budget)
+            }
             CallError::Execution { source } => {
-                tool_value(id, format_execution_error(&source), context.options.budget)
+                tool_value(id, format_execution_error(&source, server.variables(&name)), context.options.budget)
             }
         })
 }
@@ -749,9 +766,12 @@ mod tests {
                 gqlift::PathSegment::Index(1),
             ],
         };
-        let result = format_execution_error(&ExecutionError::Fields {
-            errors: vec![field.clone(), field],
-        });
+        let result = format_execution_error(
+            &ExecutionError::Fields {
+                errors: vec![field.clone(), field],
+            },
+            &[],
+        );
         let text = result["content"][0]["text"].as_str().unwrap();
         let entry = json!({"message":"Unavailable","extensions":{"code":"offline","retry":true},
             "locations":[{"line":2,"column":7}],"path":["items",1]});

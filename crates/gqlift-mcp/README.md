@@ -4,8 +4,14 @@ Expose compiled queries and mutations as MCP tools. Arguments and result
 schemas come from generated operation contracts; tools call your existing
 resolvers with your request data and loaders.
 
-This crate provides a registry, direct calls, and stateless JSON-RPC dispatch
-for MCP `2026-07-28`. Add [gqlift-axum](../gqlift-axum/README.md)'s `mcp` feature
+**Client compatibility** — Only stateless MCP `2026-07-28` is supported.
+Clients that use the legacy `initialize` handshake receive error `-32022`.
+
+`server/discover` and `tools/list` advertise a public one-hour cache lifetime.
+Use `.with_cache_ttl(std::time::Duration::ZERO)` during development so clients
+can pick up changes immediately.
+
+This crate provides a registry, direct calls, and JSON-RPC dispatch. Add [gqlift-axum](../gqlift-axum/README.md)'s `mcp` feature
 for HTTP routing.
 
 ## Before you begin

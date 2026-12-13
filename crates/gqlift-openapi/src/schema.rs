@@ -83,6 +83,18 @@ impl OperationSchema {
         Self::with_components(operation, projection, false).map(|(schema, _)| schema)
     }
 
+    /// Generate the success schema when a null projection is handled separately.
+    ///
+    /// # Errors
+    /// Rejects non-nullable projections and unsupported scalar schemas.
+    pub fn non_null_projection(projection: &Projection) -> Result<Self, Error> {
+        if !matches!(projection.descriptor().ty, contract::Type::Nullable(_)) {
+            return Err(Error::OnNullRequiresNullableProjection);
+        }
+        Self::with_components(projection.operation(), Some(projection), true)
+            .map(|(schema, _)| schema)
+    }
+
     pub(crate) fn with_components(
         operation: &'static contract::Operation,
         projection: Option<&Projection>,

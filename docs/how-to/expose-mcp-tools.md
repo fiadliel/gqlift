@@ -44,9 +44,12 @@ the generated contract. These snippets use the
 
 ```rust,ignore
 use std::{sync::Arc, time::Duration};
+use gqlift_loader::Loader;
 use gqlift_mcp::{McpServer, Tool};
 
-let mut mcp = McpServer::new("people-directory", "1.0.0")
+type PeopleMcp = McpServer<Api, Request, Loader<Directory>>;
+
+let mut mcp = PeopleMcp::new("people-directory", "1.0.0")
     .with_instructions("Query and update the people directory.")
     .with_cache_ttl(Duration::from_secs(300));
 
@@ -66,8 +69,17 @@ mcp.register(
 let mcp = Arc::new(mcp);
 ```
 
+Store the server in `AppState` as `mcp: Arc<PeopleMcp>`. The three type
+parameters are your API type and its `Schema::Request` and `Schema::Loaders`
+types. The example shortens the public cache lifetime for discovery and
+tool listing from one hour to five minutes. Use `.with_cache_ttl(Duration::ZERO)`
+while editing tool definitions.
+
 - Use `.project("field")` to unwrap an unconditional root field into
   `structuredContent` without a top-level wrapper object.
+- For a nullable lookup, use `.project("author")?.on_null("Author not found.")`
+  to return a tool error when the resolver finds no match. By default a null
+  result succeeds.
 - Subscriptions cannot be registered as finite MCP tools; the compiler rejects
   them because subscriptions do not implement `Execute`.
 

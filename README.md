@@ -88,7 +88,7 @@ and keep business logic in separate Rust crates, see the
 | Serve an API with Axum | [`gqlift-axum`](crates/gqlift-axum/README.md) |
 | Build another transport adapter | [`gqlift-server`](crates/gqlift-server/README.md) |
 | Expose fixed endpoints and generate OpenAPI | [`gqlift-openapi`](crates/gqlift-openapi/README.md) |
-| Expose stateless MCP tools | [`gqlift-mcp`](crates/gqlift-mcp/README.md) |
+| Expose stateless MCP tools (2026-07-28 only) | [`gqlift-mcp`](crates/gqlift-mcp/README.md) |
 
 The [frontend](crates/gqlift-frontend/README.md) and
 [HTTP contract](crates/gqlift-http-contract/README.md) crates support the

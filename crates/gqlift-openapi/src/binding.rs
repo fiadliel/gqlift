@@ -9,7 +9,7 @@ mod pairs;
 mod register;
 
 pub use decode::{Decoded, Variables};
-pub use errors::{INPUT_ERROR_CODES, InputDiagnostic, input_error_status};
+pub use errors::{INPUT_ERROR_CODES, InputDiagnostic, argument_message, input_error_status};
 use gqlift::{
     contract::{Execute, OperationType, Projection, ResponseFields, TextRepresentation},
     wiring::input::{Type, Variable},
