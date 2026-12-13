@@ -74,7 +74,9 @@ cargo nextest run --workspace
 cargo test --workspace
 ```
 
-The `mise run test` task runs workspace Nextest tests.
+The `mise run test` task runs the [documentation doctests](test-documentation.md)
+before the workspace Nextest tests. Nextest alone skips doctests.
+
 Depth stress tests are opt-in. Their generated fixtures are omitted from default
 builds; enable the integration-test package's feature to compile and run both execution paths:
 

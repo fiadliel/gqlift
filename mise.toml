@@ -58,8 +58,12 @@ env = { GOMODCACHE = "{{config_root}}/target/http-servers/go-mod", GOCACHE = "{{
 run = "go tool gqlgen generate"
 
 [tasks.test]
-description = "Run workspace tests"
-run = "cargo nextest run --workspace"
+description = "Run documentation doctests and workspace tests"
+run = [{ task = "test:docs" }, "cargo nextest run --workspace"]
+
+[tasks."test:docs"]
+description = "Compile and run Rust examples from the documentation"
+run = "cargo test -p gqlift-docs-tests --doc --locked"
 
 [tasks."test:features"]
 description = "Check library feature combinations and test generated runtime and telemetry support"

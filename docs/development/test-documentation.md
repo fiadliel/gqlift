@@ -21,7 +21,9 @@ you couldn't run in the change description.
 ## Compile and run Rust snippets
 
 ```sh
-cargo test -p gqlift-docs-tests --doc
+mise run test:docs
+# Or use Cargo directly
+cargo test -p gqlift-docs-tests --doc --locked
 ```
 
 The harness includes Markdown directly and generates schemas from tagged
@@ -34,6 +36,7 @@ Don't use `ignore` to hide a broken example.
 | Test target | Verifies |
 | --- | --- |
 | `getting_started` | Both greeting CLIs run and the HTTP quickstart returns the documented fields. |
+| `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
 | `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |
 | `subscriptions` | Subscription setup, event delivery, errors, and cancellation. |

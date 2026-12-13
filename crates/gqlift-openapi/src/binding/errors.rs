@@ -6,9 +6,9 @@ use gqlift::{
     input::InputError,
     wiring::input::{Scalar, Type},
 };
+use http::StatusCode;
 
 use super::{Endpoint, non_null};
-use http::StatusCode;
 
 /// Standard codes emitted by HTTP binding and input validation after JSON parsing.
 /// Custom scalar validators and application policies can emit additional codes.

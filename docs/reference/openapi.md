@@ -284,8 +284,9 @@ endpoint adds `304` and evaluates `If-None-Match` automatically.
 Fixed `GET`/`HEAD` endpoints support conditional responses when configured on
 the endpoint:
 
-- Computes strong/weak `ETag` headers and evaluates `If-None-Match`, returning
-  HTTP `304 Not Modified` when matched.
+- Generates a weak `ETag` and uses weak comparison for `If-None-Match`, returning
+  HTTP `304 Not Modified` on a match. An `on_null` response omits the tag.
+  With conditional GET enabled, handlers cannot supply their own `ETag`.
 - Merges configured `Vary` header names, schema contributions from
   `cx.response.vary(...)`, and every application-supplied `Vary` field
   case-insensitively (`*` dominates), including on HEAD, `304`, and empty outcomes.

@@ -7,8 +7,7 @@ use gqlift_openapi::{
 };
 use serde_json::json;
 
-use super::openapi;
-use super::schema::operations::update;
+use super::{openapi, schema::operations::update};
 
 #[path = "../../../support/http_response_cases.rs"]
 mod response_cases;
@@ -1053,6 +1052,16 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
         non_empty,
         Some(Error::Contract {
             source: ContractError::OnNullRequiresEmptyBody { status: 404 }
+        })
+    );
+
+    assert_matches!(
+        super::schema::operations::null::endpoints::missing()
+            .unwrap()
+            .with_on_null(Response::empty(304))
+            .err(),
+        Some(Error::Contract {
+            source: ContractError::ResponseStatus { status: 304 }
         })
     );
 

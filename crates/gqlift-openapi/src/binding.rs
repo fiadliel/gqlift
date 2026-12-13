@@ -299,7 +299,7 @@ impl<O: OperationType> Endpoint<O> {
                     .iter()
                     .any(|branch| branch.response.status == on_null.status)
             };
-            if collides || self.conditional_get && on_null.status == 304 {
+            if collides {
                 return Err(gqlift_http_contract::Error::DuplicateResponseStatus {
                     status: on_null.status,
                 }
