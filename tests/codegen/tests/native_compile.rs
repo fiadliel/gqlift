@@ -644,6 +644,59 @@ fn field_member_mismatches_name_the_graphql_field_and_highlight_the_member() {
 }
 
 #[test]
+fn shared_argument_diagnostics_name_both_fields_and_suggest_members() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("shared_argument_diagnostics.rs");
+    fs::write(
+        &source,
+        r#"
+        #![allow(dead_code)]
+        mod schema { gqlift::include_schema!("enums.rs"); }
+        use schema::objects::query::args::{Accept, Echo};
+        fn mismatch<'a>(args: Echo<'a>) -> Accept<'a> { args }
+        fn typo(args: Echo<'_>) { let _ = args.valu; }
+    "#,
+    )
+    .unwrap();
+    let output = compile(&source);
+    assert_eq!(output.errors.len(), 2, "{}", output.diagnostics);
+    let mismatch = output
+        .errors
+        .iter()
+        .find(|e| e["code"]["code"] == "E0308")
+        .unwrap();
+    assert!(
+        mismatch["spans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|span| span["label"]
+                .as_str()
+                .is_some_and(|label| label.contains("Accept") && label.contains("Echo"))),
+        "{}",
+        output.diagnostics
+    );
+    let typo = output
+        .errors
+        .iter()
+        .find(|e| e["code"]["code"] == "E0609")
+        .unwrap();
+    assert!(
+        typo["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|child| child["spans"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|span| span["suggested_replacement"] == "value")),
+        "{}",
+        output.diagnostics
+    );
+}
+
+#[test]
 fn registered_operations_execute_with_only_their_selected_resolver_traits() {
     use futures::executor::block_on;
     use resolver_api::{BareApi, ReadApi, RootOnlyApi, WriteApi, schema};

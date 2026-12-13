@@ -267,7 +267,7 @@ impl Field<'_> {
         });
         let entry = table.push(metadata, argument_values.as_ref(), guard_field);
         let (bind, invocation_args) = if let Some(variant) = entry.argument_variant {
-            let view = inputs::view_method(name);
+            let view = inputs::view_method(owner, name);
             let bind = quote! {
                 let Arguments::#variant(values) = arguments else { unreachable!("schema argument tag") };
             };

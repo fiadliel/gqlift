@@ -6,18 +6,19 @@ use apollo_compiler::ast::{FieldDefinition, InputValueDefinition};
 
 use super::super::{
     Error, Ident, Schema, SchemaAnalysis, TokenStream, Type, format_ident, names, quote, scalars,
-    types::{named, text},
+    types::{builtin, named, text},
 };
 use super::{
     Presence, decode_argument, default, descriptor, field_name, has_custom, owned, presence,
 };
 
-/// Only the decoder and owned storage are shared. Argument order is significant
+/// Group identical definitions within one object. Argument order is significant
 /// for positional binding. Apollo compares definitions structurally, ignoring
 /// source locations but retaining defaults, directives and descriptions.
 #[derive(Default)]
 pub(in super::super) struct ArgumentBuffers<'a> {
     aliases: BTreeMap<(&'a str, &'a str), &'a str>,
+    views: BTreeMap<(&'a str, &'a str), Vec<&'a str>>,
 }
 
 impl<'a> ArgumentBuffers<'a> {
@@ -36,7 +37,15 @@ impl<'a> ArgumentBuffers<'a> {
                 let name = field.name.as_str();
                 let buffer = *first.entry(field.arguments.as_slice()).or_insert(name);
                 if buffer != name {
-                    buffers.aliases.insert((object.name.as_str(), name), buffer);
+                    let owner = object.name.as_str();
+                    buffers.aliases.insert((owner, name), buffer);
+                    if !builtin(owner) {
+                        buffers
+                            .views
+                            .entry((owner, buffer))
+                            .or_insert_with(|| vec![buffer])
+                            .push(name);
+                    }
                 }
             }
         }
@@ -48,8 +57,14 @@ impl<'a> ArgumentBuffers<'a> {
     }
 }
 
-pub(in super::super) fn view_method(name: &str) -> Ident {
-    format_ident!("view_{}", names::field_context(name))
+pub(in super::super) fn view_method(owner: &str, name: &str) -> Ident {
+    // Introspection reads members directly, without a resolver context from
+    // which Rust could infer the field tag of a shared view.
+    if builtin(owner) || builtin(name) {
+        format_ident!("view_{}", names::field_context(name))
+    } else {
+        format_ident!("view")
+    }
 }
 
 fn object(schema: &Schema, ty: &Type) -> bool {
@@ -73,8 +88,14 @@ fn view_type(schema: &Schema, ty: &Type, prefix: &TokenStream) -> TokenStream {
     }
 }
 
-fn view_signature(schema: &Schema, definition: &FieldDefinition, args: &Ident) -> TokenStream {
-    let method = view_method(definition.name.as_str());
+fn view_signature(
+    schema: &Schema,
+    definition: &FieldDefinition,
+    method: &Ident,
+    view: &TokenStream,
+    shared: bool,
+) -> TokenStream {
+    let tag = shared.then(|| quote!(, Tag));
     if definition
         .arguments
         .iter()
@@ -83,9 +104,10 @@ fn view_signature(schema: &Schema, definition: &FieldDefinition, args: &Ident) -
         // Associated scalar families make containing input objects invariant.
         // Execution already borrows Values<'a> for 'a, so preserve that lifetime
         // instead of requiring the compiler to shorten an opaque family.
-        quote!(fn #method(&'input self) -> args::#args<'input>)
+        let generic = shared.then(|| quote!(<Tag>));
+        quote!(fn #method #generic(&'input self) -> #view<'input #tag>)
     } else {
-        quote!(fn #method<'a>(&'a self) -> args::#args<'a> where 'input: 'a)
+        quote!(fn #method<'a #tag>(&'a self) -> #view<'a #tag> where 'input: 'a)
     }
 }
 
@@ -245,6 +267,58 @@ fn storage_contract(
     })
 }
 
+/// Keep the public field names as distinct types, with one constructor and
+/// one conversion from storage per layout. The tag uses no runtime storage.
+fn shared_view(
+    layout: &Ident,
+    members: &[&str],
+    borrowed: &[TokenStream],
+    constructor: &TokenStream,
+    fields: &[Ident],
+) -> TokenStream {
+    let tags = members
+        .iter()
+        .map(|name| names::field_context(name))
+        .collect::<Vec<_>>();
+    let labels = fields
+        .iter()
+        .map(|field| field.to_string().trim_start_matches("r#").to_owned());
+    quote! {
+        #[doc(hidden)]
+        pub mod #layout {
+            pub trait Field { const NAME: &'static str; }
+            pub mod fields {
+                #(
+                    pub enum #tags {}
+                    impl super::Field for #tags { const NAME: &'static str = stringify!(#tags); }
+                )*
+            }
+
+            pub struct Arguments<'a, Tag> {
+                #(#borrowed)*
+                pub(in super::super) _lifetime: ::std::marker::PhantomData<(&'a (), Tag)>,
+            }
+            impl<'a, Tag> Arguments<'a, Tag> { #constructor }
+            impl<Tag> ::std::marker::Copy for Arguments<'_, Tag> {}
+            impl<Tag> ::std::clone::Clone for Arguments<'_, Tag> {
+                fn clone(&self) -> Self { *self }
+            }
+            impl<Tag: Field> ::std::fmt::Debug for Arguments<'_, Tag> {
+                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                    f.debug_struct(Tag::NAME)
+                        #(.field(#labels, &self.#fields))*
+                        .field("_lifetime", &::std::marker::PhantomData::<&()>)
+                        .finish()
+                }
+            }
+        }
+        #(
+            /// Borrowed, typed field arguments with checked snake-case names.
+            pub type #tags<'a> = #layout::Arguments<'a, #layout::fields::#tags>;
+        )*
+    }
+}
+
 pub(in super::super) fn contracts(
     analysis: &SchemaAnalysis<'_>,
     owner: &str,
@@ -259,13 +333,24 @@ pub(in super::super) fn contracts(
     let args = names::field_context(name);
     let values = format_ident!("Values_{args}");
     let storage = storage_contract(analysis, owner, name, definition, &values, registered)?;
+    let buffer = analysis.argument_buffers.get(owner, name);
+    let members = analysis.argument_buffers.views.get(&(owner, buffer));
+    if members.is_some() && buffer != name {
+        // The first field declares every alias, including those used by shards.
+        return Ok((TokenStream::new(), storage));
+    }
+    let prefix = if members.is_some() {
+        quote!(super::super::super::super::)
+    } else {
+        quote!(super::super::super::)
+    };
     let mut borrowed = Vec::new();
     let mut views = Vec::new();
     let mut parameters = Vec::new();
     let mut fields = Vec::new();
     for argument in &definition.arguments {
         let field = field_name(argument.name.as_str())?;
-        let view = view_type(schema, &argument.ty, &quote!(super::super::super::));
+        let view = view_type(schema, &argument.ty, &prefix);
         let name = &argument.name;
         let docs = match presence(argument) {
             Presence::Required => format!("Argument `{name}`; a required value after coercion."),
@@ -294,26 +379,38 @@ pub(in super::super) fn contracts(
         parameters.push(quote!(#field: #param_ty));
         borrowed.push(quote!(#[doc = #docs] pub #field: #param_ty,));
     }
-    let view_signature = view_signature(schema, definition, &args);
-    Ok((
-        quote! {
+    let constructor = quote! {
+        /// Construct argument views directly, for example in resolver unit tests.
+        /// Values must already satisfy GraphQL coercion rules; defaults are not applied.
+        #[must_use]
+        pub const fn new(#(#parameters),*) -> Self {
+            Self { #(#fields,)* _lifetime: ::std::marker::PhantomData }
+        }
+    };
+    let (definition_tokens, view) = if let Some(members) = members {
+        let layout = format_ident!("__layout_{args}");
+        (
+            shared_view(&layout, members, &borrowed, &constructor, &fields),
+            quote!(args::#layout::Arguments),
+        )
+    } else {
+        let tokens = quote! {
             /// Borrowed, typed field arguments with checked snake-case names.
             #[derive(Clone, Copy, Debug)]
             pub struct #args<'a> { #(#borrowed)* pub(super) _lifetime: ::std::marker::PhantomData<&'a ()> }
-            impl<'a> #args<'a> {
-                /// Construct argument views directly, for example in resolver unit tests.
-                /// Values must already satisfy GraphQL coercion rules; defaults are not applied.
-                #[must_use]
-                pub const fn new(#(#parameters),*) -> Self {
-                    Self { #(#fields,)* _lifetime: ::std::marker::PhantomData }
-                }
-            }
-        },
+            impl<'a> #args<'a> { #constructor }
+        };
+        (tokens, quote!(args::#args))
+    };
+    let method = view_method(owner, name);
+    let signature = view_signature(schema, definition, &method, &view, members.is_some());
+    Ok((
+        definition_tokens,
         quote! {
             #storage
             impl<'input> #values<'input> {
-                pub(in super::super) #view_signature {
-                    args::#args::new(#(#views)*)
+                pub(in super::super) #signature {
+                    #view::new(#(#views)*)
                 }
             }
         },

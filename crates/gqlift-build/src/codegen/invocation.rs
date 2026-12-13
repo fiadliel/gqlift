@@ -237,7 +237,7 @@ pub(super) fn resolver(
     let admitted_parameter = selection.then(|| quote!(admitted: bool,));
     let has_arguments = !field.arguments.is_empty();
     let args = if has_arguments {
-        let view = inputs::view_method(name);
+        let view = inputs::view_method(owner, name);
         quote!(values.#view())
     } else {
         quote!(())

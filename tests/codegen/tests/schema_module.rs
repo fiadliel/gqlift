@@ -65,6 +65,13 @@ impl core_schema::Schema for Api {
 }
 
 impl core_schema::objects::Query for Api {
+    async fn resolve_filter_supplied(
+        &self,
+        cx: core_schema::objects::query::FilterSupplied<'_, Self>,
+    ) -> gqlift::Result<bool> {
+        Ok(matches!(cx.args.filter, Input::Value(_)))
+    }
+
     async fn resolve_items<'a>(
         &'a self,
         cx: core_schema::objects::query::Items<'a, Self>,
@@ -260,7 +267,7 @@ fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
             gqlift::interpreter::Interpreter::new(&dynamic_shard::dynamic::METADATA).unwrap();
         let plan = interpreter
             .prepare(
-                "query DynamicItems($filter: Filter) { items(filter: $filter) { id title score } }",
+                "query DynamicItems($filter: Filter) { filterSupplied items(filter: $filter) { id title score } }",
                 None,
             )
             .unwrap();
@@ -273,6 +280,7 @@ fn sharded_operations_execute_queries_mutations_guards_and_introspection() {
             dyn_json,
             serde_json::json!({
                 "data": {
+                    "filterSupplied": false,
                     "items": [{ "id": "1", "title": "Alpha", "score": 80 }]
                 }
             })

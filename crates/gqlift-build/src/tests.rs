@@ -1916,7 +1916,17 @@ fn argument_buffers_group_only_identical_definitions_within_an_owner() {
         .introspection(false)
         .call()
         .unwrap();
-    let compact = code.replace(char::is_whitespace, "");
+    let compact = code.replace(char::is_whitespace, "").replace(",>", ">");
+    assert_eq!(compact.matches("pubstructArguments<'a,Tag>").count(), 1);
+    for field in ["First", "Second"] {
+        assert!(compact.contains(&format!(
+            "pubtype{field}<'a>=__layout_First::Arguments<'a,__layout_First::fields::{field}>;"
+        )));
+    }
+    for field in ["Changed", "Reversed", "Marked", "Third"] {
+        assert!(compact.contains(&format!("pubstruct{field}<'a>{{")));
+    }
+    assert_eq!(compact.matches("fnview<'a,Tag>").count(), 1);
     assert!(compact.contains("typeValues_Second<'a>=Values_First<'a>"));
     for field in ["First", "Changed", "Reversed", "Marked", "Third"] {
         assert!(compact.contains(&format!("structValues_{field}<'a>")));

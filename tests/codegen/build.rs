@@ -736,6 +736,7 @@ fn sharded_schema() -> Result<(), Box<dyn std::error::Error>> {
     "#;
     let roots = r"
         type Query {
+            filterSupplied(filter: Filter): Boolean!
             items(filter: Filter): [Item!]!
             pick(choice: Choice!): SearchResult!
         }

@@ -136,7 +136,7 @@ impl Source<'_> {
             guard_field.map(|field| quote!(&super::#field)),
         );
         let args = if let Some(variant) = entry.argument_variant {
-            let view = inputs::view_method(name);
+            let view = inputs::view_method(owner, name);
             quote!({ let Arguments::#variant(values) = arguments else { unreachable!("source arguments") }; values.#view() })
         } else {
             quote!({

@@ -245,6 +245,34 @@ fn enum_defaults_presence_literals_lists_and_original_names_match_on_both_paths(
 }
 
 #[test]
+fn shared_argument_views_keep_field_names_and_const_constructors() {
+    use std::any::TypeId;
+
+    use schema::objects::query::args::{Accept, Echo};
+
+    const ACCEPT: Accept<'static> = Accept::new(Status::Active);
+    const ECHO: Echo<'static> = Echo::new(Status::InProgress);
+    assert_ne!(
+        TypeId::of::<Accept<'static>>(),
+        TypeId::of::<Echo<'static>>()
+    );
+    assert_eq!(
+        std::mem::size_of::<Echo<'_>>(),
+        std::mem::size_of::<Status>()
+    );
+    let Echo { value, .. } = ECHO;
+    assert_eq!(value, Status::InProgress);
+    assert_eq!(
+        format!("{ACCEPT:?}"),
+        "Accept { value: Active, _lifetime: PhantomData<&()> }"
+    );
+    assert_eq!(
+        format!("{ECHO:?}"),
+        "Echo { value: InProgress, _lifetime: PhantomData<&()> }"
+    );
+}
+
+#[test]
 fn shared_contexts_preserve_field_identity_and_direct_construction() {
     use std::any::TypeId;
 

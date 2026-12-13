@@ -749,7 +749,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         impl<'input> Values_Name<'input> {
-            pub(in super::super) fn view_Name<'a>(&'a self) -> args::Name<'a>
+            pub(in super::super) fn view<'a>(&'a self) -> args::Name<'a>
             where
                 'input: 'a,
             {
@@ -897,7 +897,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                                     api,
                                     super::super::objects::item::Name::<A> {
                                         parent,
-                                        args: values.view_Name(),
+                                        args: values.view(),
                                         request: context.request,
                                         response: context.response,
                                         loaders: context.loaders,
@@ -1120,7 +1120,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         impl<'input> Values_Set<'input> {
-            pub(in super::super) fn view_Set<'a>(&'a self) -> args::Set<'a>
+            pub(in super::super) fn view<'a>(&'a self) -> args::Set<'a>
             where
                 'input: 'a,
             {
@@ -1183,7 +1183,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                                     api,
                                     super::super::objects::mutation::Set::<A> {
                                         parent,
-                                        args: values.view_Set(),
+                                        args: values.view(),
                                         request: context.request,
                                         response: context.response,
                                         loaders: context.loaders,
