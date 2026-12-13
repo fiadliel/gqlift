@@ -207,7 +207,7 @@ impl OperationSchema {
             contract::Type::Nullable(inner) => inner,
             ty => ty,
         };
-        let contract::Type::Object(variants) = ty else {
+        let contract::Type::Abstract(variants) = ty else {
             return Err(Error::BranchRequiresProjection);
         };
         let scalars = ScalarSchemas::generated(operation.scalars)?;

@@ -155,6 +155,9 @@ start at `body` and use the submitted field names, such as `["body", "title"]`.
   endpoints never emit partial error responses).
 - **Abstract outputs:** Discriminated `oneOf` when every concrete branch
   selects the same unconditional `__typename` key; otherwise `anyOf`.
+  HTTP branch mappings require a union or interface projection, including
+  interfaces with a single implementation. For a concrete object, use
+  `.with_responses(...)` to declare the HTTP outcomes.
 - **Input vs. response objects:** Input objects disallow unknown properties;
   response objects allow additional properties for forward compatibility.
 - **Deprecations:** Emit `deprecated: true` and optional `x-deprecation-reason`.

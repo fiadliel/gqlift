@@ -72,15 +72,15 @@ static GREET_RESULT_FIELDS: [Field; 2] = [
     },
 ];
 
-static GREET_VARIANTS: [Variant; 1] = [Variant {
+static GREET_VARIANT: Variant = Variant {
     name: "Greeting",
     fragment: None,
     fields: &GREET_RESULT_FIELDS,
-}];
+};
 
 static GREET_ROOT_FIELDS: [Field; 1] = [Field {
     name: "greet",
-    ty: Type::Object(&GREET_VARIANTS),
+    ty: Type::Object(&GREET_VARIANT),
     conditional: false,
     description: None,
     deprecated: false,

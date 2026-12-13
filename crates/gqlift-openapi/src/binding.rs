@@ -325,7 +325,7 @@ impl<O: OperationType> Endpoint<O> {
                 gqlift::contract::Type::Nullable(inner) if self.on_null.is_some() => inner,
                 ty => ty,
             };
-            let gqlift::contract::Type::Object(variants) = ty else {
+            let gqlift::contract::Type::Abstract(variants) = ty else {
                 return Err(Error::BranchRequiresProjection);
             };
             if variants.is_empty() {

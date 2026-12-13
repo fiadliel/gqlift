@@ -832,6 +832,52 @@ fn conditional_get_owns_etag_even_when_the_projection_is_null() {
 }
 
 #[test]
+fn branch_selection_distinguishes_objects_from_single_member_interfaces() {
+    let concrete = Endpoint::<update::Op>::new("/people", &[])
+        .unwrap()
+        .project("result")
+        .unwrap()
+        .branch("Person", Response::empty(204))
+        .unwrap();
+    assert_matches!(
+        concrete.validate_http(),
+        Err(Error::BranchRequiresProjection)
+    );
+    assert!(!concrete.has_automatic_response());
+    let mut document = Document::new("People", "1");
+    assert_matches!(
+        document.route(
+            Method::Post,
+            "Update",
+            &concrete,
+            EndpointMetadata::default()
+        ),
+        Err(Error::BranchRequiresProjection)
+    );
+
+    // Node has only one implementation, but still supplies a runtime type name.
+    let interface = Endpoint::<super::schema::operations::named_branch::Op>::new("/node", &[])
+        .unwrap()
+        .project("node")
+        .unwrap()
+        .branch("Person", Response::empty(204))
+        .unwrap();
+    assert!(interface.has_automatic_response());
+    document
+        .route(Method::Get, "Read", &interface, EndpointMetadata::default())
+        .unwrap();
+    let spec = document.into_json().unwrap();
+    let declared = &spec["paths"]["/node"]["get"]["responses"]["204"];
+    assert!(declared.is_object() && declared.get("content").is_none());
+    let context = super::ResolverContext::new(super::AtomicUsize::new(0), ());
+    let output = super::block_on(interface.run(&super::Api, &context).call()).unwrap();
+    assert_eq!(output.typename, Some("Person"));
+    let response = interface.respond(output).call().unwrap();
+    assert_eq!(response.status(), 204);
+    assert!(response.body().is_empty());
+}
+
+#[test]
 fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_schema() {
     // Error-free null projection triggers on_null (404 empty, no ETag even with conditional GET).
     let endpoint = super::schema::operations::null::endpoints::missing().unwrap();

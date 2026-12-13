@@ -175,7 +175,7 @@ fn output_type(schema: &Schema, fields: &[Field], field: &Field, ty: &OutputType
         }
         OutputType::Named { name, .. } => {
             if field.composite().is_some() {
-                let variants = field.output().members().map(|(name, id)| {
+                let mut variants = field.output().members().map(|(name, id)| {
                     let fragment = optional(field.fragments.get(name).map(String::as_str));
                     let children = field
                         .children()
@@ -185,7 +185,12 @@ fn output_type(schema: &Schema, fields: &[Field], field: &Field, ty: &OutputType
                     let fields = descriptions(schema, fields, children);
                     quote!(::gqlift::contract::Variant { name: #name, fragment: #fragment, fields: &[#(#fields,)*] })
                 });
-                quote!(::gqlift::contract::Type::Object(&[#(#variants,)*]))
+                if field.output().is_abstract() {
+                    quote!(::gqlift::contract::Type::Abstract(&[#(#variants,)*]))
+                } else {
+                    let object = variants.next().expect("concrete object");
+                    quote!(::gqlift::contract::Type::Object(&#object))
+                }
             } else if let Some(enumeration) = schema.types[name].as_enum() {
                 let values = enumeration.values.keys().map(apollo_compiler::Name::as_str);
                 let name = name.as_str();

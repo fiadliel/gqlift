@@ -73,12 +73,13 @@ pub fn gqlift::contract::TextEncoding::fmt(&self, &mut core::fmt::Formatter<'_>)
 impl core::marker::Copy for gqlift::contract::TextEncoding
 impl core::marker::StructuralPartialEq for gqlift::contract::TextEncoding
 pub enum gqlift::contract::Type
+pub gqlift::contract::Type::Abstract(&'static [gqlift::contract::Variant])
 pub gqlift::contract::Type::Enum
 pub gqlift::contract::Type::Enum::name: &'static str
 pub gqlift::contract::Type::Enum::values: &'static [&'static str]
 pub gqlift::contract::Type::List(&'static Self)
 pub gqlift::contract::Type::Nullable(&'static Self)
-pub gqlift::contract::Type::Object(&'static [gqlift::contract::Variant])
+pub gqlift::contract::Type::Object(&'static gqlift::contract::Variant)
 pub gqlift::contract::Type::Scalar(&'static str)
 impl core::fmt::Debug for gqlift::contract::Type
 pub fn gqlift::contract::Type::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

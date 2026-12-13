@@ -24,8 +24,10 @@ pub enum Type {
         /// Accepted wire values.
         values: &'static [&'static str],
     },
-    /// Concrete object alternatives. Alternatives may overlap without `__typename`.
-    Object(&'static [Variant]),
+    /// A concrete object selected directly.
+    Object(&'static Variant),
+    /// A union or interface, even when it has just one concrete member.
+    Abstract(&'static [Variant]),
     /// A list with independently described element nullability.
     List(&'static Self),
     /// A nullable value (distinct from an absent field).

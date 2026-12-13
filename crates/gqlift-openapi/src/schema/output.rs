@@ -229,7 +229,8 @@ impl Graph<'_, '_> {
             }
             contract::Type::Scalar(name) => self.generator.scalar(name, true)?,
             contract::Type::Enum { name, values } => self.generator.enumeration(name, values)?,
-            contract::Type::Object(variants) => return self.variants(variants),
+            contract::Type::Object(object) => return self.variants_slice(&[object]),
+            contract::Type::Abstract(variants) => return self.variants(variants),
         };
         Ok(Shape {
             schema,

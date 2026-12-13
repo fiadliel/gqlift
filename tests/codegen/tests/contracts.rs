@@ -654,7 +654,7 @@ fn discriminators_require_a_common_required_key_and_distinct_constants() {
             scalars: &[],
             documentation: Documentation::EMPTY,
             fields: Box::leak(Box::new([Field {
-                ty: Type::Object(variants),
+                ty: Type::Abstract(variants),
                 ..tag("node", None, false)
             }])),
         }));
@@ -897,11 +897,11 @@ impl gqlift::contract::OperationType for ConflictingCard {
             deprecated: false,
             deprecation_reason: None,
             constant: None,
-            ty: gqlift::contract::Type::Object(&[gqlift::contract::Variant {
+            ty: gqlift::contract::Type::Object(&gqlift::contract::Variant {
                 name: "Person",
                 fragment: Some("PersonCard"),
                 fields: OTHER_PEOPLE.fields,
-            }]),
+            }),
         }],
     };
     type Inputs<'a> = ();
@@ -1535,7 +1535,7 @@ mod fragment_namespace {
             ..field("kind", Type::Scalar("String"))
         }
     }
-    const INNER: Type = Type::Object(&[
+    const INNER: Type = Type::Abstract(&[
         Variant {
             name: "Person",
             fragment: None,
@@ -1549,15 +1549,15 @@ mod fragment_namespace {
     ]);
     static NAMED_FIELDS: &[Field] = &[field(
         "result",
-        Type::Object(&[Variant {
+        Type::Object(&Variant {
             name: "Wrapper",
             fragment: Some("Search"),
             fields: &[field("node", INNER)],
-        }]),
+        }),
     )];
     static ANONYMOUS_FIELDS: &[Field] = &[field(
         "node",
-        Type::Object(&[
+        Type::Abstract(&[
             Variant {
                 name: "Person",
                 fragment: None,

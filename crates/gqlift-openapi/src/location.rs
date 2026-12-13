@@ -36,10 +36,14 @@ impl<O: gqlift::contract::OperationType> Endpoint<O> {
                 Type::Nullable(inner) if self.on_null.is_some() => inner,
                 ty => ty,
             };
-            let Type::Object(variants) = ty else {
-                return Err(invalid(
-                    "Location placeholders require a non-null object projection or an on_null response",
-                ));
+            let variants = match ty {
+                Type::Object(object) => std::slice::from_ref(*object),
+                Type::Abstract(variants) => *variants,
+                _ => {
+                    return Err(invalid(
+                        "Location placeholders require a non-null object projection or an on_null response",
+                    ));
+                }
             };
             for variant in variants
                 .iter()
