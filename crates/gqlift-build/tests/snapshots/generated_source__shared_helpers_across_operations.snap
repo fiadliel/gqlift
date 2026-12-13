@@ -609,70 +609,66 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
     pub mod item {
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
+        #[doc(hidden)]
+        pub mod __gqlift_tags {
+            pub trait __Field {
+                type Args: ::std::marker::Copy;
+            }
+            impl<T> __Field for T {
+                type Args = ();
+            }
+            pub enum Id {}
+            pub enum Name {}
+        }
+        #[doc(hidden)]
+        pub struct __GqliftContext<
+            'a,
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > {
+            /// Application model for this row; root fields use `()`.
+            pub parent: &'a A::ModelItem,
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: F::Args,
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > ::std::clone::Clone for __GqliftContext<'_, A, F> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > __GqliftContext<'_, A, F> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
         ///Borrowed inputs for resolving `Item.id`.
-        pub struct Id<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: &'a A::ModelItem,
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Id<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Id<'_, A> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<A: super::super::Schema + ?Sized> Id<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
+        pub type Id<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Id>;
         ///Borrowed inputs for resolving `Item.name`.
-        pub struct Name<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: &'a A::ModelItem,
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Name<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Name<'_, A> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<A: super::super::Schema + ?Sized> Name<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
+        pub type Name<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Name>;
         pub(in super::super) fn __gqlift_resolve_id<'a, A: super::Item>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
@@ -943,70 +939,66 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
     pub mod query {
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
+        #[doc(hidden)]
+        pub mod __gqlift_tags {
+            pub trait __Field {
+                type Args: ::std::marker::Copy;
+            }
+            impl<T> __Field for T {
+                type Args = ();
+            }
+            pub enum Value {}
+            pub enum Item {}
+        }
+        #[doc(hidden)]
+        pub struct __GqliftContext<
+            'a,
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > {
+            /// Application model for this row; root fields use `()`.
+            pub parent: (),
+            /// Typed field arguments; argument-free fields use `()`.
+            pub args: F::Args,
+            /// Application-owned request state.
+            pub request: &'a A::Request,
+            /// Response constraints shared by guards and resolvers.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            /// Application-owned loader set served by the operation driver.
+            pub loaders: &'a A::Loaders,
+        }
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > ::std::clone::Clone for __GqliftContext<'_, A, F> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+        impl<
+            A: super::super::Schema + ?Sized,
+            F: __gqlift_tags::__Field,
+        > __GqliftContext<'_, A, F> {
+            /// Schema annotations explicitly applied to this field, in declaration order.
+            ///
+            /// # Errors
+            /// Returns a cached schema annotation coercion error, including custom scalar failures.
+            pub fn directives(
+                self,
+            ) -> ::gqlift::Result<
+                &'static super::super::directives::Applications<'static>,
+            > {
+                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            }
+        }
         ///Borrowed inputs for resolving `Query.value`.
-        pub struct Value<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Value<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Value<'_, A> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<A: super::super::Schema + ?Sized> Value<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
+        pub type Value<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Value>;
         ///Borrowed inputs for resolving `Query.item`.
-        pub struct Item<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Item<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Item<'_, A> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<A: super::super::Schema + ?Sized> Item<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
+        pub type Item<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Item>;
         pub(in super::super) fn __gqlift_resolve_value<'a, A: super::Query>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,

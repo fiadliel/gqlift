@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use apollo_compiler::ast::FieldDefinition;
+use apollo_compiler::{Node, ast::FieldDefinition};
 
 use super::{
     Error, Ident, SchemaAnalysis, TokenStream, directives, guards, helpers, inputs, invocation,
@@ -152,7 +152,7 @@ impl<'a> Emitter<'a> {
         }
         let mut methods = Vec::new();
         let mut grouped = BTreeMap::<&str, Vec<TokenStream>>::new();
-        let mut contexts = Vec::new();
+        let mut context_fields = Vec::new();
         let mut arguments = Vec::new();
         let mut buffers = Vec::new();
         let mut argument_resolvers = Vec::new();
@@ -174,7 +174,6 @@ impl<'a> Emitter<'a> {
             if builtin_owner || builtin(name) {
                 continue;
             }
-            contexts.push(self.context(&object_info, name, &field, directives));
             let group = self.analysis.groups.get(owner, name);
             let method = self.method(&object_info, name, &field, group);
             if let Some(group) = group {
@@ -182,7 +181,9 @@ impl<'a> Emitter<'a> {
             } else {
                 methods.push(method);
             }
+            context_fields.push((name, field));
         }
+        let contexts = self.contexts(&object_info, &context_fields, directives);
         let helpers = if object_info.root || builtin_owner {
             TokenStream::new()
         } else {
@@ -226,7 +227,7 @@ impl<'a> Emitter<'a> {
             /// Typed argument views exposed through each field context's `args`.
             pub mod args { #(#arguments)* }
             #(#buffers)*
-            #(#contexts)*
+            #contexts
             #(#argument_resolvers)*
             #helpers
         };
@@ -341,15 +342,75 @@ impl<'a> Emitter<'a> {
         helpers
     }
 
+    fn contexts(
+        &self,
+        object: &Object<'_>,
+        fields: &[(&str, Node<FieldDefinition>)],
+        directives: &mut directives::Generator,
+    ) -> TokenStream {
+        let owner = object.owner;
+        let mut contexts = Vec::new();
+        // Within one object the parent, operation context and loader policy are fixed.
+        // Leave singletons alone so they don't need a marker or a type alias.
+        let shareable = |name: &str, field: &FieldDefinition| {
+            field.arguments.is_empty()
+                && field.directives.is_empty()
+                && !self.analysis.requested_lookahead.contains(&(owner, name))
+        };
+        let share = fields
+            .iter()
+            .filter(|(name, field)| shareable(name, field))
+            .nth(1)
+            .is_some();
+        let mut markers = Vec::new();
+        for (name, field) in fields {
+            let element = directives.field(owner, name, &field.directives);
+            if share && shareable(name, field) {
+                if markers.is_empty() {
+                    contexts.push(self.context(object, name, field, &element, true));
+                }
+                let context = names::field_context(name);
+                let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
+                contexts.push(quote! {
+                    #[doc = #docs]
+                    pub type #context<'a, A> = __GqliftContext<'a, A, __gqlift_tags::#context>;
+                });
+                markers.push(context);
+            } else {
+                contexts.push(self.context(object, name, field, &element, false));
+            }
+        }
+        // Project the unit argument through a named marker. This keeps contexts
+        // distinct without adding a field to resolver context literals.
+        let tags = (!markers.is_empty()).then(|| {
+            quote! {
+                #[doc(hidden)]
+                pub mod __gqlift_tags {
+                    pub trait __Field { type Args: ::std::marker::Copy; }
+                    impl<T> __Field for T { type Args = (); }
+                    #(pub enum #markers {})*
+                }
+            }
+        });
+        quote!(#tags #(#contexts)*)
+    }
+
     fn context(
         &self,
         object: &Object<'_>,
         name: &str,
         field: &FieldDefinition,
-        directives: &mut directives::Generator,
+        directive_element: &Ident,
+        shared: bool,
     ) -> TokenStream {
         let schema = self.analysis.schema;
-        let field_context = names::field_context(name);
+        let field_context = if shared {
+            super::format_ident!("__GqliftContext")
+        } else {
+            names::field_context(name)
+        };
+        let marker_param = shared.then(|| quote!(, F: __gqlift_tags::__Field));
+        let marker_arg = shared.then(|| quote!(, F));
         let owner = object.owner;
         let parent = if object.root {
             quote!(())
@@ -357,7 +418,9 @@ impl<'a> Emitter<'a> {
             let model = model_type(schema, owner, &quote!(A));
             quote!(&'a #model)
         };
-        let args_type = if field.arguments.is_empty() {
+        let args_type = if shared {
+            quote!(F::Args)
+        } else if field.arguments.is_empty() {
             quote!(())
         } else {
             quote!(args::#field_context<'a>)
@@ -368,8 +431,12 @@ impl<'a> Emitter<'a> {
                 pub operation: super::super::OperationContext<'a>,
             }
         });
-        let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
-        let directive_element = directives.field(owner, name, &field.directives);
+        let docs = if shared {
+            quote!(#[doc(hidden)])
+        } else {
+            let docs = format!("Borrowed inputs for resolving `{owner}.{name}`.");
+            quote!(#[doc = #docs])
+        };
         let loaders = (!object.subscription_root).then(|| {
             quote! {
                 /// Application-owned loader set served by the operation driver.
@@ -387,8 +454,8 @@ impl<'a> Emitter<'a> {
                 }
             });
         quote! {
-            #[doc = #docs]
-            pub struct #field_context<'a, A: super::super::Schema + ?Sized> {
+            #docs
+            pub struct #field_context<'a, A: super::super::Schema + ?Sized #marker_param> {
                 /// Application model for this row; root fields use `()`.
                 pub parent: #parent,
                 /// Typed field arguments; argument-free fields use `()`.
@@ -401,11 +468,11 @@ impl<'a> Emitter<'a> {
                 #loaders
                 #lookahead_context
             }
-            impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for #field_context<'_, A> {}
-            impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for #field_context<'_, A> {
+            impl<A: super::super::Schema + ?Sized #marker_param> ::std::marker::Copy for #field_context<'_, A #marker_arg> {}
+            impl<A: super::super::Schema + ?Sized #marker_param> ::std::clone::Clone for #field_context<'_, A #marker_arg> {
                 fn clone(&self) -> Self { *self }
             }
-            impl<A: super::super::Schema + ?Sized> #field_context<'_, A> {
+            impl<A: super::super::Schema + ?Sized #marker_param> #field_context<'_, A #marker_arg> {
                 /// Schema annotations explicitly applied to this field, in declaration order.
                 ///
                 /// # Errors

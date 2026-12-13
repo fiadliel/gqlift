@@ -1800,6 +1800,31 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
 }
 
 #[test]
+fn shared_contexts_only_cover_plain_fields_on_the_same_object() {
+    let code = generate_options()
+        .schema(
+            "directive @marked on FIELD_DEFINITION
+             type Query { first: Int second: String marked: Int @marked
+                          search(id: Int): Int child: Child }
+             type Child { first: Int second: Int }",
+        )
+        .schema_path("schema")
+        .operations("query Read { first second marked search child { first second } }")
+        .operations_path("operations")
+        .lookahead_fields(&["Query.child".into()])
+        .call()
+        .unwrap();
+    assert_eq!(code.matches("pub struct __GqliftContext").count(), 2);
+    for name in ["First", "Second"] {
+        assert_eq!(code.matches(&format!("pub type {name}<'a, A>")).count(), 2);
+        assert_eq!(code.matches(&format!("__gqlift_tags::{name}")).count(), 2);
+    }
+    for name in ["Marked", "Search", "Child"] {
+        assert!(code.contains(&format!("pub struct {name}<'a, A:")));
+    }
+}
+
+#[test]
 fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
     fn resolver(code: &str) -> String {
         let file = syn::parse_file(code).unwrap();

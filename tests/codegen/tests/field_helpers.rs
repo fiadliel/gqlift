@@ -145,6 +145,28 @@ impl NonOptionalApi {
 }
 
 #[test]
+fn plain_contexts_keep_field_identity_and_borrowed_inputs() {
+    use std::any::TypeId;
+
+    use generated::objects::person::{DisplayName, Id};
+
+    assert_ne!(
+        TypeId::of::<Id<'static, Api>>(),
+        TypeId::of::<DisplayName<'static, Api>>()
+    );
+    let api = Api(person());
+    let cx = Id::<Api> {
+        parent: &api.0,
+        args: (),
+        request: &(),
+        loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    };
+    assert!(cx.directives().unwrap().is_empty());
+    assert_eq!(block_on(api.resolve_id(cx)).unwrap(), "1");
+}
+
+#[test]
 fn nullable_fields_accept_non_optional_members_at_each_list_level() {
     let parent = NonOptionalPerson {
         note: "borrowed".into(),
