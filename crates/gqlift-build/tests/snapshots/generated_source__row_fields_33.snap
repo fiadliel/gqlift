@@ -4082,17 +4082,12 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             A::Request: 'a,
             A::Loaders: 'a,
         {
-            let context = context.into_resolver_context();
-            let budget = context.options.budget;
-            let work = ::gqlift::wiring::drive_with(
-                move || ::gqlift::execution::optional_query(
-                    budget,
-                    __gqlift_work::<A>(api, context, budget, inputs, storage),
-                ),
-                context.loaders,
-                context.request,
-            );
-            ::gqlift::wiring::retain_budget(budget, work)
+            ::gqlift::wiring::drive_query(
+                context,
+                move |context, budget| {
+                    __gqlift_work::<A>(api, context, budget, inputs, storage)
+                },
+            )
         }
         /// Bind variables, execute, and return an owned encoded response.
         /// Temporary inputs and model storage are released before returning.

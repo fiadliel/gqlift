@@ -18,7 +18,11 @@ use output::CompletionStatus;
 pub use serde_json;
 
 pub use crate::context::ExecutionContext;
-use crate::{FieldError, ResolverError, Response, ResponseOutcome};
+use crate::{
+    BorrowedResolverContext, FieldError, IntoResolverContext, ResolverError, Response,
+    ResponseOutcome,
+    execution::{ExecutionBudget, optional_query},
+};
 
 /// Response columns produced by generated execution. Generic response helpers
 /// can use this bound without depending on the generated column layout.
@@ -34,10 +38,54 @@ pub trait Completed<'a> {
     ) -> CompletionStatus;
 }
 
+/// Drive a registered query or subscription event within one query budget boundary.
+/// Construct the operation on first poll so the driver need not store an unpolled copy.
+pub fn drive_query<'a, C, L, D, F>(
+    context: impl IntoResolverContext<'a, C, L>,
+    build: impl FnOnce(BorrowedResolverContext<'a, C, L>, Option<&'a ExecutionBudget>) -> F + Send + 'a,
+) -> impl Future<Output = Response<'a, D>> + Send + 'a
+where
+    C: Sync + 'a,
+    L: Serve<C> + 'a,
+    D: 'a,
+    F: Future<Output = Response<'a, D>> + Send + 'a,
+{
+    let context = context.into_resolver_context();
+    let budget = context.options.budget;
+    let work = drive_with(
+        move || optional_query(budget, build(context, budget)),
+        context.loaders,
+        context.request,
+    );
+    retain_budget(budget, work)
+}
+
+/// Drive a registered mutation. Generated serial execution checks the budget
+/// at each root so admission precedes each side effect.
+pub fn drive_mutation<'a, C, L, D, F>(
+    context: impl IntoResolverContext<'a, C, L>,
+    build: impl FnOnce(BorrowedResolverContext<'a, C, L>, Option<&'a ExecutionBudget>) -> F + Send + 'a,
+) -> impl Future<Output = Response<'a, D>> + Send + 'a
+where
+    C: Sync + 'a,
+    L: Serve<C> + 'a,
+    D: 'a,
+    F: Future<Output = Response<'a, D>> + Send + 'a,
+{
+    let context = context.into_resolver_context();
+    let budget = context.options.budget;
+    let work = drive_with(
+        move || build(context, budget),
+        context.loaders,
+        context.request,
+    );
+    retain_budget(budget, work)
+}
+
 /// Bind the budget outside the execution future so even early rejection and
 /// cancellation responses retain the same encoding limit.
 pub fn retain_budget<'a, D>(
-    budget: Option<&'a crate::execution::ExecutionBudget>,
+    budget: Option<&'a ExecutionBudget>,
     work: impl Future<Output = Response<'a, D>>,
 ) -> impl Future<Output = Response<'a, D>> {
     // Map the completed value without another async frame around wide operations.

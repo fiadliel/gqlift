@@ -460,11 +460,10 @@ impl Emitter<'_, '_> {
             .is_some_and(|field| subscriptions::shared_models(schema, &field.output().ty()))
             .then(|| quote!(let event = event.map(__gqlift_prepare_value::<A>);));
         let input_argument = self.has_inputs().then(|| quote!(inputs,));
-        let work_call = quote!(__gqlift_work::<A>(api, context, budget, #input_argument #event_argument storage));
-        let work_call = if self.serial() {
-            work_call
+        let driver = if self.serial() {
+            quote!(::gqlift::wiring::drive_mutation)
         } else {
-            quote!(::gqlift::execution::optional_query(budget, #work_call))
+            quote!(::gqlift::wiring::drive_query)
         };
         quote! {
             /// Execute with caller-owned model storage and explicit request context.
@@ -476,11 +475,10 @@ impl Emitter<'_, '_> {
                 storage: &'a mut Storage<A>,
             ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + Send + 'a
             where A::Request: 'a, A::Loaders: 'a {
-                let context = context.into_resolver_context();
                 #prepare_event
-                let budget = context.options.budget;
-                let work = ::gqlift::wiring::drive_with(move || #work_call, context.loaders, context.request);
-                ::gqlift::wiring::retain_budget(budget, work)
+                #driver(context, move |context, budget| {
+                    __gqlift_work::<A>(api, context, budget, #input_argument #event_argument storage)
+                })
             }
         }
     }
