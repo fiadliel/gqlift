@@ -650,6 +650,7 @@ async fn fixed_sse_error_codes_scope_stream_problem_schema_and_share_406_compone
     let options = RouteOptions::builder().endpoint_errors(policy).build();
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Scoped", "1"))
+        .default_error_codes(&["event_failed"])
         .options(options)
         .build()
         .unwrap();
@@ -658,7 +659,6 @@ async fn fixed_sse_error_codes_scope_stream_problem_schema_and_share_406_compone
             schema::operations::events::endpoints::stream().unwrap(),
             events,
         )
-        .error_codes(&["event_failed"])
         .call()
         .unwrap();
     routes
@@ -706,7 +706,7 @@ async fn fixed_sse_error_codes_scope_stream_problem_schema_and_share_406_compone
             ["schema"],
         serde_json::json!({"$ref": "#/components/schemas/EndpointNotAcceptable"})
     );
-    // The unscoped route combines the custom and negotiation error schemas.
+    // The route overriding the router default combines the custom and negotiation error schemas.
     assert_eq!(
         document["paths"]["/ticks"]["get"]["responses"]["406"],
         serde_json::json!({"$ref": "#/components/responses/EndpointError406NotAcceptable"})

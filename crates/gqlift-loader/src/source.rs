@@ -17,7 +17,21 @@ pub type SourceRows<K, V, E> = Result<Vec<(K, Result<V, E>)>, E>;
 
 /// An application backend serving a batch of keys independently of other loaders.
 pub trait Source: Sync {
-    /// Request data passed when fetching; keep result-affecting data fixed per epoch.
+    /// Data needed by this source. Keep result-affecting data fixed per cache epoch.
+    ///
+    /// When the application request contains this context, use [`Serve::map_context`]
+    /// to borrow it. Only the projection depends on the surrounding request type.
+    ///
+    /// ```
+    /// use gqlift_loader::{Loader, MappedLoader, Serve, Source};
+    ///
+    /// struct Tenant(u64);
+    /// struct Request { tenant: Tenant }
+    ///
+    /// fn users<S: Source<Context = Tenant>>(source: S) -> MappedLoader<S, Request> {
+    ///     Loader::new(source).map_context(|request: &Request| &request.tenant)
+    /// }
+    /// ```
     type Context: Sync;
     /// The application-owned cache identity.
     type Key: Clone + Eq + Hash + Send + Sync;

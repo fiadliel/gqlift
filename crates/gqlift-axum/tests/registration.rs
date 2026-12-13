@@ -700,7 +700,9 @@ async fn document_paths_are_reserved_and_literal_legacy_segments_remain_literal(
     }
 }
 
-fn scoped_error_routes() -> EndpointRouter<()> {
+fn scoped_error_routes(
+    codes: Option<&[&str]>,
+) -> Result<EndpointRouter<()>, EndpointRegistrationError> {
     let missing = gqlift_axum::EndpointProblem::builder()
         .status(StatusCode::NOT_FOUND)
         .type_uri("https://example.com/problems/missing")
@@ -737,13 +739,57 @@ fn scoped_error_routes() -> EndpointRouter<()> {
         .document(Document::new("Scoped", "1"))
         .options(options)
         .default_responses(defaults)
+        .maybe_default_error_codes(codes)
         .build()
-        .unwrap()
+}
+
+#[test]
+fn router_error_codes_are_validated_and_replaced_per_route() {
+    assert_matches!(scoped_error_routes(Some(&["unknown"])).err(),
+        Some(EndpointRegistrationError::Document {
+            source: gqlift_openapi::Error::UnknownErrorCode { code }
+        }) if code == "unknown"
+    );
+    for defaults in [&[][..], &["missing_record"][..]] {
+        let mut routes = scoped_error_routes(Some(defaults)).unwrap();
+        routes
+            .route(endpoint::<false>("/inherit"), simple::<false>)
+            .method(Method::Get)
+            .id("Inherit")
+            .call()
+            .unwrap();
+        routes
+            .route(endpoint::<false>("/clear"), simple::<false>)
+            .method(Method::Get)
+            .id("Clear")
+            .error_codes(&[])
+            .call()
+            .unwrap();
+        routes
+            .route(endpoint::<true>("/override"), simple::<true>)
+            .method(Method::Post)
+            .id("Override")
+            .error_codes(&["person_exists"])
+            .call()
+            .unwrap();
+        let spec = routes.into_parts().1.into_json().unwrap();
+        let inherited = &spec["paths"]["/inherit"]["get"]["responses"];
+        let cleared = &spec["paths"]["/clear"]["get"]["responses"];
+        let replaced = &spec["paths"]["/override"]["post"]["responses"];
+        assert_eq!(inherited.get("404").is_some(), !defaults.is_empty());
+        assert!(inherited.get("409").is_none());
+        assert!(cleared.get("404").is_none() && cleared.get("409").is_none());
+        assert!(replaced.get("404").is_none() && replaced.get("409").is_some());
+        for responses in [inherited, cleared, replaced] {
+            assert!(responses.get("422").is_some());
+            assert_eq!(responses["401"]["description"], "Authentication required");
+        }
+    }
 }
 
 #[test]
 fn route_error_codes_scope_policy_defaults_and_reject_unknown_codes() {
-    let mut routes = scoped_error_routes();
+    let mut routes = scoped_error_routes(None).unwrap();
 
     // Unknown error code is rejected at registration time.
     let err = routes

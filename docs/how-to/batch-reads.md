@@ -8,15 +8,16 @@ within a request. This guide connects an existing backend to Gqlift loaders.
 You need generated resolver contracts and a backend that can fetch several
 keys at once. Add `gqlift-loader` to `[dependencies]` in `Cargo.toml`.
 
-The snippets use application-defined `Database`, `Request`, `User`, and
+The snippets use application-defined `Database`, `Request`, `TenantId`, `User`, and
 `DbError` types. For a complete working path, follow the
 [loading tutorials](../tutorials/domain-models.md).
 
 ## 1. Implement `Source` for a backend
 
 Implement `gqlift_loader::Source` for each batchable lookup. `fetch` receives
-the request context and a deduplicated slice of requested keys, and returns
-keyed outcomes in any order:
+the data specified by `Source::Context` and a deduplicated slice of requested
+keys. It returns keyed outcomes in any order. This example uses the tenant ID
+from `Request` so the source can also serve other request types.
 
 ```rust,ignore
 use std::sync::Arc;
@@ -28,17 +29,17 @@ pub struct UsersSource {
 }
 
 impl Source for UsersSource {
-    type Context = Request;
+    type Context = TenantId;
     type Key = String;
     type Value = User;
     type Error = DbError;
 
     async fn fetch(
         &self,
-        request: &Request,
+        tenant: &TenantId,
         keys: &[String],
     ) -> SourceRows<String, User, DbError> {
-        let rows = self.db.fetch_users(&request.tenant, keys).await?;
+        let rows = self.db.fetch_users(tenant, keys).await?;
         Ok(rows.into_iter().map(|user| (user.id.clone(), Ok(user))).collect())
     }
 }
@@ -78,22 +79,29 @@ For infallible sources, set `type Error = !`.
 
 ## 3. Compose multiple loaders
 
-Use `gqlift_loader::loaders!` to group loaders into one `Schema::Loaders` type:
+Use `Serve::map_context` to borrow `request.tenant` for `UsersSource`.
+Here `TeamsSource` uses the full `Request`. Both can share one loader set.
 
 ```rust,ignore
-use gqlift_loader::{Loader, loaders};
+use gqlift_loader::{Loader, MappedLoader, Serve, loaders};
 
 loaders! {
     pub struct Loaders {
-        pub users: Loader<UsersSource>,
+        pub users: MappedLoader<UsersSource, Request>,
         pub teams: Loader<TeamsSource>,
+    }
+}
+
+fn loaders(users: UsersSource, teams: TeamsSource) -> Loaders {
+    Loaders {
+        users: Loader::new(users).map_context(|request: &Request| &request.tenant),
+        teams: Loader::new(teams),
     }
 }
 ```
 
-If a source expects a smaller context than `Schema::Request`, declare the
-field as `MappedLoader<UsersSource, Request>`, import `gqlift_loader::Serve`,
-and use `Loader::new(source).map_context(|cx| &cx.users)`.
+Create this set once per request. If the tenant moves within `Request`,
+update the projection here. The source and resolver calls stay the same.
 See [Different source contexts](../reference/loader.md#different-source-contexts).
 
 ## 4. Queue concurrent reads in resolvers

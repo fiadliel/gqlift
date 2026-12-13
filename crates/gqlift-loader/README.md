@@ -73,6 +73,16 @@ key `1` shares one result. Each successful read returns a `Loaded<String>`
 handle that dereferences to the stored string. Use `rows` instead when you need
 to handle each read's error separately.
 
+## Keep sources independent of the request type
+
+Set `Source::Context` to the data the source needs. When `Schema::Request`
+contains that data, import `gqlift_loader::Serve` and use
+`Loader::new(source).map_context(|request: &Request| &request.tenant)`.
+Store the result as `MappedLoader<UsersSource, Request>` and call `load_ref`
+as usual. If the request changes, adapt the projection in one place.
+See [Different source contexts](../../docs/reference/loader.md#different-source-contexts)
+for a working example with two sources.
+
 ## Use it in an application
 
 - Create fresh loaders for each request and keep identity and tenant data fixed

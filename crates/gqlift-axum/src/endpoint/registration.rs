@@ -69,6 +69,7 @@ pub struct EndpointRouter<S = ()> {
     options: RouteOptions,
     groups: BTreeMap<String, MethodGroup<S>>,
     openapi_path: String,
+    default_error_codes: Option<Vec<String>>,
     default_responses: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -111,6 +112,12 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
     /// every documented endpoint is paired with a handler. The document path
     /// must be static and absolute.
     ///
+    /// Use `.default_error_codes(&[])` to document only applicable transport
+    /// errors by default, or pass registered resolver codes to include their
+    /// statuses too. Omitting this setting includes all configured problems.
+    /// A route's `.error_codes(...)` replaces the list. This only affects
+    /// documentation, including the problem schemas for streaming events.
+    ///
     /// Use `default_responses` to document middleware or gateway responses on
     /// every route. For example, you can add `401`, `429`, or `default` responses
     /// that reference `#/components/responses/...`. Route metadata overrides
@@ -131,12 +138,15 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
     /// Returns an error if the document already has routes, the document path
     /// is invalid, or a default response has an invalid key, a 2xx status code,
     /// or a value that is not a JSON object. Also returns an error if default
-    /// responses or document components conflict with `options.endpoint_errors`.
+    /// responses or document components conflict with `options.endpoint_errors`,
+    /// or if a default error code is absent from that policy.
     #[builder]
     pub fn builder(
         document: Document,
         #[builder(default)] options: RouteOptions,
         #[builder(into, default = "/openapi.json".to_owned())] openapi_path: String,
+        #[builder(with = |codes: &[&str]| codes.iter().copied().map(String::from).collect())]
+        default_error_codes: Option<Vec<String>>,
         #[builder(default)] mut default_responses: serde_json::Map<String, serde_json::Value>,
     ) -> Result<Self, EndpointRegistrationError> {
         if document.has_routes() {
@@ -147,6 +157,11 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
             || openapi_path.parse::<Uri>().is_err()
         {
             return Err(EndpointRegistrationError::DocumentPath { path: openapi_path });
+        }
+        for code in default_error_codes.as_deref().unwrap_or_default() {
+            if options.endpoint_errors.problem_for_code(code).is_none() {
+                return Err(gqlift_openapi::Error::UnknownErrorCode { code: code.clone() }.into());
+            }
         }
         if !default_responses.is_empty() {
             let mut probe = document.clone();
@@ -191,6 +206,7 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
             options,
             groups: BTreeMap::new(),
             openapi_path,
+            default_error_codes,
             default_responses,
         })
     }
@@ -229,6 +245,14 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
         if self.options.timeout.is_some() {
             default_statuses.push(StatusCode::GATEWAY_TIMEOUT);
         }
+        let inherited;
+        let error_codes = match (error_codes, &self.default_error_codes) {
+            (None, Some(codes)) => {
+                inherited = codes.iter().map(String::as_str).collect::<Vec<_>>();
+                Some(inherited.as_slice())
+            }
+            _ => error_codes,
+        };
         let mut errors = self
             .options
             .endpoint_errors
@@ -325,9 +349,9 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
     /// Transport defaults reflect body bindings, generated request policies,
     /// and the configured timeout. Pass `.error_codes(&[...])` to document only
     /// these defaults plus the statuses reachable from those registered policy
-    /// codes; omit it to include all configured problems in the policy.
-    /// Note that `error_codes` scopes `OpenAPI`
-    /// documentation only—runtime error mapping still uses the shared
+    /// codes. Omit it to inherit `default_error_codes` from the router, which
+    /// includes all configured problems unless explicitly set.
+    /// These settings scope `OpenAPI` documentation only. Runtime error mapping uses the shared
     /// [`EndpointErrorPolicy`], so handlers and resolvers on the route should only
     /// produce codes included in `error_codes`.
     ///
@@ -360,7 +384,7 @@ impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
     /// Register an operation using shared API access and request setup.
     ///
     /// The operation type comes from `endpoint`; the handler needs no operation
-    /// type arguments. Method, ID, and metadata follow [`Self::route`]. Context
+    /// type arguments. Method, ID, error codes, and metadata follow [`Self::route`]. Context
     /// rejections pass through unchanged by `IntoResponse`. Return an
     /// `EndpointError` from the configured policy to use its problem format;
     /// document other application responses through endpoint metadata.

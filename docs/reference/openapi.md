@@ -426,11 +426,17 @@ declared inputs; the extractor can still reject an unexpected request body at
 runtime.
 
 Mapped resolver errors and explicit response metadata can add other statuses.
-Use `.error_codes(&[...])` when registering a route to include only the statuses
-mapped from those policy codes, plus the applicable transport defaults.
-`.error_codes(&[])` includes only the applicable defaults. This setting scopes
-documentation; it does not change runtime error mapping. Document application
-context rejections and middleware responses with response metadata.
+By default each route documents every configured resolver problem. To list
+resolver errors only where they apply, set `.default_error_codes(&[])` on
+`EndpointRouter::builder()` and add `.error_codes(&["missing_record"])` to
+the routes that can return that code. Alternatively, supply a shared list of
+registered codes as the router default.
+
+A route's list replaces the router list. An explicit `.error_codes(&[])`
+clears inherited resolver codes. Applicable transport defaults and independent
+middleware responses remain. The router checks default codes at build time
+and route codes at registration. These lists affect OpenAPI responses and
+streaming problem schemas only. Runtime error mapping uses the full policy.
 
 ### Error definitions and matching
 

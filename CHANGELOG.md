@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `EndpointRouter::builder().default_error_codes(...)` sets the resolver errors
+  documented on routes without their own `.error_codes(...)` list.
+
 - REST endpoints can bind the entire JSON request object to an input variable
   with `Binding::body_root("input")` at build time or `Binding::BodyRoot` at runtime.
 
