@@ -518,6 +518,49 @@ impl<A: Schema> Schema for __GqliftEventSchema<A> {
 pub mod objects {
     #[allow(unused_macros)]
     macro_rules! __gqlift_parse_fields {
+        (
+            @ method[$($schema:ident)::+] $module:ident $context:ident $method:ident
+            [$out:ty] $names:tt $mode:tt $policy:tt
+        ) => {
+            fn $method < 'a > (& 'a self, cx : $($schema)::+ ::objects:: $module ::
+            $context < 'a, Self >) -> impl ::std::future::Future < Output =
+            ::std::result::Result < $out, ::gqlift::ResolverError >> +
+            ::std::marker::Send + 'a { let value : $out = $($schema)::+
+            ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy
+            [$($schema)::+ ::objects:: $module]);
+            ::std::future::ready(::std::result::Result::Ok(value)) }
+        };
+        (
+            @ value $cx:ident [$field:ident $source:ident] [$message:literal] $policy:tt
+            $path:tt
+        ) => {
+            ::gqlift::wiring::error_at!($field $message)
+        };
+        (
+            @ value $cx:ident [$field:ident $source:ident] $mode:tt [args
+            $message:literal] $path:tt
+        ) => {
+            ::gqlift::wiring::error_at!($field $message)
+        };
+        (
+            @ value $cx:ident $names:tt [@ expr $parent:ident, $value:expr] $policy:tt
+            $path:tt
+        ) => {
+            { let $parent = $cx .parent; $value }
+        };
+        (
+            @ value $cx:ident [$field:ident $source:ident] [] [object $message:literal]
+            $path:tt
+        ) => {
+            ::gqlift::wiring::error_at!($field $message)
+        };
+        (
+            @ value $cx:ident [$field:ident $source:ident] [] [leaf $bound:ident]
+            [$($path:ident)::+]
+        ) => {
+            $($path)::+ :: $bound ::project(::gqlift::wiring::member_ref!($source $cx
+            .parent. $source))
+        };
         (@ entry $helper:path, $schema:tt $field:ident = $member:ident) => {
             $helper ! (@ field $schema $field [$field $member] []);
         };
@@ -926,95 +969,22 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         }
         #[doc(hidden)]
         macro_rules! __gqlift_fields {
-            (@ field[$($schema:ident)::+] id[$field:ident $source:ident] []) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > = $($schema)::+
-                ::objects::item::__GqliftMemberId::project(::gqlift::wiring::member_ref!($source
-                cx.parent. $source));
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] id $names:tt $mode:tt) => {
+                $($schema)::+ ::objects::__gqlift_parse_fields!(@ method[$($schema)::+]
+                item Id resolve_id[::std::borrow::Cow < 'a, str >] $names $mode [leaf
+                __GqliftMemberId]);
             };
-            (
-                @ field[$($schema:ident)::+] id[$field:ident $source:ident] [@ expr
-                $parent:ident, $value:expr]
-            ) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > = { let $parent = cx.parent; $value };
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] name $names:tt $mode:tt) => {
+                $($schema)::+ ::objects::__gqlift_parse_fields!(@ method[$($schema)::+]
+                item Name resolve_name[::std::option::Option < ::std::borrow::Cow < 'a,
+                str > >] $names $mode [args
+                "Item.name takes arguments. Remove `name` from `fields!` and implement `resolve_name`."]);
             };
-            (
-                @ field[$($schema:ident)::+] id[$field:ident $source:ident]
-                [$message:literal]
-            ) => {
-                fn resolve_id < 'a > (& 'a self, cx : $($schema)::+ ::objects::item::Id <
-                'a, Self >) -> impl ::std::future::Future < Output =
-                ::std::result::Result < ::std::borrow::Cow < 'a, str >,
-                ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::borrow::Cow < 'a, str > = ::gqlift::wiring::error_at!($field
-                $message); ::std::future::ready(::std::result::Result::Ok(value)) }
-            };
-            (
-                @ field[$($schema:ident)::+] name[$field:ident $source:ident]
-                [$message:literal]
-            ) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > = ::gqlift::wiring::error_at!($field
-                $message); ::std::future::ready(::std::result::Result::Ok(value)) }
-            };
-            (
-                @ field[$($schema:ident)::+] name[$field:ident $source:ident]
-                [$($rest:tt)*]
-            ) => {
-                fn resolve_name < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Name < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > >, ::gqlift::ResolverError >> +
-                ::std::marker::Send + 'a { let value : ::std::option::Option <
-                ::std::borrow::Cow < 'a, str > > = ::gqlift::wiring::error_at!($field
-                "Item.name takes arguments. Remove `name` from `fields!` and implement `resolve_name`.");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
-            };
-            (@ field[$($schema:ident)::+] child[$field:ident $source:ident] []) => {
-                fn resolve_child < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Child < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option < Self::ModelItem
-                >, ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::option::Option < Self::ModelItem > =
-                ::gqlift::wiring::error_at!($field
-                "Item.child requires an expression; use child = |parent| expression to return the field value");
-                ::std::future::ready(::std::result::Result::Ok(value)) }
-            };
-            (
-                @ field[$($schema:ident)::+] child[$field:ident $source:ident] [@ expr
-                $parent:ident, $value:expr]
-            ) => {
-                fn resolve_child < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Child < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option < Self::ModelItem
-                >, ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::option::Option < Self::ModelItem > = { let $parent = cx.parent;
-                $value }; ::std::future::ready(::std::result::Result::Ok(value)) }
-            };
-            (
-                @ field[$($schema:ident)::+] child[$field:ident $source:ident]
-                [$message:literal]
-            ) => {
-                fn resolve_child < 'a > (& 'a self, cx : $($schema)::+
-                ::objects::item::Child < 'a, Self >) -> impl ::std::future::Future <
-                Output = ::std::result::Result < ::std::option::Option < Self::ModelItem
-                >, ::gqlift::ResolverError >> + ::std::marker::Send + 'a { let value :
-                ::std::option::Option < Self::ModelItem > =
-                ::gqlift::wiring::error_at!($field $message);
-                ::std::future::ready(::std::result::Result::Ok(value)) }
+            (@ field[$($schema:ident)::+] child $names:tt $mode:tt) => {
+                $($schema)::+ ::objects::__gqlift_parse_fields!(@ method[$($schema)::+]
+                item Child resolve_child[::std::option::Option < Self::ModelItem >]
+                $names $mode [object
+                "Item.child requires an expression; use child = |parent| expression to return the field value"]);
             };
             (@ field[$($schema:ident)::+] $field:ident $($rest:tt)*) => {
                 ::gqlift::wiring::unknown_field! { $field "Item"[$($schema)::+

@@ -2508,7 +2508,7 @@ fn schema_groups_validate_names_and_fingerprint_assignments() {
 }
 
 #[test]
-fn fields_path_is_crate_relative_and_parsing_is_shared() {
+fn fields_path_is_crate_relative_and_parser_and_method_are_shared() {
     for invalid in [
         "",
         "bindings",
@@ -2540,8 +2540,10 @@ fn fields_path_is_crate_relative_and_parsing_is_shared() {
         1
     );
     assert_eq!(code.matches("macro_rules! __gqlift_fields").count(), 2);
-    assert!(
-        code.replace(char::is_whitespace, "")
-            .contains("crate::app::bindings::objects::a::fields!")
-    );
+    // Each field dispatches once to the same resolver template, regardless of
+    // whether the caller supplies a member, an expression or a misspelling.
+    let compact = code.replace(char::is_whitespace, "");
+    assert_eq!(compact.matches("fn$method<'a>").count(), 1);
+    assert_eq!(compact.matches("__gqlift_parse_fields!(@method").count(), 2);
+    assert!(compact.contains("crate::app::bindings::objects::a::fields!"));
 }
