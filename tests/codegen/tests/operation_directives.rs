@@ -19,6 +19,10 @@ mod schema {
 }
 #[path = "support/execution.rs"]
 mod execution;
+#[path = "support/providers.rs"]
+mod providers;
+#[path = "support/response.rs"]
+mod response;
 
 /// A custom directive scalar with an invariant value lifetime.
 pub struct Label;
@@ -101,6 +105,7 @@ impl schema::objects::Query for Api {
         &'a self,
         cx: schema::objects::query::Render<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
+        cx.request.fetch_add(1, Ordering::Relaxed);
         let tag = cx
             .operation
             .directives()
@@ -223,39 +228,78 @@ fn registered_and_interpreted_directives_share_defaults_variables_and_order() {
 
 #[test]
 fn shared_variable_survives_directives_argument_errors_and_conditional_aliases() {
-    for show in [false, true] {
-        for gate in [json!(null), json!(2)] {
-            let vars = json!({"value":"x", "gate":gate, "show":show});
-            let mut expected = json!({"data":{"first":"x:2:x:x", "middle":"x:1:x:middle,x"}});
-            if show {
-                expected["data"]["last"] = json!("x:1:x:x,x");
-            }
-            if gate.is_null() {
-                expected["data"]["first"] = json!(null);
-                expected["errors"] = json!([{
-                    "message":"A non-null input cannot accept null.",
-                    "path":["first"], "extensions":{"code":"input_non_null"}
-                }]);
-            }
-            for interpreted in [false, true] {
-                let request = AtomicUsize::new(0);
-                let output = block_on(execution::run::<schema::Definition, _>(
-                    &Api,
-                    ResolverContext::borrowed(&request, &()),
-                    interpreted,
-                    include_str!("../operation-directive-operations.graphql"),
-                    "SharedArgument",
-                    &vars,
-                ))
-                .unwrap();
-                let mut actual: serde_json::Value = serde_json::from_slice(&output).unwrap();
-                // Only interpreted errors carry client document locations.
-                if let Some(errors) = actual.get_mut("errors") {
-                    errors[0].as_object_mut().unwrap().remove("locations");
+    // The first active spread determines order. Selecting both still binds and
+    // executes one field. An earlier argument failure must leave later uses intact.
+    for (early, skip_late, gated) in [
+        (false, true, &["first"][..]),
+        (false, false, &["first", "spread"]),
+        (true, true, &["spread", "first"]),
+        (true, false, &["spread", "first"]),
+    ] {
+        for show in [false, true] {
+            for gate in [None, Some(json!(null)), Some(json!(2))] {
+                let mut vars =
+                    json!({"value":"x", "early":early, "skipLate":skip_late, "show":show});
+                if let Some(value) = gate {
+                    vars["gate"] = value;
                 }
-                assert_eq!(actual, expected, "interpreted={interpreted}, vars={vars}");
+                check_shared_argument(&vars, gated, show);
             }
         }
+    }
+}
+
+fn check_shared_argument(vars: &serde_json::Value, gated: &[&str], show: bool) {
+    let mut expected = json!({"data":{"middle":"x:1:x:middle,x"}});
+    if show {
+        expected["data"]["last"] = json!("x:1:x:x,x");
+    }
+    let mut errors = Vec::new();
+    for &alias in gated {
+        if vars.get("gate").is_some_and(serde_json::Value::is_null) {
+            expected["data"][alias] = json!(null);
+            errors.push(json!({
+                "message":"A non-null input cannot accept null.",
+                "path":[alias], "extensions":{"code":"input_non_null"}
+            }));
+        } else {
+            let gate = vars["gate"].as_i64().unwrap_or(1);
+            let tags = if alias == "first" { "x" } else { "x,spread" };
+            expected["data"][alias] = json!(format!("x:{gate}:x:{tags}"));
+        }
+    }
+    let calls = 1 + usize::from(show) + gated.len() - errors.len();
+    if !errors.is_empty() {
+        expected["errors"] = json!(errors);
+    }
+
+    // Force JSON readers to decode an owned string even for this short value.
+    let text = vars.to_string().replace(r#""x""#, r#""\u0078""#);
+    for provider in providers::Providers::parse(&text).all() {
+        let [registered, interpreted] = [false, true].map(|dynamic| {
+            let request = AtomicUsize::new(0);
+            let output = block_on(execution::run::<schema::Definition, _>(
+                &Api,
+                ResolverContext::borrowed(&request, &()),
+                dynamic,
+                include_str!("../operation-directive-operations.graphql"),
+                "SharedArgument",
+                provider,
+            ))
+            .unwrap();
+            assert_eq!(
+                request.load(Ordering::Relaxed),
+                calls,
+                "dynamic={dynamic}, vars={vars}"
+            );
+            output
+        });
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&registered).unwrap(),
+            expected,
+            "vars={vars}"
+        );
+        response::assert_equivalent(&registered, &interpreted);
     }
 }
 

@@ -95,6 +95,14 @@ struct Api {
     calls: AtomicUsize,
 }
 impl Api {
+    fn grid(&self) -> Vec<Vec<Person>> {
+        vec![
+            vec![self.person(1)],
+            vec![],
+            vec![self.person(3), self.person(2)],
+        ]
+    }
+
     fn person(&self, id: u32) -> Person {
         Person {
             id,
@@ -180,6 +188,27 @@ impl schema::objects::Query for Api {
             None,
             Some(vec![Some(self.person(2))]),
         ]))
+    }
+
+    async fn resolve_nullable_rows(
+        &self,
+        _: schema::objects::query::NullableRows<'_, Self>,
+    ) -> gqlift::Result<Vec<Option<Vec<Person>>>> {
+        Ok(self.grid().into_iter().map(Some).collect())
+    }
+
+    async fn resolve_nullable_grid(
+        &self,
+        _: schema::objects::query::NullableGrid<'_, Self>,
+    ) -> gqlift::Result<Option<Vec<Vec<Person>>>> {
+        Ok(Some(self.grid()))
+    }
+
+    async fn resolve_required_grid(
+        &self,
+        _: schema::objects::query::RequiredGrid<'_, Self>,
+    ) -> gqlift::Result<Vec<Vec<Person>>> {
+        Ok(self.grid())
     }
 
     async fn resolve_numbers(
@@ -501,6 +530,124 @@ fn nested_lists_and_scalar_nullability_use_the_same_shape_rules() {
         body["errors"][1]["path"],
         serde_json::json!(["required", 1])
     );
+}
+
+#[test]
+fn nested_object_failures_stop_at_the_nearest_nullable_boundary() {
+    use schema::operations::boundaries;
+    use serde_json::json;
+
+    let plan = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)
+        .unwrap()
+        .prepare(
+            include_str!("../object-operations.graphql"),
+            Some("Boundaries"),
+        )
+        .unwrap();
+    let api = Api::default();
+    let mut registered = boundaries::Storage::default();
+    let mut interpreted = schema::dynamic::Storage::default();
+    // Reuse storage after failures, including a null root followed by a clean run.
+    for root in [true, false] {
+        for fail_name in [Some(1), Some(2), Some(3), None] {
+            for fail_note in [None, Some(1), Some(2), Some(3)] {
+                let state = State {
+                    fail_name,
+                    fail_note,
+                    ..State::default()
+                };
+                let variables = json!({"root":root});
+                let loads = Loads::default();
+                let inputs = boundaries::decode(&variables).unwrap();
+                let fixed = response::encode(&block_on(boundaries::execute(
+                    &api,
+                    ResolverContext::borrowed(&state, &loads),
+                    &inputs,
+                    &mut registered,
+                )));
+                let loads = Loads::default();
+                let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+                let dynamic = response::encode(&block_on(schema::dynamic::execute(
+                    &api,
+                    ResolverContext::borrowed(&state, &loads),
+                    &inputs,
+                    &mut interpreted,
+                )));
+                response::assert_equivalent(&fixed, &dynamic);
+                check_boundaries(&fixed, root, fail_name, fail_note);
+            }
+        }
+    }
+}
+
+fn check_boundaries(bytes: &[u8], root: bool, fail_name: Option<u32>, fail_note: Option<u32>) {
+    use serde_json::{Value, json};
+
+    let person = |id| json!({"label":format!("person {id}"),"note":null});
+    let mut items = json!([[person(1), null], null, [person(2)]]);
+    let grid = json!([[person(1)], [], [person(3), person(2)]]);
+    let mut rows = grid.clone();
+    if let Some(id) = fail_name {
+        let row = if id == 1 { 0 } else { 2 };
+        rows[row] = Value::Null;
+        if id != 3 {
+            items[row][0] = Value::Null;
+        }
+    }
+    let mut expected = json!({"items":items, "rows":rows, "grid":grid, "after":42});
+    if fail_name.is_some() {
+        expected["grid"] = Value::Null;
+    }
+    if root {
+        if fail_name.is_some() {
+            expected = Value::Null;
+        } else {
+            expected["required"] = grid;
+        }
+    }
+    let body: Value = serde_json::from_slice(bytes).unwrap();
+    assert_eq!(body.get("data"), Some(&expected), "{body}");
+
+    // Even when a whole row or the root disappears, every failure keeps
+    // its original response index and alias, including later sibling errors.
+    let mut errors = Vec::new();
+    let sparse = [(1, 0, 0), (2, 2, 0)];
+    let dense = [(1, 0, 0), (3, 2, 0), (2, 2, 1)];
+    for field in ["items", "rows", "grid", "required"] {
+        if field == "required" && !root {
+            continue;
+        }
+        let positions = if field == "items" {
+            &sparse[..]
+        } else {
+            &dense[..]
+        };
+        for &(id, row, column) in positions {
+            if fail_name == Some(id) {
+                errors.push((
+                    json!([field, row, column, "label"]),
+                    json!("name_unavailable"),
+                ));
+            }
+            if fail_note == Some(id) {
+                errors.push((
+                    json!([field, row, column, "note"]),
+                    json!("note_unavailable"),
+                ));
+            }
+        }
+    }
+    if errors.is_empty() {
+        assert!(body.get("errors").is_none(), "{body}");
+        return;
+    }
+    let actual: Vec<_> = body["errors"]
+        .as_array()
+        .expect("field failures must produce an errors array")
+        .iter()
+        .map(|error| (error["path"].clone(), error["extensions"]["code"].clone()))
+        .collect();
+    assert_eq!(actual, errors, "{body}");
 }
 
 #[test]

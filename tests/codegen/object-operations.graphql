@@ -47,3 +47,13 @@ query Independent {
   viewer { name friends { name friends { name } } }
   requiredViewer { name }
 }
+
+query Boundaries($root: Boolean!) {
+  items: matrix { ...Details }
+  rows: nullableRows { ...Details }
+  grid: nullableGrid { ...Details }
+  required: requiredGrid @include(if: $root) { ...Details }
+  after: stats
+}
+
+fragment Details on Person { label: name note }

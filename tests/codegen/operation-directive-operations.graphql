@@ -10,8 +10,13 @@ subscription Watch($value: Label! = "watch") @label(value: $value) @tag(value: "
 subscription Rows($value: Label! = "watch") @label(value: $value) @tag(value: "event") { rows { echo } }
 query Nested @tag(value: "nested") { row { echo } }
 query Optional($value: String) @optional(value: $value) { echo }
-query SharedArgument($value: String!, $gate: Int, $show: Boolean!) @tag(value: $value) {
+query SharedArgument($value: String!, $gate: Int, $show: Boolean!, $early: Boolean!, $skipLate: Boolean!) @tag(value: $value) {
+  ...SharedRender @include(if: $early)
   first: render(gate: $gate, value: $value, options: {tags: [$value]})
   middle: render(value: $value, options: {tags: ["middle", $value]})
+  ...SharedRender @skip(if: $skipLate)
   last: render(options: {tags: [$value, $value]}, value: $value) @include(if: $show)
+}
+fragment SharedRender on Query {
+  spread: render(value: $value, options: {tags: [$value, "spread"]}, gate: $gate)
 }

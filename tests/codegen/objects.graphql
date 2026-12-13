@@ -4,6 +4,9 @@ type Query {
   requiredViewer: Person!
   people: [Person]!
   matrix: [[Person]]
+  nullableRows: [[Person!]]!
+  nullableGrid: [[Person!]!]
+  requiredGrid: [[Person!]!]!
   numbers: [Float]
   requiredNumbers: [Float!]!
 }
