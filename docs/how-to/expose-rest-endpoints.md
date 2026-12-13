@@ -140,9 +140,14 @@ For a nullable lookup such as `author(id: ID!): Author`, add these calls to
 the endpoint builder before `.build()` to return an empty 404 when no author
 matches.
 
-```rust,ignore
+```rust
+# use gqlift_build::endpoints::{Endpoint, Method, Response};
+# let endpoint = Endpoint::builder()
+# .operation("GetAuthor").name("by_id").method(Method::Get).path("/authors/{id}")
 .projection("author")
 .on_null(Response::empty(404).description("Author not found"))
+# .build();
+# assert_eq!(endpoint.on_null.unwrap().status, 404);
 ```
 
 OpenAPI documents the 404 separately and excludes null from the success

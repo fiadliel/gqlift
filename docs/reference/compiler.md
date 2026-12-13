@@ -232,7 +232,13 @@ With `type Query` in the base file and
 `extend type Query { projectCount: Int! }` in `projects/schema.graphql`,
 the projects module can implement its own trait on the application's API type.
 
-```rust,ignore
+```rust
+# mod schema { gqlift::include_schema!("projects.rs"); }
+# struct Projects;
+# impl Projects { async fn count(&self) -> gqlift::Result<i32> { Ok(3) } }
+# struct Api { projects: Projects }
+# impl schema::Schema for Api { type Request = (); type Loaders = (); }
+# mod projects {
 use crate::{Api, schema::objects::query};
 
 impl query::groups::Projects for Api {
@@ -240,6 +246,8 @@ impl query::groups::Projects for Api {
         self.projects.count().await
     }
 }
+# }
+# fn main() {}
 ```
 
 Each root gets a separate trait for each group that contributes fields.

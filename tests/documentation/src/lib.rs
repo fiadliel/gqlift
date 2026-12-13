@@ -22,6 +22,9 @@ pub mod shared_field_schema {
 
 #[cfg(doctest)]
 mod documentation {
+    #[doc = include_str!("../../../crates/gqlift/src/include_schema.md")]
+    mod include_schema {}
+
     #[doc = include_str!("../../../docs/tutorials/getting-started.md")]
     mod getting_started {}
 

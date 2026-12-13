@@ -13,15 +13,33 @@ nullable fields; `@semanticNonNull` levels drop the `Option<...>`). Borrow
 directly whenever the string already lives in `&self`, `cx.parent`, `cx.args`,
 or `cx.request`:
 
-```rust,ignore
+```rust
 use std::borrow::Cow;
 
+# mod schema { gqlift::include_schema!("local-fields-core.rs"); }
+# struct Api;
+# struct Person { id: String, name: String }
+# impl schema::Schema for Api {
+#     type Request = ();
+#     type Loaders = ();
+#     type ModelPerson = Person;
+# }
+# impl schema::objects::Person for Api {
+# schema::objects::person::fields!(id);
 async fn resolve_name<'a>(
     &'a self,
     cx: schema::objects::person::Name<'a, Self>,
 ) -> gqlift::Result<Cow<'a, str>> {
     Ok(Cow::Borrowed(&cx.parent.name))
 }
+# }
+# let person = Person { id: "1".into(), name: "Ada".into() };
+# let cx = schema::objects::person::Name {
+#     parent: &person, args: (), request: &(), loaders: &(),
+#     response: &gqlift::ResponsePolicy::STREAM,
+# };
+# let name = futures::executor::block_on(schema::objects::Person::resolve_name(&Api, cx)).unwrap();
+# assert!(matches!(name, Cow::Borrowed("Ada")));
 ```
 
 For argument-free fields backed by model members, follow

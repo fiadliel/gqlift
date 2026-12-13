@@ -87,10 +87,19 @@ arguments early.
 To restrict `__schema` and `__type` by user or role while keeping introspection
 enabled at build time, override `Schema::allow_introspection`:
 
-```rust,ignore
+```rust
+# use hello_api::schema::{self, Schema};
+# struct Request { admin: bool }
+# struct Api;
+# impl schema::Schema for Api {
+# type Request = Request;
+# type Loaders = ();
 fn allow_introspection(&self, request: &Request) -> bool {
     request.admin
 }
+# }
+# assert!(!Api.allow_introspection(&Request { admin: false }));
+# assert!(Api.allow_introspection(&Request { admin: true }));
 ```
 
 Denials reject the entire operation before any resolver runs and return HTTP

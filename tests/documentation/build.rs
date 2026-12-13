@@ -452,6 +452,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .compile()?;
 
+    // The compiler reference extends the tutorial's Query in a separate SDL file.
+    let projects = out.join("projects.graphql");
+    gqlift_build::write_if_changed(&projects, "extend type Query { projectCount: Int! }")?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .schema_group("Projects", &projects)
+        .output("projects.rs")
+        .build()
+        .compile()?;
+
     let extended = out.join("extended.graphql");
     let extended_operations = out.join("extended-operations.graphql");
     gqlift_build::write_if_changed(&extended, snippet(guide, "extended-schema"))?;
