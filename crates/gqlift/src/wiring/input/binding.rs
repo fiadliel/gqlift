@@ -152,21 +152,52 @@ pub fn bind_arguments_cached<'a>(
     bind_evaluated_arguments(definitions, values, scalars)
 }
 
-/// Bind selection-specific expressions against a shared field argument contract.
+/// Bind a generated selection's expressions using its already-coerced variables.
+///
+/// Operation validation checks variable usage against each argument type. The
+/// variables and scalar store must come from the same binding of that operation.
+/// Evaluate selections in generated order. A last use consumes its variable.
 ///
 /// # Errors
 /// Returns a field argument coercion error, retained for field completion.
 ///
 /// # Panics
-/// Panics if the generated expression and definition counts differ.
+/// Panics if the generated slot counts differ or a referenced variable is absent.
 pub fn bind_argument_expressions_cached<'a>(
     definitions: &[Argument],
     expressions: &[Expr],
-    variables: &[Input<Value<'a>>],
+    variables: &mut [Input<Value<'a>>],
     scalars: &mut impl ScalarCache<'a>,
 ) -> Result<Vec<Input<Value<'a>>>, InputError> {
-    let values = expressions.iter().map(|&expr| expression(expr, variables));
-    bind_evaluated_arguments(definitions, values, scalars)
+    assert_eq!(
+        definitions.len(),
+        expressions.len(),
+        "validated argument slots"
+    );
+    definitions
+        .iter()
+        .zip(expressions)
+        .map(|(arg, &expr)| {
+            let value = super::coercion::evaluate(expr, &mut |index, last| {
+                if last {
+                    std::mem::take(&mut variables[index])
+                } else {
+                    variables[index].clone()
+                }
+            });
+            // Only a whole variable has already been coerced for this position.
+            // Omission can select an argument default, and explicit null can
+            // still fail at a non-null argument with a default.
+            match (expr, &value) {
+                (Expr::Variable(_) | Expr::LastVariable(_), Input::Value(inner))
+                    if !matches!(inner, Value::Null) =>
+                {
+                    Ok(value)
+                }
+                _ => bind(arg.name, arg.ty, value, arg.default, scalars),
+            }
+        })
+        .collect()
 }
 
 /// Coerce evaluated operation directive arguments against their schema contract.

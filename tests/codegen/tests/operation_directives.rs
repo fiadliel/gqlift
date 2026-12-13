@@ -97,6 +97,30 @@ fn describe(operation: schema::OperationContext<'_>) -> String {
     )
 }
 impl schema::objects::Query for Api {
+    async fn resolve_render<'a>(
+        &'a self,
+        cx: schema::objects::query::Render<'a, Self>,
+    ) -> gqlift::Result<Option<Cow<'a, str>>> {
+        let tag = cx
+            .operation
+            .directives()
+            .tag
+            .iter()
+            .next()
+            .unwrap()
+            .value
+            .as_ref();
+        Ok(Some(
+            format!(
+                "{tag}:{}:{}:{}",
+                cx.args.gate,
+                cx.args.value,
+                cx.args.options.tags.join(",")
+            )
+            .into(),
+        ))
+    }
+
     async fn resolve_row<'a>(
         &'a self,
         _: schema::objects::query::Row<'a, Self>,
@@ -193,6 +217,44 @@ fn registered_and_interpreted_directives_share_defaults_variables_and_order() {
             .unwrap();
             let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
             assert_eq!(value, json!({"data":{"echo":expected}}));
+        }
+    }
+}
+
+#[test]
+fn shared_variable_survives_directives_argument_errors_and_conditional_aliases() {
+    for show in [false, true] {
+        for gate in [json!(null), json!(2)] {
+            let vars = json!({"value":"x", "gate":gate, "show":show});
+            let mut expected = json!({"data":{"first":"x:2:x:x", "middle":"x:1:x:middle,x"}});
+            if show {
+                expected["data"]["last"] = json!("x:1:x:x,x");
+            }
+            if gate.is_null() {
+                expected["data"]["first"] = json!(null);
+                expected["errors"] = json!([{
+                    "message":"A non-null input cannot accept null.",
+                    "path":["first"], "extensions":{"code":"input_non_null"}
+                }]);
+            }
+            for interpreted in [false, true] {
+                let request = AtomicUsize::new(0);
+                let output = block_on(execution::run::<schema::Definition, _>(
+                    &Api,
+                    ResolverContext::borrowed(&request, &()),
+                    interpreted,
+                    include_str!("../operation-directive-operations.graphql"),
+                    "SharedArgument",
+                    &vars,
+                ))
+                .unwrap();
+                let mut actual: serde_json::Value = serde_json::from_slice(&output).unwrap();
+                // Only interpreted errors carry client document locations.
+                if let Some(errors) = actual.get_mut("errors") {
+                    errors[0].as_object_mut().unwrap().remove("locations");
+                }
+                assert_eq!(actual, expected, "interpreted={interpreted}, vars={vars}");
+            }
         }
     }
 }

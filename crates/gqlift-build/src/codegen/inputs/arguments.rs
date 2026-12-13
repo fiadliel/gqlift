@@ -171,7 +171,7 @@ fn binding_contract(
         quote! {
             pub(in super::super) fn bind(
                 expressions: &[::gqlift::wiring::input::Expr],
-                variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+                variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
                 scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
             ) -> ::std::result::Result<Self, ::gqlift::input::InputError> {
                 let arguments = ::gqlift::wiring::input::bind_argument_expressions_cached(Self::ARGUMENTS, expressions, variables, scalar_cache)?;

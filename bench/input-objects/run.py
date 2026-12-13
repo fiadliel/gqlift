@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare, build, then measure infallible/fallible input-object binding separately."""
+"""Prepare, build, then measure input-object binding across two revisions."""
 
 import argparse
 import datetime
@@ -18,20 +18,19 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 CACHE = ROOT / "target"
-# Include gqlift-interpreter when benchmarking revisions from before the frontend split.
-MEMBERS = ["crates/gqlift", "crates/gqlift-loader", "crates/gqlift-build", "crates/gqlift-frontend", "crates/gqlift-interpreter"]
+MEMBERS = [
+    "crates/gqlift", "crates/gqlift-build", "crates/gqlift-frontend",
+    "crates/gqlift-http-contract", "crates/gqlift-loader",
+    "crates/gqlift-loader-derive", "crates/gqlift-macros",
+]
 BUILD_RS = r'''
 fn main() {
     println!("cargo:rerun-if-changed=schema.graphql");
     println!("cargo:rerun-if-changed=operations.graphql");
-    println!("cargo:rustc-check-cfg=cfg(fallible)");
     let source = gqlift_build::generate(
         &std::fs::read_to_string("schema.graphql").unwrap(),
         &std::fs::read_to_string("operations.graphql").unwrap(),
     ).unwrap();
-    let fallible = source.contains("pub struct Codec_Numeric;");
-    assert_eq!(fallible, std::fs::read_to_string("variant.txt").unwrap() == "current");
-    if fallible { println!("cargo:rustc-cfg=fallible"); }
     gqlift_build::write_if_changed(
         std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("schema.rs"),
         source,
@@ -75,7 +74,7 @@ def wanted(name):
 
 def snapshot(destination, revision=None):
     destination.mkdir(parents=True)
-    if revision:
+    if revision is not None:
         for name in jj("file", "list", "-r", revision).decode().splitlines():
             if wanted(name):
                 path = destination / name
@@ -103,9 +102,12 @@ def snapshot(destination, revision=None):
 
 
 def prepare(args):
+    revisions = jj("log", "-r", args.baseline, "--no-graph", "-T", 'commit_id ++ "\n"').decode().splitlines()
+    if len(revisions) != 1:
+        raise SystemExit(f"--baseline must select exactly one revision, got {len(revisions)}")
+    baseline = revisions[0]
     out = args.directory.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    baseline = jj("log", "-r", args.baseline, "--no-graph", "-T", "commit_id").decode().strip()
     template = (HERE / "probe.rs.in").read_text()
     template = template.replace("@@NUMERIC_BUILD@@", "".join(f".n{i}({i + 1})" for i in range(32)))
     template = template.replace("@@NUMERIC_SUM@@", " + ".join(f"cx.args.input.n{i}" for i in range(32)))
@@ -155,7 +157,6 @@ path = "allocations.rs"
 ''')
         shutil.copyfile(ROOT / "Cargo.lock", fixture / "Cargo.lock")
         (fixture / "build.rs").write_text(BUILD_RS)
-        (fixture / "variant.txt").write_text(variant)
         for name in ("schema.graphql", "operations.graphql"):
             shutil.copyfile(HERE / name, fixture / name)
         (fixture / "timing.rs").write_text(template.replace("@@ALLOCATOR@@", TIMING))

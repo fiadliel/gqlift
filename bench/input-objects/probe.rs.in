@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, hint::black_box, time::Instant};
 
-use gqlift::input::{self, Input, Value};
+use gqlift::wiring::input::{self, Input, Value};
 use serde_json::{json, Value as Json};
 
 @@ALLOCATOR@@
@@ -10,18 +10,17 @@ use serde_json::{json, Value as Json};
 mod schema {
     include!(concat!(env!("OUT_DIR"), "/schema.rs"));
 
-    pub fn input_type(name: &str) -> gqlift::input::Type {
+    pub fn input_type(name: &str) -> gqlift::wiring::input::Type {
         match name {
-            "Numeric" => gqlift::input::Type::Object(inputs::TYPE_Numeric),
-            "Flat" => gqlift::input::Type::Object(inputs::TYPE_Flat),
-            "Branch" => gqlift::input::Type::Object(inputs::TYPE_Branch),
-            "Recursive" => gqlift::input::Type::Object(inputs::TYPE_Recursive),
+            "Numeric" => gqlift::wiring::input::Type::Object(inputs::TYPE_Numeric),
+            "Flat" => gqlift::wiring::input::Type::Object(inputs::TYPE_Flat),
+            "Branch" => gqlift::wiring::input::Type::Object(inputs::TYPE_Branch),
+            "Recursive" => gqlift::wiring::input::Type::Object(inputs::TYPE_Recursive),
             _ => unreachable!(),
         }
     }
 }
 
-#[cfg(fallible)]
 mod codecs {
     pub type Numeric = super::schema::inputs::values::Codec_Numeric;
     pub type Flat = super::schema::inputs::values::Codec_Flat;
@@ -30,20 +29,20 @@ mod codecs {
 }
 
 struct Api;
-impl schema::Schema for Api { type Context = (); type Loaders = (); }
+impl schema::Schema for Api { type Request = (); type Loaders = (); }
 impl schema::objects::Query for Api {
-    async fn resolve_numeric<'a>(&'a self, cx: schema::objects::query::Numeric<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+    async fn resolve_numeric<'a>(&'a self, cx: schema::objects::query::Numeric<'a, Self>) -> gqlift::Result<i32> {
         Ok(@@NUMERIC_SUM@@)
     }
-    async fn resolve_flat<'a>(&'a self, cx: schema::objects::query::Flat<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+    async fn resolve_flat<'a>(&'a self, cx: schema::objects::query::Flat<'a, Self>) -> gqlift::Result<i32> {
         Ok(flat_sum(cx.args.input))
     }
-    async fn resolve_branch<'a>(&'a self, cx: schema::objects::query::Branch<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+    async fn resolve_branch<'a>(&'a self, cx: schema::objects::query::Branch<'a, Self>) -> gqlift::Result<i32> {
         let input = cx.args.input;
         std::assert_matches!(input.optional, Input::Null);
         Ok(flat_sum(&input.head) + input.children.iter().map(flat_sum).sum::<i32>())
     }
-    async fn resolve_recursive<'a>(&'a self, cx: schema::objects::query::Recursive<'a, Self>) -> Result<i32, gqlift::ResolverError> {
+    async fn resolve_recursive<'a>(&'a self, cx: schema::objects::query::Recursive<'a, Self>) -> gqlift::Result<i32> {
         let mut input = cx.args.input;
         let mut sum = 0;
         loop {
@@ -99,7 +98,7 @@ fn main() {
     assert!(iterations >= 10);
     let mut rows = Vec::new();
     macro_rules! case {
-        ($name:literal, $module:ident, $rust:ident, $native:expr, $json:expr, $expected:expr, $iterations:expr) => {{
+        ($name:literal, $module:ident, $rust:ident, $native:expr, $json:expr, $expected:expr, $iterations:expr $(, $alias:literal)?) => {{
             let native = $native;
             let variables = json!({"input":$json});
             let validated = prepared(stringify!($rust), &variables);
@@ -114,19 +113,13 @@ fn main() {
                     &Api, gqlift::ResolverContext::borrowed(&(), &()), &inputs, &mut storage));
                 assert!(response.errors().is_empty());
                 let mut bytes = Vec::new(); response.encode_into(&mut bytes).unwrap();
-                assert_eq!(serde_json::from_slice::<Json>(&bytes).unwrap(), json!({"data":{(stringify!($module)):$expected}}));
+                assert_eq!(serde_json::from_slice::<Json>(&bytes).unwrap(), json!({"data":{(stringify!($module)):$expected $(, $alias:$expected)?}}));
             }
             let native_run = |input| schema::operations::$module::bind(schema::operations::$module::Variables::builder().input(input).build()).unwrap();
             let wire_run = |input| schema::operations::$module::decode(input).unwrap();
-            #[cfg(fallible)]
             let typed_run = |value| {
                 use input::Codec as _;
                 codecs::$rust::decode(value).unwrap()
-            };
-            #[cfg(not(fallible))]
-            let typed_run = |value| {
-                use input::Decode as _;
-                schema::inputs::values::$rust::decode(value)
             };
             // Warm each phase, then rotate measurement order across successive processes.
             sample(&validated, count / 10, typed_run);
@@ -153,6 +146,7 @@ fn main() {
         .children((0..32).map(|index| native_flat(17 + index)).collect::<Vec<_>>())
         .optional(Input::Null).build();
     let branch_json = json!({"head":flat_json(17),"children":(0..32).map(|index| flat_json(17 + index)).collect::<Vec<_>>(),"optional":null});
+    case!("shared_branch", shared, Branch, branch.clone(), branch_json.clone(), 1948, iterations / 10, "again");
     case!("nested_list_32", branch, Branch, branch, branch_json, 1948, iterations / 10);
 
     let mut native = Input::Null;

@@ -1,14 +1,15 @@
 # Input-object conversion cost
 
-Compare a chosen revision's infallible input conversion with the fallible
-codec implementation. Both snapshots use the same schema, operations, native
-values, and JSON variables.
+Compare input-object binding in a chosen revision and the working tree.
+Use a Jujutsu revset that selects exactly one baseline revision. Both revisions
+must support the generated API used by `probe.rs.in`. Both snapshots use the
+same schema, operations, native values, and JSON variables.
 
 Run from the repository root with cached dependencies. Preparation, each Cargo
 build, and measurement are separate commands:
 
 ```sh
-python3 bench/input-objects/run.py prepare --directory target/input-objects/my-run --baseline 2fed19e84ba8bb83ce65ac31ae505d5407822816
+python3 bench/input-objects/run.py prepare --directory target/input-objects/my-run --baseline 09beff9f
 python3 bench/input-objects/run.py build --directory target/input-objects/my-run --variant baseline
 python3 bench/input-objects/run.py build --directory target/input-objects/my-run --variant current
 python3 bench/input-objects/run.py measure --directory target/input-objects/my-run --rounds 11 --iterations 20000
@@ -23,13 +24,15 @@ details are recorded. Each executable is copied out of the shared Cargo target
 directory before the next variant is built. Artifacts are never cleaned.
 Only one command in this experiment may run at a time.
 
-The four successful-input workloads are:
+The five successful-input workloads are:
 
 - `numeric_32`: one object with 32 required integer fields.
 - `mixed_flat`: integers, a Boolean, a float, borrowed text, a four-item string
   list, and an omitted field receiving its schema default.
 - `nested_list_32`: a mixed head object, 32 mixed child objects, and an explicitly
   null optional object.
+- `shared_branch`: the same nested object supplied to two aliased fields through
+  one variable. Both responses are checked. Typed decode measures one object.
 - `recursive_16`: 16 mixed objects joined by nullable, boxed recursive fields.
 
 For each workload the probe measures three phases independently:

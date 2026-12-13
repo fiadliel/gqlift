@@ -309,6 +309,72 @@ fn input_failures_add_readable_reasons_and_preserve_codes() {
 }
 
 #[test]
+fn generated_arguments_reuse_only_direct_present_variables() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use input::{Argument, Expr, Input, Object, ObjectField, Scalar, Type, Value, Variable};
+
+    static VISITS: AtomicUsize = AtomicUsize::new(0);
+    fn object() -> &'static Object {
+        VISITS.fetch_add(1, Ordering::Relaxed);
+        &Object {
+            name: "Options",
+            fields: &[ObjectField {
+                name: "limit",
+                ty: Type::Scalar(Scalar::Int),
+                default: Expr::Int("7"),
+            }],
+            one_of: false,
+        }
+    }
+
+    let mut variables = input::bind_variables(
+        &[Variable {
+            name: "options",
+            ty: Type::Nullable(&Type::Object(object)),
+            default: Expr::Missing,
+        }],
+        vec![Input::Value(Value::Object(vec![]))],
+    )
+    .unwrap();
+    let bind = |expr, variables: &mut [_]| {
+        input::bind_argument_expressions_cached(
+            &[Argument {
+                name: "input",
+                ty: Type::Object(object),
+                value: Expr::Missing,
+                default: Expr::Object(&[]),
+            }],
+            &[expr],
+            variables,
+            &mut input::NoCache,
+        )
+    };
+    let check_limit = |result: Vec<Input<Value<'_>>>| {
+        assert_matches!(&result[0], Input::Value(Value::Object(fields))
+            if matches!(fields[0].1, Input::Value(Value::Int(7))));
+    };
+    VISITS.store(0, Ordering::Relaxed);
+    let Input::Value(Value::Object(fields)) = &variables[0] else {
+        unreachable!()
+    };
+    let original = fields.as_ptr();
+    check_limit(bind(Expr::Variable(0), &mut variables).unwrap());
+    let last = bind(Expr::LastVariable(0), &mut variables).unwrap();
+    assert_matches!(&last[0], Input::Value(Value::Object(fields)) if fields.as_ptr() == original);
+    check_limit(last);
+    assert_matches!(variables[0], Input::Missing);
+    assert_eq!(VISITS.load(Ordering::Relaxed), 0);
+
+    check_limit(bind(Expr::Variable(0), &mut [Input::Missing]).unwrap());
+    let nested = Expr::Object(&[("limit", Expr::LastVariable(0))]);
+    check_limit(bind(nested, &mut [Input::Missing]).unwrap());
+    let error = bind(Expr::LastVariable(0), &mut [Input::Null]).unwrap_err();
+    assert_eq!(error.code(), "input_non_null");
+    assert_eq!(error.path(), &[PathSegment::OwnedField("input".into())]);
+}
+
+#[test]
 fn argument_binding_stops_evaluating_after_the_first_error() {
     use input::{Argument, Expr, Input, Scalar, Type};
 

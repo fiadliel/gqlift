@@ -668,9 +668,9 @@ fn endpoint_decoder(has_inputs: bool) -> TokenStream {
             pub fn decode_endpoint<'a>(variables: &'a (impl ::gqlift::contract::EndpointInput + ?Sized))
                 -> Result<Inputs<'a>, ::gqlift::input::InputError> {
                 let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-                let variables = ::gqlift::wiring::input::decode_endpoint_variables_cached(
+                let mut variables = ::gqlift::wiring::input::decode_endpoint_variables_cached(
                     VARIABLES, variables, &mut scalar_cache)?;
-                prepare(&variables, &mut scalar_cache)
+                prepare(&mut variables, &mut scalar_cache)
             }
         }
     } else {

@@ -393,7 +393,7 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
             },
         ];
         fn prepare<'a>(
-            variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+            variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
             scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let selection_rank_0 = 0usize;
@@ -446,7 +446,7 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
             variables: Variables,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::bind_variables_cached(
+            let mut variables = ::gqlift::wiring::input::bind_variables_cached(
                 VARIABLES,
                 ::std::vec![
                     ::gqlift::input::Input::Value(::gqlift::wiring::input::IntoInput::into_input(variables
@@ -454,7 +454,7 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
                 ],
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         /// Coerce JSON variables without runtime schema or operation compilation.
         /// Keep the JSON object and inputs alive through response encoding.
@@ -466,12 +466,12 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
             variables: &'a (impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::decode_variables_cached(
+            let mut variables = ::gqlift::wiring::input::decode_variables_cached(
                 VARIABLES,
                 variables,
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         const __GQLIFT_KEYS_5: (&[&str; 2usize], &[&[u8]; 2usize]) = (
             &["id", "name"],
@@ -1454,7 +1454,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             },
         ];
         fn prepare<'a>(
-            variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+            variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
             scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let arguments_0 = super::super::objects::mutation::Values_Set::bind(
@@ -1463,7 +1463,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                 scalar_cache,
             );
             let arguments_4 = super::super::objects::mutation::Values_Set::bind(
-                &[::gqlift::wiring::input::Expr::Variable(0usize)],
+                &[::gqlift::wiring::input::Expr::LastVariable(0usize)],
                 variables,
                 scalar_cache,
             );
@@ -1482,7 +1482,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             variables: Variables<'a>,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::bind_variables_cached(
+            let mut variables = ::gqlift::wiring::input::bind_variables_cached(
                 VARIABLES,
                 ::std::vec![
                     ::gqlift::input::Input::Value(::gqlift::wiring::input::IntoInput::into_input(variables
@@ -1490,7 +1490,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                 ],
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         /// Coerce JSON variables without runtime schema or operation compilation.
         /// Keep the JSON object and inputs alive through response encoding.
@@ -1502,12 +1502,12 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             variables: &'a (impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::decode_variables_cached(
+            let mut variables = ::gqlift::wiring::input::decode_variables_cached(
                 VARIABLES,
                 variables,
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         const __GQLIFT_KEYS_4: (&[&str; 1usize], &[&[u8]; 1usize]) = (
             &["id"],
@@ -3633,7 +3633,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             ];
             pub(in super::super) fn bind(
                 expressions: &[::gqlift::wiring::input::Expr],
-                variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+                variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
                 scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
             ) -> ::std::result::Result<Self, ::gqlift::input::InputError> {
                 let arguments = ::gqlift::wiring::input::bind_argument_expressions_cached(
@@ -4004,7 +4004,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             ];
             pub(in super::super) fn bind(
                 expressions: &[::gqlift::wiring::input::Expr],
-                variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+                variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
                 scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
             ) -> ::std::result::Result<Self, ::gqlift::input::InputError> {
                 let arguments = ::gqlift::wiring::input::bind_argument_expressions_cached(

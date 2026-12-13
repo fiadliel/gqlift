@@ -53,6 +53,25 @@ fn nested_conditional_query_mutation_and_subscription() {
 }
 
 #[test]
+fn last_variable_use_follows_binding_order_inside_nested_arguments() {
+    let source = gqlift_build::generate(
+        "input Filter { ids: [ID!]! } type Query { find(id: ID!, filter: Filter): Int! }",
+        "query Find($id: ID!, $show: Boolean!) {
+            first: find(id: $id) @include(if: $show)
+            second: find(filter: { ids: [$id, $id] }, id: $id)
+        }",
+    )
+    .unwrap();
+    // Schema order binds id before filter even though the query reverses them.
+    let compact = source.split_whitespace().collect::<String>();
+    let (before, after) = compact.split_once("Expr::LastVariable(0usize)").unwrap();
+    assert_eq!(before.matches("Expr::Variable(0usize)").count(), 3);
+    assert!(before.contains("Expr::List("));
+    assert!(!after.contains("Expr::Variable(0usize)"));
+    assert_eq!(compact.matches("Expr::LastVariable(").count(), 1);
+}
+
+#[test]
 fn wide_root_helper_boundary() {
     for width in [32, 33] {
         let mut operation = String::from("query Wide {");

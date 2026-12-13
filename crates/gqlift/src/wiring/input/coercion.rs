@@ -11,6 +11,13 @@ use crate::PathSegment;
 
 #[must_use]
 pub fn expression<'a>(expr: Expr, variables: &[Input<Value<'a>>]) -> Input<Value<'a>> {
+    evaluate(expr, &mut |index, _| variables[index].clone())
+}
+
+pub(super) fn evaluate<'a>(
+    expr: Expr,
+    variable: &mut impl FnMut(usize, bool) -> Input<Value<'a>>,
+) -> Input<Value<'a>> {
     Input::Value(match expr {
         Expr::Missing => return Input::Missing,
         Expr::Null => return Input::Null,
@@ -19,12 +26,13 @@ pub fn expression<'a>(expr: Expr, variables: &[Input<Value<'a>>]) -> Input<Value
         Expr::Int(value) => Value::IntegerText(Cow::Borrowed(value)),
         Expr::Float(value) => Value::FloatLiteral(value),
         Expr::Boolean(value) => Value::Boolean(value),
-        Expr::Variable(index) => return variables[index].clone(),
-        Expr::List(values) => list_value(values.iter().map(|&value| expression(value, variables))),
+        Expr::Variable(index) => return variable(index, false),
+        Expr::LastVariable(index) => return variable(index, true),
+        Expr::List(values) => list_value(values.iter().map(|&value| evaluate(value, variable))),
         Expr::Object(fields) => Value::Object(
             fields
                 .iter()
-                .map(|&(name, value)| (Cow::Borrowed(name), expression(value, variables)))
+                .map(|&(name, value)| (Cow::Borrowed(name), evaluate(value, variable)))
                 .collect(),
         ),
     })

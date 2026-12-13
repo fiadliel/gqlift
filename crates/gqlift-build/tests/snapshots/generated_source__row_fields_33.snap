@@ -784,7 +784,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             },
         ];
         fn prepare<'a>(
-            variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>],
+            variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>],
             scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let selection_rank_0 = 0usize;
@@ -1089,7 +1089,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             variables: Variables,
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::bind_variables_cached(
+            let mut variables = ::gqlift::wiring::input::bind_variables_cached(
                 VARIABLES,
                 ::std::vec![
                     ::gqlift::input::Input::Value(::gqlift::wiring::input::IntoInput::into_input(variables
@@ -1097,7 +1097,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
                 ],
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         /// Coerce JSON variables without runtime schema or operation compilation.
         /// Keep the JSON object and inputs alive through response encoding.
@@ -1109,12 +1109,12 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
             variables: &'a (impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<Inputs<'a>, ::gqlift::input::InputError> {
             let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-            let variables = ::gqlift::wiring::input::decode_variables_cached(
+            let mut variables = ::gqlift::wiring::input::decode_variables_cached(
                 VARIABLES,
                 variables,
                 &mut scalar_cache,
             )?;
-            prepare(&variables, &mut scalar_cache)
+            prepare(&mut variables, &mut scalar_cache)
         }
         fn __gqlift_field_0<
             'a: 'run,

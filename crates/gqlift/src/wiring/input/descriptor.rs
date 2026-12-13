@@ -145,6 +145,8 @@ pub enum Expr {
     List(&'static [Expr]),
     Object(&'static [(&'static str, Expr)]),
     Variable(usize),
+    /// Final field-argument read in a generated operation's binding order.
+    LastVariable(usize),
 }
 /// A generated variable declaration; defaults retain literal syntax.
 pub struct Variable {

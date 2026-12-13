@@ -1,12 +1,14 @@
 //! Static coercion type descriptors and argument/default expressions.
 
+use std::collections::BTreeMap;
+
 use apollo_compiler::{
-    Node,
+    Name, Node,
     ast::{Value, VariableDefinition},
 };
 
 use super::super::{
-    Error, Schema, TokenStream, Type, enums, input_objects, quote, scalars,
+    Error, Field, Schema, TokenStream, Type, enums, input_objects, quote, scalars,
     types::{builtin as builtin_name, nullable},
     unsupported,
 };
@@ -56,9 +58,58 @@ pub(in super::super) fn descriptor(
     Ok(quote!(const { #value }))
 }
 
+pub(super) fn variable_uses(fields: &[Field]) -> BTreeMap<Name, usize> {
+    fn count(value: &Value, uses: &mut BTreeMap<Name, usize>) {
+        match value {
+            Value::Variable(name) => *uses.entry(name.clone()).or_default() += 1,
+            Value::List(items) => {
+                for item in items {
+                    count(item, uses);
+                }
+            }
+            Value::Object(fields) => {
+                for (_, value) in fields {
+                    count(value, uses);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut uses = BTreeMap::new();
+    for field in fields {
+        for argument in &field.argument_values {
+            count(&argument.value, &mut uses);
+        }
+    }
+    uses
+}
+
 pub(super) fn expression(
     value: &Value,
     variables: &[Node<VariableDefinition>],
+) -> Result<TokenStream, Error> {
+    emit_expression(value, variables, &mut |_| false)
+}
+
+pub(super) fn argument_expression(
+    value: &Value,
+    variables: &[Node<VariableDefinition>],
+    remaining: &mut BTreeMap<Name, usize>,
+) -> Result<TokenStream, Error> {
+    emit_expression(value, variables, &mut |name| {
+        let count = remaining.get_mut(name).expect("field variable was counted");
+        *count = count
+            .checked_sub(1)
+            .expect("field variable used more often than counted");
+        *count == 0
+    })
+}
+
+fn emit_expression(
+    value: &Value,
+    variables: &[Node<VariableDefinition>],
+    is_last: &mut impl FnMut(&Name) -> bool,
 ) -> Result<TokenStream, Error> {
     let value = match value {
         Value::Null => quote!(Null),
@@ -77,7 +128,7 @@ pub(super) fn expression(
         Value::List(items) => {
             let items = items
                 .iter()
-                .map(|item| expression(item, variables))
+                .map(|item| emit_expression(item, variables, is_last))
                 .collect::<Result<Vec<_>, _>>()?;
             quote!(List(&[#(#items,)*]))
         }
@@ -86,7 +137,11 @@ pub(super) fn expression(
                 .iter()
                 .position(|variable| variable.name == *name)
                 .expect("validated variable");
-            quote!(Variable(#index))
+            if is_last(name) {
+                quote!(LastVariable(#index))
+            } else {
+                quote!(Variable(#index))
+            }
         }
         Value::Enum(value) => {
             let value = value.as_str();
@@ -97,7 +152,7 @@ pub(super) fn expression(
                 .iter()
                 .map(|(name, value)| {
                     let name = name.as_str();
-                    let value = expression(value, variables)?;
+                    let value = emit_expression(value, variables, is_last)?;
                     Ok(quote!((#name, #value)))
                 })
                 .collect::<Result<Vec<_>, Error>>()?;

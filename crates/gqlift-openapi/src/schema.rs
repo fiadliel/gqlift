@@ -639,7 +639,7 @@ fn literal(value: input::Expr, mut ty: Option<input::Type>) -> Result<Value, Err
                 })
                 .collect::<Result<_, Error>>()?,
         ),
-        input::Expr::Missing | input::Expr::Variable(_) => {
+        input::Expr::Missing | input::Expr::Variable(_) | input::Expr::LastVariable(_) => {
             return Err(Error::message("Non-literal contract default".into()));
         }
     })

@@ -8,7 +8,11 @@ directive @label(value: Label!) on QUERY | SUBSCRIPTION
 directive @optional(value: String, withDefault: String = "default") on QUERY
 scalar Positive
 scalar Label
-type Query { echo: String! row: Row! }
+type Query {
+  echo: String!
+  row: Row!
+  render(gate: Int! = 1, value: String!, options: Options!): String
+}
 type Mutation { echo: String! }
 type Subscription { echo: String! rows: Row! }
 type Row { echo: String! }

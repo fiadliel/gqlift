@@ -156,6 +156,16 @@ never leaks private backend causes to clients:
 
 ### Input types, enums, and custom scalars
 
+- **Registered field arguments:** Operation validation checks variable type
+  compatibility. When a present, non-null variable supplies the whole argument,
+  [binding](../../crates/gqlift/src/wiring/input/binding.rs) reuses its coerced
+  value without walking it again. Directives and selection conditions read
+  variables first. The generator counts field argument references, including
+  those in lists and objects, and marks the final use in binding order. That
+  use moves the value from its slot. Earlier references clone it.
+  Omitted and null variables still go through
+  argument defaults and nullability checks. List and object expressions that
+  contain variables undergo full argument coercion.
 - **Enums:** Generate `Copy` Rust enums under `enums` with `ALL`, `as_str`,
   `Display`, `FromStr`, and `TryFrom<&str>`. Coercion follows the GraphQL spec
   by accepting enum symbols and transport strings while rejecting quoted

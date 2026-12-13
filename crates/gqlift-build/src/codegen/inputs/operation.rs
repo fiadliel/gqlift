@@ -9,8 +9,9 @@ use super::super::{
     unsupported,
 };
 use super::{
-    borrows, default, descriptor, descriptors::expression, field_name, has_custom, native,
-    native_value, slot, values,
+    borrows, default, descriptor,
+    descriptors::{argument_expression, expression, variable_uses},
+    field_name, has_custom, native, native_value, slot, values,
 };
 
 struct VariableTokens {
@@ -182,6 +183,9 @@ fn emit_argument_slots(
     fields: &[Field],
     variables: &[Node<VariableDefinition>],
 ) -> Result<ArgumentSlots, Error> {
+    // Directives and selection conditions read variables before any field binds.
+    // Count only field expressions, then consume uses in emitted binding order.
+    let mut remaining = variable_uses(fields);
     let mut stored_fields = Vec::new();
     let mut initializers = Vec::new();
     let mut names = Vec::new();
@@ -202,7 +206,7 @@ fn emit_argument_slots(
                 .find(|argument| argument.name == definition.name)
                 .map_or(
                     Ok(quote!(::gqlift::wiring::input::Expr::Missing)),
-                    |argument| expression(&argument.value, variables),
+                    |argument| argument_expression(&argument.value, variables, &mut remaining),
                 )?;
             expressions.push(value);
         }
@@ -210,6 +214,10 @@ fn emit_argument_slots(
             let #slot = #values::bind(&[#(#expressions,)*], variables, scalar_cache);
         });
     }
+    assert!(
+        remaining.values().all(|&count| count == 0),
+        "not all counted field variable references were emitted"
+    );
     Ok(ArgumentSlots {
         stored_fields,
         initializers,
@@ -364,7 +372,7 @@ pub(in super::super) fn operation(
             #reborrow_impl
             #lookahead_source
             const #descriptors: &[::gqlift::wiring::input::Variable] = &[#(#var_definitions,)*];
-            fn #prepare<'a>(variables: &[::gqlift::input::Input<::gqlift::input::Value<'a>>], scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>) -> ::std::result::Result<#inputs<'a>, ::gqlift::input::InputError> {
+            fn #prepare<'a>(variables: &mut [::gqlift::input::Input<::gqlift::input::Value<'a>>], scalar_cache: &mut super::super::__gqlift_scalar_inputs::Store<'a>) -> ::std::result::Result<#inputs<'a>, ::gqlift::input::InputError> {
                 #operation_binding
                 #select
                 #(#initializers)*
@@ -377,8 +385,8 @@ pub(in super::super) fn operation(
             /// remain in the inputs and are reported during response completion.
             pub fn #bind<'a>(#native_parameter: #vars #lifetime) -> ::std::result::Result<#inputs<'a>, ::gqlift::input::InputError> {
                 let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-                let variables = ::gqlift::wiring::input::bind_variables_cached(#descriptors, ::std::vec![#(#var_values,)*], &mut scalar_cache)?;
-                #prepare(&variables, &mut scalar_cache)
+                let mut variables = ::gqlift::wiring::input::bind_variables_cached(#descriptors, ::std::vec![#(#var_values,)*], &mut scalar_cache)?;
+                #prepare(&mut variables, &mut scalar_cache)
             }
             /// Coerce JSON variables without runtime schema or operation compilation.
             /// Keep the JSON object and inputs alive through response encoding.
@@ -388,8 +396,8 @@ pub(in super::super) fn operation(
             /// remain in the inputs and are reported during response completion.
             pub fn #decode<'a>(variables: &'a (impl ::gqlift::input::VariableValues + ?Sized)) -> ::std::result::Result<#inputs<'a>, ::gqlift::input::InputError> {
                 let mut scalar_cache = super::super::__gqlift_scalar_inputs::Store::default();
-                let variables = ::gqlift::wiring::input::decode_variables_cached(#descriptors, variables, &mut scalar_cache)?;
-                #prepare(&variables, &mut scalar_cache)
+                let mut variables = ::gqlift::wiring::input::decode_variables_cached(#descriptors, variables, &mut scalar_cache)?;
+                #prepare(&mut variables, &mut scalar_cache)
             }
         },
         quote!(inputs: &'a #inputs<'a>,),

@@ -2,3 +2,7 @@ query Numeric($input: Numeric!) { numeric(input: $input) }
 query Flat($input: Flat!) { flat(input: $input) }
 query Branch($input: Branch!) { branch(input: $input) }
 query Recursive($input: Recursive!) { recursive(input: $input) }
+query Shared($input: Branch!) {
+  shared: branch(input: $input)
+  again: branch(input: $input)
+}
