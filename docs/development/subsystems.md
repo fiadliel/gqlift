@@ -168,6 +168,13 @@ never leaks private backend causes to clients:
   reachable in the type graph. Static descriptors break recursive constant
   evaluation via function pointers. `OneOf` input objects generate native and
   validated enums requiring exactly one non-null supplied key.
+  [Object coercion](../../crates/gqlift/src/wiring/input/coercion/object.rs)
+  reuses complete inputs in declaration order. For up to 16 declared fields,
+  a stack index aligns reordered or sparse values. Wider objects and invalid
+  names use an ordered map so duplicate keys fail first and the smallest
+  unknown key is reported after declared fields have been checked. All three
+  paths apply defaults and coerce one field at a time in declaration order,
+  stopping at the first field error.
 - **Custom scalars:** Registered via `Compiler::builder().scalar(name, codec)`
   implementing `gqlift::scalar::Scalar`. The wire representation supports text,
   64-bit signed/unsigned integers, finite floats, Booleans, and recursive lists

@@ -1,10 +1,11 @@
 //! Literal evaluation, presence/default rules, and schema-directed coercion.
 
+mod object;
+
 use std::borrow::Cow;
 
 use super::{
-    Expr, Input, InputError, InputErrorKind, Object, Scalar, ScalarCache, TypeKind, TypeShape,
-    Value, cache,
+    Expr, Input, InputError, InputErrorKind, Scalar, ScalarCache, TypeKind, TypeShape, Value, cache,
 };
 use crate::PathSegment;
 
@@ -40,78 +41,7 @@ pub fn list_value<'a>(values: impl IntoIterator<Item = Input<Value<'a>>>) -> Val
             .collect(),
     )
 }
-fn coerce_object<'a, const GRAPHQL: bool>(
-    ty: &dyn TypeShape,
-    definition: &Object,
-    value: Value<'a>,
-    scalars: &mut impl ScalarCache<'a>,
-) -> Result<Value<'a>, InputError> {
-    let Value::Object(fields) = value else {
-        return Err(InputError::type_mismatch(ty, &value));
-    };
-    let mut provided = std::collections::BTreeMap::new();
-    for (name, value) in fields {
-        if provided.insert(name.clone(), value).is_some() {
-            return Err(InputError::new(InputErrorKind::DuplicateField)
-                .under(PathSegment::OwnedField(name.into_owned())));
-        }
-    }
-    if definition.one_of {
-        // Count supplied keys before resolving Missing entries from variables.
-        // Cardinality errors take precedence over unknown-field errors.
-        if provided.len() != 1 {
-            return Err(InputError::new(InputErrorKind::OneOf));
-        }
-        let (name, value) = provided.into_iter().next().expect("one OneOf field");
-        let Some(field) = definition.fields.iter().find(|field| field.name == name) else {
-            return Err(InputError::new(InputErrorKind::UnknownField)
-                .under(PathSegment::OwnedField(name.into_owned())));
-        };
-        if matches!(
-            value,
-            Input::Missing | Input::Null | Input::Value(Value::Null)
-        ) {
-            return Err(
-                InputError::new(InputErrorKind::NonNull).under(PathSegment::Field(field.name))
-            );
-        }
-        let value = coerce_input_with_policy::<GRAPHQL>(
-            field.name,
-            &field.ty,
-            value,
-            || Input::Missing,
-            scalars,
-        )?;
-        // Custom scalar validation must also leave a non-null selected value.
-        if matches!(
-            value,
-            Input::Missing | Input::Null | Input::Value(Value::Null)
-        ) {
-            return Err(
-                InputError::new(InputErrorKind::NonNull).under(PathSegment::Field(field.name))
-            );
-        }
-        return Ok(Value::Object(vec![(Cow::Borrowed(field.name), value)]));
-    }
-    let mut fields = Vec::with_capacity(definition.fields.len());
-    // Generated Decode consumes every field in this schema declaration order,
-    // including Missing and Null entries; it checks the names in debug builds.
-    for field in definition.fields {
-        let value = coerce_input_with_policy::<GRAPHQL>(
-            field.name,
-            &field.ty,
-            provided.remove(field.name).unwrap_or(Input::Missing),
-            || expression(field.default, &[]),
-            scalars,
-        )?;
-        fields.push((Cow::Borrowed(field.name), value));
-    }
-    if let Some((name, _)) = provided.into_iter().next() {
-        return Err(InputError::new(InputErrorKind::UnknownField)
-            .under(PathSegment::OwnedField(name.into_owned())));
-    }
-    Ok(Value::Object(fields))
-}
+
 fn coerce<'a, const GRAPHQL: bool>(
     ty: &dyn TypeShape,
     value: Value<'a>,
@@ -135,7 +65,7 @@ fn coerce<'a, const GRAPHQL: bool>(
             }
             Ok(Value::List(values))
         }
-        TypeKind::Object(definition) => coerce_object::<GRAPHQL>(ty, definition, value, scalars),
+        TypeKind::Object(definition) => object::coerce::<GRAPHQL>(ty, definition, value, scalars),
         TypeKind::Custom(definition) => scalars.validate(definition, value),
         // Check the wire representation before numeric conversion. Only GraphQL
         // accepts integers as IDs.
