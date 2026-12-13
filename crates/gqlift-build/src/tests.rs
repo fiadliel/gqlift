@@ -2590,6 +2590,9 @@ fn fields_path_is_crate_relative_and_parser_and_method_are_shared() {
     // Each field dispatches once to the same resolver template, regardless of
     // whether the caller supplies a member, an expression or a misspelling.
     let compact = code.replace(char::is_whitespace, "");
+    // Declare the diagnostic trait once inside the direct-member macro arm.
+    assert_eq!(compact.matches("trait__GqliftMember").count(), 1);
+    assert!(!compact.contains("pub(crate)trait__GqliftMember"));
     assert_eq!(compact.matches("fn$method<'a>").count(), 1);
     assert_eq!(compact.matches("__gqlift_parse_fields!(@method").count(), 2);
     assert!(compact.contains("crate::app::bindings::objects::a::fields!"));

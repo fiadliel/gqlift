@@ -3,7 +3,7 @@
 use apollo_compiler::ast::FieldDefinition;
 
 use super::{
-    Ident, Schema, TokenStream, format_ident, method, names, quote,
+    Schema, TokenStream, method, names, quote,
     types::{OutputType, is_leaf, rust_type},
 };
 
@@ -23,23 +23,21 @@ fn member_rule(schema: &Schema, ty: &OutputType) -> TokenStream {
             }
             if super::scalars::custom(schema, name) {
                 let codec = names::object_trait(name);
-                return quote!(::gqlift::wiring::output::Custom<super::super::scalars::#codec>);
+                return quote!(::gqlift::wiring::output::Custom<$($schema)::+::scalars::#codec>);
             }
-            let value = rust_type(schema, ty, quote!(Self), &quote!(super::super::));
+            let value = rust_type(schema, ty, quote!(Self), &quote!($($schema)::+::));
             quote!(::gqlift::wiring::output::__member::CopyValue<#value>)
         }
     }
 }
 
-fn member_trait(
+fn member_policy(
     schema: &Schema,
     owner: &str,
     name: &str,
     field: &FieldDefinition,
     ty: &OutputType,
-) -> (Ident, TokenStream) {
-    let bound = format_ident!("__GqliftMember{}", names::field_context(name));
-    let output = rust_type(schema, ty, quote!(Self), &quote!(super::super::));
+) -> TokenStream {
     let rule = member_rule(schema, ty);
     let message = format!(
         "fields! cannot resolve GraphQL field `{owner}.{name}` ({}) from model member `{{Self}}`",
@@ -51,26 +49,7 @@ fn member_trait(
     } else {
         "The member must match the field's scalar type and list shape. Use a fields! expression for an explicit conversion."
     };
-    (
-        bound.clone(),
-        quote! {
-            #[doc(hidden)]
-            #[allow(non_camel_case_types)]
-            #[diagnostic::on_unimplemented(message = #message, label = #label, note = #note)]
-            pub(crate) trait #bound<'a, Mode> {
-                fn project(&'a self) -> #output;
-            }
-            #[diagnostic::do_not_recommend]
-            impl<'a, T: ?Sized, Mode> #bound<'a, Mode> for T
-            where
-                T: ::gqlift::wiring::output::__member::Project<'a, #rule, Mode, Value = #output>,
-            {
-                fn project(&'a self) -> #output {
-                    <T as ::gqlift::wiring::output::__member::Project<'a, #rule, Mode>>::project(self)
-                }
-            }
-        },
-    )
+    quote!(leaf [#rule] #message #label #note)
 }
 
 fn field_arm(
@@ -78,35 +57,33 @@ fn field_arm(
     owner: &str,
     name: &str,
     field: &FieldDefinition,
-) -> Option<(TokenStream, TokenStream)> {
+) -> Option<TokenStream> {
     let member = names::input_field(name).ok()?;
     let ty = OutputType::from_field(schema, field);
     let module = names::object_module(owner);
     let context = names::field_context(name);
     let method = method(name);
     let output = rust_type(schema, &ty, quote!(Self), &quote!($($schema)::+::));
-    let (policy, helper) = if !field.arguments.is_empty() {
+    let policy = if !field.arguments.is_empty() {
         let message = format!(
             "{owner}.{name} takes arguments. Remove `{member}` from `fields!` and implement `{method}`."
         );
-        (quote!(args #message), TokenStream::new())
+        quote!(args #message)
     } else if is_leaf(schema, ty.named()) {
-        let (bound, definition) = member_trait(schema, owner, name, field, &ty);
-        (quote!(leaf #bound), definition)
+        member_policy(schema, owner, name, field, &ty)
     } else {
         let message = format!(
             "{owner}.{name} requires an expression; use {member} = |parent| expression to return the field value"
         );
-        (quote!(object #message), TokenStream::new())
+        quote!(object #message)
     };
-    let arm = quote! {
+    Some(quote! {
         (@field [$($schema:ident)::+] #member $names:tt $mode:tt) => {
             $($schema)::+::objects::__gqlift_parse_fields!(
                 @method [$($schema)::+] #module #context #method [#output] $names $mode [#policy]
             );
         };
-    };
-    Some((arm, helper))
+    })
 }
 
 // Emit one parser per schema. Pass the original identifier alongside the
@@ -123,29 +100,46 @@ pub(super) fn parser() -> TokenStream {
                     -> impl ::std::future::Future<Output = ::std::result::Result<$out, ::gqlift::ResolverError>> + ::std::marker::Send + 'a
                 {
                     let value: $out = $($schema)::+::objects::__gqlift_parse_fields!(
-                        @value cx $names $mode $policy [$($schema)::+::objects::$module]
+                        @value cx $names $mode $policy
                     );
                     ::std::future::ready(::std::result::Result::Ok(value))
                 }
             };
             // A typo takes precedence over the suggested field's restrictions.
             // Fields with arguments reject even explicit expressions.
-            (@value $cx:ident [$field:ident $source:ident] [$message:literal] $policy:tt $path:tt) => {
+            (@value $cx:ident [$field:ident $source:ident] [$message:literal] $policy:tt) => {
                 ::gqlift::wiring::error_at!($field $message)
             };
-            (@value $cx:ident [$field:ident $source:ident] $mode:tt [args $message:literal] $path:tt) => {
+            (@value $cx:ident [$field:ident $source:ident] $mode:tt [args $message:literal]) => {
                 ::gqlift::wiring::error_at!($field $message)
             };
-            (@value $cx:ident $names:tt [@expr $parent:ident, $value:expr] $policy:tt $path:tt) => {{
+            (@value $cx:ident $names:tt [@expr $parent:ident, $value:expr] $policy:tt) => {{
                 let $parent = $cx.parent;
                 $value
             }};
-            (@value $cx:ident [$field:ident $source:ident] [] [object $message:literal] $path:tt) => {
+            (@value $cx:ident [$field:ident $source:ident] [] [object $message:literal]) => {
                 ::gqlift::wiring::error_at!($field $message)
             };
-            (@value $cx:ident [$field:ident $source:ident] [] [leaf $bound:ident] [$($path:ident)::+]) => {
-                $($path)::+::$bound::project(::gqlift::wiring::member_ref!($source $cx.parent.$source))
-            };
+            // Only direct member projections need a diagnostic trait. Keep the
+            // output as a type parameter so errors are reported against this
+            // bound at the member span, even when Project follows Deref chains.
+            (@value $cx:ident [$field:ident $source:ident] []
+                [leaf [$rule:ty] $message:literal $label:literal $note:literal]) => {{
+                #[diagnostic::on_unimplemented(message = $message, label = $label, note = $note)]
+                trait __GqliftMember<'b, Mode, Value> {
+                    fn project(&'b self) -> Value;
+                }
+                #[diagnostic::do_not_recommend]
+                impl<'b, T: ?::std::marker::Sized, Mode, Value> __GqliftMember<'b, Mode, Value> for T
+                where
+                    T: ::gqlift::wiring::output::__member::Project<'b, $rule, Mode, Value = Value>,
+                {
+                    fn project(&'b self) -> Value {
+                        <T as ::gqlift::wiring::output::__member::Project<'b, $rule, Mode>>::project(self)
+                    }
+                }
+                __GqliftMember::project(::gqlift::wiring::member_ref!($source $cx.parent.$source))
+            }};
             (@entry $helper:path, $schema:tt $field:ident = $member:ident) => {
                 $helper!(@field $schema $field [$field $member] []);
             };
@@ -184,11 +178,10 @@ pub(super) fn parser() -> TokenStream {
 pub(super) fn fields(schema: &Schema, owner: &str, path: &syn::Path) -> TokenStream {
     let module = names::object_module(owner);
     let object = schema.types[owner].as_object().unwrap();
-    let (arms, helpers): (Vec<_>, Vec<_>) = object
+    let arms = object
         .fields
         .iter()
-        .filter_map(|(name, field)| field_arm(schema, owner, name, field))
-        .unzip();
+        .filter_map(|(name, field)| field_arm(schema, owner, name, field));
     // Only the fallback needs the GraphQL-to-Rust spelling table. Forward the
     // helper path and dispatch prefix with the caller's original syntax contexts.
     let spellings = object.fields.keys().filter_map(|name| {
@@ -197,7 +190,6 @@ pub(super) fn fields(schema: &Schema, owner: &str, path: &syn::Path) -> TokenStr
         Some(quote!(#graphql #member))
     });
     quote! {
-        #(#helpers)*
         #[doc(hidden)]
         macro_rules! __gqlift_fields {
             #(#arms)*

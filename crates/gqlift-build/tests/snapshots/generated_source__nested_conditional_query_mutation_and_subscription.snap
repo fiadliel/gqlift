@@ -526,40 +526,42 @@ pub mod objects {
             $context < 'a, Self >) -> impl ::std::future::Future < Output =
             ::std::result::Result < $out, ::gqlift::ResolverError >> +
             ::std::marker::Send + 'a { let value : $out = $($schema)::+
-            ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy
-            [$($schema)::+ ::objects:: $module]);
+            ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy);
             ::std::future::ready(::std::result::Result::Ok(value)) }
         };
         (
             @ value $cx:ident [$field:ident $source:ident] [$message:literal] $policy:tt
-            $path:tt
         ) => {
             ::gqlift::wiring::error_at!($field $message)
         };
         (
             @ value $cx:ident [$field:ident $source:ident] $mode:tt [args
-            $message:literal] $path:tt
+            $message:literal]
         ) => {
             ::gqlift::wiring::error_at!($field $message)
         };
-        (
-            @ value $cx:ident $names:tt [@ expr $parent:ident, $value:expr] $policy:tt
-            $path:tt
-        ) => {
+        (@ value $cx:ident $names:tt [@ expr $parent:ident, $value:expr] $policy:tt) => {
             { let $parent = $cx .parent; $value }
         };
         (
             @ value $cx:ident [$field:ident $source:ident] [] [object $message:literal]
-            $path:tt
         ) => {
             ::gqlift::wiring::error_at!($field $message)
         };
         (
-            @ value $cx:ident [$field:ident $source:ident] [] [leaf $bound:ident]
-            [$($path:ident)::+]
+            @ value $cx:ident [$field:ident $source:ident] [] [leaf[$rule:ty]
+            $message:literal $label:literal $note:literal]
         ) => {
-            $($path)::+ :: $bound ::project(::gqlift::wiring::member_ref!($source $cx
-            .parent. $source))
+            { #[diagnostic::on_unimplemented(message = $message, label = $label, note =
+            $note)] trait __GqliftMember < 'b, Mode, Value > { fn project(& 'b self) ->
+            Value; } #[diagnostic::do_not_recommend] impl < 'b, T : ?
+            ::std::marker::Sized, Mode, Value > __GqliftMember < 'b, Mode, Value > for T
+            where T : ::gqlift::wiring::output::__member::Project < 'b, $rule, Mode,
+            Value = Value >, { fn project(& 'b self) -> Value { < T as
+            ::gqlift::wiring::output::__member::Project < 'b, $rule, Mode >>
+            ::project(self) } }
+            __GqliftMember::project(::gqlift::wiring::member_ref!($source $cx .parent.
+            $source)) }
         };
         (@ entry $helper:path, $schema:tt $field:ident = $member:ident) => {
             $helper ! (@ field $schema $field [$field $member] []);
@@ -936,39 +938,14 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             )
         }
         #[doc(hidden)]
-        #[allow(non_camel_case_types)]
-        #[diagnostic::on_unimplemented(
-            message = "fields! cannot resolve GraphQL field `Item.id` (ID!) from model member `{Self}`",
-            label = "incompatible member for GraphQL field `Item.id`",
-            note = "Text fields require String, &str, or a type that dereferences to str. Format numeric IDs explicitly in a fields! expression."
-        )]
-        pub(crate) trait __GqliftMemberId<'a, Mode> {
-            fn project(&'a self) -> ::std::borrow::Cow<'a, str>;
-        }
-        #[diagnostic::do_not_recommend]
-        impl<'a, T: ?Sized, Mode> __GqliftMemberId<'a, Mode> for T
-        where
-            T: ::gqlift::wiring::output::__member::Project<
-                'a,
-                ::gqlift::wiring::output::Text,
-                Mode,
-                Value = ::std::borrow::Cow<'a, str>,
-            >,
-        {
-            fn project(&'a self) -> ::std::borrow::Cow<'a, str> {
-                <T as ::gqlift::wiring::output::__member::Project<
-                    'a,
-                    ::gqlift::wiring::output::Text,
-                    Mode,
-                >>::project(self)
-            }
-        }
-        #[doc(hidden)]
         macro_rules! __gqlift_fields {
             (@ field[$($schema:ident)::+] id $names:tt $mode:tt) => {
                 $($schema)::+ ::objects::__gqlift_parse_fields!(@ method[$($schema)::+]
-                item Id resolve_id[::std::borrow::Cow < 'a, str >] $names $mode [leaf
-                __GqliftMemberId]);
+                item Id resolve_id[::std::borrow::Cow < 'a, str >] $names $mode
+                [leaf[::gqlift::wiring::output::Text]
+                "fields! cannot resolve GraphQL field `Item.id` (ID!) from model member `{Self}`"
+                "incompatible member for GraphQL field `Item.id`"
+                "Text fields require String, &str, or a type that dereferences to str. Format numeric IDs explicitly in a fields! expression."]);
             };
             (@ field[$($schema:ident)::+] name $names:tt $mode:tt) => {
                 $($schema)::+ ::objects::__gqlift_parse_fields!(@ method[$($schema)::+]
