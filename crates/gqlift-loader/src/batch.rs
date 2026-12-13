@@ -90,7 +90,7 @@ impl<S: Source> Loader<S> {
     }
 
     pub(crate) fn unbind(&self, id: DriverId) {
-        let (driver, waiters) = {
+        let (driver, waiters, discarded) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.driver.as_ref().is_none_or(|driver| driver.id != id) {
                 return;
@@ -98,9 +98,11 @@ impl<S: Source> Loader<S> {
             let driver = state.driver.take();
             // Wake load futures with other wakers so they can return cancellation.
             // Their request binding prevents joining a later driver.
-            (driver, state.take_waiters())
+            let waiters = state.take_waiters();
+            let discarded = state.cancel_pending();
+            (driver, waiters, discarded)
         };
-        drop(driver);
+        drop((driver, discarded));
         for waker in waiters {
             waker.wake();
         }

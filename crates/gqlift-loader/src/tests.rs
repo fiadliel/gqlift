@@ -246,8 +246,8 @@ fn borrowed_string_keys_cannot_join_a_replacement_driver() {
                 .now_or_never()
                 .unwrap()
                 .unwrap(),
-            // The retired case fetches its old generation before polling the new load.
-            12 + usize::from(retire)
+            // The replacement fetches exactly once even with a retired reader.
+            12
         );
         assert_cancelled(old.now_or_never().unwrap());
         assert!(loader.state.lock().unwrap().retired.is_empty());
@@ -420,30 +420,29 @@ fn invalidating_an_unread_queued_key_preserves_retired_readers() {
     assert_eq!(*old.now_or_never().unwrap().unwrap(), 8);
 }
 
+struct RejectStale(AtomicBool);
+impl Source for RejectStale {
+    type Context = ();
+    type Key = u8;
+    type Value = u8;
+    type Error = &'static str;
+
+    async fn fetch(&self, (): &(), keys: &[u8]) -> SourceRows<u8, u8, Self::Error> {
+        if !self.0.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
+        if keys.contains(&1) {
+            return Err("invalidated record");
+        }
+        assert_eq!(keys, [2]);
+        Ok(vec![(2, Ok(2))])
+    }
+}
+
 #[test]
 fn abandoned_invalidated_key_cannot_fail_a_live_batch() {
-    struct RejectStale;
-    impl Source for RejectStale {
-        type Context = ();
-        type Key = u8;
-        type Value = u8;
-        type Error = &'static str;
-
-        fn fetch(
-            &self,
-            (): &(),
-            keys: &[u8],
-        ) -> impl Future<Output = SourceRows<u8, u8, Self::Error>> + Send {
-            if keys.contains(&1) {
-                return std::future::ready(Err("invalidated record"));
-            }
-            assert_eq!(keys, [2]);
-            std::future::ready(Ok(vec![(2, Ok(2))]))
-        }
-    }
-
     for invalidate_first in [true, false] {
-        let loader = Loader::new(RejectStale);
+        let loader = Loader::new(RejectStale(AtomicBool::new(true)));
         let mut cx = Context::from_waker(Waker::noop());
         let mut owner = pin!(drive(std::future::pending::<()>(), &loader, &()));
         assert!(owner.as_mut().poll(&mut cx).is_pending());
@@ -465,7 +464,50 @@ fn abandoned_invalidated_key_cannot_fail_a_live_batch() {
 }
 
 #[test]
-fn retired_inflight_reader_only_needs_a_retry_on_cancellation() {
+fn cancelled_driver_cannot_retry_an_invalidated_key_and_fail_a_live_batch() {
+    for in_flight in [false, true] {
+        for invalidate_first in [false, true] {
+            let loader = Loader::new(RejectStale(AtomicBool::new(false)));
+            let mut cx = Context::from_waker(Waker::noop());
+            let mut owner = Box::pin(drive(std::future::pending::<()>(), &loader, &()));
+            assert!(owner.as_mut().poll(&mut cx).is_pending());
+            let mut live = Box::pin(loader.load(2));
+            let mut stale = Box::pin(loader.load(1));
+            assert!(live.as_mut().poll(&mut cx).is_pending());
+            if in_flight {
+                assert!(stale.as_mut().poll(&mut cx).is_pending());
+            }
+            assert!(owner.as_mut().poll(&mut cx).is_pending());
+            if !in_flight {
+                assert!(stale.as_mut().poll(&mut cx).is_pending());
+            }
+            if invalidate_first {
+                assert!(loader.invalidate(&1));
+            }
+            drop(owner);
+            if !invalidate_first {
+                assert!(loader.invalidate(&1));
+            }
+
+            // Neither old consumer has observed cancellation when the retry runs.
+            loader.source.0.store(true, Ordering::Relaxed);
+            let result = drive(loader.load(2), &loader, &()).now_or_never().unwrap();
+            assert_eq!(*result.unwrap(), 2);
+            assert_eq!(*loader.load(2).now_or_never().unwrap().unwrap(), 2);
+            assert!(matches!(
+                stale.now_or_never(),
+                Some(Err(LoadError::Cancelled))
+            ));
+            assert!(matches!(
+                live.now_or_never(),
+                Some(Err(LoadError::Cancelled))
+            ));
+        }
+    }
+}
+
+#[test]
+fn retired_inflight_reader_only_receives_its_own_driver_result() {
     for cancel in [false, true] {
         let loader = Loader::new(ControlledBackend::default());
         let mut cx = Context::from_waker(Waker::noop());
@@ -485,7 +527,7 @@ fn retired_inflight_reader_only_needs_a_retry_on_cancellation() {
         assert!(!loader.has_pending());
         if cancel {
             drop(owner);
-            assert!(loader.has_pending());
+            assert!(!loader.has_pending());
             assert_cancelled(old.now_or_never().unwrap());
             assert!(!loader.has_pending());
         } else {
@@ -1886,20 +1928,25 @@ fn retired_outcomes_drop_after_unlocking_on_request_cancellation_or_completion()
             assert!(consumer.as_mut().poll(&mut cx).is_pending());
             assert!(loader.invalidate(&loader.source.key(1)));
 
-            if !cancel_request {
-                // The replacement publishes the retired generation, but the old
-                // consumer must return cancellation and release its last reader.
-                drop(owner);
-                owner = Box::pin(drive(std::future::pending::<()>(), &*loader, &()));
-            }
             loader.source.ready.store(true, Ordering::Relaxed);
             assert!(owner.as_mut().poll(&mut cx).is_pending());
             assert_unlocked_drops(&loader, 0);
 
+            // A second retired generation of the same key is still pending.
+            // Only its unpublished result should be discarded on teardown.
+            let mut pending = Box::pin(loader.load(loader.source.key(1)));
+            assert!(pending.as_mut().poll(&mut cx).is_pending());
+            assert!(loader.invalidate(&loader.source.key(1)));
+            drop(owner);
+            assert!(!loader.has_pending());
+            std::assert_matches!(pending.now_or_never(), Some(Err(LoadError::Cancelled)));
+            assert_unlocked_drops(&loader, 0);
             if cancel_request {
                 drop(consumer);
             } else {
-                std::assert_matches!(consumer.now_or_never(), Some(Err(LoadError::Cancelled)));
+                // Publication before teardown keeps the original outcome readable.
+                let result = consumer.now_or_never().unwrap();
+                assert_eq!(result.is_err(), fail);
             }
             assert_unlocked_drops(&loader, 1);
             assert!(loader.state.lock().unwrap().retired.is_empty());
@@ -2334,7 +2381,10 @@ fn pending_load_futures_cannot_join_a_replacement_driver() {
                     .store(replacement_ready, Ordering::Relaxed);
                 let mut replacement = Box::pin(drive(std::future::pending::<()>(), &loader, &8));
                 assert!(replacement.as_mut().poll(&mut cx).is_pending());
-                assert_eq!(loader.source.calls.load(Ordering::Relaxed), 2);
+                assert_eq!(
+                    loader.source.calls.load(Ordering::Relaxed),
+                    if retire { 1 } else { 2 }
+                );
                 if replacement_ends {
                     drop(replacement);
                 }
@@ -2650,7 +2700,7 @@ fn poisoned_mutex_recovers_through_loading_invalidation_cancellation_and_reset()
     assert!(owner.as_mut().poll(&mut cx).is_pending());
     assert!(loader.invalidate(&1));
     drop(owner);
-    assert!(loader.has_pending());
+    assert!(!loader.has_pending());
     assert_cancelled(consumer.now_or_never().unwrap());
     assert!(!loader.has_pending());
 

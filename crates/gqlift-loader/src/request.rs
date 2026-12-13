@@ -99,8 +99,8 @@ where
                 .get_mut(self.key)
                 .filter(|entry| entry.generation == binding.generation)
             else {
-                // Defensive: live bindings always retain a current or retired entry.
-                debug_assert!(false, "a live load binding must retain its cache entry");
+                // Driver teardown detaches all unpublished bindings.
+                debug_assert_ne!(active_driver, Some(binding.driver_id));
                 return Poll::Ready(Err(LoadError::Cancelled));
             };
             (entry, false)

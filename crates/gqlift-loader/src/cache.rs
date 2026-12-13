@@ -193,6 +193,54 @@ impl<K: Clone + Eq + Hash, V, E> State<K, V, E> {
         });
     }
 
+    // Called after the fetch guard has requeued unfinished keys and all
+    // waiters have been drained. No reader of an unpublished generation can
+    // consume a replacement driver's result. Keep only current keys for retry.
+    pub(crate) fn cancel_pending(&mut self) -> Vec<K> {
+        if self.pending.is_empty() {
+            return Vec::new();
+        }
+        let mut discarded = Vec::new();
+        let queued = self
+            .pending
+            .indexed
+            .iter()
+            .flat_map(|index| index.queued.keys());
+        for key in self.pending.keys.iter().chain(queued) {
+            // Published outcomes still belong to their original readers.
+            if let Some(versions) = self.retired.get_mut(key) {
+                versions.retain(|_, entry| entry.result.is_some());
+                if versions.is_empty() {
+                    let (key, _) = self.retired.remove_entry(key).expect("retired key");
+                    discarded.push(key);
+                }
+            }
+
+            // Detach old bindings even if invalidation happens after teardown.
+            // A late drop must not decrement the replacement's reader count.
+            if let Some(entry) = self.entries.get_mut(key)
+                && entry.readers != 0
+            {
+                self.last_generation += 1;
+                entry.generation =
+                    NonZeroUsize::new(self.last_generation).expect("nonzero loader generation");
+                entry.readers = 0;
+            }
+        }
+        // Invalidation and requeue both index the queue. Only the indexed
+        // form can contain keys that no longer have a current entry.
+        if let Some(index) = &mut self.pending.indexed {
+            for (key, slot) in index
+                .queued
+                .extract_if(|key, _| !self.entries.contains_key(key))
+            {
+                discarded.push(key);
+                discarded.extend(index.slots[slot].take());
+            }
+        }
+        discarded
+    }
+
     pub(crate) fn fail(&mut self, message: &'static str) -> Vec<Waker> {
         self.failure = Some(LoadError::Misuse(message));
         let mut waiters = self.take_waiters();

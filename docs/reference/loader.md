@@ -112,7 +112,10 @@ later driver serves the same key. An outcome published by its driver remains
 readable after that driver ends, even if the load future has not yet been polled
 to completion. A new load can read a cached outcome without an active driver.
 
-Dropping the driver drops its in-flight source futures. Cancellation does not
+Dropping the driver drops its in-flight source futures. A later driver in the
+same cache epoch retries queued or interrupted keys that still have a current
+entry. Invalidated keys with only cancelled readers are discarded even if those
+readers have yet to observe cancellation. Cancellation does not
 roll back external effects already performed by a backend. Concurrent drivers
 fail the loader epoch with `Misuse`. Register each loader instance once per
 driver. Duplicate bindings fail the epoch before fetching, including through
