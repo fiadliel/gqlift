@@ -301,6 +301,8 @@ pub enum Error {
     },
     /// A 304 response was declared on a non-GET endpoint.
     NotModifiedRequiresGet,
+    /// A manual 304 response has no corresponding 200 response.
+    NotModifiedRequiresOk,
     /// Conditional GET requires one JSON 200 response on GET and owns `If-None-Match`.
     ConditionalGetPolicy,
     /// Registration attempted to override a declared method.
@@ -423,7 +425,9 @@ impl Error {
             Self::EmptyResponses
             | Self::DuplicateResponseStatus { .. }
             | Self::BodylessResponseExamples { .. } => "endpoint_response",
-            Self::NotModifiedRequiresGet | Self::ConditionalGetPolicy => "endpoint_response_policy",
+            Self::NotModifiedRequiresGet
+            | Self::NotModifiedRequiresOk
+            | Self::ConditionalGetPolicy => "endpoint_response_policy",
             Self::MethodConflict { .. } => "endpoint_method_conflict",
             Self::MethodOperation { .. } => "endpoint_method",
             Self::GetBody | Self::BodyRootConflict => "endpoint_body",
@@ -467,6 +471,9 @@ impl fmt::Display for ErrorDetail<'_> {
             }
             Error::NotModifiedRequiresGet => {
                 f.write_str("304 responses require a declared GET endpoint (including HEAD)")
+            }
+            Error::NotModifiedRequiresOk => {
+                f.write_str("a manually declared 304 response requires a 200 response alternative")
             }
             Error::ConditionalGetPolicy => f.write_str(
                 "conditional GET requires one JSON 200 response on a declared GET endpoint and owns If-None-Match",
@@ -1053,16 +1060,22 @@ pub fn validate_responses(responses: &[Response]) -> Result<(), Error> {
 /// Validate the response contract against the chosen HTTP retrieval policy.
 ///
 /// # Errors
-/// Requires GET for 304, and a sole JSON 200 response without a separately
-/// declared If-None-Match parameter when conditional retrieval is enabled.
+/// A manual 304 requires GET and a 200 alternative. Automatic conditional
+/// retrieval requires a sole JSON 200 response without a separately
+/// declared `If-None-Match` parameter.
 pub fn validate_response_policy(
     responses: &[Response],
     request_headers: &Map<String, Value>,
     conditional_get: bool,
     is_get: bool,
 ) -> Result<(), Error> {
-    if !is_get && responses.iter().any(|response| response.status == 304) {
-        return Err(Error::NotModifiedRequiresGet);
+    if responses.iter().any(|response| response.status == 304) {
+        if !is_get {
+            return Err(Error::NotModifiedRequiresGet);
+        }
+        if !responses.iter().any(|response| response.status == 200) {
+            return Err(Error::NotModifiedRequiresOk);
+        }
     }
     if conditional_get
         && (!is_get

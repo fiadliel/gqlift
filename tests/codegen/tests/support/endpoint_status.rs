@@ -219,16 +219,44 @@ fn response_contracts_reject_ambiguous_and_invalid_declarations() {
             .with_responses(vec![Response::empty(status)])
             .unwrap();
         assert_eq!(endpoint.respond(output()).call().unwrap().body(), b"");
-        if status == 304 {
-            let invalid = Endpoint::<super::schema::operations::null::Op>::new("/empty", &[])
-                .unwrap()
-                .with_method(Method::Post)
-                .unwrap()
-                .with_responses(vec![Response::empty(status)])
-                .unwrap();
-            assert!(invalid.validate_http().is_err());
-        }
     }
+}
+
+#[test]
+fn manual_not_modified_requires_get_and_a_200_alternative() {
+    let endpoint = |method, responses| {
+        Endpoint::<super::schema::operations::null::Op>::new("/conditional", &[])
+            .unwrap()
+            .with_method(method)
+            .unwrap()
+            .with_responses(responses)
+            .unwrap()
+    };
+    for responses in response_cases::not_modified_without_ok() {
+        let invalid = endpoint(Method::Get, responses);
+        assert!(!invalid.has_automatic_response());
+        assert_matches!(
+            invalid.respond(output()).call(),
+            Err(Error::Contract {
+                source: ContractError::NotModifiedRequiresOk
+            })
+        );
+    }
+    let responses = vec![Response::json(200), Response::empty(304)];
+    assert_matches!(
+        endpoint(Method::Post, responses.clone()).validate_http(),
+        Err(Error::Contract {
+            source: ContractError::NotModifiedRequiresGet
+        })
+    );
+    let manual = endpoint(Method::Get, responses);
+    assert_matches!(
+        manual.respond(output()).call(),
+        Err(Error::ResponseSelection)
+    );
+    let response = manual.respond(output()).status(304).call().unwrap();
+    assert_eq!(response.status().as_u16(), 304);
+    assert!(response.body().is_empty());
 }
 
 #[test]

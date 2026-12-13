@@ -85,6 +85,7 @@ pub gqlift_http_contract::Error::MethodOperation
 pub gqlift_http_contract::Error::MethodOperation::kind: gqlift_http_contract::OperationKind
 pub gqlift_http_contract::Error::MethodOperation::method: gqlift_http_contract::Method
 pub gqlift_http_contract::Error::NotModifiedRequiresGet
+pub gqlift_http_contract::Error::NotModifiedRequiresOk
 pub gqlift_http_contract::Error::OnNullRequiresEmptyBody
 pub gqlift_http_contract::Error::OnNullRequiresEmptyBody::status: u16
 pub gqlift_http_contract::Error::PathPlaceholderMismatch

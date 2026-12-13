@@ -8,7 +8,14 @@ use super::Response;
 pub const INVALID_JSON_SUCCESS_STATUSES: &[u16] =
     &[0, 100, 199, 204, 205, 294, 300, 400, 500, 999, u16::MAX];
 pub const VALID_JSON_SUCCESS_STATUSES: &[u16] = &[200, 201, 202, 203, 206, 207, 208, 226, 299];
-pub const VALID_EMPTY_GET_STATUSES: &[u16] = &[204, 205, 304];
+pub const VALID_EMPTY_GET_STATUSES: &[u16] = &[204, 205];
+
+pub fn not_modified_without_ok() -> [Vec<Response>; 2] {
+    [
+        vec![Response::empty(304)],
+        vec![Response::json(202), Response::empty(304)],
+    ]
+}
 
 pub fn invalid_response_contracts() -> [(&'static str, Vec<Response>); 9] {
     use serde_json::json;

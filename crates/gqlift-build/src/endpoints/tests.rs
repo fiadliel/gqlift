@@ -297,6 +297,17 @@ fn response_contracts_and_conditional_get_fail_before_generation() {
         endpoint.responses = vec![Response::empty(status)];
         validate(&schema, &document, &[endpoint]).unwrap();
     }
+    for responses in response_cases::not_modified_without_ok() {
+        let mut endpoint = endpoint("/items", vec![]);
+        endpoint.method = Method::Get;
+        endpoint.responses = responses;
+        assert!(validate(&schema, &document, &[endpoint]).is_err());
+    }
+    let mut manual = endpoint("/items", vec![]);
+    manual.method = Method::Get;
+    manual.responses = vec![Response::json(200), Response::empty(304)];
+    validate(&schema, &document, &[manual]).unwrap();
+
     let mut endpoint = endpoint("/items", vec![]);
     endpoint.conditional_get = true;
     assert!(validate(&schema, &document, &[endpoint.clone()]).is_err());

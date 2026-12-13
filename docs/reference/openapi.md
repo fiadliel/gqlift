@@ -273,6 +273,11 @@ for the connection; every subscription event is a separate completed result.
 
 ## Conditional `GET` and `Vary`
 
+If you declare `304 Not Modified` manually, declare a `200 OK` alternative on
+the same GET endpoint. Your handler must select the status explicitly.
+With `.with_conditional_get()`, declare only the JSON `200` response. The
+endpoint adds `304` and evaluates `If-None-Match` automatically.
+
 Fixed `GET`/`HEAD` endpoints support conditional responses when configured on
 the endpoint:
 
