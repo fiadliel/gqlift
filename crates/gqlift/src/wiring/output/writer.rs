@@ -19,8 +19,8 @@ impl From<serde_json::Error> for WriteError {
     }
 }
 
-/// A response append counts only new bytes. Limit failures roll back the append
-/// before the caller chooses its transport-specific error representation.
+/// A response append counts only new bytes. Any encoding failure rolls back
+/// the append before the caller chooses its transport-specific error representation.
 pub(crate) struct ResponseWriter<'a> {
     buffer: Buffer<'a>,
     budget: Option<&'a crate::execution::ExecutionBudget>,
@@ -49,27 +49,26 @@ impl<'a> ResponseWriter<'a> {
 
     pub(crate) fn finish<T>(mut self, result: Result<T, Aborted>) -> Result<T, EncodingError> {
         // A failed write is sticky even if the encoder ignored its return value.
-        match (self.buffer.take_error(), result) {
-            (Some(WriteError::Json(error)), _) => Err(EncodingError::Json(error)),
-            (Some(WriteError::LimitExceeded), _) => {
-                self.buffer.bytes.truncate(self.buffer.start);
-                match self.budget {
-                    Some(budget) => Err(EncodingError::Limit(budget.response_limit_exceeded())),
-                    None => Err(EncodingError::Json(serde::ser::Error::custom(
-                        "encoder reported a byte limit on an unbounded buffer",
-                    ))),
-                }
-            }
-            (None, Err(Aborted)) => Err(EncodingError::Json(serde::ser::Error::custom(
-                "encoder aborted without recording a write error",
-            ))),
+        let error = match (self.buffer.take_error(), result) {
             (None, Ok(value)) => {
                 if let Some(budget) = self.budget {
                     budget.record_response_bytes(self.buffer.written());
                 }
-                Ok(value)
+                return Ok(value);
             }
-        }
+            (Some(WriteError::Json(error)), _) => EncodingError::Json(error),
+            (Some(WriteError::LimitExceeded), _) => match self.budget {
+                Some(budget) => EncodingError::Limit(budget.response_limit_exceeded()),
+                None => EncodingError::Json(serde::ser::Error::custom(
+                    "encoder reported a byte limit on an unbounded buffer",
+                )),
+            },
+            (None, Err(Aborted)) => EncodingError::Json(serde::ser::Error::custom(
+                "encoder aborted without recording a write error",
+            )),
+        };
+        self.buffer.bytes.truncate(self.buffer.start);
+        Err(error)
     }
 }
 

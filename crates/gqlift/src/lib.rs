@@ -246,7 +246,7 @@ impl<'a, D: execution::Completed<'a>> Response<'_, D> {
     /// Returns the execution status and its immutable response policy.
     ///
     /// # Errors
-    /// Returns an error if serialization fails. The buffer may contain partial output.
+    /// If serialization fails, returns an error and leaves the buffer contents unchanged.
     pub fn encode_into(
         &self,
         output: &mut Vec<u8>,
@@ -264,7 +264,7 @@ impl<'a, D: execution::Completed<'a>> Response<'_, D> {
     /// Rejected requests retain request-error status and omit `data` on overflow.
     ///
     /// # Errors
-    /// Returns an error if serialization fails. The buffer may contain partial output.
+    /// If serialization fails, returns an error and leaves the buffer contents unchanged.
     pub fn encode_into_budgeted(
         &self,
         budget: Option<&execution::ExecutionBudget>,

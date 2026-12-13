@@ -239,7 +239,8 @@ overflow it rolls back that append, preserving any existing buffer prefix.
 GraphQL returns an `execution_limit` error with `resource = "response_bytes"`.
 An execution result includes `data: null`, while a rejected request keeps its
 request-error status and omits `data`. The replacement diagnostic can exceed
-the cap. A serialization error can leave partial output. See
+the cap. On serialization failure, the response writer restores the buffer
+to its original length and returns the error without charging the budget. See
 [execution budgets and timeouts](../reference/http.md#execution-budgets-and-timeouts)
 for transport-specific limits.
 

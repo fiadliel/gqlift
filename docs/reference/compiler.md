@@ -594,7 +594,8 @@ A response from `execute` or `execute_event` borrows the attached budget. Call `
 applies the same byte limit and records the result on that budget. On overflow
 it discards the partial response, preserves any earlier bytes in the buffer
 and writes an execution-limit error. That error can exceed the configured
-limit. A rejected request keeps its request-error status.
+limit. A rejected request keeps its request-error status. If serialization
+fails, the encoder returns `Err` and leaves the buffer contents unchanged.
 
 For a working example, see [Reuse execution buffers](../how-to/reuse-execution-buffers.md).
 

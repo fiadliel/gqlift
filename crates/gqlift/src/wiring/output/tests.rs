@@ -470,9 +470,15 @@ fn response_writer_keeps_serialization_errors_distinct_from_limit_failures() {
         writer.finish::<()>(Err(aborted)),
         Err(EncodingError::Json(_))
     ));
-    assert_eq!(output, b"prefix{");
+    assert_eq!(output, b"prefix");
     assert!(!budget.stats().stopped);
     assert_eq!(budget.stats().response_bytes, 0);
+
+    let mut retry = ResponseWriter::new(&mut output, Some(&budget));
+    let result = retry.buffer().push(b'1');
+    assert!(retry.finish(result).is_ok());
+    assert_eq!(output, b"prefix1");
+    assert_eq!(budget.stats().response_bytes, 1);
 }
 
 #[test]
@@ -481,12 +487,14 @@ fn response_writer_does_not_infer_overflow_from_an_unexplained_abort() {
 
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(8).build());
     for limit in [None, Some(&budget)] {
-        let mut output = Vec::new();
-        let writer = ResponseWriter::new(&mut output, limit);
+        let mut output = b"prefix".to_vec();
+        let mut writer = ResponseWriter::new(&mut output, limit);
+        writer.buffer().push(b'{').unwrap();
         assert!(matches!(
             writer.finish::<()>(Err(Aborted)),
             Err(EncodingError::Json(_))
         ));
+        assert_eq!(output, b"prefix");
     }
     assert!(!budget.stats().stopped);
 
@@ -517,9 +525,11 @@ fn response_writer_rejects_success_after_an_ignored_write_failure() {
     assert_eq!(budget.stats().response_bytes, 0);
 
     let mut writer = ResponseWriter::new(&mut output, None);
+    writer.buffer().push(b'[').unwrap();
     let error = serde_json::Error::io(std::io::Error::other("original"));
     writer.buffer().fail(error);
     assert!(
         matches!(writer.finish(Ok(())), Err(EncodingError::Json(error)) if error.to_string() == "original")
     );
+    assert_eq!(output, b"prefix");
 }

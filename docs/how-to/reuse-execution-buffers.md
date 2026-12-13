@@ -82,6 +82,10 @@ model column capacity with this pattern. Execution resets storage for each
 request. Call `storage.reset()` after encoding if you want to release retained
 models sooner while preserving capacity.
 
+Both APIs append to the buffer. If serialization fails, they discard the
+failed append and preserve any bytes already in the buffer. You can retry
+without truncating it yourself.
+
 Both APIs return execution status and cache policy separately from the bytes.
 Resolver failures remain in the GraphQL response; a successful Rust `Result`
 doesn't imply that every field succeeded. See the

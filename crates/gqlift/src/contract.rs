@@ -269,7 +269,7 @@ pub trait Execute<A>: OperationType {
     ///
     /// # Errors
     /// Returns owned input, request, field, projection, or encoding diagnostics.
-    /// Serialization failures may leave partial output.
+    /// Serialization failures leave the output buffer contents unchanged.
     fn run_into<'a>(
         api: &'a A,
         context: crate::BorrowedResolverContext<'a, Self::Request, Self::Loaders>,
@@ -318,7 +318,8 @@ pub trait ResponseFields {
     /// Append an unconditional root value by response key.
     ///
     /// Returns `None` for unknown or conditional fields, without writing bytes.
-    /// Serialization failure may leave partial output in the caller's buffer.
+    /// This low-level method may write bytes before failing. The response
+    /// encoder rolls back the entire append on failure.
     fn encode_field(&self, key: &str, output: &mut Buffer<'_>) -> Option<Result<(), Aborted>>;
 
     /// Classify an unconditional projected root field directly from its completed column.
@@ -439,8 +440,8 @@ impl<D: ResponseFields> crate::Response<'_, D> {
     /// Any execution error rejects the complete output and retains its diagnostics.
     ///
     /// # Errors
-    /// Returns request, field, projection, or serialization failures. Response-size
-    /// overflow discards partial bytes. Serialization failures may leave partial output.
+    /// Request, field, projection, serialization, and response-size errors
+    /// leave the output buffer contents unchanged.
     /// The budget attached during execution takes precedence over an encoding budget.
     pub fn encode_endpoint_into<'a>(
         self,
@@ -539,9 +540,8 @@ impl<D: ResponseFields> crate::Response<'_, D> {
     /// Append the complete successful data object without a GraphQL envelope.
     ///
     /// # Errors
-    /// Rejects execution errors without writing bytes. Serialization errors may
-    /// leave partial output, which the transport must discard. Budget overflow
-    /// rolls back this append and returns [`ProjectionError::ResponseLimit`].
+    /// Execution and serialization errors leave the buffer contents unchanged.
+    /// Budget overflow rolls back this append and returns [`ProjectionError::ResponseLimit`].
     pub fn encode_success_into<'a>(&self, output: &mut Vec<u8>) -> Result<(), ProjectionError>
     where
         D: crate::execution::Completed<'a>,
@@ -558,7 +558,7 @@ impl<D: ResponseFields> crate::Response<'_, D> {
     ///
     /// # Errors
     /// Rejects mismatched operations and failed execution before writing bytes.
-    /// Serialization errors may leave partial output. Budget overflow rolls back
+    /// Serialization errors leave the buffer contents unchanged. Budget overflow rolls back
     /// this append and returns [`ProjectionError::ResponseLimit`].
     pub fn encode_projected_into(
         &self,
