@@ -6,16 +6,16 @@ pub use gqlift_axum::EndpointPolicyError
 pub use gqlift_axum::EndpointProblem
 #[non_exhaustive] pub enum gqlift_axum::EndpointConfigurationError
 pub gqlift_axum::EndpointConfigurationError::Method
-pub gqlift_axum::EndpointConfigurationError::Method::declared: gqlift_http_contract::Method
-pub gqlift_axum::EndpointConfigurationError::Method::route: core::option::Option<gqlift_http_contract::Method>
+pub gqlift_axum::EndpointConfigurationError::Method::declared: gqlift_http_contract::method::Method
+pub gqlift_axum::EndpointConfigurationError::Method::route: core::option::Option<gqlift_http_contract::method::Method>
 pub gqlift_axum::EndpointConfigurationError::Operation
 pub gqlift_axum::EndpointConfigurationError::Operation::kind: gqlift::operation::Kind
-pub gqlift_axum::EndpointConfigurationError::Operation::method: core::option::Option<gqlift_http_contract::Method>
+pub gqlift_axum::EndpointConfigurationError::Operation::method: core::option::Option<gqlift_http_contract::method::Method>
 pub gqlift_axum::EndpointConfigurationError::Response
 pub gqlift_axum::EndpointConfigurationError::Response::source: gqlift_openapi::Error
 pub gqlift_axum::EndpointConfigurationError::ResponseHandler
 pub gqlift_axum::EndpointConfigurationError::UnsupportedStreamFormat
-pub gqlift_axum::EndpointConfigurationError::UnsupportedStreamFormat::format: core::option::Option<gqlift_http_contract::StreamFormat>
+pub gqlift_axum::EndpointConfigurationError::UnsupportedStreamFormat::format: core::option::Option<gqlift_http_contract::response::StreamFormat>
 impl core::error::Error for gqlift_axum::EndpointConfigurationError where Self: core::fmt::Debug + core::fmt::Display
 pub fn gqlift_axum::EndpointConfigurationError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for gqlift_axum::EndpointConfigurationError
@@ -279,6 +279,6 @@ pub trait gqlift_axum::EndpointErrorPolicyExt
 pub fn gqlift_axum::EndpointErrorPolicyExt::error(&self, gqlift_axum::EndpointErrorKind) -> gqlift_axum::EndpointError
 impl gqlift_axum::EndpointErrorPolicyExt for gqlift_openapi::problem::EndpointErrorPolicy
 pub fn gqlift_openapi::problem::EndpointErrorPolicy::error(&self, gqlift_axum::EndpointErrorKind) -> gqlift_axum::EndpointError
-pub fn gqlift_axum::endpoint_route<H, T, S>(gqlift_http_contract::Method, H) -> axum::routing::method_routing::MethodRouter<S> where H: axum::handler::Handler<T, S>, T: 'static, S: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn gqlift_axum::endpoint_route<H, T, S>(gqlift_http_contract::method::Method, H) -> axum::routing::method_routing::MethodRouter<S> where H: axum::handler::Handler<T, S>, T: 'static, S: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn gqlift_axum::router<A, R>(A, gqlift_server::Resolver<R>) -> axum::routing::Router where A: core::marker::Send + core::marker::Sync + 'static, R: gqlift::schema::Executable<A, Request = (), Loaders = ()>
 pub fn gqlift_axum::router_with_context<A, R>(A, gqlift_server::Resolver<R>, impl core::ops::function::Fn(&A, &http::request::Parts) -> gqlift::context::ResolverContext<<R as gqlift::schema::Executable>::Request, <R as gqlift::schema::Executable>::Loaders> + core::marker::Send + core::marker::Sync + 'static) -> axum::routing::Router where A: core::marker::Send + core::marker::Sync + 'static, R: gqlift::schema::Executable<A>, <R as gqlift::schema::Executable>::Request: core::marker::Send, <R as gqlift::schema::Executable>::Loaders: core::marker::Send

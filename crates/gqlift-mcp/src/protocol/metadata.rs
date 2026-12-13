@@ -1,0 +1,171 @@
+use std::borrow::Cow;
+
+use gqlift::input::parse_json;
+use serde_json::Value;
+
+use super::{
+    HEADER_MISMATCH_ERROR, RequestMetadata, SUPPORTED_PROTOCOL_VERSIONS,
+    unsupported_version_error_body,
+};
+use crate::jsonrpc::{INVALID_PARAMS, JsonRpcOutcome, Params, protocol_error};
+
+// Inline RFC 4648 base64 decoder for SEP-2243 `=?base64?...?=` sentinels to
+// avoid pulling an extra dependency into `gqlift-mcp`. Unclosed sentinels are
+// rejected strictly as invalid header encodings.
+pub(super) fn decode_header_value(raw: &str) -> Result<Cow<'_, str>, ()> {
+    let Some(rest) = raw.strip_prefix("=?base64?") else {
+        return Ok(Cow::Borrowed(raw));
+    };
+    let Some(encoded) = rest.strip_suffix("?=") else {
+        return Err(());
+    };
+    let bytes = decode_base64(encoded.as_bytes())?;
+    String::from_utf8(bytes).map(Cow::Owned).map_err(|_| ())
+}
+
+fn decode_base64(input: &[u8]) -> Result<Vec<u8>, ()> {
+    let (chunks, remainder) = input.as_chunks::<4>();
+    if !remainder.is_empty() {
+        return Err(());
+    }
+    let mut out = Vec::with_capacity(chunks.len() * 3);
+    for (chunk_idx, chunk) in chunks.iter().enumerate() {
+        let is_last = chunk_idx + 1 == chunks.len();
+        let a = b64_val(chunk[0])?;
+        let b = b64_val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] == b'=' {
+            if !is_last || chunk[3] != b'=' {
+                return Err(());
+            }
+        } else {
+            let c = b64_val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] == b'=' {
+                if !is_last {
+                    return Err(());
+                }
+            } else {
+                let d = b64_val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn b64_val(byte: u8) -> Result<u8, ()> {
+    match byte {
+        b'A'..=b'Z' => Ok(byte - b'A'),
+        b'a'..=b'z' => Ok(byte - b'a' + 26),
+        b'0'..=b'9' => Ok(byte - b'0' + 52),
+        b'+' => Ok(62),
+        b'/' => Ok(63),
+        _ => Err(()),
+    }
+}
+
+pub(super) fn validate_routing_headers(
+    id: &Value,
+    method: &str,
+    metadata: &RequestMetadata<'_>,
+) -> Result<(), JsonRpcOutcome> {
+    if metadata.require_routing_headers && metadata.protocol_version.is_none() {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Missing required MCP-Protocol-Version header",
+        ));
+    }
+    match metadata.method {
+        Some(header_method) if header_method != method => Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Mcp-Method header does not match JSON-RPC method",
+        )),
+        None if metadata.require_routing_headers => Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Missing required Mcp-Method header",
+        )),
+        _ => Ok(()),
+    }
+}
+
+pub(super) fn validate_request_metadata<'a>(
+    id: &Value,
+    method: &str,
+    params: Option<Params<'a>>,
+    metadata: &RequestMetadata<'_>,
+) -> Result<Params<'a>, JsonRpcOutcome> {
+    validate_routing_headers(id, method, metadata)?;
+
+    if method != "tools/call" && metadata.name.is_some() {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "Mcp-Name header is only valid for named calls",
+        ));
+    }
+
+    // Require `_meta` with `protocolVersion` and `clientCapabilities` on every
+    // MCP `2026-07-28` request (including `server/discover`).
+    let Some(params) = params else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: expected a JSON object with _meta",
+        ));
+    };
+    let Some(meta) = &params.meta else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: missing required _meta object",
+        ));
+    };
+    let Some(meta_version) = meta.version.and_then(|raw| borrowed_string(raw.get()).ok()) else {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: _meta must include string io.modelcontextprotocol/protocolVersion",
+        ));
+    };
+    if !meta.capabilities.is_some_and(|v| v.get().starts_with('{')) {
+        return Err(protocol_error(
+            id,
+            INVALID_PARAMS,
+            "Invalid params: _meta must include object io.modelcontextprotocol/clientCapabilities",
+        ));
+    }
+    if let Some(header_version) = metadata.protocol_version
+        && header_version != meta_version
+    {
+        return Err(protocol_error(
+            id,
+            HEADER_MISMATCH_ERROR,
+            "MCP-Protocol-Version header does not match _meta protocolVersion",
+        ));
+    }
+    if !SUPPORTED_PROTOCOL_VERSIONS.contains(&meta_version.as_ref()) {
+        return Err(JsonRpcOutcome::ProtocolError(
+            unsupported_version_error_body(id, &meta_version),
+        ));
+    }
+    Ok(params)
+}
+
+fn borrowed_string(raw: &str) -> serde_json::Result<Cow<'_, str>> {
+    #[derive(serde::Deserialize)]
+    struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
+
+    serde_json::from_str::<Name>(raw).map(|name| name.0)
+}
+
+pub(super) fn tool_name(raw: &str) -> serde_json::Result<Cow<'_, str>> {
+    if raw.starts_with('"') {
+        return borrowed_string(raw);
+    }
+    // Preserve the marker-safe type diagnostic for non-string names.
+    serde_json::from_value::<String>(parse_json(raw.as_bytes())?).map(Cow::Owned)
+}
