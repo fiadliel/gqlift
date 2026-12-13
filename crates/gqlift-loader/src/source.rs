@@ -162,10 +162,11 @@ pub async fn __serve_fields<C: Sync, L: Serve<C> + Send>(
     fields.serve(context, progress).await;
 }
 
-/// An owned [`Loader`](crate::Loader) mapped from `Request` to its [`Source::Context`].
+/// A loader that accepts the driver's `Request` and supplies [`Source::Context`] to its source.
 ///
-/// Use this alias in named sets and construct the field with [`Serve::map_context`].
-/// For references and multi-loader sets, [`MapContext`] names the general adapter.
+/// If the source needs part of the request, use [`Serve::map_context`] to
+/// borrow it. If the source uses `()`, use [`crate::Loader::without_context`].
+/// To adapt a borrowed loader or a whole loader set, use [`MapContext`].
 pub type MappedLoader<S, Request> = MapContext<crate::Loader<S>, Request, <S as Source>::Context>;
 
 /// A loader or loader set served with a borrowed part of the driver's context.

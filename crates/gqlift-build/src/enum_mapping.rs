@@ -2,11 +2,21 @@
 
 use snafu::Snafu;
 
-/// Map a generated GraphQL enum to a Rust enum with unit variants.
+/// Generate conversions between a GraphQL enum and a Rust enum with unit variants.
 ///
-/// Pass this to the compiler builder's `enum_mapping` method. By default each
-/// domain variant has the generated Rust name, e.g. `IN_PROGRESS` maps to
-/// `InProgress`. Override individual names with [`Self::variant`].
+/// Register the pair with `Compiler::builder().enum_mapping(...)` in the crate
+/// that generates the schema. By default, `IN_PROGRESS` maps to `InProgress`.
+/// Use [`Self::variant`] when the Rust variant has a different name.
+///
+/// Each variant must have exactly one counterpart. The build script checks
+/// GraphQL names and duplicate targets. Rust checks both matches for missing
+/// or extra variants. If your enum has payloads or covers only some values,
+/// write the conversion in your resolver.
+///
+/// Generated arguments and results keep their GraphQL enum type. Convert an
+/// argument with `let status: crate::domain::Status = cx.args.status.into();`.
+/// For output, `fields!(status)` converts the model member by reference, even
+/// inside options and lists. Your domain enum doesn't need `Copy` or `Clone`.
 #[derive(Clone, Debug)]
 pub struct EnumMapping {
     pub(crate) path: String,

@@ -72,10 +72,12 @@ pub enum CallError {
 
 const DEFAULT_CACHE_TTL_MS: u64 = 3_600_000;
 
-/// Transport-agnostic registry of compiled `gqlift` operations exposed as MCP tools.
+/// Register compiled operations and dispatch MCP tool calls.
 ///
-/// Build once at startup and share via `Arc<McpServer<A, C, L>>` across Axum
-/// handlers or other transports (such as `stdio` or an `rmcp` adapter).
+/// Build one server at startup and share it across handlers. To store it in
+/// application state, use `Arc<McpServer<Api, Request, Loaders>>`. The three
+/// types are your resolver implementation, its request data and its loader set.
+/// Supply fresh request data and loaders for each call.
 pub struct McpServer<A, C, L> {
     name: String,
     version: String,
@@ -104,8 +106,11 @@ impl<A, C, L> McpServer<A, C, L> {
         self
     }
 
-    /// Configure the `ttlMs` caching hint advertised in `server/discover` and
-    /// `tools/list` (defaults to 1 hour).
+    /// Set how long clients can cache `server/discover` and `tools/list` responses.
+    ///
+    /// Both responses advertise public caching for one hour by default. Use
+    /// `.with_cache_ttl(Duration::ZERO)` while editing tool definitions. The
+    /// server reports the duration in milliseconds as `ttlMs`.
     #[must_use]
     pub fn with_cache_ttl(mut self, ttl: Duration) -> Self {
         self.cache_ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);

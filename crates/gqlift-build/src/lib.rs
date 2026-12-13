@@ -1,9 +1,8 @@
-//! Build-time GraphQL validation and Rust wiring generation for `gqlift`.
+//! Generate Rust resolver traits and typed operations from a GraphQL schema.
 //!
-//! Run [`Compiler`] from a Cargo `build.rs` script to validate SDL and optional
-//! registered operations (queries, mutations, and subscriptions) with Apollo
-//! Compiler, then emit typed resolver traits, argument views, reusable model
-//! storage, and operation entry points formatted with `prettyplease`.
+//! Add `gqlift-build` as a build dependency and `gqlift` as an application
+//! dependency. In `build.rs`, use [`Compiler`] to validate your schema and
+//! operations. Omit `.operations(...)` if you only need schema bindings.
 //!
 //! ```no_run
 //! fn main() {
@@ -15,22 +14,19 @@
 //! }
 //! ```
 //!
-//! # Capabilities
+//! Include the generated file with `mod schema { gqlift::include_schema!(); }`.
+//! Implement `schema::Schema` and the generated object traits on your API type.
+//! Each registered operation has its own module under `schema::operations`.
 //!
-//! - **Schema & operation contracts**: Generates `Schema`, per-object traits
-//!   under `objects`, an automatic `Resolvers` bound, and one module per
-//!   registered operation under `operations`.
-//! - **Runtime dispatch**: Follows the runtime's `interpreter` Cargo feature
-//!   through build metadata. Override with `runtime_dispatch(true/false)` when
-//!   generating outside Cargo or deliberately choosing a different capability.
-//! - **Fixed HTTP endpoints**: Declare build-time REST/OpenAPI routes via
-//!   [`endpoints::Endpoint`], generating validated `gqlift-openapi` constructors.
-//! - **Custom scalars, guards, lookahead, and telemetry**: Register custom
-//!   scalar codecs, field authorization hooks, lookahead coordinates, and
-//!   resolver instrumentation coordinates on [`Compiler`].
-//! - **Incremental publication**: Writes generated output files
-//!   atomically and preserves timestamps when generated source is unchanged.
-
+//! # Configure generation
+//!
+//! - Use [`EnumMapping`] to convert between GraphQL and domain enums.
+//! - Declare REST routes with [`endpoints::Endpoint`]. Each route enables the
+//!   contract for its operation and generates a `gqlift-openapi` constructor.
+//! - For MCP tools, enable `.operation_contracts(true)` or select operations
+//!   by name with `.contract_operations(...)`.
+//! - For runtime queries, enable the `interpreter` feature on `gqlift`. The
+//!   compiler reads this feature from Cargo's build metadata.
 #![expect(
     clippy::needless_doctest_main,
     reason = "The crate-level example is a complete build.rs file that readers can copy."

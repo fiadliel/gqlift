@@ -131,10 +131,20 @@ impl<O: OperationType> Tool<O> {
         self
     }
 
-    /// Bind the whole arguments object to one variable. Empty arguments supply `{}`.
+    /// Expose the fields of one input object as top-level tool arguments.
+    ///
+    /// By default, each GraphQL variable is a tool argument. For an operation
+    /// with `$input: UpdatePersonInput!`, call `.input_root("input")?` to accept
+    /// `{"id":"1","name":"Ada"}` in `params.arguments`. The schema in `tools/list`,
+    /// error messages and `inputPath` use the same field names.
+    ///
+    /// Empty arguments supply `{}`. Field defaults apply, but the variable is
+    /// always present. Keep the default binding if clients need to omit the
+    /// whole variable or pass `null`. To change the output, use [`Self::project`].
     ///
     /// # Errors
-    /// The named variable must be the operation's only variable and have an input object type.
+    /// Returns [`Error::InvalidInputRoot`] unless `name` matches the operation's
+    /// only variable and that variable has an input object type. Omit the `$`.
     pub fn input_root(mut self, name: &str) -> Result<Self, Error> {
         let root = match O::CONTRACT.variables {
             [variable] if variable.name == name => ObjectInput::new(variable),
@@ -156,8 +166,11 @@ impl<O: OperationType> Tool<O> {
         Ok(self)
     }
 
-    /// Report a null projected result as a not-found tool error with this public message.
-    /// Registration requires a nullable root projection. By default null is a success.
+    /// Return a `not_found` tool error when a successful projection yields null.
+    ///
+    /// By default, a null result succeeds. Use `.project("person")?.on_null("Person not found.")`
+    /// to return `isError: true` with that public message. Registration fails if
+    /// you omit [`Self::project`] or select a non-nullable field.
     #[must_use]
     pub fn on_null(mut self, message: impl Into<String>) -> Self {
         self.on_null = Some(message.into());

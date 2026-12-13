@@ -44,7 +44,11 @@ pub enum Binding<'a> {
         /// External HTTP parameter or body property name.
         name: &'a str,
     },
-    /// The entire JSON request object. No other variable may use the body.
+    /// Bind the entire JSON object to one input object variable.
+    ///
+    /// For `$input: UpdatePersonInput!`, send `{"name":"Ada"}`. If clients
+    /// send `{"input":{"name":"Ada"}}`, use [`Self::Body`] instead. All other
+    /// variables must come from the path or query string.
     BodyRoot {
         /// GraphQL input object variable name, without `$`.
         variable: &'a str,

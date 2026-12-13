@@ -42,8 +42,12 @@ pub struct Endpoint {
     /// an explicit runtime selection after execution.
     #[builder(default = vec![Response::json(200)])]
     pub responses: Vec<Response>,
-    /// Empty HTTP response for an error-free null projection, such as `Response::empty(404)`.
-    /// Requires a nullable root projection and a status distinct from the other responses.
+    /// Response for a successful projection whose value is null.
+    ///
+    /// By default, the endpoint returns JSON `null`. To return an empty 404,
+    /// set `.on_null(Response::empty(404))`. The projection must be nullable
+    /// and the status must differ from the other responses. Resolver errors
+    /// still follow the endpoint's error policy.
     pub on_null: Option<Response>,
     /// `OpenAPI` Header Objects consumed by application handlers or HTTP policies.
     #[builder(default)]
@@ -103,8 +107,14 @@ impl Binding {
         Self::named(name, Source::Body)
     }
 
-    /// Bind the whole JSON request object to an input object variable.
-    /// All other variables must come from the path or query string.
+    /// Bind the entire JSON request body to one input object variable.
+    ///
+    /// Pass the variable name without `$`. For `$input: UpdatePersonInput!`,
+    /// `Binding::body_root("input")` accepts `{"name":"Ada"}`. Use
+    /// [`Self::body`] if clients send `{"input":{"name":"Ada"}}`.
+    ///
+    /// Bind all other variables to the path or query string. The compiler
+    /// rejects a second body binding and scalar, enum or list roots.
     #[must_use]
     pub fn body_root(variable: impl Into<String>) -> Self {
         Self::named(variable, Source::BodyRoot)

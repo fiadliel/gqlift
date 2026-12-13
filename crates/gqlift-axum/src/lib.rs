@@ -90,18 +90,21 @@ where
     router_with_context(api, resolver, |_, _| ResolverContext::empty())
 }
 
-/// Serve GET, HEAD, and POST at `/graphql` with a fresh context per request.
+/// Serve GET, HEAD and POST at `/graphql` with a fresh context for each request.
 ///
-/// The router shares the API, resolver, and factory. After extracting a
-/// [`GraphqlRequest`], it calls `context(&api, request.parts())` once before
-/// the execution timeout starts. Read headers or middleware extensions from
-/// the parts and return an owned context. Route layers apply as for [`router`].
+/// The router shares the API, resolver and context factory. After extracting
+/// a [`GraphqlRequest`], it calls `context(&api, request.parts())` once,
+/// before the execution timeout starts. Read headers or middleware extensions
+/// from the request parts and return an owned [`ResolverContext`]. If you only
+/// need the API, pass `|api, _| api.context()`.
 ///
-/// When building the resolver inline, use `Resolver::<schema::Definition>::builder()`
-/// to identify the generated schema.
+/// If you build the resolver inline, pass
+/// `gqlift_server::Resolver::<schema::Definition>::builder().build()?`
+/// as the second argument. The type parameter selects the generated schema.
 ///
-/// For fallible setup, authentication extractors, or asynchronous work, use
-/// [`GraphqlRequest::execute`] in a custom handler.
+/// Route layers apply as for [`router`]. If setup can fail or needs async
+/// work or authentication extractors, use [`GraphqlRequest::execute`] in
+/// a custom handler.
 pub fn router_with_context<A, R>(
     api: A,
     resolver: Resolver<R>,

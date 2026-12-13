@@ -47,8 +47,21 @@ impl<S: Source + Default> Default for Loader<S> {
 }
 
 impl<S: Source<Context = ()>> Loader<S> {
-    /// Create a loader that ignores the surrounding request.
-    /// Use [`crate::MappedLoader<S, Request>`] in a named loader set.
+    /// Use a source with [`Source::Context`] set to `()` in a request-driven loader set.
+    ///
+    /// The loader passes `&()` to [`Source::fetch`] for every batch. Declare the
+    /// field as [`MappedLoader<S, Request>`](crate::MappedLoader) so Rust can infer
+    /// the request type. If the driver also uses `()`, use [`Self::new`] directly.
+    ///
+    /// ```
+    /// use gqlift_loader::{Loader, MappedLoader, Source};
+    ///
+    /// struct Request { tenant: u64 }
+    ///
+    /// fn countries<S: Source<Context = ()>>(source: S) -> MappedLoader<S, Request> {
+    ///     Loader::without_context(source)
+    /// }
+    /// ```
     pub fn without_context<Request: Sync>(source: S) -> crate::MappedLoader<S, Request> {
         crate::MapContext::new(Self::new(source), |_| &())
     }

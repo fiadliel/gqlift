@@ -1,10 +1,16 @@
-//! Transport-agnostic Model Context Protocol (MCP) tool registry and stateless
-//! JSON-RPC 2.0 dispatcher for compiled `gqlift` operations.
+//! Expose compiled GraphQL queries and mutations as Model Context Protocol (MCP) tools.
 //!
-//! Exposes precompiled `gqlift` queries and mutations as typed MCP tools,
-//! reusing the same `CONTRACT` descriptors, `OperationSchema` JSON Schemas,
-//! strict `decode_endpoint` variable validation, resolvers, loaders, guards,
-//! and execution budgets as GraphQL and `OpenAPI` endpoints.
+//! This server supports only stateless MCP [`2026-07-28`](PROTOCOL_VERSION). Clients discover the
+//! server with `server/discover`. Older clients that send `initialize` receive
+//! [`UNSUPPORTED_PROTOCOL_VERSION_ERROR`].
+//!
+//! In `build.rs`, enable `.operation_contracts(true)` on the `gqlift-build`
+//! compiler or select operations with `.contract_operations(...)`. Register
+//! each generated operation with [`McpServer::register`] at startup.
+//!
+//! - Use [`Tool::input_root`] to expose the fields of a single input object as tool arguments.
+//! - Use [`Tool::project`] to return a single result field in `structuredContent`.
+//! - Use [`McpServer::handle_jsonrpc`] to dispatch JSON-RPC messages without HTTP routing headers.
 
 mod arguments;
 mod jsonrpc;

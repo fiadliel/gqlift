@@ -1,21 +1,20 @@
-//! Fixed-operation HTTP endpoint execution and registration-time `OpenAPI` 3.1/3.2 descriptions.
+//! Serve compiled GraphQL operations as REST endpoints and describe them with `OpenAPI` 3.1 or 3.2.
 //!
-//! Exposes precompiled `gqlift` operations as typed REST endpoints sharing the
-//! same GraphQL resolvers, request context, loaders, and execution budgets.
-//! HTTP routing and error mapping stay application-owned; this crate neither
-//! mounts a router nor runs schema generation during request execution.
+//! Declare routes in `build.rs` with `gqlift_build::endpoints::Endpoint`.
+//! Each declaration enables the operation contract and generates a constructor
+//! in the operation's `endpoints` module. Add `gqlift-openapi` to your application
+//! dependencies so those constructors compile.
 //!
-//! # Core types
+//! To configure routes at startup, enable operation contracts in `gqlift-build`
+//! and call [`Endpoint::new`] with a path and [`Binding`] values.
 //!
-//! - [`Endpoint`] and [`Binding`]: Validated route template, HTTP [`Method`],
-//!   path/query/JSON-body variable bindings, optional root-field [`Projection`],
-//!   declared [`Response`] outcomes, and conditional GET (`ETag` / `304`) policy.
-//! - [`Document`], [`EndpointMetadata`], and [`OperationSchema`]: Compose
-//!   self-contained `OpenAPI` 3.1/3.2 documents and JSON Schemas at startup or export
-//!   time from the same [`Endpoint`] values used for execution.
-//! - [`Variables`], [`Decoded`], [`EndpointOutput`], and [`ResponseOutput`]:
-//!   Strict HTTP-to-variable binding, execution, and status/header selection.
-//! - [`method_allows`]: Shared HTTP method-to-GraphQL operation kind policy.
+//! - Use [`Binding::BodyRoot`] to accept a JSON object without a wrapper property.
+//! - Use [`Projection`] to return one root field from the operation.
+//! - Pass the same [`Endpoint`] to [`Document::route`] and [`Endpoint::run`] so the documented and accepted inputs agree.
+//! - Use [`OperationSchema`] for standalone JSON Schemas.
+//!
+//! Your HTTP adapter handles routing and maps errors to responses. For Axum,
+//! enable the `openapi` feature on `gqlift-axum` and use its `EndpointRouter`.
 
 mod binding;
 mod conditional;

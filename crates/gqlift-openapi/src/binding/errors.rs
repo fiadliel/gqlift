@@ -160,7 +160,11 @@ pub fn argument_message(error: &InputError, variables: &[gqlift::contract::Varia
 }
 
 impl super::ObjectInput {
-    /// Describe a flat tool input failure and omit the internal variable from its path.
+    /// Return the message and input path for a tool with flat arguments.
+    ///
+    /// If the path starts with this variable's name, remove it so the path
+    /// matches the fields the client sent. Otherwise, keep the original message
+    /// and path.
     #[must_use]
     pub fn argument_diagnostic(self, error: &InputError) -> (String, &[PathSegment]) {
         let path = error.path();

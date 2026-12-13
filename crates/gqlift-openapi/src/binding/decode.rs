@@ -67,19 +67,22 @@ impl<'a> Slot<'a> {
 }
 
 impl<O: OperationType> Endpoint<O> {
-    /// Borrow decoded request inputs without constructing an intermediate JSON object.
+    /// Bind HTTP inputs to operation variables without copying the request body.
     ///
-    /// Path/query strings must already be URL-decoded by the HTTP framework. Keep
-    /// repeated query keys as separate pairs. Both borrowed string pairs and
-    /// extractor-owned pairs are accepted through [`ParameterPairs`].
-    /// Call `decode` on the result to obtain operation-typed inputs.
-    /// An absent body supplies no properties, allowing GraphQL defaults to apply.
-    /// The body can be a borrowed [`gqlift_server::JsonVariables`] or an
-    /// application-owned [`serde_json::Value`].
+    /// URL-decode the path and query values first. Keep repeated query keys
+    /// as separate pairs. [`ParameterPairs`] accepts borrowed strings and pairs
+    /// owned by an extractor. For the body, pass [`gqlift_server::JsonVariables`]
+    /// or [`serde_json::Value`].
+    ///
+    /// Call [`Variables::decode`] to check types and apply GraphQL defaults.
+    /// With [`crate::Binding::BodyRoot`], an absent body leaves the variable
+    /// missing. An empty object supplies the variable and lets field defaults
+    /// apply. Decoding reports unknown root fields before missing required fields.
     ///
     /// # Errors
-    /// Rejects non-object bodies, unexpected names, duplicate scalar parameters,
-    /// and absent path parameters. Type errors are returned by `decode_endpoint`.
+    /// Rejects non-object bodies, unexpected parameters, duplicate scalar
+    /// parameters and missing path parameters. For a whole-body binding,
+    /// [`Variables::decode`] checks the input object's field names.
     pub fn bind<'a>(
         &'a self,
         path: impl Into<ParameterPairs<'a>>,
@@ -277,7 +280,10 @@ impl<O: OperationType> EndpointInput for Provider<'_, O> {
     }
 }
 
-/// A single input-object variable bound to an entire transport object.
+/// Bind one GraphQL input object variable to the entire object supplied by a client.
+///
+/// Use this type when writing a transport adapter. For REST endpoints, use
+/// [`crate::Binding::BodyRoot`] to configure the same behavior on [`Endpoint`].
 #[derive(Clone, Copy)]
 pub struct ObjectInput {
     pub(super) variable: &'static Variable,
@@ -285,7 +291,9 @@ pub struct ObjectInput {
 }
 
 impl ObjectInput {
-    /// Returns `None` for scalar, enum and list variables.
+    /// Create a binding for a nullable or non-null input object variable.
+    ///
+    /// Returns `None` for scalars, enums and lists, including lists of objects.
     #[must_use]
     pub fn new(variable: &'static Variable) -> Option<Self> {
         let Type::Object(object) = non_null(variable.ty) else {
@@ -309,10 +317,14 @@ impl ObjectInput {
         self.object.name
     }
 
-    /// Read a shape-validated object, borrowing its values and declared field names.
+    /// Read the supplied fields and borrow their names from the GraphQL schema.
+    ///
+    /// Call [`VariableValues::validate`] first to check that the client supplied
+    /// an object. The operation decoder checks field types and required fields.
     ///
     /// # Errors
-    /// Reports unexpected fields before coercion checks for missing required fields.
+    /// Returns an error for an unknown field or a failed lookup. If the object
+    /// has several unknown fields, reports the first in lexicographic order.
     pub fn read(self, body: &dyn VariableValues) -> Result<Input<Value<'_>>, InputError> {
         let mut fields = Vec::new();
         let mut unknown: Option<String> = None;

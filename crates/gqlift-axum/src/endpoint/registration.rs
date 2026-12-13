@@ -106,17 +106,23 @@ where
 
 #[bon::bon]
 impl<S: Clone + Send + Sync + 'static> EndpointRouter<S> {
-    /// Start one registry with one bound execution/error policy.
-    /// Configure document-level servers, security schemes, and components on the
-    /// document before passing it here. Start with no registered operations so
-    /// every documented endpoint is paired with a handler. The document path
-    /// must be static and absolute.
+    /// Build an Axum router and its `OpenAPI` document from the same routes.
     ///
-    /// Use `.default_error_codes(&[])` to document only applicable transport
-    /// errors by default, or pass registered resolver codes to include their
-    /// statuses too. Omitting this setting includes all configured problems.
-    /// A route's `.error_codes(...)` replaces the list. This only affects
-    /// documentation, including the problem schemas for streaming events.
+    /// Configure servers, security schemes and components on the document
+    /// before passing it here. Leave the operations empty. Register each
+    /// operation with [`Self::route`] or [`Self::route_with`] to pair it with
+    /// a handler. The document defaults to `/openapi.json`. To change it,
+    /// set `openapi_path` to a static, absolute path.
+    ///
+    /// By default, every route documents all configured resolver problems.
+    /// Use `.default_error_codes(&["missing_record"])` to include only the
+    /// status for that registered code alongside the transport defaults.
+    /// Use `.default_error_codes(&[])` to omit all resolver codes.
+    ///
+    /// A route's `.error_codes(...)` replaces the default list. Include any
+    /// shared codes that still apply to that route. These lists affect the
+    /// documented responses and streaming problem schemas. Runtime error
+    /// handling always uses the full policy.
     ///
     /// Use `default_responses` to document middleware or gateway responses on
     /// every route. For example, you can add `401`, `429`, or `default` responses

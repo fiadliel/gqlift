@@ -3763,29 +3763,28 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 schema::objects::item::fields!(in schema; $($fields)*);
             };
         }
-        /// Implement argument-free fields from scalar members or explicit values.
+        /// Implement fields without arguments inside the generated object trait implementation.
         ///
-        /// Invoke inside the object trait impl: `fields!(id, name);`. Use snake-case
-        /// GraphQL field names; rename members with `display_name = name`.
-        /// Borrow text and custom scalars, and copy numbers, booleans, and generated
-        /// enums. Register a domain enum with `Compiler::builder().enum_mapping(...)`
-        /// to convert it by reference without cloning. Nulls are preserved through
-        /// nested lists. Nullable fields accept both optional and non-optional
-        /// members, including at list boundaries. Each list allocates a new vector.
+        /// Use snake case for GraphQL field names. In `fields!(id, display_name = name);`,
+        /// `id` reads the model's `id` member and `display_name` reads `name`.
         ///
-        /// Object, union, and interface fields require `field = |parent| expression`.
-        /// This form also supports scalar and enum fields. The parent binding is a
-        /// reference to the model. Return the exact field value, including `Option`
-        /// and `Vec` wrappers, without `Ok(...)` or a future; the macro adds those.
-        /// Expressions do not automatically borrow, clone, copy, or convert values.
-        /// Borrow text explicitly as `Cow::Borrowed(...)`, clone shared handles,
-        /// copy small values, or call a compatible handle's `project` method.
-        /// Object values must match the schema's model bindings; they are not
-        /// limited to references. Use handwritten resolvers for arguments,
-        /// asynchronous work, fallible operations, or access to resolver context.
+        /// Member entries borrow text and custom scalars, copy numbers, booleans and
+        /// generated enums, and convert mapped domain enums by reference. For GraphQL
+        /// `Int`, you can use `i32`, `i8`, `i16`, `u8` or `u16`. For a numeric model ID,
+        /// use an expression such as `id = |p| p.id.to_string().into()`.
         ///
-        /// Available within the crate including this schema. The short form uses
-        /// the configured `fields_path` or looks up `schema` in scope. To override it:
+        /// Nullable fields accept `T` or `Option<T>`, including inside nested lists.
+        /// Each list allocates a new vector. Optional members preserve nulls.
+        ///
+        /// For objects, unions and interfaces, use `field = |parent| expression`.
+        /// You can also use this form for scalars and enums. The closure borrows the
+        /// model. Return the exact field value, including any `Option` or `Vec` wrappers.
+        /// For example, use `Cow::Borrowed(&p.name)` for borrowed text or `p.team.clone()`
+        /// for a shared handle. The macro adds `Ok` and the future. Use a handwritten
+        /// resolver for arguments, async work, fallible operations or context access.
+        ///
+        /// Use the macro in the crate that includes the schema. It uses the configured
+        /// `fields_path` or looks up `schema` in scope. To choose another module, write
         /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
         #[doc(inline)]
         pub(crate) use __gqlift_fields as fields;
