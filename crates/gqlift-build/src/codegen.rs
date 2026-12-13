@@ -157,7 +157,12 @@ fn resolver_bounds(fields: &[Field]) -> TokenStream {
     quote!(Schema #( + super::super::objects::#traits )*)
 }
 
-fn execution<'a>(schema: &Schema, index: usize, fields: &'a [Field]) -> columns::Execution<'a> {
+fn execution<'a>(
+    schema: &Schema,
+    index: usize,
+    fields: &'a [Field],
+    shared: &leaf::Helpers,
+) -> columns::Execution<'a> {
     let field = &fields[index];
     let invocation = invocation::Builder::new(schema, field);
     let call = invocation.call(&quote!(()));
@@ -178,6 +183,9 @@ fn execution<'a>(schema: &Schema, index: usize, fields: &'a [Field]) -> columns:
             &field.owner,
             &quote!(#parents),
         );
+        if let Some(call) = shared.nested_call(field, &values) {
+            return columns::Execution::nested_column(field, call);
+        }
         let model = model_type(schema, &field.owner, &quote!(A));
         invocation.rows(&model, &values)
     } else if matches!(field.output(), Output::SingleObject(_)) {
@@ -223,7 +231,7 @@ fn execution<'a>(schema: &Schema, index: usize, fields: &'a [Field]) -> columns:
     let children = selection
         .children()
         .iter()
-        .map(|&child| execution(schema, child, fields))
+        .map(|&child| execution(schema, child, fields, shared))
         .collect::<Vec<_>>();
     let children = columns::Execution::join(&children);
     let publish = object.publish(&shape, &quote!(#resolve.await), &quote!(&mut *#store));
@@ -857,7 +865,7 @@ pub(super) fn generate(
         object_contracts,
     } = objects::Emitter::new(&analysis, &prepared_operations, &guards)
         .generate(&mut directive_generator)?;
-    let mut shared_leaf_helpers = leaf::Helpers::default();
+    let mut shared_leaf_helpers = leaf::Helpers::new(schema, &prepared_operations);
     let mut shared_response_helpers = response::Helpers::default();
     let EmittedOperations {
         modules: operation_modules,

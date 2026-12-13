@@ -319,7 +319,7 @@ impl Emitter<'_, '_> {
                 let runs = self
                     .roots()
                     .iter()
-                    .map(|&index| execution(schema, index, fields))
+                    .map(|&index| execution(schema, index, fields, shared_leaf_helpers))
                     .collect::<Vec<_>>();
                 let (run, helpers) = if self.serial() {
                     (columns::Execution::join(&runs), TokenStream::new())
@@ -362,7 +362,14 @@ impl Emitter<'_, '_> {
         let assembly = (!self.serial() && fields.len() > 32)
             .then(|| response::assembly(schema, fields, &run.columns));
         let work = if self.serial() {
-            mutations::execution(schema, self.roots(), fields, &columns, tasks.as_ref())
+            mutations::execution(
+                schema,
+                self.roots(),
+                fields,
+                &columns,
+                tasks.as_ref(),
+                shared_leaf_helpers,
+            )
         } else if assembly.is_some() {
             let callback = if conditional {
                 quote!(move |columns| __gqlift_assemble(columns, on_error, selection))

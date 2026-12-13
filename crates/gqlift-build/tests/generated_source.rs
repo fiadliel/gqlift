@@ -104,3 +104,16 @@ fn shared_helpers_across_operations() {
     assert_eq!(generated.matches("fn __gqlift_response_").count(), 2);
     insta::assert_snapshot!(generated);
 }
+
+#[test]
+fn nested_scalar_helpers_share_only_repeated_single_parent_fields() {
+    let generated = gqlift_build::generate(
+        "type Query { item: Item items: [Item!]! } type Item { id: ID! name(n: Int!): String }",
+        "query Read { item { id name(n: 1) } items { id name(n: 2) } }
+         query Other($show: Boolean!) { item { label: name(n: 3) @include(if: $show) } }",
+    )
+    .unwrap();
+    assert_eq!(generated.matches("fn __gqlift_scalar_name").count(), 1);
+    assert_eq!(generated.matches("::__gqlift_scalar_name::<").count(), 2);
+    assert!(!generated.contains("fn __gqlift_scalar_id"));
+}

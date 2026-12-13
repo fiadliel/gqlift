@@ -12,6 +12,7 @@ pub(super) fn execution(
     fields: &[Field],
     columns: &[Ident],
     tasks: Option<&super::flat::Tasks<'_>>,
+    shared: &super::leaf::Helpers,
 ) -> TokenStream {
     if roots.is_empty() {
         return quote!(async move {
@@ -42,7 +43,7 @@ pub(super) fn execution(
         .map(|&root| {
             let run = match tasks {
                 Some(tasks) => tasks.execution(&[root]),
-                None => super::execution(schema, root, fields),
+                None => super::execution(schema, root, fields, shared),
             };
             let selected_indices = run
                 .columns

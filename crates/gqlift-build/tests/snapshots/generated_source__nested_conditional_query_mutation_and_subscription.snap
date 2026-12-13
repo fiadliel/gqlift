@@ -1025,6 +1025,27 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
         #[doc(inline)]
         pub(crate) use __gqlift_fields as fields;
+        pub(in super::super) fn __gqlift_scalar_id<'a, A: super::Item>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parents: ::std::option::Option<&'a A::ModelItem>,
+        ) -> impl ::std::future::Future<
+            Output = ::gqlift::wiring::output::ScalarCell<'a>,
+        > + ::std::marker::Send + 'a {
+            use super::super::{objects, enums, scalars};
+            ::gqlift::wiring::output::map(
+                ::gqlift::wiring::output::OptionFuture::from(
+                    (parents)
+                        .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
+                            A,
+                        >(api, context, budget, parent)),
+                ),
+                ::gqlift::wiring::output::scalar_cell_rows::<
+                    ::gqlift::wiring::output::Scalar<::gqlift::wiring::output::Text>,
+                >,
+            )
+        }
     }
     ///Resolvers for the GraphQL object `Mutation`.
     #[diagnostic::on_unimplemented(
@@ -2342,19 +2363,9 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
                                     let (column_2, (column_3, column_4)) = ::gqlift::wiring::output::join(
                                             async move {
                                                 if selection.active(2usize) {
-                                                    let column_2 = ::gqlift::wiring::output::map(
-                                                            ::gqlift::wiring::output::OptionFuture::from(
-                                                                (parents_1)
-                                                                    .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                                        A,
-                                                                    >(api, context, budget, parent)),
-                                                            ),
-                                                            ::gqlift::wiring::output::scalar_cell_rows::<
-                                                                ::gqlift::wiring::output::Scalar<
-                                                                    ::gqlift::wiring::output::Text,
-                                                                >,
-                                                            >,
-                                                        )
+                                                    let column_2 = super::super::objects::item::__gqlift_scalar_id::<
+                                                        A,
+                                                    >(api, context, budget, parents_1)
                                                         .await;
                                                     ::std::option::Option::Some(column_2)
                                                 } else {
@@ -2382,19 +2393,9 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
                                                             .as_ref();
                                                         let column_4 = async move {
                                                             if selection.active(4usize) {
-                                                                let column_4 = ::gqlift::wiring::output::map(
-                                                                        ::gqlift::wiring::output::OptionFuture::from(
-                                                                            (parents_3)
-                                                                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                                                    A,
-                                                                                >(api, context, budget, parent)),
-                                                                        ),
-                                                                        ::gqlift::wiring::output::scalar_cell_rows::<
-                                                                            ::gqlift::wiring::output::Scalar<
-                                                                                ::gqlift::wiring::output::Text,
-                                                                            >,
-                                                                        >,
-                                                                    )
+                                                                let column_4 = super::super::objects::item::__gqlift_scalar_id::<
+                                                                    A,
+                                                                >(api, context, budget, parents_3)
                                                                     .await;
                                                                 ::std::option::Option::Some(column_4)
                                                             } else {
@@ -2814,19 +2815,9 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
                         );
                         let parents_1: ::std::option::Option<&'a A::ModelItem> = (*models_1)
                             .as_ref();
-                        let column_2 = ::gqlift::wiring::output::map(
-                                ::gqlift::wiring::output::OptionFuture::from(
-                                    (parents_1)
-                                        .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                            A,
-                                        >(api, context, budget, parent)),
-                                ),
-                                ::gqlift::wiring::output::scalar_cell_rows::<
-                                    ::gqlift::wiring::output::Scalar<
-                                        ::gqlift::wiring::output::Text,
-                                    >,
-                                >,
-                            )
+                        let column_2 = super::super::objects::item::__gqlift_scalar_id::<
+                            A,
+                        >(api, context, budget, parents_1)
                             .await;
                         (column_1, column_2)
                     },
@@ -3250,19 +3241,9 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                                     let parents_0: ::std::option::Option<&'a A::ModelItem> = (*models_0)
                                         .as_ref();
                                     let (column_1, (column_2, column_3)) = ::gqlift::wiring::output::join(
-                                            ::gqlift::wiring::output::map(
-                                                ::gqlift::wiring::output::OptionFuture::from(
-                                                    (parents_0)
-                                                        .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                            A,
-                                                        >(api, context, budget, parent)),
-                                                ),
-                                                ::gqlift::wiring::output::scalar_cell_rows::<
-                                                    ::gqlift::wiring::output::Scalar<
-                                                        ::gqlift::wiring::output::Text,
-                                                    >,
-                                                >,
-                                            ),
+                                            super::super::objects::item::__gqlift_scalar_id::<
+                                                A,
+                                            >(api, context, budget, parents_0),
                                             async move {
                                                 let column_2 = ::gqlift::wiring::output::publish_single::<
                                                     ::gqlift::wiring::output::Nullable<
@@ -3280,19 +3261,9 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                                                 );
                                                 let parents_2: ::std::option::Option<&'a A::ModelItem> = (*models_2)
                                                     .as_ref();
-                                                let column_3 = ::gqlift::wiring::output::map(
-                                                        ::gqlift::wiring::output::OptionFuture::from(
-                                                            (parents_2)
-                                                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                                    A,
-                                                                >(api, context, budget, parent)),
-                                                        ),
-                                                        ::gqlift::wiring::output::scalar_cell_rows::<
-                                                            ::gqlift::wiring::output::Scalar<
-                                                                ::gqlift::wiring::output::Text,
-                                                            >,
-                                                        >,
-                                                    )
+                                                let column_3 = super::super::objects::item::__gqlift_scalar_id::<
+                                                    A,
+                                                >(api, context, budget, parents_2)
                                                     .await;
                                                 (column_2, column_3)
                                             },
@@ -3429,19 +3400,9 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                                     );
                                     let parents_4: ::std::option::Option<&'a A::ModelItem> = (*models_4)
                                         .as_ref();
-                                    let column_5 = ::gqlift::wiring::output::map(
-                                            ::gqlift::wiring::output::OptionFuture::from(
-                                                (parents_4)
-                                                    .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                        A,
-                                                    >(api, context, budget, parent)),
-                                            ),
-                                            ::gqlift::wiring::output::scalar_cell_rows::<
-                                                ::gqlift::wiring::output::Scalar<
-                                                    ::gqlift::wiring::output::Text,
-                                                >,
-                                            >,
-                                        )
+                                    let column_5 = super::super::objects::item::__gqlift_scalar_id::<
+                                        A,
+                                    >(api, context, budget, parents_4)
                                         .await;
                                     (column_4, column_5)
                                 },
@@ -3794,18 +3755,13 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                         &'a ::std::sync::Arc<A::ModelItem>,
                     > = (*models_0).as_ref();
                     let (column_1, (column_2, column_3)) = ::gqlift::wiring::output::join(
-                            ::gqlift::wiring::output::map(
-                                ::gqlift::wiring::output::OptionFuture::from(
-                                    (parents_0.map(::std::sync::Arc::as_ref))
-                                        .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                            A,
-                                        >(api, context, budget, parent)),
-                                ),
-                                ::gqlift::wiring::output::scalar_cell_rows::<
-                                    ::gqlift::wiring::output::Scalar<
-                                        ::gqlift::wiring::output::Text,
-                                    >,
-                                >,
+                            super::super::objects::item::__gqlift_scalar_id::<
+                                A,
+                            >(
+                                api,
+                                context,
+                                budget,
+                                parents_0.map(::std::sync::Arc::as_ref),
                             ),
                             async move {
                                 let column_2 = ::gqlift::wiring::output::publish_single::<
@@ -3824,19 +3780,9 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                                 );
                                 let parents_2: ::std::option::Option<&'a A::ModelItem> = (*models_2)
                                     .as_ref();
-                                let column_3 = ::gqlift::wiring::output::map(
-                                        ::gqlift::wiring::output::OptionFuture::from(
-                                            (parents_2)
-                                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
-                                                    A,
-                                                >(api, context, budget, parent)),
-                                        ),
-                                        ::gqlift::wiring::output::scalar_cell_rows::<
-                                            ::gqlift::wiring::output::Scalar<
-                                                ::gqlift::wiring::output::Text,
-                                            >,
-                                        >,
-                                    )
+                                let column_3 = super::super::objects::item::__gqlift_scalar_id::<
+                                    A,
+                                >(api, context, budget, parents_2)
                                     .await;
                                 (column_2, column_3)
                             },
