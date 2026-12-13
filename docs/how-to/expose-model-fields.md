@@ -53,7 +53,7 @@ Run commands from your application directory. For model setup, follow
    }
    struct Team { name: String }
    #[derive(Clone, Copy)]
-   struct Badge { rank: i32 }
+   struct Badge { rank: u16 }
    struct Api { person: Arc<Person> }
 
    impl schema::Schema for Api {
@@ -138,6 +138,9 @@ Run commands from your application directory. For model setup, follow
 
    The `status` entry converts a borrowed `AccountStatus` to the generated
    `schema::enums::Status`. The domain enum needs neither `Copy` nor `Clone`.
+
+   The `rank` entry widens `u16` to GraphQL `Int` automatically. The same
+   lossless conversion works for `u8`, `i8`, and `i16`, including in lists.
 
    Return expression values directly, without `Ok(...)` or a future. Here,
    `.into()` converts the computed name into the required `Cow<'a, str>`.

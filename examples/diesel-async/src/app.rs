@@ -5,7 +5,7 @@
     reason = "Scalar adapters use the same resolver syntax as database-backed fields."
 )]
 
-use std::{borrow::Cow, sync::Arc};
+use std::sync::Arc;
 
 use gqlift::{ResolverContext, ResolverError, operation::Registered};
 use gqlift_loader::{Loaded, Loader};
@@ -193,19 +193,7 @@ impl schema::objects::PageInfo for Api {
     schema::objects::page_info::fields!(has_next_page, has_previous_page, start_cursor, end_cursor);
 }
 impl schema::objects::Person for Api {
-    schema::objects::person::fields!(name);
-    async fn resolve_email<'a>(
-        &'a self,
-        cx: schema::objects::person::Email<'a, Self>,
-    ) -> gqlift::Result<Option<Cow<'a, str>>> {
-        Ok(Some(Cow::Borrowed(&cx.parent.email)))
-    }
-    async fn resolve_id<'a>(
-        &'a self,
-        cx: schema::objects::person::Id<'a, Self>,
-    ) -> gqlift::Result<Cow<'a, str>> {
-        Ok(cx.parent.id.to_string().into())
-    }
+    schema::objects::person::fields!(id = |person| person.id.to_string().into(), name, email);
     async fn resolve_team<'a>(
         &'a self,
         cx: schema::objects::person::Team<'a, Self>,
@@ -217,13 +205,7 @@ impl schema::objects::Person for Api {
     }
 }
 impl schema::objects::Team for Api {
-    schema::objects::team::fields!(name);
-    async fn resolve_id<'a>(
-        &'a self,
-        cx: schema::objects::team::Id<'a, Self>,
-    ) -> gqlift::Result<Cow<'a, str>> {
-        Ok(cx.parent.id.to_string().into())
-    }
+    schema::objects::team::fields!(id = |team| team.id.to_string().into(), name);
 }
 
 pub(crate) async fn execute(

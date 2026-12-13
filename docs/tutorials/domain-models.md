@@ -134,8 +134,8 @@ pub struct Api {
 Bind `ModelPerson` to your `Person` struct and `ModelTeam` to `Team`. These
 associated types tell Gqlift which Rust values back the GraphQL objects.
 
-In `resolve_people`, `cx.args.ids` contains the requested IDs. Use `as_ref()`
-to pass each ID to the store as `&str`:
+In `resolve_people`, iterate over the requested IDs and pass each one directly
+to the store. Rust coerces the borrowed ID to `&str`.
 
 <!-- snippet: zero-bindings -->
 ```rust
@@ -151,7 +151,7 @@ impl schema::objects::Query for Api {
         &self,
         cx: schema::objects::query::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
-        cx.args.ids.iter().map(|id| self.store.person(id.as_ref())).collect()
+        cx.args.ids.iter().map(|id| self.store.person(id)).collect()
     }
 }
 ```

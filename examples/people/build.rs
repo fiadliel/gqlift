@@ -1,15 +1,17 @@
 //! Generate the schema's resolver contracts and registered operation API.
 
 fn main() {
+    let server = std::env::var_os("CARGO_FEATURE_SERVER").is_some();
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .endpoints(if std::env::var_os("CARGO_FEATURE_SERVER").is_some() {
-            endpoints()
+        .contract_operations(if server {
+            vec!["UpdatePerson".into()]
         } else {
             vec![]
         })
+        .endpoints(if server { endpoints() } else { vec![] })
         .build()
         .compile_or_exit();
 }

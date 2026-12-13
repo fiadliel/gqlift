@@ -38,6 +38,7 @@ build tenant identity from their authentication layer.
 | [src/directory.rs](src/directory.rs) | Browsing, filtering, and cursor pagination. |
 | [src/server.rs](src/server.rs) | Axum state, context, route options, and streaming. |
 | [src/server/endpoints.rs](src/server/endpoints.rs) | Fixed endpoints sharing the GraphQL backend. |
+| [tests/mcp.rs](tests/mcp.rs) | MCP discovery and tool calls, including flat arguments for `UpdatePerson`. |
 
 To learn the concepts one at a time, follow the
 [tutorials](../../docs/tutorials/README.md). To adapt one feature, choose a

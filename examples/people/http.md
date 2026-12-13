@@ -161,9 +161,15 @@ GraphQL preserves partial results and field errors with HTTP 294 for GraphQL
 response JSON, or HTTP 200 for legacy JSON. Fixed
 endpoints return successful projected JSON or RFC 9457 problems. The example's
 shared `EndpointErrorPolicy` maps missing/inaccessible records to 404, duplicate
-IDs to 409, and invalid page sizes or person inputs to 422. The same definitions
-produce OpenAPI error responses. Generic server errors hide private causes;
-`EndpointError::kind()` retains those diagnostics for application logging.
+IDs and transaction conflicts to 409, and invalid page sizes or person inputs
+to 422. Generic server errors hide private causes. `EndpointError::kind()`
+retains those diagnostics for application logging.
+
+The [router](src/server/endpoints.rs) uses `.default_error_codes(&["missing_record"])`
+for lookups and renames. Each `.error_codes(...)` list replaces that default
+in OpenAPI. For example, creation documents 409 for a duplicate ID and omits
+404. The transactional route documents both. All routes still use the full
+error policy at runtime.
 
 Endpoint constructors are generated only with the example's `server` feature,
 which enables its optional `gqlift-openapi` dependency. The CLI continues to use

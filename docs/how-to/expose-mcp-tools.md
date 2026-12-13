@@ -59,10 +59,10 @@ mcp.register(
         .project("directory")?,
 )?;
 mcp.register(
-    Tool::<schema::operations::rename_person::Op>::new()
-        .name("rename_person")
-        .project("renamePerson")?
-        .destructive(false)
+    Tool::<schema::operations::update_person::Op>::new()
+        .name("update_person")
+        .input_root("input")?
+        .project("updatePerson")?
         .idempotent(true),
 )?;
 
@@ -77,9 +77,10 @@ while editing tool definitions.
 
 - Use `.project("field")` to unwrap an unconditional root field into
   `structuredContent` without a top-level wrapper object.
-- For a mutation with only `$input: AddBookInput!`, use
-  `Tool::<add_book::Op>::new().input_root("input")?` to expose the input
-  fields directly as tool arguments, like REST's `body_root`.
+- `UpdatePerson` takes one variable, `$input: UpdatePersonInput!`.
+  `.input_root("input")?` exposes its fields directly in `tools/list` and
+  `tools/call`, like REST's `body_root`. Only `id` is required. Omitted
+  fields keep their current values and `"note": null` clears the note.
 - For a nullable lookup, use `.project("author")?.on_null("Author not found.")`
   to return a tool error when the resolver finds no match. By default a null
   result succeeds.
@@ -189,6 +190,13 @@ curl --silent --show-error http://127.0.0.1:3000/mcp \
       }
     }
   }'
+```
+
+To update a name, set the `Mcp-Name` header and `params.name` to
+`update_person`. Keep `_meta` and pass the fields directly in `params.arguments`.
+
+```json
+{ "id": "1", "name": "Ada Lovelace" }
 ```
 
 ## Related guides

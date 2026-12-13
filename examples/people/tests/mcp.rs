@@ -60,6 +60,16 @@ fn build_server() -> McpServer<Api, Request, Loader<Directory>> {
             .idempotent(true),
     )
     .unwrap();
+    mcp.register(
+        Tool::<schema::operations::update_person::Op>::new()
+            .name("update_person")
+            .input_root("input")
+            .unwrap()
+            .project("updatePerson")
+            .unwrap()
+            .idempotent(true),
+    )
+    .unwrap();
     mcp
 }
 
@@ -112,7 +122,12 @@ async fn compiled_people_operations_work_as_mcp_tools() {
     assert_eq!(list["result"]["resultType"], "complete");
     assert_eq!(list["result"]["cacheScope"], "public");
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 3);
+    assert_eq!(tools.len(), 4);
+    let update = tools.iter().find(|t| t["name"] == "update_person").unwrap();
+    assert_eq!(update["inputSchema"]["required"], json!(["id"]));
+    let properties = &update["inputSchema"]["properties"];
+    assert!(properties.get("note").is_some());
+    assert!(properties.get("input").is_none());
     let rename = tools.iter().find(|t| t["name"] == "rename_person").unwrap();
     assert_eq!(rename["annotations"]["readOnlyHint"], false);
     assert_eq!(rename["annotations"]["idempotentHint"], true);
@@ -161,4 +176,18 @@ async fn compiled_people_operations_work_as_mcp_tools() {
     let person: Value =
         serde_json::from_str(get_call["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(person["name"], "Ada Lovelace");
+
+    // 6. Flat arguments preserve omitted fields and distinguish explicit null.
+    let update = rpc(
+        &mcp,
+        &api,
+        &fresh_context,
+        json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{
+            "name":"update_person","arguments":{"id":"1","note":null}
+        }}),
+    )
+    .await;
+    let updated = &update["result"]["structuredContent"];
+    assert_eq!(updated["name"], "Ada Lovelace");
+    assert_eq!(updated.get("note"), Some(&Value::Null));
 }

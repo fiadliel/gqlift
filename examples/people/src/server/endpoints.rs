@@ -30,10 +30,12 @@ pub(super) fn routes(
         );
     let mut routes = EndpointRouter::builder()
         .document(document)
+        .default_error_codes(&["missing_record"])
         .options(options.clone())
         .build()?;
     routes
         .route_with(people_directory::endpoints::list()?, &handler)
+        .error_codes(&["directory_page_size"])
         .id("ListPeople")
         .metadata(EndpointMetadata {
             summary: Some("Browse the current tenant's directory".into()),
@@ -67,6 +69,11 @@ pub(super) fn routes(
         .call()?;
     routes
         .route_with(create_person::endpoints::create()?, &handler)
+        .error_codes(&[
+            "person_exists",
+            "person_id_required",
+            "person_name_required",
+        ])
         .metadata(EndpointMetadata {
             summary: Some("Create a person in the current tenant".into()),
             tags: vec!["People".into()],
@@ -82,6 +89,11 @@ pub(super) fn routes(
         .call()?;
     routes
         .route_with(patch_person::endpoints::patch()?, &handler)
+        .error_codes(&[
+            "missing_record",
+            "person_name_required",
+            "person_status_required",
+        ])
         .metadata(EndpointMetadata {
             summary: Some("Update a person's fields".into()),
             tags: vec!["People".into()],
@@ -93,6 +105,7 @@ pub(super) fn routes(
             rename_and_set_status::endpoints::transactional()?,
             super::transactions::rename_and_set_status,
         )
+        .error_codes(&["missing_record", "directory_changed"])
         .metadata(EndpointMetadata {
             summary: Some("Rename a person and set a status in one transaction".into()),
             tags: vec!["People".into()],
@@ -539,6 +552,19 @@ mod tests {
             "RenamePerson"
         );
         assert!(document["paths"].get("/graphql").is_none());
+        for (path, method, missing, conflict) in [
+            ("/people", "get", false, false),
+            ("/people", "post", false, true),
+            ("/people/{id}", "get", true, false),
+            ("/people/{id}", "patch", true, false),
+            ("/people/{id}/rename", "post", true, false),
+            ("/people/{id}/rename-and-set-status", "post", true, true),
+        ] {
+            let responses = &document["paths"][path][method]["responses"];
+            assert_eq!(responses.get("404").is_some(), missing, "{method} {path}");
+            assert_eq!(responses.get("409").is_some(), conflict, "{method} {path}");
+            assert!(responses.get("422").is_some(), "{method} {path}");
+        }
         let schema_ref =
             document["paths"]["/people"]["get"]["responses"]["200"]["content"]["application/json"]
                 ["schema"]["$ref"]
@@ -662,7 +688,27 @@ mod tests {
             })
             .build()
             .unwrap();
-        let router = application.router().unwrap();
+        // This policy only defines a batch rule. Register the list operation
+        // without the demo router's resolver-code filters.
+        let handler = EndpointHandler::new(
+            |app: &Application| app.api.as_ref(),
+            |app: &Application, parts: &Parts| Ok::<_, Infallible>(app.context(parts)),
+        );
+        let mut routes = EndpointRouter::builder()
+            .document(Document::new("Batch errors", "1"))
+            .options(application.options.clone())
+            .build()
+            .unwrap();
+        routes
+            .route_with(people_directory::endpoints::list().unwrap(), &handler)
+            .call()
+            .unwrap();
+        let router = routes
+            .into_router()
+            .unwrap()
+            .route("/graphql", axum::routing::post(crate::server::graphql))
+            .layer(Extension(application.options.clone()))
+            .with_state(application);
         let (status, headers, fixed) = response(&router, get("/people")).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(headers[header::CONTENT_TYPE], "application/problem+json");

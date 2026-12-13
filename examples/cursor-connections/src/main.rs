@@ -5,8 +5,6 @@
     reason = "The in-memory example keeps the resolver contract used by real backends."
 )]
 
-use std::borrow::Cow;
-
 use gqlift::{ResolverContext, ResolverError};
 use serde_json::Value;
 
@@ -146,14 +144,7 @@ impl schema::objects::PageInfo for Api {
 }
 
 impl schema::objects::Person for Api {
-    schema::objects::person::fields!(name);
-
-    async fn resolve_id<'a>(
-        &'a self,
-        cx: schema::objects::person::Id<'a, Self>,
-    ) -> gqlift::Result<Cow<'a, str>> {
-        Ok(Cow::Owned(cx.parent.id.to_string()))
-    }
+    schema::objects::person::fields!(id = |person| person.id.to_string().into(), name);
 }
 
 fn execute(api: &Api, variables: &Value) -> Result<Vec<u8>, gqlift::operation::Error> {
