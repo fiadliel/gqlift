@@ -4,7 +4,7 @@ Expose model members and computed values with the generated `fields!` macro.
 
 You need generated bindings and a root resolver that returns a model handle:
 
-- The first example uses `Arc<Person>`.
+- The first example uses `Arc<Person>` and maps a domain enum to GraphQL.
 - The second uses `Loaded<Person>` and needs `gqlift-loader`.
 
 Run commands from your application directory. For model setup, follow
@@ -17,9 +17,11 @@ Run commands from your application directory. For model setup, follow
    <!-- snippet: fields-schema -->
    ```graphql
    type Query { person: Person! }
+   enum Status { ACTIVE ARCHIVED }
    type Person {
      id: ID!
      displayName: String!
+     status: Status!
      uppercaseName: String!
      team: Team!
      badge: Badge!
@@ -30,7 +32,7 @@ Run commands from your application directory. For model setup, follow
 
 2. Bind the objects to your Rust models. Here, the root resolver supplies an
    `Arc<Person>`, each team is already shared, and `Badge` is a small copied
-   value. Put the bindings and models in your application module:
+   value. Put these bindings and models in your crate root:
 
    <!-- snippet: fields-models -->
    ```rust
@@ -40,9 +42,12 @@ Run commands from your application directory. For model setup, follow
        gqlift::include_schema!("fields-example.rs");
    }
 
+   enum AccountStatus { Active, Retired }
+
    struct Person {
        id: String,
        name: String,
+       status: AccountStatus,
        team: Arc<Team>,
        badge: Badge,
    }
@@ -58,13 +63,33 @@ Run commands from your application directory. For model setup, follow
        type ModelTeam = Arc<Team>;
        type ModelBadge = Badge;
    }
+   # fn main() {}
    ```
 
-   Configure your compiler to emit `fields-example.rs` with
-   `.output("fields-example.rs")`, or use the output filename already configured
-   by your application.
+   In `build.rs`, map GraphQL `Status` to `AccountStatus`. The compiler matches
+   `ACTIVE` to `Active` automatically. Give the exact GraphQL spelling for the
+   value whose Rust name differs.
 
-3. Implement the object traits. Use member shorthand for `id`, rename `name`,
+   ```rust,no_run
+   use gqlift_build::{Compiler, EnumMapping};
+
+   Compiler::builder()
+       .schema("schema.graphql")
+       .operations("operations.graphql")
+       .output("fields-example.rs")
+       .enum_mapping(
+           "Status",
+           EnumMapping::new("crate::AccountStatus").variant("ARCHIVED", "Retired"),
+       )
+       .build()
+       .compile_or_exit();
+   ```
+
+   If all variant names match, use `.enum_mapping("Status", "crate::AccountStatus")`.
+   Both enums must cover the same cases. See [Domain enum mappings](../reference/compiler.md#domain-enum-mappings)
+   for input conversions and compile-time checks.
+
+3. Implement the object traits. Use shorthand for `id` and `status`, rename `name`,
    compute the uppercase name, clone the existing team handle, and copy the badge:
 
    ```rust
@@ -72,6 +97,7 @@ Run commands from your application directory. For model setup, follow
    impl schema::objects::Person for Api {
        schema::objects::person::fields!(
            id,
+           status,
            display_name = name,
            uppercase_name = |person| person.name.to_uppercase().into(),
            team = |person| person.team.clone(),
@@ -95,7 +121,7 @@ Run commands from your application directory. For model setup, follow
    # fn main() {
    # let team = Arc::new(Team { name: "Research".into() });
    # let api = Api { person: Arc::new(Person {
-   #     id: "1".into(), name: "Ada".into(), team, badge: Badge { rank: 3 },
+   #     id: "1".into(), name: "Ada".into(), status: AccountStatus::Retired, team, badge: Badge { rank: 3 },
    # }) };
    # let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
    # let variables = serde_json::json!({});
@@ -104,11 +130,14 @@ Run commands from your application directory. For model setup, follow
    # ).unwrap();
    # let value: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
    # assert_eq!(value, serde_json::json!({"data": {"person": {
-   #     "id": "1", "displayName": "Ada", "uppercaseName": "ADA",
+   #     "id": "1", "displayName": "Ada", "status": "ARCHIVED", "uppercaseName": "ADA",
    #     "team": {"name": "Research"}, "badge": {"rank": 3}
    # }}}));
    # }
    ```
+
+   The `status` entry converts a borrowed `AccountStatus` to the generated
+   `schema::enums::Status`. The domain enum needs neither `Copy` nor `Clone`.
 
    Return expression values directly, without `Ok(...)` or a future. Here,
    `.into()` converts the computed name into the required `Cow<'a, str>`.
@@ -128,17 +157,17 @@ Run commands from your application directory. For model setup, follow
    ```graphql
    query Fields {
      person {
-       id displayName uppercaseName
+       id displayName status uppercaseName
        team { name }
        badge { rank }
      }
    }
    ```
 
-   With person ID `1`, name `Ada`, team `Research`, and badge rank `3`, verify:
+   For Ada with `AccountStatus::Retired`, verify that the response uses `ARCHIVED`.
 
    ```json
-   {"data":{"person":{"id":"1","displayName":"Ada","uppercaseName":"ADA","team":{"name":"Research"},"badge":{"rank":3}}}}
+   {"data":{"person":{"id":"1","displayName":"Ada","status":"ARCHIVED","uppercaseName":"ADA","team":{"name":"Research"},"badge":{"rank":3}}}}
    ```
 
 ## Project an embedded object from a loaded row

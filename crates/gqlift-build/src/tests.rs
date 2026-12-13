@@ -2696,3 +2696,70 @@ fn fields_path_is_crate_relative_and_parser_and_method_are_shared() {
     assert_eq!(compact.matches("__gqlift_parse_fields!(@method").count(), 2);
     assert!(compact.contains("crate::app::bindings::objects::a::fields!"));
 }
+
+#[test]
+fn enum_mapping_validates_targets_overrides_and_imported_schemas() {
+    use EnumMappingReason as Reason;
+
+    let invalid = |entries: &[(&str, EnumMapping)], imported: bool| {
+        let mappings = entries
+            .iter()
+            .map(|(name, mapping)| ((*name).into(), mapping.clone()))
+            .collect::<Vec<_>>();
+        let error = generate_options()
+            .schema("enum Status { ACTIVE archived } type Query { value: Status }")
+            .schema_path("schema")
+            .operations("query Read { value }")
+            .operations_path("operations")
+            .enum_mappings(&mappings)
+            .maybe_schema_module(imported.then_some("::other::schema"))
+            .call()
+            .unwrap_err();
+        let Error::Config {
+            source: ConfigError::EnumMapping { reason, .. },
+        } = error
+        else {
+            panic!("expected enum configuration failure, got {error:?}");
+        };
+        reason
+    };
+    let mapping = || EnumMapping::new("crate::Status");
+    let status = |mapping| invalid(&[("Status", mapping)], false);
+    for name in ["Unknown", "Query", "String"] {
+        assert_matches!(invalid(&[(name, mapping())], false), Reason::InvalidTarget);
+    }
+    assert_matches!(
+        invalid(&[("Status", mapping()), ("Status", mapping())], false),
+        Reason::Duplicate
+    );
+    assert_matches!(
+        invalid(&[("Status", mapping())], true),
+        Reason::ImportedSchema
+    );
+    assert_matches!(
+        status(EnumMapping::new("crate::Bad<T>")),
+        Reason::InvalidPath { .. }
+    );
+    assert_matches!(
+        status(mapping().variant("ARCHIVED", "Retired")),
+        Reason::UnknownValue { .. }
+    );
+    assert_matches!(
+        status(
+            mapping()
+                .variant("ACTIVE", "Live")
+                .variant("ACTIVE", "Other")
+        ),
+        Reason::DuplicateValue { .. }
+    );
+    assert_matches!(
+        status(mapping().variant("ACTIVE", "bad::name")),
+        Reason::InvalidVariant { .. }
+    );
+    for name in ["Active", "r#Active"] {
+        assert_matches!(
+            status(mapping().variant("archived", name)),
+            Reason::DuplicateVariant { .. }
+        );
+    }
+}

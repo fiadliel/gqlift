@@ -39,6 +39,7 @@
 mod codegen;
 mod diagnostics;
 pub mod endpoints;
+mod enum_mapping;
 mod files;
 mod sources;
 
@@ -49,6 +50,7 @@ use std::{
 
 use bon::Builder;
 pub use diagnostics::Diagnostics;
+pub use enum_mapping::{EnumMapping, EnumMappingReason};
 use snafu::{ResultExt, Snafu};
 use sources::Sources;
 
@@ -210,6 +212,15 @@ pub enum ConfigError {
     MissingOperation {
         /// Exact operation name requested by the configuration.
         name: String,
+    },
+    /// An invalid GraphQL to Rust enum mapping.
+    #[snafu(display("Invalid Rust enum mapping for {name:?}."))]
+    EnumMapping {
+        /// GraphQL enum name.
+        name: String,
+        /// Mapping diagnostic.
+        #[snafu(source)]
+        reason: EnumMappingReason,
     },
     /// An invalid or missing custom scalar registration.
     #[snafu(display("Invalid Rust codec binding for scalar {scalar:?}."))]
@@ -547,6 +558,7 @@ impl ConfigError {
             Self::MissingSchema => "missing_schema",
             Self::MissingOutDir => "missing_out_dir",
             Self::MissingOperation { .. } => "registered_operation_missing",
+            Self::EnumMapping { .. } => "enum_mapping",
             Self::ScalarBinding { .. } => "scalar_binding",
             Self::InvalidFieldsPath { .. } => "invalid_fields_path",
             Self::InvalidSchemaModule { .. } => "invalid_schema_module",
@@ -625,6 +637,8 @@ pub struct Compiler {
     lookahead_fields: Vec<String>,
     #[builder(field)]
     scalars: Vec<(String, String)>,
+    #[builder(field)]
+    enum_mappings: Vec<(String, EnumMapping)>,
     #[builder(field)]
     schema_groups: Vec<(String, PathBuf)>,
     /// SDL files forming one schema, in declaration order. Provide at least one.
@@ -801,6 +815,29 @@ impl<S: compiler_builder::State> CompilerBuilder<S> {
         self
     }
 
+    /// Generate exhaustive conversions between a GraphQL enum and a Rust domain enum.
+    ///
+    /// Pass a Rust path for matching variant names, or an [`EnumMapping`] for
+    /// overrides. Register mappings where the schema is defined. The generated
+    /// enum remains the input and output type. Direct `fields!` projections
+    /// also accept borrowed domain members, including optional and list members.
+    ///
+    /// ```
+    /// use gqlift_build::{Compiler, EnumMapping};
+    /// let compiler = Compiler::builder()
+    ///     .enum_mapping("Role", "crate::domain::Role")
+    ///     .enum_mapping("Status", EnumMapping::new("::domain::Status")
+    ///         .variant("ARCHIVED", "Retired"));
+    /// ```
+    pub fn enum_mapping(
+        mut self,
+        name: impl Into<String>,
+        mapping: impl Into<EnumMapping>,
+    ) -> Self {
+        self.enum_mappings.push((name.into(), mapping.into()));
+        self
+    }
+
     /// Bind an SDL scalar to a Rust type implementing `gqlift::scalar::Scalar`.
     ///
     /// Paths are resolved inside the generated `scalars`
@@ -869,6 +906,7 @@ impl Compiler {
             .authorize_field(self.authorize_field)
             .introspection(self.introspection)
             .scalars(&self.scalars)
+            .enum_mappings(&self.enum_mappings)
             .instrumented_resolvers(&self.instrumented_resolvers)
             .lookahead_fields(&self.lookahead_fields)
             .maybe_fields_path(self.fields_path.as_deref())
@@ -975,6 +1013,7 @@ fn generate_options(
     #[builder(default)] authorize_field: bool,
     #[builder(default = true)] introspection: bool,
     #[builder(default)] scalars: &[(String, String)],
+    #[builder(default)] enum_mappings: &[(String, EnumMapping)],
     #[builder(default)] instrumented_resolvers: &[String],
     #[builder(default)] lookahead_fields: &[String],
     schema_module: Option<&str>,
@@ -990,6 +1029,7 @@ fn generate_options(
         .authorize_field(authorize_field)
         .introspection(introspection)
         .scalars(scalars)
+        .enum_mappings(enum_mappings)
         .instrumented_resolvers(instrumented_resolvers)
         .lookahead_fields(lookahead_fields)
         .maybe_schema_module(schema_module)
@@ -1035,6 +1075,7 @@ fn generate_file_options(
     #[builder(default)] authorize_field: bool,
     #[builder(default = true)] introspection: bool,
     #[builder(default)] scalars: &[(String, String)],
+    #[builder(default)] enum_mappings: &[(String, EnumMapping)],
     #[builder(default)] instrumented_resolvers: &[String],
     #[builder(default)] lookahead_fields: &[String],
     fields_path: Option<&str>,
@@ -1076,6 +1117,7 @@ fn generate_file_options(
             authorize_field,
             introspection_enabled: introspection,
             scalar_bindings: scalars,
+            enum_mappings,
             requested_resolvers: instrumented_resolvers,
             lookahead_fields,
             fields_path: &fields_path,

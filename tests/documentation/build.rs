@@ -490,12 +490,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     gqlift_build::write_if_changed(
         out.join("fields-models.rs"),
-        snippet(fields_guide, "fields-models"),
+        // The standalone model snippet needs crate-level items for crate::AccountStatus.
+        // The combined resolver test supplies its own main.
+        replace_once(&snippet(fields_guide, "fields-models"), "fn main() {}", ""),
     )?;
     gqlift_build::Compiler::builder()
         .schema(&fields_schema)
         .operations(&fields_operations)
         .output("fields-example.rs")
+        .enum_mapping(
+            "Status",
+            gqlift_build::EnumMapping::new("crate::AccountStatus").variant("ARCHIVED", "Retired"),
+        )
         .build()
         .compile()?;
 

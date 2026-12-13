@@ -39,10 +39,19 @@ impl Default for State {
         }
     }
 }
+// Deliberately neither Copy nor Clone. Direct projections borrow the model.
+enum DomainStatus {
+    Active,
+    InProgress,
+    Retired,
+    Err,
+    Error,
+}
+
 struct Person {
-    status: Status,
-    previous_status: Option<Status>,
-    history: Vec<Status>,
+    status: DomainStatus,
+    previous_status: Option<DomainStatus>,
+    history: Vec<DomainStatus>,
 }
 struct Api;
 impl schema::Schema for Api {
@@ -121,21 +130,30 @@ impl schema::objects::Mutation for Api {
         let previous = *current;
         *current = cx.args.value;
         Ok(Person {
-            status: *current,
-            previous_status: Some(previous),
-            history: vec![previous, *current],
+            status: cx.args.value.into(),
+            previous_status: Some(previous.into()),
+            history: vec![previous.into(), (*current).into()],
         })
     }
 }
 impl schema::objects::Person for Api {
-    schema::objects::person::fields!(status, previous_status);
-    async fn resolve_history<'a>(
-        &'a self,
-        cx: schema::objects::person::History<'a, Self>,
-    ) -> gqlift::Result<Vec<Status>> {
-        Ok(cx.parent.history.clone())
+    schema::objects::person::fields!(status, previous_status, history);
+}
+
+#[test]
+fn enum_mappings_preserve_wire_names_and_round_trip_domain_values() {
+    for &value in Status::ALL {
+        let domain: DomainStatus = value.into();
+        assert_eq!(Status::from(&domain), value);
+        assert_eq!(Status::from(domain), value);
+    }
+    assert_eq!(Status::from(DomainStatus::Retired).as_str(), "archived");
+    for &value in schema::enums::Ordering::ALL {
+        let domain: std::cmp::Ordering = value.into();
+        assert_eq!(schema::enums::Ordering::from(domain), value);
     }
 }
+
 async fn run(
     interpreted: bool,
     name: &str,

@@ -651,6 +651,7 @@ fn shared_argument_diagnostics_name_both_fields_and_suggest_members() {
         &source,
         r#"
         #![allow(dead_code)]
+        enum DomainStatus { Active, InProgress, Retired, Err, Error }
         mod schema { gqlift::include_schema!("enums.rs"); }
         use schema::objects::query::args::{Accept, Echo};
         fn mismatch<'a>(args: Echo<'a>) -> Accept<'a> { args }
@@ -1067,6 +1068,55 @@ fn typed_endpoints_reject_cross_operation_wiring() {
         assert!(
             !output.status.success() && diagnostics.contains(code),
             "{name}: {diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn enum_mapping_requires_exhaustive_unit_variants() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, variants, code, detail) in [
+        (
+            "extra_status",
+            "Active, InProgress, Retired, Err, Error, Pending",
+            "E0004",
+            "Pending",
+        ),
+        (
+            "missing_status",
+            "Active, InProgress, Err, Error",
+            "E0599",
+            "Retired",
+        ),
+        (
+            "payload_status",
+            "Active(u32), InProgress, Retired, Err, Error",
+            "E0532",
+            "Active",
+        ),
+    ] {
+        let source = directory.path().join(format!("{name}.rs"));
+        fs::write(
+            &source,
+            format!(
+                r#"
+            #![allow(dead_code)]
+            enum DomainStatus {{ {variants} }}
+            mod schema {{ gqlift::include_schema!("enums.rs"); }}
+        "#
+            ),
+        )
+        .unwrap();
+        let output = compile(&source);
+        assert!(!output.status.success());
+        assert!(
+            output
+                .errors
+                .iter()
+                .any(|e| e["code"]["code"] == code
+                    && e["message"].as_str().unwrap().contains(detail)),
+            "{}",
+            output.diagnostics
         );
     }
 }

@@ -87,6 +87,9 @@ supply field values and execute the generated code.
   in with `.runtime_documents(true)` and, for unregistered subscriptions,
   `.runtime_subscriptions(true)`. Use `.runtime_dispatch(false)` for an explicit
   compiled-only schema.
+- For [domain enum mappings](../../docs/reference/compiler.md#domain-enum-mappings),
+  use `.enum_mapping("Status", "crate::domain::Status")` to generate exhaustive
+  conversions and project domain values directly with `fields!`.
 - For fixed REST endpoints, declare `.endpoints(...)`; see
   [Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md).
 - For MCP tools or manually constructed endpoint contracts, set

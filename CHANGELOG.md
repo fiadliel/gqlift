@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `gqlift_build::Compiler` accepts `.enum_mapping(...)` for exhaustive conversions
+  between generated and domain enums, including direct `fields!` projections.
+
 - `EndpointRouter::builder().default_error_codes(...)` sets the resolver errors
   documented on routes without their own `.error_codes(...)` list.
 

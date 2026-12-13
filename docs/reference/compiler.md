@@ -27,6 +27,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
 | `.contract_operations(vec)` | `Vec<String>` | Empty | Emit contracts for specific named operations. |
 | `.endpoints(vec)` | `Vec<endpoints::Endpoint>` | Empty | Validate and emit typed `gqlift-openapi` endpoint constructors. |
+| `.enum_mapping(name, mapping)` | Rust path or `EnumMapping` | None | Generate [exhaustive domain enum conversions](#domain-enum-mappings) for a GraphQL enum (repeatable). |
 | `.scalar(name, codec)` | `(String, String)` | None | Bind a custom SDL scalar to a Rust `gqlift::scalar::Scalar` path (repeatable). |
 | `.lookahead(coord)` | `String` | None | Expose `cx.lookahead` on a concrete `Object.field` returning an object/interface/union (repeatable). |
 | `.instrument_resolver(coord)` | `String` | None | Allowlist a concrete `Object.field` for optional `telemetry-resolvers` spans (repeatable). |
@@ -306,6 +307,47 @@ Levels annotated with `@semanticNonNull` omit `Option` while still catching
 errors without bubbling in GraphQL. The annotation retains its generated typed
 directive view in `directives()` alongside other schema directives.
 
+### Domain enum mappings
+
+If a model already has a Rust enum for a GraphQL field, register the pair in
+`build.rs`. For example, given `enum Status { ACTIVE IN_PROGRESS ARCHIVED }`
+and a Rust `Status` with variants `Active`, `InProgress`, and `Retired`, only
+`ARCHIVED` needs an override. A second enum, `Role`, uses matching names.
+
+```rust,no_run
+use gqlift_build::{Compiler, EnumMapping};
+
+Compiler::builder()
+    .schema("schema.graphql")
+    .enum_mapping("Role", "crate::domain::Role")
+    .enum_mapping(
+        "Status",
+        EnumMapping::new("crate::domain::Status")
+            .variant("ARCHIVED", "Retired"),
+    )
+    .build()
+    .compile_or_exit();
+```
+
+Defaults use the generated Rust variant names. Overrides take the exact
+GraphQL spelling and a Rust variant identifier. Paths resolve in the generated
+`enums` module. Use `crate::domain::Status` for a local enum or
+`::domain::Status` for a dependency. With `.schema_module(...)`, register
+mappings once in the crate that generates the shared schema.
+
+Arguments and resolver results still use `schema::enums::Status`. Convert an
+argument with `let status: crate::domain::Status = cx.args.status.into();`.
+For output, `person::fields!(status, history);` accepts domain members directly,
+including optional fields and lists. A handwritten resolver can use
+`Ok((&cx.parent.status).into())`. The conversion borrows the model value and
+requires neither `Copy` nor `Clone`. The GraphQL response still uses `ARCHIVED`.
+
+Both enums must have a one-to-one mapping of unit variants. The build script
+checks the GraphQL names, duplicate targets, and Rust path syntax. Rust checks
+both exhaustive matches, so a missing or extra variant fails compilation.
+For payload variants, external `#[non_exhaustive]` enums, or a partial mapping,
+write an explicit conversion in the resolver.
+
 ### `fields!` macro
 
 Invoke `schema::objects::person::fields!(...)` inside
@@ -345,7 +387,8 @@ operations or runtime dispatch are needed. See
 [Use `fields!` in the application crate](../how-to/speed-up-builds.md#use-fields-in-the-application-crate).
 
 Direct and renamed member entries borrow text through deref coercion, borrow
-custom scalars through their codecs, and copy numbers, Booleans, and enums.
+custom scalars through their codecs, and copy numbers, Booleans, and generated
+enums. They also convert [mapped domain enums](#domain-enum-mappings) by reference.
 They preserve options and nested lists, allocating an output vector for each
 list. At each nullable boundary, a member may be either `T` or `Option<T>`;
 non-optional values become `Some(...)`. For example, a `String` member can

@@ -9,7 +9,7 @@ If you're starting from scratch, follow the
 ## Define your API
 
 - [Add a field](add-field.md).
-- [Expose model fields](expose-model-fields.md).
+- [Expose model fields](expose-model-fields.md), including [domain enum mappings](../reference/compiler.md#domain-enum-mappings).
 - [Return structured errors](handle-errors.md).
 - [Borrow strings in resolvers](borrow-strings.md).
 - [Register custom scalars](custom-scalars.md).

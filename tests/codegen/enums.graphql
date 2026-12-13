@@ -1,3 +1,4 @@
+enum Ordering { LESS EQUAL GREATER }
 enum Status { ACTIVE IN_PROGRESS archived ERR ERROR }
 type Query {
   current: Status!

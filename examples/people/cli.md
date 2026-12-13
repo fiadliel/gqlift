@@ -158,6 +158,9 @@ Wire names retain the SDL spelling, while Rust variants use UpperCamelCase.
 `PersonStatus::ALL` lists every variant; `Display` and `TryFrom<&str>` use the same
 exact names.
 
+If your model stores a Rust enum, [register a domain enum mapping](../../docs/reference/compiler.md#domain-enum-mappings)
+and use `person::fields!(status)` to convert the member directly.
+
 `renamePerson` updates the tenant's directory record, invalidates its loader key,
 and reloads it.
 `updatePerson` applies its patch under one directory lock and follows the same

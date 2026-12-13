@@ -565,7 +565,23 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn enum_mappings() -> Result<(), gqlift_build::Error> {
+    gqlift_build::Compiler::builder()
+        .schema("enums.graphql")
+        .operations("enum-operations.graphql")
+        .output("enums.rs")
+        .runtime_dispatch(true)
+        .enum_mapping("Ordering", "::std::cmp::Ordering")
+        .enum_mapping(
+            "Status",
+            gqlift_build::EnumMapping::new("crate::DomainStatus").variant("archived", "Retired"),
+        )
+        .build()
+        .compile()
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    enum_mappings()?;
     smith()?;
     dynamic_allocations()?;
     destinations()?;
@@ -602,7 +618,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("abstracts", "abstract-operations", &[]),
         ("empty-abstracts", "empty-abstract-operations", &[]),
         ("mutations", "mutation-operations", &[]),
-        ("enums", "enum-operations", &[]),
         ("input-objects", "input-object-operations", &[]),
         ("directives", "directive-operations", &[]),
         (

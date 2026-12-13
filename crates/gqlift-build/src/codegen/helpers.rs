@@ -215,8 +215,9 @@ pub(super) fn fields(schema: &Schema, owner: &str, path: &syn::Path) -> TokenStr
         ///
         /// Invoke inside the object trait impl: `fields!(id, name);`. Use snake-case
         /// GraphQL field names; rename members with `display_name = name`.
-        /// Scalar and enum fields borrow text, borrow custom scalars through their
-        /// codecs, and copy numbers, booleans, and enums. Nulls are preserved through
+        /// Borrow text and custom scalars, and copy numbers, booleans, and generated
+        /// enums. Register a domain enum with `Compiler::builder().enum_mapping(...)`
+        /// to convert it by reference without cloning. Nulls are preserved through
         /// nested lists. Nullable fields accept both optional and non-optional
         /// members, including at list boundaries. Each list allocates a new vector.
         ///

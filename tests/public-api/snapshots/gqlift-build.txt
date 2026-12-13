@@ -106,6 +106,9 @@ pub fn gqlift_build::CodegenError::fmt(&self, &mut core::fmt::Formatter<'_>) -> 
 impl snafu::ErrorCompat for gqlift_build::CodegenError
 pub fn gqlift_build::CodegenError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
 #[non_exhaustive] pub enum gqlift_build::ConfigError
+pub gqlift_build::ConfigError::EnumMapping
+pub gqlift_build::ConfigError::EnumMapping::name: alloc::string::String
+pub gqlift_build::ConfigError::EnumMapping::reason: gqlift_build::EnumMappingReason
 pub gqlift_build::ConfigError::Instrumentation
 pub gqlift_build::ConfigError::Instrumentation::coordinate: alloc::string::String
 pub gqlift_build::ConfigError::Instrumentation::reason: gqlift_build::CoordinateReason
@@ -187,6 +190,31 @@ impl gqlift_build::EndpointErrorKind
 pub const fn gqlift_build::EndpointErrorKind::code(&self) -> &'static str
 impl core::fmt::Debug for gqlift_build::EndpointErrorKind
 pub fn gqlift_build::EndpointErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum gqlift_build::EnumMappingReason
+pub gqlift_build::EnumMappingReason::Duplicate
+pub gqlift_build::EnumMappingReason::DuplicateValue
+pub gqlift_build::EnumMappingReason::DuplicateValue::value: alloc::string::String
+pub gqlift_build::EnumMappingReason::DuplicateVariant
+pub gqlift_build::EnumMappingReason::DuplicateVariant::first: alloc::string::String
+pub gqlift_build::EnumMappingReason::DuplicateVariant::second: alloc::string::String
+pub gqlift_build::EnumMappingReason::DuplicateVariant::variant: alloc::string::String
+pub gqlift_build::EnumMappingReason::ImportedSchema
+pub gqlift_build::EnumMappingReason::InvalidPath
+pub gqlift_build::EnumMappingReason::InvalidPath::path: alloc::string::String
+pub gqlift_build::EnumMappingReason::InvalidTarget
+pub gqlift_build::EnumMappingReason::InvalidVariant
+pub gqlift_build::EnumMappingReason::InvalidVariant::value: alloc::string::String
+pub gqlift_build::EnumMappingReason::InvalidVariant::variant: alloc::string::String
+pub gqlift_build::EnumMappingReason::UnknownValue
+pub gqlift_build::EnumMappingReason::UnknownValue::value: alloc::string::String
+impl core::error::Error for gqlift_build::EnumMappingReason where Self: core::fmt::Debug + core::fmt::Display
+pub fn gqlift_build::EnumMappingReason::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for gqlift_build::EnumMappingReason
+pub fn gqlift_build::EnumMappingReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for gqlift_build::EnumMappingReason
+pub fn gqlift_build::EnumMappingReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl snafu::ErrorCompat for gqlift_build::EnumMappingReason
+pub fn gqlift_build::EnumMappingReason::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
 #[non_exhaustive] pub enum gqlift_build::Error
 pub gqlift_build::Error::Codegen
 pub gqlift_build::Error::Codegen::source: gqlift_build::CodegenError
@@ -301,6 +329,7 @@ impl gqlift_build::Compiler
 pub fn gqlift_build::Compiler::builder() -> gqlift_build::CompilerBuilder
 pub struct gqlift_build::CompilerBuilder<S: gqlift_build::compiler_builder::State>
 impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
+pub fn gqlift_build::CompilerBuilder<S>::enum_mapping(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<gqlift_build::EnumMapping>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::instrument_resolver(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::lookahead(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::maybe_operations(self, core::option::Option<impl core::convert::Into<std::path::PathBuf>>) -> gqlift_build::CompilerBuilder<gqlift_build::compiler_builder::SetOperations<S>> where <S as gqlift_build::compiler_builder::State>::Operations: bon::builder_state::IsUnset
@@ -355,6 +384,18 @@ impl core::fmt::Debug for gqlift_build::EndpointError
 pub fn gqlift_build::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for gqlift_build::EndpointError
 pub fn gqlift_build::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_build::EnumMapping
+impl gqlift_build::EnumMapping
+pub fn gqlift_build::EnumMapping::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::EnumMapping::variant(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for gqlift_build::EnumMapping
+pub fn gqlift_build::EnumMapping::clone(&self) -> Self
+impl core::convert::From<&str> for gqlift_build::EnumMapping
+pub fn gqlift_build::EnumMapping::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for gqlift_build::EnumMapping
+pub fn gqlift_build::EnumMapping::from(alloc::string::String) -> Self
+impl core::fmt::Debug for gqlift_build::EnumMapping
+pub fn gqlift_build::EnumMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn gqlift_build::generate(&str, &str) -> core::result::Result<alloc::string::String, gqlift_build::Error>
 pub fn gqlift_build::generate_with_paths(&str, impl core::convert::AsRef<std::path::Path>, &str, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<alloc::string::String, gqlift_build::Error>
 pub fn gqlift_build::write_if_changed(impl core::convert::AsRef<std::path::Path>, impl core::convert::AsRef<[u8]>) -> core::result::Result<(), gqlift_build::Error>

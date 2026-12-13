@@ -356,6 +356,7 @@ pub(super) struct Options<'a> {
     pub authorize_field: bool,
     pub introspection_enabled: bool,
     pub scalar_bindings: &'a [(String, String)],
+    pub enum_mappings: &'a [(String, crate::EnumMapping)],
     pub requested_resolvers: &'a [String],
     pub lookahead_fields: &'a [String],
     pub fields_path: &'a syn::Path,
@@ -809,6 +810,27 @@ enum OutputMode<'a> {
     Full((TokenStream, TokenStream, TokenStream)),
 }
 
+fn output_mode<'a>(analysis: &SchemaAnalysis<'a>) -> Result<OutputMode<'a>, Error> {
+    let schema = analysis.schema;
+    Ok(match analysis.options.schema_module {
+        Some(schema_module) => {
+            if let Some((name, _)) = analysis.options.enum_mappings.first() {
+                return Err(crate::ConfigError::EnumMapping {
+                    name: name.clone(),
+                    reason: crate::EnumMappingReason::ImportedSchema,
+                }
+                .into());
+            }
+            OutputMode::Shard(schema_module)
+        }
+        None => OutputMode::Full((
+            scalars::generate(&analysis.scalar_bindings),
+            enums::generate(schema, analysis.options.enum_mappings)?,
+            input_objects::generate(schema, analysis.has_custom_arguments)?,
+        )),
+    })
+}
+
 pub(super) fn generate(
     schema: &Schema,
     document: &ExecutableDocument,
@@ -820,14 +842,7 @@ pub(super) fn generate(
     let analysis = SchemaAnalysis::analyze(schema, document, root, options)?;
     let schema = analysis.schema;
     let fingerprint = schema_fingerprint(&analysis);
-    let mode = match analysis.options.schema_module {
-        Some(schema_module) => OutputMode::Shard(schema_module),
-        None => OutputMode::Full((
-            scalars::generate(&analysis.scalar_bindings),
-            enums::generate(schema)?,
-            input_objects::generate(schema, analysis.has_custom_arguments)?,
-        )),
-    };
+    let mode = output_mode(&analysis)?;
     let mut directive_generator = directives::Generator::new(schema);
     let mut guards = guards::Generator::new(
         schema,

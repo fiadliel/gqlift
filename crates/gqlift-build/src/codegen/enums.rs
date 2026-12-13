@@ -1,11 +1,13 @@
 //! Typed enum leaves and their exact GraphQL names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use apollo_compiler::schema::EnumType;
 
 use super::types::builtin;
 use super::{Error, Schema, TokenStream, names, quote};
+use crate::{ConfigError, EnumMapping, EnumMappingReason as Reason};
+use syn::{ext::IdentExt, parse::Parser};
 
 pub(super) fn definitions(schema: &Schema) -> impl Iterator<Item = &EnumType> {
     schema
@@ -21,7 +23,10 @@ pub(super) fn descriptor(definition: &EnumType) -> TokenStream {
     quote!(::gqlift::wiring::input::Enum { name: #name, values: &[#(#values,)*] })
 }
 
-pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
+pub(super) fn generate(
+    schema: &Schema,
+    mappings: &[(String, EnumMapping)],
+) -> Result<TokenStream, Error> {
     let mut types = BTreeMap::new();
     let mut contracts = Vec::new();
     for definition in definitions(schema) {
@@ -98,8 +103,109 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
             }
         });
     }
+    let mut mapped = BTreeSet::new();
+    for (name, mapping) in mappings {
+        let invalid = |reason| ConfigError::EnumMapping {
+            name: name.clone(),
+            reason,
+        };
+        if !mapped.insert(name) {
+            return Err(invalid(Reason::Duplicate).into());
+        }
+        let definition = schema
+            .types
+            .get(name.as_str())
+            .filter(|_| !builtin(name))
+            .and_then(|ty| ty.as_enum())
+            .ok_or_else(|| invalid(Reason::InvalidTarget))?;
+        contracts.push(conversions(definition, mapping).map_err(invalid)?);
+    }
     Ok(quote! {
         /// Schema enums shared by native variables, arguments, and resolver outputs.
         pub mod enums { #(#contracts)* }
+    })
+}
+
+fn conversions(definition: &EnumType, mapping: &EnumMapping) -> Result<TokenStream, Reason> {
+    let domain = syn::Path::parse_mod_style
+        .parse_str(&mapping.path)
+        .ok()
+        .filter(|path| {
+            path.segments
+                .iter()
+                .all(|segment| segment.ident != "Self" && segment.ident != "gen")
+                && path
+                    .segments
+                    .last()
+                    .is_some_and(|last| names::is_rust_identifier(&last.ident.to_string()))
+        })
+        .ok_or_else(|| Reason::InvalidPath {
+            path: mapping.path.clone(),
+        })?;
+    let mut overrides = BTreeMap::new();
+    for (value, variant) in &mapping.variants {
+        if !definition.values.contains_key(value.as_str()) {
+            return Err(Reason::UnknownValue {
+                value: value.clone(),
+            });
+        }
+        let ident = syn::parse_str::<syn::Ident>(variant)
+            .ok()
+            .filter(|ident| ident != "gen")
+            .ok_or_else(|| Reason::InvalidVariant {
+                value: value.clone(),
+                variant: variant.clone(),
+            })?;
+        if overrides.insert(value.as_str(), ident).is_some() {
+            return Err(Reason::DuplicateValue {
+                value: value.clone(),
+            });
+        }
+    }
+
+    let ty = names::object_trait(definition.name.as_str());
+    let mut targets = BTreeMap::new();
+    let mut to_schema = Vec::new();
+    let mut to_domain = Vec::new();
+    for value in definition.values.keys() {
+        let generated = names::field_context(value);
+        let variant = overrides.get(value.as_str()).unwrap_or(&generated);
+        let key = variant.unraw().to_string();
+        if let Some(first) = targets.insert(key.clone(), value.as_str()) {
+            return Err(Reason::DuplicateVariant {
+                first: first.to_owned(),
+                second: value.to_string(),
+                variant: key,
+            });
+        }
+        to_schema.push(quote!(#domain::#variant => Self::#generated,));
+        to_domain.push(quote!(#ty::#generated => Self::#variant,));
+    }
+    // The local enum as projection mode lets a foreign domain enum implement
+    // Project without conflicting with the normal CopyValue implementation.
+    Ok(quote! {
+        impl ::std::convert::From<&#domain> for #ty {
+            fn from(value: &#domain) -> Self {
+                match value { #(#to_schema)* }
+            }
+        }
+        impl ::std::convert::From<#domain> for #ty {
+            fn from(value: #domain) -> Self {
+                <Self as ::std::convert::From<&#domain>>::from(&value)
+            }
+        }
+        impl ::std::convert::From<#ty> for #domain {
+            fn from(value: #ty) -> Self {
+                match value { #(#to_domain)* }
+            }
+        }
+        impl<'a> ::gqlift::wiring::output::__member::Project<
+            'a, ::gqlift::wiring::output::__member::CopyValue<#ty>, #ty
+        > for #domain {
+            type Value = #ty;
+            fn project(&'a self) -> #ty {
+                <#ty as ::std::convert::From<&#domain>>::from(self)
+            }
+        }
     })
 }
