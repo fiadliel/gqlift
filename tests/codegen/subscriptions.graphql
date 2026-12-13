@@ -1,4 +1,7 @@
-type Query { ping: String! }
+type Query {
+  ping: String!
+  latest: Event!
+}
 type Subscription {
   events(id: Int!): Event!
   optional: Event

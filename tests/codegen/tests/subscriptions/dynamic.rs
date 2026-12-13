@@ -226,6 +226,51 @@ fn dynamic_nullable_object_events_and_setup_validation() {
 }
 
 #[test]
+fn rejected_dynamic_execution_releases_previous_models_on_first_poll() {
+    let api = Api {
+        deny_introspection: true,
+        ..Api::default()
+    };
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let query = interpreter.prepare("{ latest { label } }", None).unwrap();
+    let variables = serde_json::json!({});
+    let inputs = schema::dynamic::decode(&query, &variables).unwrap();
+    let request = Request::default();
+    let loaders = Loader::new(Records);
+    let context = ResolverContext::borrowed(&request, &loaders);
+    let mut storage = schema::dynamic::Storage::default();
+
+    for (document, code) in [
+        (
+            "{ __schema { queryType { name } } }",
+            "introspection_disabled",
+        ),
+        (
+            "subscription { events(id: 1) { label } }",
+            "subscription_requires_stream",
+        ),
+    ] {
+        let plan = interpreter.prepare(document, None).unwrap();
+        let rejected = schema::dynamic::decode(&plan, &variables).unwrap();
+        let before = api.model_drops.load(Ordering::SeqCst);
+        let response = block_on(schema::dynamic::execute(
+            &api,
+            context,
+            &inputs,
+            &mut storage,
+        ));
+        assert!(response.errors().is_empty());
+        drop(response);
+
+        let work = schema::dynamic::execute(&api, context, &rejected, &mut storage);
+        assert_eq!(api.model_drops.load(Ordering::SeqCst), before);
+        let response = block_on(work);
+        assert_eq!(response.request_error().unwrap().code(), Some(code));
+        assert_eq!(api.model_drops.load(Ordering::SeqCst), before + 1);
+    }
+}
+
+#[test]
 fn direct_dynamic_execution_rejects_subscription_plans_without_panicking() {
     use gqlift::execution::{ExecutionBudget, ExecutionLimits};
 

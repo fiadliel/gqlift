@@ -252,10 +252,9 @@ fn storage(parents: &parents::Generated) -> TokenStream {
                 for column in &mut self.columns { column.clear(); }
                 self.response = ::gqlift::ResponsePolicy::new();
             }
+            // Direct execution resets on first poll. The subscription runner
+            // starts empty and resets after each event, including cancellation.
             fn destinations<'a>(&'a mut self, plan: &::gqlift::dynamic::Plan, selected: &::gqlift::dynamic::Selected<'_>) -> (::std::vec::Vec<::std::option::Option<Destination<'a, A>>>, &'a ::gqlift::ResponsePolicy) {
-                // Start each attempt fresh. Subscription runners separately
-                // reset after completion or cancellation to release models.
-                self.reset();
                 // Stable plan slots retain capacity even when directives change
                 // execution order or exclude a selection on the next request.
                 self.columns.resize_with(plan.selections().len(), || ModelColumn::Empty);

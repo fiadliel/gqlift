@@ -102,6 +102,7 @@ impl Source for Records {
 }
 #[derive(Default)]
 struct Api {
+    deny_introspection: bool,
     setups: AtomicUsize,
     borrowed: String,
     terminal: bool,
@@ -114,8 +115,23 @@ impl schema::Schema for Api {
     type Loaders = Loader<Records>;
     type ModelEvent = Event;
     type ModelOtherEvent = OtherEvent;
+
+    fn allow_introspection(&self, _: &Request) -> bool {
+        !self.deny_introspection
+    }
 }
 impl schema::objects::Query for Api {
+    async fn resolve_latest(
+        &self,
+        _: schema::objects::query::Latest<'_, Self>,
+    ) -> gqlift::Result<Event> {
+        Ok(Event {
+            id: 1,
+            label: "latest".into(),
+            _cleanup: Some(cleanup(Arc::clone(&self.model_drops))),
+        })
+    }
+
     async fn resolve_ping<'a>(
         &'a self,
         _: schema::objects::query::Ping<'a, Self>,

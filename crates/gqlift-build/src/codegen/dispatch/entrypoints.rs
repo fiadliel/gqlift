@@ -28,6 +28,8 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
                 let context = context.into_resolver_context();
                 let budget = context.options.budget;
                 let work = async move {
+                    // Release the previous run on first poll, even if this plan is rejected.
+                    storage.reset();
                     if inputs.plan.uses_introspection() && !api.allow_introspection(context.request) {
                         return ::gqlift::wiring::introspection_disabled();
                     }
