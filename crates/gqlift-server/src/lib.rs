@@ -387,7 +387,9 @@ pub struct Resolver<S: Definition> {
 impl<S: Definition> Resolver<S> {
     /// Configure a generated schema connection with [`Self::builder`].
     ///
-    /// Exact registered documents are always accepted. Runtime documents and
+    /// By default every compiled operation is registered. Select a subset with
+    /// `.registered_operations([operations::get_person::OPERATION])`.
+    /// Exact documents in this resolver's registry are always accepted. Runtime documents and
     /// subscriptions default to disabled, regardless of Cargo feature unification
     /// or generated metadata. Opt in with `.runtime_documents(true)` for runtime
     /// queries and mutations, and `.runtime_subscriptions(true)` for subscriptions.
@@ -406,6 +408,12 @@ impl<S: Definition> Resolver<S> {
     #[builder]
     pub fn new(
         #[builder(default = 1024)] capacity: usize,
+        /// Register only these compiled operations for name, exact document and
+        /// normalized document lookup. Omit to register all, or pass `[]` for none.
+        /// Duplicate entries have no effect. With runtime documents enabled,
+        /// unselected documents can still execute as dynamic plans.
+        #[builder(with = |operations: impl IntoIterator<Item = S::Operation>| operations.into_iter().collect())]
+        registered_operations: Option<Vec<S::Operation>>,
         /// Accept runtime documents using this definition's generated metadata.
         /// Defaults to false, regardless of Cargo features or generated metadata.
         /// Available in every feature set; `true` fails at build without the
@@ -447,12 +455,15 @@ impl<S: Definition> Resolver<S> {
                 return Err(Error::DynamicDisabled);
             }
         }
+        let operations = registered_operations
+            .as_deref()
+            .unwrap_or(S::Operation::ALL);
         Ok(Self {
-            names: S::Operation::ALL
+            names: operations
                 .iter()
                 .map(|&operation| (operation.name(), operation))
                 .collect(),
-            documents: S::Operation::ALL
+            documents: operations
                 .iter()
                 .map(|&operation| (operation.document(), operation))
                 .collect(),

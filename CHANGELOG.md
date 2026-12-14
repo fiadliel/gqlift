@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### GraphQL operation registration
+
+- Select compiled operations per resolver with
+  [`.registered_operations([schema::operations::greet::OPERATION])`](docs/how-to/registered-operations.md#choose-operations-for-each-route).
+  Omitting the setting keeps all operations registered. Leave runtime documents
+  disabled to restrict requests to the selected operations.
+
 ### Generated resolver API (breaking)
 
 Regenerate bindings and update your Rust implementations. Import the object

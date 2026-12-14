@@ -196,6 +196,7 @@ impl gqlift::subscription::Executable<Api> for Schema {
 
 #[derive(Clone)]
 struct App {
+    resolver: Arc<Resolver<Schema>>,
     api: Arc<Api>,
     options: WebSocketOptions,
     shutdown: tokio::sync::watch::Sender<bool>,
@@ -210,7 +211,7 @@ async fn handler(State(app): State<App>, request: GraphqlWebSocket) -> Response 
             let _ = shutdown.wait_for(|value| *value).await;
         })
         .execute(
-            Arc::new(Resolver::<Schema>::builder().build().unwrap()),
+            app.resolver,
             app.api,
             |parameters| async move {
                 match parameters
@@ -259,9 +260,18 @@ async fn server(options: WebSocketOptions) -> Server {
 }
 
 async fn server_with_route(options: WebSocketOptions, route: RouteOptions) -> Server {
+    server_with_resolver(options, route, Resolver::builder().build().unwrap()).await
+}
+
+async fn server_with_resolver(
+    options: WebSocketOptions,
+    route: RouteOptions,
+    resolver: Resolver<Schema>,
+) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/graphql/ws", listener.local_addr().unwrap());
     let app = App {
+        resolver: Arc::new(resolver),
         api: Arc::new(Api::default()),
         options,
         shutdown: tokio::sync::watch::channel(false).0,
@@ -485,6 +495,35 @@ async fn rejects_unauthorized_duplicate_and_invalid_messages_with_protocol_codes
     subscribe(&mut client, "a", Saved::Read).await;
     assert_eq!(close_code(&mut client).await, 4409);
     wait_live(&server.app.api, 0).await;
+}
+
+#[tokio::test]
+async fn operation_selection_restricts_websocket_documents() {
+    let resolver = Resolver::<Schema>::builder()
+        .registered_operations([Saved::Read])
+        .build()
+        .unwrap();
+    let server = server_with_resolver(
+        WebSocketOptions::default(),
+        RouteOptions::default(),
+        resolver,
+    )
+    .await;
+    let mut client = connect(&server).await;
+    initialize(&mut client).await;
+    for saved in [Saved::Write, Saved::Watch] {
+        subscribe(&mut client, saved.name(), saved).await;
+        let error = json(&mut client).await;
+        assert_eq!(error["type"], "error");
+        assert_eq!(
+            error["payload"][0]["extensions"]["code"],
+            "documents_disabled"
+        );
+    }
+    assert_eq!(server.app.api.resources.load(Ordering::SeqCst), 0);
+    subscribe(&mut client, "read", Saved::Read).await;
+    assert_eq!(json(&mut client).await["type"], "next");
+    assert_eq!(json(&mut client).await["type"], "complete");
 }
 
 #[tokio::test]

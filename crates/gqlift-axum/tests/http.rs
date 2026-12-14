@@ -432,6 +432,48 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
 }
 
 #[tokio::test]
+async fn operation_selection_restricts_http_names_and_documents() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let resolver = Resolver::<TestSchema>::builder()
+        .registered_operations([Saved::Query])
+        .build()
+        .unwrap();
+    let router = gqlift_axum::router_with_context(
+        Api {
+            suffix: "!",
+            calls: &CALLS,
+        },
+        resolver,
+        |_, _| ResolverContext::new(Context { name: "Ada" }, ()),
+    )
+    .layer(Extension(
+        RouteOptions::default().with_registered_names(true),
+    ));
+    for (body, code) in [
+        (r#"{"operationName":"Write"}"#, "unknown_operation"),
+        (
+            r#"{"query":"mutation Write { value }"}"#,
+            "documents_disabled",
+        ),
+    ] {
+        let response = router.clone().oneshot(request(body)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            json(response).await["errors"][0]["extensions"]["code"],
+            code
+        );
+    }
+    assert_eq!(CALLS.load(Ordering::Relaxed), 0);
+    let response = router
+        .oneshot(request(
+            r#"{"operationName":"Saved","variables":{"value":"hello"}}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(json(response).await["data"]["value"], "Ada: hello!");
+}
+
+#[tokio::test]
 async fn registered_names_require_route_opt_in_and_standard_documents_work_by_default() {
     let (router, calls) = app(1024);
     let named = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;

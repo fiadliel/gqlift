@@ -708,7 +708,7 @@ pub(super) fn generate(
     // unchanged operations to new lines can invalidate rustc's incremental cache.
     let mut file: syn::File = syn::parse2(quote! {
         #feature_check
-        /// Registered queries and mutations grouped by snake-case operation name.
+        /// Registered operations grouped by snake-case operation name.
         pub mod operations { #shared_response_helpers #(#operation_modules)* }
         #registry
         #dispatch

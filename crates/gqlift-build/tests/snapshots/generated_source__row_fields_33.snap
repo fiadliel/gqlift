@@ -2,7 +2,7 @@
 source: crates/gqlift-build/tests/generated_source.rs
 expression: generated
 ---
-/// Registered queries and mutations grouped by snake-case operation name.
+/// Registered operations grouped by snake-case operation name.
 #[allow(
     dead_code,
     non_camel_case_types,
@@ -760,6 +760,8 @@ For reusable model storage, call [`decode`](rows::decode) for JSON variables or 
 Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](rows::Storage::reset) to release retained models earlier.*/
     pub mod rows {
         use super::super::Schema;
+        /// Typed identifier for selecting this operation on a server resolver.
+        pub const OPERATION: super::super::registered::Operation = super::super::registered::__GQLIFT_OPERATION_Rows;
         ///Native variables. The builder requires non-null variables without operation defaults. Omitted optional fields receive defaults during binding.
         #[derive(Clone, Debug, PartialEq, ::gqlift::wiring::bon::Builder)]
         #[builder(crate = ::gqlift::wiring::bon)]
@@ -3459,8 +3461,9 @@ pub mod registered {
     /// An operation compiled into this schema. Resolve names through [`Operation::by_name`].
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub struct Operation(usize);
+    pub(super) const __GQLIFT_OPERATION_Rows: Operation = Operation(0usize);
     impl ::gqlift::operation::Registered for Operation {
-        const ALL: &'static [Self] = &[Self(0usize)];
+        const ALL: &'static [Self] = &[__GQLIFT_OPERATION_Rows];
         fn name(self) -> &'static str {
             match self.0 {
                 0usize => "Rows",

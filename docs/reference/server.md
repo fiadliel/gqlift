@@ -38,8 +38,20 @@ remain available without a runtime parser. Another dependency enabling the
 schema and builds name and document indexes for its registered operations.
 `schema::Definition` supplies metadata and execution dispatch;
 `schema::registered::Operation` identifies one actual compiled operation.
-The generated `Operation::by_name` is a separate linear convenience lookup for
-callers that do not construct a resolver.
+By default both indexes include every compiled operation. Use
+[`.registered_operations(...)`](../how-to/registered-operations.md#choose-operations-for-each-route)
+to supply an iterator of this schema's operation identifiers, such as
+`[schema::operations::greet::OPERATION]`. An empty list registers none.
+Repeating an identifier has no effect. The generated `Operation::by_name`
+lookup and direct Rust calls still see the full compiled set.
+
+The selection applies to registered names, exact documents and normalized
+matches. Excluded names return `UnknownOperation`. Excluded documents follow
+the same policy as unregistered documents. With runtime documents disabled,
+they return `DocumentsDisabled`. Otherwise the interpreter can prepare a dynamic
+plan, subject to runtime subscription policy. This setting does not restrict
+schema visibility or field access.
+
 `OperationRequest::Registered { name }` resolves a compiled operation directly,
 without a query document or interpreter. `OperationRequest::Document { text, name }`
 also works without an interpreter when the text exactly matches a registered

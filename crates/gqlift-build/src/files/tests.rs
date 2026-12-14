@@ -160,6 +160,29 @@ fn both_dispatch_modes_preserve_the_standalone_syntax_tree() {
 }
 
 #[test]
+fn operation_selection_keeps_split_files_stable_across_reordering_and_insertion() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fixture(root);
+    compile(root, false);
+    age_files(root);
+    let before = snapshot(root);
+    let reordered = "query Second { other { name } } query First($prefix: String) { person { name(prefix: $prefix) } }";
+    for document in [
+        reordered.to_owned(),
+        format!("query Added {{ __typename }} {reordered}"),
+    ] {
+        fs::write(root.join("operations.graphql"), document).unwrap();
+        compile(root, false);
+        let after = snapshot(root);
+        for module in ["first", "second"] {
+            let path = Path::new("schema.rs.parts").join(filename("operations", module));
+            assert_eq!(before[&path], after[&path], "{module} changed");
+        }
+    }
+}
+
+#[test]
 fn changing_a_shared_response_shape_preserves_other_operation_files() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();

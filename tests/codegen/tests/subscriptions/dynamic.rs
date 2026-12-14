@@ -737,3 +737,30 @@ fn subscription_max_response_bytes_emits_execution_limit_and_continues() {
         }
     });
 }
+
+#[test]
+fn operation_selection_allows_excluded_subscriptions_only_through_runtime_opt_in() {
+    use gqlift_server::{Error, OperationRequest, Resolved, Resolver};
+    use schema::operations::{ping, ticks};
+
+    for enabled in [false, true] {
+        let resolver = Resolver::<schema::Definition>::builder()
+            .registered_operations([ping::OPERATION])
+            .runtime_documents(true)
+            .runtime_subscriptions(enabled)
+            .build()
+            .unwrap();
+        std::assert_matches!(
+            resolver.resolve(OperationRequest::Registered { name: "Ticks" }),
+            Err(Error::UnknownOperation { .. })
+        );
+        for text in [ticks::OPERATION.document(), "subscription Ticks{ticks}"] {
+            let result = resolver.resolve(OperationRequest::Document { text, name: None });
+            if enabled {
+                std::assert_matches!(result, Ok(Resolved::Dynamic(plan)) if plan.kind() == gqlift::operation::Kind::Subscription);
+            } else {
+                std::assert_matches!(result, Err(Error::RuntimeSubscriptionsDisabled));
+            }
+        }
+    }
+}

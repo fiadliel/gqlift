@@ -203,6 +203,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
 | `schema::operations::<op>` | Per-operation `Storage`, `Data`, and [input APIs when needed](#when-registered-operations-have-inputs). Queries and mutations expose `execute`, `run`, and `run_into`. Subscriptions have [separate entry points](#subscription-entry-points). |
 | `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |
+| `schema::operations::<op>::OPERATION` | Typed registry identifier for [per-resolver selection](../how-to/registered-operations.md#choose-operations-for-each-route), including subscriptions. |
 | `schema::registered::Operation` | Compiled operation identifier with `by_name`, `document()`, `run`, `run_into`, and context options. |
 | `schema::dynamic` | Generated `METADATA`, `Storage`, `Inputs`, `decode`, `execute`, `run`, `run_into`, and subscription dispatch (when runtime dispatch is enabled). |
 

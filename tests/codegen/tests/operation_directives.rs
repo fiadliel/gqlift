@@ -657,3 +657,31 @@ fn header_binding_reaches_context_factory_and_output_vary() {
     .unwrap();
     assert_eq!(output.vary.iter().collect::<Vec<_>>(), ["x-level"]);
 }
+
+#[test]
+fn operation_selection_accepts_mixed_generated_identifiers() {
+    use gqlift::operation::{Kind, Registered};
+    use gqlift_server::{OperationRequest, Resolved, Resolver};
+    use schema::operations::{read, watch, write};
+    let resolver = Resolver::<schema::Definition>::builder()
+        .registered_operations([watch::OPERATION, write::OPERATION, read::OPERATION])
+        .build()
+        .unwrap();
+    for (name, kind, expected) in [
+        ("Read", Kind::Query, read::OPERATION),
+        ("Write", Kind::Mutation, write::OPERATION),
+        ("Watch", Kind::Subscription, watch::OPERATION),
+    ] {
+        assert_eq!(expected.name(), name);
+        assert_eq!(expected.kind(), kind);
+        for request in [
+            OperationRequest::Registered { name },
+            OperationRequest::Document {
+                text: expected.document(),
+                name: Some(name),
+            },
+        ] {
+            std::assert_matches!(resolver.resolve(request), Ok(Resolved::Registered(actual)) if actual == expected);
+        }
+    }
+}

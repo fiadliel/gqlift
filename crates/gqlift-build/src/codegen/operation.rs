@@ -77,6 +77,7 @@ pub(super) fn emit(
         .map(|_| super::contextual::runners(&emitter.bounds, emitter.has_inputs(), false));
     let operation_contract = emitter.contract(document)?;
     let name = definition.name.as_ref().expect("validated named operation");
+    let identifier = super::registry::identifier(name.as_str());
     let endpoint_constructors = crate::endpoints::generate(name.as_str(), options.endpoints);
     let Storage {
         declaration: storage,
@@ -85,6 +86,9 @@ pub(super) fn emit(
     let Work { helpers, function } = work;
     let body = quote! {
         use super::super::Schema;
+        /// Typed identifier for selecting this operation on a server resolver.
+        pub const OPERATION: super::super::registered::Operation =
+            super::super::registered::#identifier;
         #operation_contract
         #endpoint_constructors
         #imports

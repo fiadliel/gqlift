@@ -68,6 +68,36 @@ commands from that lesson's `hello-api` directory.
 Names are case-sensitive: use `Greet`, the GraphQL name, rather than `greet`,
 its Rust module name.
 
+## Choose operations for each route
+
+If the same build includes REST endpoints, MCP tools or internal operations,
+select the compiled operations that clients can use on each GraphQL route.
+For example, expose only `Greet` on a public route and keep the full registry
+for an internal route.
+
+```rust
+use hello_api::schema;
+use gqlift_server::Resolver;
+
+let public = Resolver::<schema::Definition>::builder()
+    .registered_operations([schema::operations::greet::OPERATION])
+    .build()?;
+let internal = Resolver::<schema::Definition>::builder().build()?;
+# let request = gqlift_server::OperationRequest::Registered { name: "Greet" };
+# assert!(public.resolve(request).is_ok());
+# assert!(internal.resolve(request).is_ok());
+# Ok::<(), gqlift_server::Error>(())
+```
+
+Pass the appropriate resolver to each HTTP, SSE or WebSocket handler. Each
+resolver has its own registry and cache. Use `.registered_operations([])`
+to register nothing. REST endpoint and MCP tool registration remain independent.
+
+Leave runtime documents disabled to enforce the list. With
+`.runtime_documents(true)`, excluded documents can still run through the
+interpreter, subject to runtime subscription policy. Keep field authorization
+in place wherever clients can submit arbitrary queries.
+
 ## Use clients that send query documents
 
 Without an interpreter, a request can still supply `query` if its text exactly

@@ -4,6 +4,12 @@ use quote::quote;
 
 use super::{Error, names};
 
+// Keep numeric dispatch indexes out of split operation files. The prefix also
+// keeps GraphQL names distinct from local bindings and Rust keywords.
+pub(super) fn identifier(name: &str) -> proc_macro2::Ident {
+    quote::format_ident!("__GQLIFT_OPERATION_{}", name)
+}
+
 pub(super) struct Definition {
     pub name: String,
     pub kind: OperationType,
@@ -27,7 +33,11 @@ pub(super) fn generate(
     let mut executions = Vec::new();
     let mut contextual_executions = Vec::new();
     let mut subscriptions = Vec::new();
-    let ids = (0..operations.len()).collect::<Vec<_>>();
+    let identifiers = operations
+        .iter()
+        .map(|op| identifier(&op.name))
+        .collect::<Vec<_>>();
+    let ids = 0..operations.len();
     for (id, definition) in operations.iter().enumerate() {
         let name = &definition.name;
         let module = names::operation(name)?;
@@ -108,8 +118,10 @@ pub(super) fn generate(
             #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
             pub struct Operation(usize);
 
+            #(pub(super) const #identifiers: Operation = Operation(#ids);)*
+
             impl ::gqlift::operation::Registered for Operation {
-                const ALL: &'static [Self] = &[#(Self(#ids)),*];
+                const ALL: &'static [Self] = &[#(#identifiers),*];
                 fn name(self) -> &'static str { match self.0 { #(#names_cases)* _ => unreachable!("registered operation") } }
                 fn document(self) -> &'static str { match self.0 { #(#document_cases)* _ => unreachable!("registered operation") } }
                 fn kind(self) -> ::gqlift::operation::Kind { match self.0 { #(#kind_cases)* _ => unreachable!("registered operation") } }

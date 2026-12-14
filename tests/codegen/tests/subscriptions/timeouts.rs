@@ -23,6 +23,17 @@ where
             .build()
             .unwrap(),
     );
+    graphql_router_with_resolver(resolver, resources)
+}
+
+fn graphql_router_with_resolver<F, Fut>(
+    resolver: Arc<Resolver<schema::Definition>>,
+    resources: F,
+) -> Router
+where
+    F: Fn() -> Fut + Clone + Send + Sync + 'static,
+    Fut: Future<Output = gqlift::Result<(Request, Loader<Records>)>> + Send + 'static,
+{
     let api = Arc::new(Api::default());
     Router::new().route(
         "/graphql/stream",
@@ -54,6 +65,41 @@ async fn graphql_body(app: Router, envelope: serde_json::Value) -> String {
             .to_vec(),
     )
     .unwrap()
+}
+
+#[tokio::test]
+async fn operation_selection_restricts_sse_names_and_normalized_documents() {
+    use schema::operations::{events, ticks};
+    let resolver = Resolver::<schema::Definition>::builder()
+        .registered_operations([ticks::OPERATION])
+        .runtime_documents(true)
+        .build()
+        .unwrap();
+    let app = graphql_router_with_resolver(Arc::new(resolver), || async {
+        Ok((Request::default(), Loader::new(Records)))
+    })
+    .layer(Extension(
+        RouteOptions::default().with_registered_names(true),
+    ));
+    for (envelope, code) in [
+        (
+            serde_json::json!({"operationName":"Events"}),
+            "unknown_operation",
+        ),
+        (
+            serde_json::json!({"query":events::OPERATION.document()}),
+            "runtime_subscriptions_disabled",
+        ),
+        (
+            serde_json::json!({"query":format!("# comment\n{}", events::OPERATION.document())}),
+            "runtime_subscriptions_disabled",
+        ),
+    ] {
+        let body = graphql_body(app.clone(), envelope).await;
+        assert!(body.contains(code), "{body}");
+    }
+    let body = graphql_body(app, serde_json::json!({"operationName":"Ticks"})).await;
+    assert!(body.contains(r#""ticks":"#), "{body}");
 }
 
 #[rstest::rstest]

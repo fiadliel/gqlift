@@ -68,6 +68,46 @@ fn registered_names_need_no_document_parser_or_cache_entry() {
 }
 
 #[test]
+fn operation_selection_is_local_to_both_indexes_of_each_resolver() {
+    let selected = Resolver::<TestSchema>::builder()
+        .registered_operations([Saved::Ordered, Saved::Ordered])
+        .build()
+        .unwrap();
+    let empty = Resolver::<TestSchema>::builder()
+        .registered_operations([])
+        .build()
+        .unwrap();
+    let default = Resolver::<TestSchema>::builder().build().unwrap();
+    for &operation in Saved::ALL {
+        let named = OperationRequest::Registered {
+            name: operation.name(),
+        };
+        for (resolver, allowed) in [
+            (&default, true),
+            (&selected, operation == Saved::Ordered),
+            (&empty, false),
+        ] {
+            if allowed {
+                std::assert_matches!(resolver.resolve(named), Ok(Resolved::Registered(op)) if op == operation);
+            } else {
+                std::assert_matches!(resolver.resolve(named), Err(Error::UnknownOperation { .. }));
+            }
+            for name in [None, Some(operation.name())] {
+                let request = OperationRequest::Document {
+                    text: operation.document(),
+                    name,
+                };
+                if allowed {
+                    std::assert_matches!(resolver.resolve(request), Ok(Resolved::Registered(op)) if op == operation);
+                } else {
+                    std::assert_matches!(resolver.resolve(request), Err(Error::DocumentsDisabled));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn registered_documents_require_exact_text_and_matching_operation_selection() {
     for capacity in [0, 1] {
         let resolver = Resolver::<TestSchema>::builder()
@@ -250,6 +290,85 @@ mod interpreter {
             panic!("expected dynamic plan for {text}");
         };
         plan
+    }
+
+    #[test]
+    fn operation_selection_applies_to_normalization_and_cached_plans() {
+        for (capacity, expected_hits) in [(0, 0), (4, 4), (8, 4)] {
+            let resolver = Resolver::<TestSchema<true>>::builder()
+                .runtime_documents(true)
+                .capacity(capacity)
+                .registered_operations([Saved::Ordered])
+                .build()
+                .unwrap();
+            std::assert_matches!(
+                resolver.resolve(OperationRequest::Registered { name: "Saved" }),
+                Err(Error::UnknownOperation { .. })
+            );
+            for _ in 0..2 {
+                for text in [
+                    Saved::Query.document(),
+                    "query Saved{a}",
+                    "query Saved { a } query Other { a }",
+                ] {
+                    std::assert_matches!(
+                        resolver.resolve(OperationRequest::Document {
+                            text,
+                            name: Some("Saved")
+                        }),
+                        Ok(Resolved::Dynamic(_))
+                    );
+                }
+                std::assert_matches!(
+                    resolver.resolve(OperationRequest::Document {
+                        text: "query Ordered{first:a second:a}",
+                        name: None,
+                    }),
+                    Ok(Resolved::Registered(Saved::Ordered))
+                );
+            }
+            assert_eq!(resolver.cache_stats().hits, expected_hits);
+        }
+    }
+
+    #[test]
+    fn operation_selection_keeps_cached_matches_local_to_each_resolver() {
+        let registered = Resolver::<TestSchema<true>>::builder()
+            .registered_operations([Saved::Query])
+            .runtime_documents(true)
+            .build()
+            .unwrap();
+        let dynamic_only = Resolver::<TestSchema<true>>::builder()
+            .registered_operations([])
+            .runtime_documents(true)
+            .build()
+            .unwrap();
+        let request = OperationRequest::Document {
+            text: "query Saved{a}",
+            name: None,
+        };
+        for _ in 0..2 {
+            std::assert_matches!(
+                registered.resolve(request),
+                Ok(Resolved::Registered(Saved::Query))
+            );
+            std::assert_matches!(dynamic_only.resolve(request), Ok(Resolved::Dynamic(_)));
+        }
+        for resolver in [&registered, &dynamic_only] {
+            let stats = resolver.cache_stats();
+            assert_eq!((stats.entries, stats.hits, stats.misses), (1, 1, 1));
+        }
+        std::assert_matches!(
+            dynamic_only.resolve(OperationRequest::Registered { name: "Saved" }),
+            Err(Error::UnknownOperation { .. })
+        );
+        std::assert_matches!(
+            dynamic_only.resolve(OperationRequest::Document {
+                text: Saved::Query.document(),
+                name: None,
+            }),
+            Ok(Resolved::Dynamic(_))
+        );
     }
 
     #[test]
