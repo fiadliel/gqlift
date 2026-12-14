@@ -79,7 +79,7 @@ def sources(count, *, schema_methods=""):
                     f"let value=self.field({index},cx.parent).await;\n"
                     "black_box(&ballast);value")
         methods.append(f'''async fn resolve_field{index}<'a>(&'a self,
-            cx:schema::objects::wide::fields::Field{index}<'a,Self>)
+            cx:schema::objects::wide::context::Field{index}<'a,Self>)
             ->Result<Cow<'a,str>,gqlift::ResolverError>{{{body}}}''')
     source = (Path(__file__).parent / "probe.rs.in").read_text()
     for key, value in {"COUNT": count, "MIDDLE": middle, "LAST": last, "BIG": big,

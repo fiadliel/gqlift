@@ -93,7 +93,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: query::fields::People<'_, Self>,
+        _cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(vec![
             Person { id: "1".into(), name: "Ada".into() },
@@ -124,8 +124,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 The `query` and `person` modules each have a `Resolvers` trait.
-The `fields` module holds the context for each field. For example,
-`query::fields::People` is the input to `resolve_people`.
+The `context` module defines the input types for resolvers. For example,
+`query::context::People` is the input to `resolve_people`.
 The `fields!` macro writes methods for fields that read model members.
 
 The server accepts client query text because `app()` opts in with

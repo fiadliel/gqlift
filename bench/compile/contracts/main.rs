@@ -26,7 +26,7 @@ impl schema::objects::person::Resolvers for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::fields::People<'_, Self>,
+        _cx: schema::objects::query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(vec![Person {
             id: "1".into(),
@@ -36,13 +36,13 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_count(
         &self,
-        _cx: schema::objects::query::fields::Count<'_, Self>,
+        _cx: schema::objects::query::context::Count<'_, Self>,
     ) -> gqlift::Result<i32> {
         Ok(7)
     }
     async fn resolve_missing(
         &self,
-        _cx: schema::objects::query::fields::Missing<'_, Self>,
+        _cx: schema::objects::query::context::Missing<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Ok(None)
     }

@@ -61,7 +61,7 @@ impl schema::objects::people_page::Resolvers for Api {
 
     async fn resolve_nodes<'a>(
         &'a self,
-        cx: people_page::fields::Nodes<'a, Self>,
+        cx: people_page::context::Nodes<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(cx.parent.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
     }

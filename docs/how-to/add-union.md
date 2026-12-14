@@ -29,7 +29,7 @@ Add this method to `impl query::Resolvers for Api`.
 ```rust
 async fn resolve_featured(
     &self,
-    _cx: query::fields::Featured<'_, Self>,
+    _cx: query::context::Featured<'_, Self>,
 ) -> gqlift::Result<schema::unions::Match<Self>> {
     use schema::unions::Match;
 

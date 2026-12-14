@@ -37,21 +37,21 @@ impl schema::Schema for Api {
 impl schema::objects::_1_::Resolvers for Api {
     async fn resolve_resolvers(
         &self,
-        _: schema::objects::_1_::fields::Resolvers<'_, Self>,
+        _: schema::objects::_1_::context::Resolvers<'_, Self>,
     ) -> gqlift::Result<i32> {
         Ok(8)
     }
 
     async fn resolve_gen(
         &self,
-        cx: schema::objects::_1_::fields::Gen<'_, Self>,
+        cx: schema::objects::_1_::context::Gen<'_, Self>,
     ) -> gqlift::Result<i32> {
         Ok(cx.args.r#gen)
     }
 
     async fn resolve_1_object(
         &self,
-        cx: schema::objects::_1_::fields::_1Object<'_, Self>,
+        cx: schema::objects::_1_::context::_1Object<'_, Self>,
     ) -> gqlift::Result<Object> {
         let choice = match cx.args.choice {
             schema::inputs::values::_1Choice::_1Value(value)
@@ -65,20 +65,23 @@ impl schema::objects::_1_::Resolvers for Api {
         })
     }
 
-    async fn resolve_(&self, _: schema::objects::_1_::fields::__<'_, Self>) -> gqlift::Result<i32> {
+    async fn resolve_(
+        &self,
+        _: schema::objects::_1_::context::__<'_, Self>,
+    ) -> gqlift::Result<i32> {
         Ok(7)
     }
 
     async fn resolve_interface(
         &self,
-        _: schema::objects::_1_::fields::Interface<'_, Self>,
+        _: schema::objects::_1_::context::Interface<'_, Self>,
     ) -> gqlift::Result<Option<schema::interfaces::_1Interface<Self>>> {
         Ok(None)
     }
 
     async fn resolve_union(
         &self,
-        _: schema::objects::_1_::fields::Union<'_, Self>,
+        _: schema::objects::_1_::context::Union<'_, Self>,
     ) -> gqlift::Result<Option<schema::unions::_1Union<Self>>> {
         Ok(None)
     }
@@ -91,7 +94,7 @@ impl schema::objects::_1_object::Resolvers for Api {
 impl schema::objects::_1_subscription::Resolvers for Api {
     async fn subscribe_1_field<'a>(
         &'a self,
-        _: schema::objects::_1_subscription::fields::_1Field<'a, Self>,
+        _: schema::objects::_1_subscription::context::_1Field<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         Ok(Box::pin(futures::stream::empty()))
@@ -99,7 +102,7 @@ impl schema::objects::_1_subscription::Resolvers for Api {
 
     async fn subscribe_<'a>(
         &'a self,
-        _: schema::objects::_1_subscription::fields::__<'a, Self>,
+        _: schema::objects::_1_subscription::context::__<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         Ok(Box::pin(futures::stream::empty()))
@@ -238,7 +241,7 @@ mod runtime_only {
     impl schema::objects::query::Resolvers for Api {
         async fn resolve_(
             &self,
-            _: schema::objects::query::fields::__<'_, Self>,
+            _: schema::objects::query::context::__<'_, Self>,
         ) -> gqlift::Result<i32> {
             Ok(42)
         }

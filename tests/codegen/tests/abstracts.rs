@@ -71,7 +71,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_search(
         &self,
-        _cx: schema::objects::query::fields::Search<'_, Self>,
+        _cx: schema::objects::query::context::Search<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::unions::Hit<Self>>>> {
         use schema::unions::Hit;
         Ok(vec![
@@ -86,7 +86,7 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_nodes(
         &self,
-        _cx: schema::objects::query::fields::Nodes<'_, Self>,
+        _cx: schema::objects::query::context::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::interfaces::Node<Self>>>> {
         use schema::interfaces::Node;
         Ok(vec![
@@ -103,14 +103,14 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::person::Resolvers for Api {
     async fn resolve_id<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Id<'a, Self>,
+        cx: schema::objects::person::context::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.text))
     }
 
     async fn resolve_friends(
         &self,
-        cx: schema::objects::person::fields::Friends<'_, Self>,
+        cx: schema::objects::person::context::Friends<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::interfaces::Node<Self>>>> {
         use schema::interfaces::Node;
         cx.request.friends.lock().unwrap().push(cx.parent.id);
@@ -125,7 +125,7 @@ impl schema::objects::person::Resolvers for Api {
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Name<'a, Self>,
+        cx: schema::objects::person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.visits.lock().unwrap().push((
             "Person",
@@ -147,7 +147,7 @@ impl schema::objects::person::Resolvers for Api {
 impl schema::objects::organization::Resolvers for Api {
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::organization::fields::Name<'a, Self>,
+        cx: schema::objects::organization::context::Name<'a, Self>,
     ) -> gqlift::Result<i32> {
         cx.request.visits.lock().unwrap().push((
             "Organization",
@@ -160,14 +160,14 @@ impl schema::objects::organization::Resolvers for Api {
 
     async fn resolve_id<'a>(
         &'a self,
-        cx: schema::objects::organization::fields::Id<'a, Self>,
+        cx: schema::objects::organization::context::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.text))
     }
 
     async fn resolve_title<'a>(
         &'a self,
-        cx: schema::objects::organization::fields::Title<'a, Self>,
+        cx: schema::objects::organization::context::Title<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.visits.lock().unwrap().push((
             "Organization",

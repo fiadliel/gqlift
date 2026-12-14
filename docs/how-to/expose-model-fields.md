@@ -116,7 +116,7 @@ Run commands from your application directory. For model setup, follow
    # impl query::Resolvers for Api {
    #     async fn resolve_person(
    #         &self,
-   #         _cx: query::fields::Person<'_, Self>,
+   #         _cx: query::context::Person<'_, Self>,
    #     ) -> gqlift::Result<Arc<Person>> {
    #         Ok(Arc::clone(&self.person))
    #     }

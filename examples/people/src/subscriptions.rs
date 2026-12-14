@@ -69,7 +69,7 @@ impl Directory {
 impl subscription::Resolvers for Api {
     async fn subscribe_person_changed<'a>(
         &'a self,
-        cx: subscription::fields::PersonChanged<'a, Self>,
+        cx: subscription::context::PersonChanged<'a, Self>,
         setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, PersonChange>> {
         let (sender, receiver) = mpsc::channel(16);
@@ -115,7 +115,7 @@ impl subscription::Resolvers for Api {
 impl person_change::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: person_change::fields::Person<'a, Self>,
+        cx: person_change::context::Person<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         Ok(cx.loaders.load_ref(&cx.parent.id).await?)
     }

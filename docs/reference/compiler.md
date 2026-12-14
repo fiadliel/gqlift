@@ -190,7 +190,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | --- | --- |
 | `schema::Schema` | Application binding trait you implement on your API: associates `Request`, `Loaders`, `Model<Object>` types, optional `authorize_field`, and `allow_introspection`. |
 | `schema::objects::<object>::Resolvers` | Resolver trait for the object’s ungrouped fields. |
-| `schema::objects::<object>::fields::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
+| `schema::objects::<object>::context::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |
 | `schema::AllResolvers` | Marker trait automatically implemented when all reachable object traits are implemented. |
 | `schema::unions` and `schema::interfaces` | [Generated enums](type-mappings.md#unions-and-interfaces) that hold the concrete model for each result. |
@@ -243,7 +243,7 @@ the projects module can implement its own trait on the application's API type.
 use crate::{Api, schema::objects::query};
 
 impl query::groups::Projects for Api {
-    async fn resolve_project_count(&self, _: query::fields::ProjectCount<'_, Self>) -> gqlift::Result<i32> {
+    async fn resolve_project_count(&self, _: query::context::ProjectCount<'_, Self>) -> gqlift::Result<i32> {
         self.projects.count().await
     }
 }
@@ -266,7 +266,7 @@ group assignments in the shared schema and its operation shards.
 
 Import the object module once with `use schema::objects::person;`. Implement
 `person::Resolvers` on your API. The method for `Person.name` takes
-`person::fields::Name`, and its argument view is `person::args::Name` if
+`person::context::Name`, and its argument view is `person::args::Name` if
 the field has arguments. The `person::fields!` macro still implements
 argument-free fields from model members.
 
@@ -279,7 +279,7 @@ For the types on each side of a resolver, see [GraphQL types in Rust](type-mappi
 - **Method names:** GraphQL `camelCase` field names become `resolve_snake_case`
   methods (for example, `uppercaseName` → `resolve_uppercase_name`).
 - **Lifetimes:** For owned results, use `&self` and a context such as
-  `person::fields::Team<'_, Self>`. When the result borrows from `cx`, give the context
+  `person::context::Team<'_, Self>`. When the result borrows from `cx`, give the context
   and result the same named lifetime. Generated examples keep this lifetime for
   text, IDs, custom scalars, and subscription sources.
 - **Direct member macro:** Non-root object modules provide `fields!` for

@@ -114,7 +114,7 @@ Replace the `query::Resolvers` implementation:
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: query::fields::People<'_, Self>,
+        cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.load_ref(id)),

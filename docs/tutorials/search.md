@@ -70,14 +70,14 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: query::fields::People<'_, Self>,
+        _cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(people())
     }
 
     async fn resolve_search(
         &self,
-        cx: query::fields::Search<'_, Self>,
+        cx: query::context::Search<'_, Self>,
     ) -> gqlift::Result<Vec<schema::unions::SearchResult<Self>>> {
         use schema::unions::SearchResult;
 

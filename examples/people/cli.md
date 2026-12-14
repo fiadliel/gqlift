@@ -206,7 +206,7 @@ application supplies a transaction source and commits after successful encoding.
 
 Import the field modules with `use schema::objects::{mutation, person, query};`.
 Resolvers receive plain per-field inputs such as
-`person::fields::Name<'a, Self>` or `mutation::fields::UpdatePerson<'a, Self>`, with `cx.parent`, `cx.args`,
+`person::context::Name<'a, Self>` or `mutation::context::UpdatePerson<'a, Self>`, with `cx.parent`, `cx.args`,
 `cx.request`, and `cx.loaders`. Root fields have `()` parents. Adding arguments
 changes `cx.args` without changing the resolver's signature. The `id` resolver
 uses `person::fields!(id, note)` to borrow the matching model members;

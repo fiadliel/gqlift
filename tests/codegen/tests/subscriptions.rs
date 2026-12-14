@@ -123,7 +123,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_latest(
         &self,
-        _: schema::objects::query::fields::Latest<'_, Self>,
+        _: schema::objects::query::context::Latest<'_, Self>,
     ) -> gqlift::Result<Event> {
         Ok(Event {
             id: 1,
@@ -134,7 +134,7 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_ping<'a>(
         &'a self,
-        _: schema::objects::query::fields::Ping<'a, Self>,
+        _: schema::objects::query::context::Ping<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("pong".into())
     }
@@ -142,7 +142,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_nested<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Nested<'a, Self>,
+        _: schema::objects::subscription::context::Nested<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Option<Vec<Option<Vec<Option<Event>>>>>>>
     {
@@ -156,7 +156,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_node<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Node<'a, Self>,
+        _: schema::objects::subscription::context::Node<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, schema::interfaces::HasChild<Self>>> {
         Ok(Box::pin(stream::iter([SourceEvent::Event(Ok(
@@ -169,7 +169,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_query<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Query<'a, Self>,
+        _: schema::objects::subscription::context::Query<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
         Ok(Box::pin(stream::iter([SourceEvent::Event(Ok(()))])))
@@ -177,7 +177,7 @@ impl schema::objects::subscription::Resolvers for Api {
 
     async fn subscribe_notices<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Notices<'a, Self>,
+        _: schema::objects::subscription::context::Notices<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Vec<schema::unions::Notice<Self>>>> {
         Ok(Box::pin(
@@ -196,7 +196,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_invariant<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Invariant<'a, Self>,
+        _: schema::objects::subscription::context::Invariant<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Option<Vec<Option<InvariantValue<'a>>>>>>
     {
@@ -210,7 +210,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_events<'a>(
         &'a self,
-        cx: schema::objects::subscription::fields::Events<'a, Self>,
+        cx: schema::objects::subscription::context::Events<'a, Self>,
         setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Event>> {
         self.setups.fetch_add(1, Ordering::SeqCst);
@@ -251,7 +251,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_optional<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Optional<'a, Self>,
+        _: schema::objects::subscription::context::Optional<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Option<Event>>> {
         Ok(Box::pin(
@@ -271,7 +271,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_ticks<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Ticks<'a, Self>,
+        _: schema::objects::subscription::context::Ticks<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Cow<'a, str>>> {
         Ok(Box::pin(
@@ -280,7 +280,7 @@ impl schema::objects::subscription::Resolvers for Api {
     }
     async fn subscribe_matrix<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Matrix<'a, Self>,
+        _: schema::objects::subscription::context::Matrix<'a, Self>,
         _: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Vec<Event>>> {
         Ok(Box::pin(
@@ -296,7 +296,7 @@ impl schema::objects::subscription::Resolvers for Api {
 impl schema::objects::event::Resolvers for Api {
     async fn resolve_child<'a>(
         &'a self,
-        cx: schema::objects::event::fields::Child<'a, Self>,
+        cx: schema::objects::event::context::Child<'a, Self>,
     ) -> gqlift::Result<Option<Event>> {
         Ok(Some(Event {
             id: cx.parent.id,
@@ -307,7 +307,7 @@ impl schema::objects::event::Resolvers for Api {
 
     async fn resolve_label<'a>(
         &'a self,
-        cx: schema::objects::event::fields::Label<'a, Self>,
+        cx: schema::objects::event::context::Label<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(if cx.args.prefix == Some("") {
             Cow::Borrowed(&cx.parent.label)
@@ -321,14 +321,14 @@ impl schema::objects::event::Resolvers for Api {
     }
     async fn resolve_fresh<'a>(
         &'a self,
-        cx: schema::objects::event::fields::Fresh<'a, Self>,
+        cx: schema::objects::event::context::Fresh<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let loaded = cx.loaders.load(cx.parent.id).await?;
         Ok(Cow::Owned((*loaded).clone()))
     }
     async fn resolve_fail<'a>(
         &'a self,
-        cx: schema::objects::event::fields::Fail<'a, Self>,
+        cx: schema::objects::event::context::Fail<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let gate = cx.request.gate.lock().unwrap().take();
         if let Some(gate) = gate {
@@ -343,7 +343,7 @@ impl schema::objects::event::Resolvers for Api {
 impl schema::objects::other_event::Resolvers for Api {
     async fn resolve_text<'a>(
         &'a self,
-        cx: schema::objects::other_event::fields::Text<'a, Self>,
+        cx: schema::objects::other_event::context::Text<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.0))
     }

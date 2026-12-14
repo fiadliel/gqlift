@@ -1757,7 +1757,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 ```text
 async fn resolve_value(
     &self,
-    cx: schema::objects::query::fields::Value<'_, Self>,
+    cx: schema::objects::query::context::Value<'_, Self>,
 ) -> ::gqlift::Result<i32> {
     todo!()
 }
@@ -1766,7 +1766,7 @@ async fn resolve_value(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_value<'a>(
                 &'a self,
-                cx: fields::Value<'a, Self>,
+                cx: context::Value<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
             > + ::std::marker::Send + 'a;
@@ -1774,7 +1774,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             ///Borrowed inputs for resolving `Query.value`.
             pub struct Value<'a, A: super::super::super::Schema + ?Sized> {
                 /// Application model for this row; root fields use `()`.
@@ -1824,7 +1824,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::query::Resolvers>::resolve_value(
                     api,
-                    super::super::objects::query::fields::Value::<A> {
+                    super::super::objects::query::context::Value::<A> {
                         parent,
                         args: (),
                         request: context.request,

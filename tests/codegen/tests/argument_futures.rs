@@ -36,7 +36,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     fn resolve_person<'a>(
         &'a self,
-        _cx: schema::objects::query::fields::Person<'a, Self>,
+        _cx: schema::objects::query::context::Person<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<String>> + Send + 'a {
         self.started.fetch_add(1, Ordering::Relaxed);
         ready(Ok("parent".to_owned()))
@@ -44,7 +44,7 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_value<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Value<'a, Self>,
+        cx: schema::objects::query::context::Value<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.started.fetch_add(1, Ordering::Relaxed);
         let _guard = Guard(self);
@@ -65,7 +65,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::person::Resolvers for Api {
     fn resolve_value<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Value<'a, Self>,
+        cx: schema::objects::person::context::Value<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
         assert!(cx.args.text.starts_with("value"));
         ready(Ok(Cow::Borrowed(cx.parent.as_str())))
@@ -73,7 +73,7 @@ impl schema::objects::person::Resolvers for Api {
 
     async fn resolve_argument<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Argument<'a, Self>,
+        cx: schema::objects::person::context::Argument<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.started.fetch_add(1, Ordering::Relaxed);
         let _guard = Guard(self);
@@ -371,7 +371,7 @@ impl construction::Schema for ConstructionApi {
 impl construction::objects::query::Resolvers for ConstructionApi {
     fn resolve_person<'a>(
         &'a self,
-        _: construction::objects::query::fields::Person<'a, Self>,
+        _: construction::objects::query::context::Person<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<String>> + Send + 'a {
         ready(Ok("parent".to_owned()))
     }
@@ -380,7 +380,7 @@ impl construction::objects::query::Resolvers for ConstructionApi {
 impl construction::objects::person::Resolvers for ConstructionApi {
     fn resolve_value<'a>(
         &'a self,
-        cx: construction::objects::person::fields::Value<'a, Self>,
+        cx: construction::objects::person::context::Value<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
         // Count construction outside the async block so its first poll checks both siblings.
         self.constructed.fetch_add(1, Ordering::Relaxed);
@@ -439,7 +439,7 @@ mod cardinality {
     impl schema::objects::query::Resolvers for Api {
         async fn resolve_person(
             &self,
-            _: schema::objects::query::fields::Person<'_, Self>,
+            _: schema::objects::query::context::Person<'_, Self>,
         ) -> gqlift::Result<Option<String>> {
             match self.mode.load(Ordering::Relaxed) {
                 2 => Ok(None),
@@ -450,7 +450,7 @@ mod cardinality {
 
         async fn resolve_node(
             &self,
-            _: schema::objects::query::fields::Node<'_, Self>,
+            _: schema::objects::query::context::Node<'_, Self>,
         ) -> gqlift::Result<Option<schema::unions::Node<Self>>> {
             use schema::unions::Node;
             match self.mode.load(Ordering::Relaxed) {
@@ -463,7 +463,7 @@ mod cardinality {
 
         async fn resolve_people(
             &self,
-            _: schema::objects::query::fields::People<'_, Self>,
+            _: schema::objects::query::context::People<'_, Self>,
         ) -> gqlift::Result<Vec<String>> {
             Ok(vec!["first".into(), "second".into()])
         }
@@ -472,7 +472,7 @@ mod cardinality {
     impl schema::objects::person::Resolvers for Api {
         async fn resolve_value<'a>(
             &'a self,
-            cx: schema::objects::person::fields::Value<'a, Self>,
+            cx: schema::objects::person::context::Value<'a, Self>,
         ) -> gqlift::Result<Cow<'a, str>> {
             self.visited.fetch_add(1, Ordering::Relaxed);
             Ok(Cow::Borrowed(cx.parent.as_str()))
@@ -482,7 +482,7 @@ mod cardinality {
     impl schema::objects::other::Resolvers for Api {
         async fn resolve_value<'a>(
             &'a self,
-            cx: schema::objects::other::fields::Value<'a, Self>,
+            cx: schema::objects::other::context::Value<'a, Self>,
         ) -> gqlift::Result<Cow<'a, str>> {
             self.visited.fetch_add(1, Ordering::Relaxed);
             Ok(Cow::Borrowed(cx.parent.as_str()))

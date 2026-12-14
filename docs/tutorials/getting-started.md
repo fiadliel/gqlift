@@ -115,7 +115,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_greeting(
         &self,
-        cx: query::fields::Greeting<'_, Self>,
+        cx: query::context::Greeting<'_, Self>,
     ) -> gqlift::Result<Cow<'_, str>> {
         Ok(format!("Hello, {}!", cx.args.name).into())
     }

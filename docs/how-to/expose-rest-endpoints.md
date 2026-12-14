@@ -210,7 +210,7 @@ impl person::Resolvers for Api {
 impl query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: query::fields::Person<'a, Self>,
+        cx: query::context::Person<'a, Self>,
     ) -> gqlift::Result<Option<Person>> {
         let person = self.person.lock().unwrap();
         Ok((person.id == cx.args.id).then(|| person.clone()))
@@ -220,7 +220,7 @@ impl query::Resolvers for Api {
 impl mutation::Resolvers for Api {
     async fn resolve_patch_person<'a>(
         &'a self,
-        cx: mutation::fields::PatchPerson<'a, Self>,
+        cx: mutation::context::PatchPerson<'a, Self>,
     ) -> gqlift::Result<Option<Person>> {
         let mut person = self.person.lock().unwrap();
         if person.id != cx.args.id {
@@ -237,7 +237,7 @@ impl mutation::Resolvers for Api {
 impl subscription::Resolvers for Api {
     async fn subscribe_person_updated<'a>(
         &'a self,
-        cx: subscription::fields::PersonUpdated<'a, Self>,
+        cx: subscription::context::PersonUpdated<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Person>> {
         let receiver = self.updates.subscribe();

@@ -88,7 +88,7 @@ impl schema::objects::filter_result::Resolvers for Api {
     schema::objects::filter_result::fields!(limit, ids, choice);
     async fn resolve_next(
         &self,
-        cx: schema::objects::filter_result::fields::Next<'_, Self>,
+        cx: schema::objects::filter_result::context::Next<'_, Self>,
     ) -> gqlift::Result<Option<FilterResult>> {
         Ok(cx.parent.next.as_deref().cloned())
     }
@@ -111,7 +111,7 @@ fn filter(value: &schema::inputs::values::Filter<'_>) -> FilterResult {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_scalars(
         &self,
-        cx: schema::objects::query::fields::Scalars<'_, Self>,
+        cx: schema::objects::query::context::Scalars<'_, Self>,
     ) -> gqlift::Result<ScalarResult> {
         Ok(ScalarResult {
             uuid: *cx.args.uuid,
@@ -126,7 +126,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_echo(
         &self,
-        cx: schema::objects::query::fields::Echo<'_, Self>,
+        cx: schema::objects::query::context::Echo<'_, Self>,
     ) -> gqlift::Result<Echo> {
         Ok(Echo {
             id: cx.args.id.to_string(),
@@ -146,7 +146,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_nodes(
         &self,
-        _: schema::objects::query::fields::Nodes<'_, Self>,
+        _: schema::objects::query::context::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<schema::interfaces::Node<Self>>> {
         Ok(vec![
             schema::interfaces::Node::Person(Person {
@@ -161,13 +161,13 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_missing(
         &self,
-        _: schema::objects::query::fields::Missing<'_, Self>,
+        _: schema::objects::query::context::Missing<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Ok(None)
     }
     async fn resolve_featured(
         &self,
-        _: schema::objects::query::fields::Featured<'_, Self>,
+        _: schema::objects::query::context::Featured<'_, Self>,
     ) -> gqlift::Result<Option<Person>> {
         Ok(Some(Person {
             id: "1".into(),
@@ -176,13 +176,13 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_missing_person(
         &self,
-        _: schema::objects::query::fields::MissingPerson<'_, Self>,
+        _: schema::objects::query::context::MissingPerson<'_, Self>,
     ) -> gqlift::Result<Option<Person>> {
         Ok(None)
     }
     async fn resolve_fail(
         &self,
-        _: schema::objects::query::fields::Fail<'_, Self>,
+        _: schema::objects::query::context::Fail<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Err(gqlift::ResolverError::new(
             "fixture failure",
@@ -193,7 +193,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename(
         &self,
-        cx: schema::objects::mutation::fields::Rename<'_, Self>,
+        cx: schema::objects::mutation::context::Rename<'_, Self>,
     ) -> gqlift::Result<Person> {
         Ok(Person {
             id: cx.args.id.to_string(),

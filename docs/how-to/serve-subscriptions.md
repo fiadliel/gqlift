@@ -91,7 +91,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_greeting<'a>(
         &'a self,
-        _cx: query::fields::Greeting<'a, Self>,
+        _cx: query::context::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("Hello!".into())
     }
@@ -100,7 +100,7 @@ impl query::Resolvers for Api {
 impl subscription::Resolvers for Api {
     async fn subscribe_greeted<'a>(
         &'a self,
-        _cx: subscription::fields::Greeted<'a, Self>,
+        _cx: subscription::context::Greeted<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Cow<'a, str>>> {
         let receiver = self.greetings.subscribe();

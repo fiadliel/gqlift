@@ -49,7 +49,7 @@ fn choice(value: &schema::inputs::values::Choice<'_>) -> Value {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Echo<'a, Self>,
+        cx: schema::objects::query::context::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         let input = cx.args.input;
@@ -76,7 +76,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_optional<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Optional<'a, Self>,
+        cx: schema::objects::query::context::Optional<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(Cow::Owned(match cx.args.choice {

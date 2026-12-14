@@ -96,7 +96,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: person::fields::Name<'a, Self>,
+        cx: person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.name))
     }

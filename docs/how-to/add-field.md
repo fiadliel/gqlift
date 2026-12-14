@@ -39,14 +39,14 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    impl query::Resolvers for Api {
        async fn resolve_greeting(
            &self,
-           cx: query::fields::Greeting<'_, Self>,
+           cx: query::context::Greeting<'_, Self>,
        ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Hello, {}!", cx.args.name)))
        }
 
        async fn resolve_farewell(
            &self,
-           cx: query::fields::Farewell<'_, Self>,
+           cx: query::context::Farewell<'_, Self>,
        ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Goodbye, {}!", cx.args.name)))
        }
@@ -60,7 +60,7 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    ```
 
    Cargo reruns `build.rs` when the schema changes. The generator turns the new
-   field into the `resolve_farewell` contract and `query::fields::Farewell` context. If
+   field into the `resolve_farewell` contract and `query::context::Farewell` context. If
    you omit the method, the Rust compiler reports an incomplete implementation.
    To fill in a missing method, [find the generated signature or use rust-analyzer](work-with-generated-code.md#2-find-the-method-signature).
 

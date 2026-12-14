@@ -2457,7 +2457,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             ::gqlift::subscription::Source<'a, ::std::option::Option<A::ModelItem>>,
             ::gqlift::subscription::Error,
         > {
-            let cx = super::super::objects::subscription::fields::Changed::<A> {
+            let cx = super::super::objects::subscription::context::Changed::<A> {
                 parent: (),
                 args: (),
                 request,
@@ -3427,7 +3427,7 @@ pub mod objects {
             [$out:ty] $names:tt $mode:tt $policy:tt
         ) => {
             fn $method < 'a > (& 'a self, cx : $($schema)::+ ::objects:: $module
-            ::fields:: $context < 'a, Self >) -> impl ::std::future::Future < Output =
+            ::context:: $context < 'a, Self >) -> impl ::std::future::Future < Output =
             ::std::result::Result < $out, ::gqlift::ResolverError >> +
             ::std::marker::Send + 'a { let value : $out = $($schema)::+
             ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy);
@@ -3518,7 +3518,7 @@ Copy this method into `impl schema::objects::item::Resolvers for YourApi` and re
 ```text
 async fn resolve_id<'a>(
     &'a self,
-    cx: schema::objects::item::fields::Id<'a, Self>,
+    cx: schema::objects::item::context::Id<'a, Self>,
 ) -> ::gqlift::Result<::std::borrow::Cow<'a, str>> {
     todo!()
 }
@@ -3527,7 +3527,7 @@ async fn resolve_id<'a>(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_id<'a>(
                 &'a self,
-                cx: fields::Id<'a, Self>,
+                cx: context::Id<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::borrow::Cow<'a, str>,
@@ -3541,7 +3541,7 @@ Copy this method into `impl schema::objects::item::Resolvers for YourApi` and re
 ```text
 async fn resolve_name<'a>(
     &'a self,
-    cx: schema::objects::item::fields::Name<'a, Self>,
+    cx: schema::objects::item::context::Name<'a, Self>,
 ) -> ::gqlift::Result<::std::option::Option<::std::borrow::Cow<'a, str>>> {
     todo!()
 }
@@ -3550,7 +3550,7 @@ async fn resolve_name<'a>(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_name<'a>(
                 &'a self,
-                cx: fields::Name<'a, Self>,
+                cx: context::Name<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::option::Option<::std::borrow::Cow<'a, str>>,
@@ -3564,7 +3564,7 @@ Copy this method into `impl schema::objects::item::Resolvers for YourApi` and re
 ```text
 async fn resolve_child(
     &self,
-    cx: schema::objects::item::fields::Child<'_, Self>,
+    cx: schema::objects::item::context::Child<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
@@ -3573,7 +3573,7 @@ async fn resolve_child(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_child<'a>(
                 &'a self,
-                cx: fields::Child<'a, Self>,
+                cx: context::Child<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::option::Option<Self::ModelItem>,
@@ -3661,7 +3661,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             #[doc(hidden)]
             pub mod __gqlift_tags {
                 pub trait __Field {
@@ -3776,7 +3776,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::item::Resolvers>::resolve_id(
                     api,
-                    super::super::objects::item::fields::Id::<A> {
+                    super::super::objects::item::context::Id::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -3808,7 +3808,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                                 budget,
                                 move || <A as super::super::objects::item::Resolvers>::resolve_name(
                                     api,
-                                    super::super::objects::item::fields::Name::<A> {
+                                    super::super::objects::item::context::Name::<A> {
                                         parent,
                                         args: values.view(),
                                         request: context.request,
@@ -3840,7 +3840,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::item::Resolvers>::resolve_child(
                     api,
-                    super::super::objects::item::fields::Child::<A> {
+                    super::super::objects::item::context::Child::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -3948,7 +3948,7 @@ Copy this method into `impl schema::objects::mutation::Resolvers for YourApi` an
 ```text
 async fn resolve_set(
     &self,
-    cx: schema::objects::mutation::fields::Set<'_, Self>,
+    cx: schema::objects::mutation::context::Set<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
@@ -3957,7 +3957,7 @@ async fn resolve_set(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_set<'a>(
                 &'a self,
-                cx: fields::Set<'a, Self>,
+                cx: context::Set<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::option::Option<Self::ModelItem>,
@@ -4041,7 +4041,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             ///Borrowed inputs for resolving `Mutation.set`.
             pub struct Set<'a, A: super::super::super::Schema + ?Sized> {
                 /// Application model for this row; root fields use `()`.
@@ -4101,7 +4101,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                                 budget,
                                 move || <A as super::super::objects::mutation::Resolvers>::resolve_set(
                                     api,
-                                    super::super::objects::mutation::fields::Set::<A> {
+                                    super::super::objects::mutation::context::Set::<A> {
                                         parent,
                                         args: values.view(),
                                         request: context.request,
@@ -4134,7 +4134,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 ```text
 async fn resolve_value(
     &self,
-    cx: schema::objects::query::fields::Value<'_, Self>,
+    cx: schema::objects::query::context::Value<'_, Self>,
 ) -> ::gqlift::Result<i32> {
     todo!()
 }
@@ -4143,7 +4143,7 @@ async fn resolve_value(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_value<'a>(
                 &'a self,
-                cx: fields::Value<'a, Self>,
+                cx: context::Value<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
             > + ::std::marker::Send + 'a;
@@ -4154,7 +4154,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 ```text
 async fn resolve_item(
     &self,
-    cx: schema::objects::query::fields::Item<'_, Self>,
+    cx: schema::objects::query::context::Item<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
@@ -4163,7 +4163,7 @@ async fn resolve_item(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_item<'a>(
                 &'a self,
-                cx: fields::Item<'a, Self>,
+                cx: context::Item<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::option::Option<Self::ModelItem>,
@@ -4177,7 +4177,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 ```text
 async fn resolve_items(
     &self,
-    cx: schema::objects::query::fields::Items<'_, Self>,
+    cx: schema::objects::query::context::Items<'_, Self>,
 ) -> ::gqlift::Result<::std::vec::Vec<Self::ModelItem>> {
     todo!()
 }
@@ -4186,7 +4186,7 @@ async fn resolve_items(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_items<'a>(
                 &'a self,
-                cx: fields::Items<'a, Self>,
+                cx: context::Items<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::vec::Vec<Self::ModelItem>,
@@ -4197,7 +4197,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             #[doc(hidden)]
             pub mod __gqlift_tags {
                 pub trait __Field {
@@ -4276,7 +4276,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::query::Resolvers>::resolve_value(
                     api,
-                    super::super::objects::query::fields::Value::<A> {
+                    super::super::objects::query::context::Value::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4301,7 +4301,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::query::Resolvers>::resolve_item(
                     api,
-                    super::super::objects::query::fields::Item::<A> {
+                    super::super::objects::query::context::Item::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4326,7 +4326,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::query::Resolvers>::resolve_items(
                     api,
-                    super::super::objects::query::fields::Items::<A> {
+                    super::super::objects::query::context::Items::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4353,7 +4353,7 @@ Copy this method into `impl schema::objects::subscription::Resolvers for YourApi
 ```text
 async fn subscribe_changed<'a>(
     &'a self,
-    cx: schema::objects::subscription::fields::Changed<'a, Self>,
+    cx: schema::objects::subscription::context::Changed<'a, Self>,
     setup_loaders: &Self::Loaders,
 ) -> ::gqlift::Result<
     ::gqlift::subscription::Source<'a, ::std::option::Option<Self::ModelItem>>,
@@ -4365,7 +4365,7 @@ async fn subscribe_changed<'a>(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn subscribe_changed<'a>(
                 &'a self,
-                cx: fields::Changed<'a, Self>,
+                cx: context::Changed<'a, Self>,
                 setup_loaders: &Self::Loaders,
             ) -> impl ::std::future::Future<
                 Output = ::gqlift::Result<
@@ -4379,7 +4379,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             ///Borrowed inputs for resolving `Subscription.changed`.
             pub struct Changed<'a, A: super::super::super::Schema + ?Sized> {
                 /// Application model for this row; root fields use `()`.

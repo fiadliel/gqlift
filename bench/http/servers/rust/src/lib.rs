@@ -223,7 +223,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people<'a>(
         &'a self,
-        cx: query::fields::People<'a, Self>,
+        cx: query::context::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
     }
@@ -232,7 +232,7 @@ impl query::Resolvers for Api {
 impl mutation::Resolvers for Api {
     async fn resolve_update_person<'a>(
         &'a self,
-        cx: mutation::fields::UpdatePerson<'a, Self>,
+        cx: mutation::context::UpdatePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         let input = cx.args.input;
         let name = input.name.as_ref().map(AsRef::as_ref).reject_null(|| {
@@ -251,7 +251,7 @@ impl mutation::Resolvers for Api {
     }
     async fn resolve_rename_person<'a>(
         &'a self,
-        cx: mutation::fields::RenamePerson<'a, Self>,
+        cx: mutation::context::RenamePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         self.directory
             .rename(cx.request.tenant, cx.args.id, cx.args.name)?;
@@ -259,7 +259,7 @@ impl mutation::Resolvers for Api {
     }
     async fn resolve_set_person_status<'a>(
         &'a self,
-        cx: mutation::fields::SetPersonStatus<'a, Self>,
+        cx: mutation::context::SetPersonStatus<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         self.directory
             .set_status(cx.request.tenant, cx.args.id, cx.args.status.as_str())?;
@@ -272,7 +272,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_status<'a>(
         &'a self,
-        cx: person::fields::Status<'a, Self>,
+        cx: person::context::Status<'a, Self>,
     ) -> gqlift::Result<PersonStatus> {
         cx.parent
             .status
@@ -288,7 +288,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: person::fields::Name<'a, Self>,
+        cx: person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(match cx.args.prefix {
             Some("") | None => Cow::Borrowed(&cx.parent.name),

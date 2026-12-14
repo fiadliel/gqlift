@@ -549,7 +549,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             ) -> ::std::result::Result<::gqlift::subscription::Source<'a, #output>, ::gqlift::subscription::Error> {
                 #introspection_policy
                 #unused_inputs
-                let cx = super::super::objects::#owner::fields::#context::<A> {
+                let cx = super::super::objects::#owner::context::#context::<A> {
                     parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM,
                 };
                 #guard

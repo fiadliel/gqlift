@@ -86,7 +86,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_public<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Public<'a, Self>,
+        cx: schema::objects::query::context::Public<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.response.constrain_cache(gqlift::CachePolicy::private(
             std::time::Duration::from_secs(10),
@@ -96,39 +96,39 @@ impl schema::objects::query::Resolvers for Api {
     }
     fn resolve_secret<'a>(
         &'a self,
-        _: schema::objects::query::fields::Secret<'a, Self>,
+        _: schema::objects::query::context::Secret<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.constructed("Query.secret");
         std::future::ready(Ok(Some("secret".into())))
     }
     fn resolve_lookup<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Lookup<'a, Self>,
+        cx: schema::objects::query::context::Lookup<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<i32>>> + Send + 'a {
         self.constructed("Query.lookup");
         std::future::ready(Ok(Some(cx.args.value)))
     }
     async fn resolve_person<'a>(
         &'a self,
-        _: schema::objects::query::fields::Person<'a, Self>,
+        _: schema::objects::query::context::Person<'a, Self>,
     ) -> gqlift::Result<Option<()>> {
         Ok(Some(()))
     }
     async fn resolve_missing<'a>(
         &'a self,
-        _: schema::objects::query::fields::Missing<'a, Self>,
+        _: schema::objects::query::context::Missing<'a, Self>,
     ) -> gqlift::Result<Option<()>> {
         Ok(None)
     }
     async fn resolve_people<'a>(
         &'a self,
-        _: schema::objects::query::fields::People<'a, Self>,
+        _: schema::objects::query::context::People<'a, Self>,
     ) -> gqlift::Result<Vec<()>> {
         Ok(vec![(), ()])
     }
     async fn resolve_named<'a>(
         &'a self,
-        _: schema::objects::query::fields::Named<'a, Self>,
+        _: schema::objects::query::context::Named<'a, Self>,
     ) -> gqlift::Result<schema::interfaces::Named<Self>> {
         Ok(schema::interfaces::Named::Person(()))
     }
@@ -136,7 +136,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::person::Resolvers for Api {
     fn resolve_labels<'a>(
         &'a self,
-        _: schema::objects::person::fields::Labels<'a, Self>,
+        _: schema::objects::person::context::Labels<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Vec<Cow<'a, str>>>> + Send + 'a {
         let mut pending = self.labels.fetch_add(1, Ordering::Relaxed) % 2 == 1;
         async move {
@@ -155,20 +155,20 @@ impl schema::objects::person::Resolvers for Api {
 
     async fn resolve_name<'a>(
         &'a self,
-        _: schema::objects::person::fields::Name<'a, Self>,
+        _: schema::objects::person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("name".into())
     }
     fn resolve_secret<'a>(
         &'a self,
-        _: schema::objects::person::fields::Secret<'a, Self>,
+        _: schema::objects::person::context::Secret<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.constructed("Person.secret");
         std::future::ready(Ok(Some("secret".into())))
     }
     fn resolve_required<'a>(
         &'a self,
-        _: schema::objects::person::fields::Required<'a, Self>,
+        _: schema::objects::person::context::Required<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
         self.constructed("Person.required");
         std::future::ready(Ok("required".into()))
@@ -177,28 +177,28 @@ impl schema::objects::person::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     fn resolve_first<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::First<'a, Self>,
+        _: schema::objects::mutation::context::First<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.constructed("Mutation.first");
         std::future::ready(Ok(Some("first".into())))
     }
     fn resolve_secret<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::Secret<'a, Self>,
+        _: schema::objects::mutation::context::Secret<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.constructed("Mutation.secret");
         std::future::ready(Ok(Some("secret".into())))
     }
     fn resolve_required<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::Required<'a, Self>,
+        _: schema::objects::mutation::context::Required<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
         self.constructed("Mutation.required");
         std::future::ready(Ok("required".into()))
     }
     fn resolve_after<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::After<'a, Self>,
+        _: schema::objects::mutation::context::After<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.constructed("Mutation.after");
         std::future::ready(Ok(Some("after".into())))
@@ -207,7 +207,7 @@ impl schema::objects::mutation::Resolvers for Api {
 impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_other_events<'a>(
         &'a self,
-        cx: schema::objects::subscription::fields::OtherEvents<'a, Self>,
+        cx: schema::objects::subscription::context::OtherEvents<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Option<()>>> {
         assert_eq!(cx.args.value, 7);
@@ -219,7 +219,7 @@ impl schema::objects::subscription::Resolvers for Api {
 
     fn subscribe_events<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Events<'a, Self>,
+        _: schema::objects::subscription::context::Events<'a, Self>,
         (): &Self::Loaders,
     ) -> impl Future<Output = gqlift::Result<gqlift::subscription::Source<'a, Option<()>>>> + Send
     {

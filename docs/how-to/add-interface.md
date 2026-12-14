@@ -34,7 +34,7 @@ Add this method to `impl query::Resolvers for Api`.
 ```rust
 async fn resolve_directory(
     &self,
-    _cx: query::fields::Directory<'_, Self>,
+    _cx: query::context::Directory<'_, Self>,
 ) -> gqlift::Result<Vec<schema::interfaces::Named<Self>>> {
     use schema::interfaces::Named;
 

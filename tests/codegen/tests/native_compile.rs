@@ -48,7 +48,7 @@ fn ordinary_resolver_errors_point_to_result_adapters() {
         struct Api;
         impl schema::Schema for Api {{ type Request = (); type Loaders = (); }}
         impl schema::objects::query::Resolvers for Api {{
-            async fn resolve_echo<'a>(&'a self, cx: schema::objects::query::fields::Echo<'a, Self>)
+            async fn resolve_echo<'a>(&'a self, cx: schema::objects::query::context::Echo<'a, Self>)
                 -> gqlift::Result<std::borrow::Cow<'a, str>>
             {{
                 let count = cx.args.input.id.parse::<u32>(){adapter}?;
@@ -141,7 +141,7 @@ fn missing_schema_implementation_explains_request_and_loaders() {
         impl schema::objects::query::Resolvers for Api {
             async fn resolve_echo<'a>(
                 &'a self,
-                _: schema::objects::query::fields::Echo<'a, Self>,
+                _: schema::objects::query::context::Echo<'a, Self>,
             ) -> gqlift::Result<std::borrow::Cow<'a, str>> {
                 Ok("hello".into())
             }

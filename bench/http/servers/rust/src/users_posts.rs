@@ -109,7 +109,7 @@ impl<'env> schema::Schema for Api<'env> {
 impl query::Resolvers for Api<'_> {
     async fn resolve_users<'a>(
         &'a self,
-        cx: query::fields::Users<'a, Self>,
+        cx: query::context::Users<'a, Self>,
     ) -> gqlift::Result<Vec<User>> {
         Ok(cx.request.users.clone())
     }
@@ -118,14 +118,14 @@ impl query::Resolvers for Api<'_> {
 impl user::Resolvers for Api<'_> {
     async fn resolve_id<'a>(
         &'a self,
-        cx: user::fields::Id<'a, Self>,
+        cx: user::context::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Owned(cx.parent.0.to_string()))
     }
 
     async fn resolve_posts<'a>(
         &'a self,
-        cx: user::fields::Posts<'a, Self>,
+        cx: user::context::Posts<'a, Self>,
     ) -> gqlift::Result<Vec<Post>> {
         let first = usize::try_from(cx.args.first).unwrap_or(0).min(3);
         let posts = cx.loaders.posts.load((cx.parent.0, first)).await?;
@@ -136,25 +136,28 @@ impl user::Resolvers for Api<'_> {
 impl post::Resolvers for Api<'_> {
     async fn resolve_id<'a>(
         &'a self,
-        cx: post::fields::Id<'a, Self>,
+        cx: post::context::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Owned(cx.parent.0.to_string()))
     }
 
-    async fn resolve_score<'a>(&'a self, cx: post::fields::Score<'a, Self>) -> gqlift::Result<i32> {
+    async fn resolve_score<'a>(
+        &'a self,
+        cx: post::context::Score<'a, Self>,
+    ) -> gqlift::Result<i32> {
         Ok(i32::try_from(cx.parent.0 % 100).expect("score is below 100"))
     }
 
     async fn resolve_active<'a>(
         &'a self,
-        cx: post::fields::Active<'a, Self>,
+        cx: post::context::Active<'a, Self>,
     ) -> gqlift::Result<bool> {
         Ok(cx.parent.0.is_multiple_of(2))
     }
 
     async fn resolve_title<'a>(
         &'a self,
-        cx: post::fields::Title<'a, Self>,
+        cx: post::context::Title<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let title = cx.loaders.titles.load(cx.parent.0).await?;
         Ok(Cow::Borrowed(*title))
@@ -162,7 +165,7 @@ impl post::Resolvers for Api<'_> {
 
     async fn resolve_subtitle<'a>(
         &'a self,
-        cx: post::fields::Subtitle<'a, Self>,
+        cx: post::context::Subtitle<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         let title = cx.loaders.titles.load(cx.parent.0).await?;
         Ok(Some(Cow::Borrowed(*title)))

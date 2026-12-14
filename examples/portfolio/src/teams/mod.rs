@@ -36,7 +36,7 @@ impl Source for Teams {
 impl query::groups::Teams for Api {
     async fn resolve_team(
         &self,
-        cx: query::fields::Team<'_, Self>,
+        cx: query::context::Team<'_, Self>,
     ) -> gqlift::Result<Self::ModelTeam> {
         Ok(cx.loaders.teams.load_ref(cx.args.id).await?)
     }

@@ -91,7 +91,7 @@ through its new name, `cx.loaders.people`:
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: query::fields::People<'_, Self>,
+        cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)),
@@ -109,7 +109,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_team(
         &self,
-        cx: person::fields::Team<'_, Self>,
+        cx: person::context::Team<'_, Self>,
     ) -> gqlift::Result<Loaded<Team>> {
         Ok(cx.loaders.teams.load_ref(&cx.parent.team_id).await?)
     }

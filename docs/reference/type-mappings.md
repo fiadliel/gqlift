@@ -69,8 +69,8 @@ Rust enums and variant overrides.
 | `featured: Match!` | `resolve_featured` | `schema::unions::Match<Self>` |
 | `directory: [Named!]!` | `resolve_directory` | `Vec<schema::interfaces::Named<Self>>` |
 
-For a query field, the context types are `query::fields::Featured<'_, Self>`
-and `query::fields::Directory<'_, Self>`. The methods take `&self`
+For a query field, the context types are `query::context::Featured<'_, Self>`
+and `query::context::Directory<'_, Self>`. The methods take `&self`
 and the context. See the full [union](../how-to/add-union.md) and
 [interface](../how-to/add-interface.md) signatures.
 
@@ -88,7 +88,7 @@ Each variant takes the model bound to its concrete object. For example,
 
 A field on `Mutation` uses the same argument and result mappings as a query.
 For `renamePerson` the generated method is `resolve_rename_person` on
-`mutation::Resolvers`. Its context is `mutation::fields::RenamePerson<'_, Self>`.
+`mutation::Resolvers`. Its context is `mutation::context::RenamePerson<'_, Self>`.
 
 Top-level mutation fields execute in order. Each field finishes its selected
 children before the next top-level field runs. They share the request's

@@ -310,7 +310,7 @@ impl Source<'_> {
                         return Err(::gqlift::subscription::Error::Request { source: ::gqlift::wiring::introspection_disabled_error() });
                     }
                     let arguments = inputs.arguments[inputs.plan.roots()[0]].as_ref().map_err(|source| ::gqlift::subscription::Error::Input { source: source.clone() })?;
-                    let cx = objects::#owner_module::fields::#context::<A> { parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM };
+                    let cx = objects::#owner_module::context::#context::<A> { parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM };
                     #guard
                     let source = ::gqlift::wiring::drive_with(|| <A as objects::#owner_trait>::#method(api, cx, setup_loaders), setup_loaders, request).await.map_err(|source| ::gqlift::subscription::Error::Source { source })?;
                     Ok(::gqlift::wiring::subscription::Runner::new(source, Execution { api, inputs, storage: Storage::default(), models: Default::default(), event: ::std::marker::PhantomData }, resources))

@@ -27,7 +27,7 @@ That method is called a *resolver*.
 
 For example, the compiler puts the fields of `Query` in the
 `schema::objects::query` module. You implement `query::Resolvers` on your
-`Api` type. Its `resolve_people` method receives a `query::fields::People`
+`Api` type. Its `resolve_people` method receives a `query::context::People`
 context with the IDs the client requested.
 
 You decide how to fetch those people. Rust checks that your method takes

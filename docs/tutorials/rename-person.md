@@ -78,7 +78,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: query::fields::People<'_, Self>,
+        _cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(self.people()?.clone())
     }
@@ -87,7 +87,7 @@ impl query::Resolvers for Api {
 impl mutation::Resolvers for Api {
     async fn resolve_rename_person(
         &self,
-        cx: mutation::fields::RenamePerson<'_, Self>,
+        cx: mutation::context::RenamePerson<'_, Self>,
     ) -> gqlift::Result<Person> {
         let input = cx.args.input;
         let name = input.name.trim();

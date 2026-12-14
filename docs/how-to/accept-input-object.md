@@ -29,7 +29,7 @@ Add this method to `impl query::Resolvers for Api`.
 ```rust
 async fn resolve_find_people(
     &self,
-    cx: query::fields::FindPeople<'_, Self>,
+    cx: query::context::FindPeople<'_, Self>,
 ) -> gqlift::Result<Vec<Person>> {
     let prefix = cx.args.filter.prefix.as_ref().into_option();
     Ok(people().into_iter()

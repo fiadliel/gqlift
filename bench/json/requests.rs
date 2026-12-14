@@ -30,7 +30,7 @@ impl schema::objects::query::Resolvers for Api {
     )]
     async fn resolve_count(
         &self,
-        cx: schema::objects::query::fields::Count<'_, Self>,
+        cx: schema::objects::query::context::Count<'_, Self>,
     ) -> gqlift::Result<i32> {
         let args = black_box(cx.args);
         let count = args.ids.len() + args.rows.len() + args.labels.len() + args.numbers.len();

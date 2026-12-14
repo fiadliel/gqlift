@@ -10,7 +10,7 @@ module with `use schema::objects::person;` and change these paths.
 | Previous path | New path |
 | --- | --- |
 | `schema::objects::Person` | `person::Resolvers` |
-| `schema::objects::person::Name` | `person::fields::Name` |
+| `schema::objects::person::Name` | `person::context::Name` |
 | `schema::Resolvers` | `schema::AllResolvers` |
 
 Apply the same changes to query, mutation, and subscription roots. Argument

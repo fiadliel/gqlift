@@ -61,14 +61,14 @@ fn selected<'a>(choice: &'a schema::inputs::values::Choice<'_>) -> &'a Opaque {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_direct<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Direct<'a, Self>,
+        cx: schema::objects::query::context::Direct<'a, Self>,
     ) -> gqlift::Result<Opaque> {
         Ok(cx.args.value.clone())
     }
 
     async fn resolve_nested<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Nested<'a, Self>,
+        cx: schema::objects::query::context::Nested<'a, Self>,
     ) -> gqlift::Result<Opaque> {
         Ok(selected(&cx.args.input.choice).clone())
     }

@@ -92,21 +92,21 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_marker<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Marker<'a, Self>,
+        cx: schema::objects::query::context::Marker<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.record(format!("marker:{}", cx.args.label));
         Ok(Cow::Borrowed(cx.args.label))
     }
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::fields::People<'a, Self>,
+        cx: schema::objects::query::context::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         cx.request.record("people");
         Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load(id.to_string()))).await?)
     }
     async fn resolve_search<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Search<'a, Self>,
+        cx: schema::objects::query::context::Search<'a, Self>,
     ) -> gqlift::Result<Vec<schema::unions::Search<Self>>> {
         cx.request.record("search");
         Ok(vec![
@@ -119,21 +119,21 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_absent<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Absent<'a, Self>,
+        cx: schema::objects::query::context::Absent<'a, Self>,
     ) -> gqlift::Result<Option<Loaded<Person>>> {
         cx.request.record("absent");
         Ok(None)
     }
     async fn resolve_required_failure<'a>(
         &'a self,
-        cx: schema::objects::query::fields::RequiredFailure<'a, Self>,
+        cx: schema::objects::query::context::RequiredFailure<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.record("failure");
         Err(ResolverError::from_code("boom"))
     }
     async fn resolve_number<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Number<'a, Self>,
+        cx: schema::objects::query::context::Number<'a, Self>,
     ) -> gqlift::Result<i32> {
         cx.request.record("number");
         Ok(cx.args.value)
@@ -143,14 +143,14 @@ impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id);
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Name<'a, Self>,
+        cx: schema::objects::person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.record(format!("name:{}", cx.parent.id));
         Ok(Cow::Borrowed(&cx.parent.name))
     }
     async fn resolve_friends<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Friends<'a, Self>,
+        cx: schema::objects::person::context::Friends<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         cx.request.record(format!("friends:{}", cx.parent.id));
         if cx.parent.id == "1" {
@@ -161,7 +161,7 @@ impl schema::objects::person::Resolvers for Api {
     }
     async fn resolve_fail<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Fail<'a, Self>,
+        cx: schema::objects::person::context::Fail<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.record("child_failure");
         Err(ResolverError::from_code("child_boom"))
@@ -173,7 +173,7 @@ impl schema::objects::organization::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_write<'a>(
         &'a self,
-        cx: schema::objects::mutation::fields::Write<'a, Self>,
+        cx: schema::objects::mutation::context::Write<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         cx.request.record(format!("write:{}", cx.args.value));
         cx.args

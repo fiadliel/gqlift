@@ -484,7 +484,7 @@ fn destinations() -> Result<(), Box<dyn std::error::Error>> {
     for index in 0..70 {
         writeln!(schema, "item{index}: Record{index}!")?;
         writeln!(models, "type ModelRecord{index} = Record;")?;
-        writeln!(query, "async fn resolve_item{index}<'a>(&'a self, _: schema::objects::query::fields::Item{index}<'a, Self>) -> gqlift::Result<Record> {{
+        writeln!(query, "async fn resolve_item{index}<'a>(&'a self, _: schema::objects::query::context::Item{index}<'a, Self>) -> gqlift::Result<Record> {{
             self.calls.lock().unwrap().push({index});
             Ok(Record {{ value: {index}, drops: Arc::clone(&self.drops) }})
         }}")?;
@@ -511,7 +511,7 @@ fn destinations() -> Result<(), Box<dyn std::error::Error>> {
         format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
             {query} {objects}
             impl schema::objects::mutation::Resolvers for Api {{
-                async fn resolve_unused(&self, _: schema::objects::mutation::fields::Unused<'_, Self>) -> gqlift::Result<Option<i32>> {{ Ok(None) }}
+                async fn resolve_unused(&self, _: schema::objects::mutation::context::Unused<'_, Self>) -> gqlift::Result<Option<i32>> {{ Ok(None) }}
             }}"),
     )?;
     Ok(())
@@ -529,7 +529,7 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
             writeln!(schema, "f{index}: String")?;
             writeln!(models, "type ModelRecord{index} = i32;")?;
             writeln!(objects, "impl schema::objects::record{index}::Resolvers for Api {{
-                async fn resolve_value(&self, cx: schema::objects::record{index}::fields::Value<'_, Self>) -> gqlift::Result<i32> {{ Ok(*cx.parent) }}
+                async fn resolve_value(&self, cx: schema::objects::record{index}::context::Value<'_, Self>) -> gqlift::Result<i32> {{ Ok(*cx.parent) }}
             }}")?;
         }
         schema.push_str("}\n");
@@ -552,11 +552,11 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
             out.join(format!("allocations-{name}-resolvers.rs")),
             format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
                 impl schema::objects::query::Resolvers for Api {{
-                    async fn resolve_item(&self, cx: schema::objects::query::fields::Item<'_, Self>) -> gqlift::Result<i32> {{
+                    async fn resolve_item(&self, cx: schema::objects::query::context::Item<'_, Self>) -> gqlift::Result<i32> {{
                         assert_eq!(cx.args.label, \"answer\");
                         Ok(42)
                     }}
-                    async fn resolve_unused(&self, _: schema::objects::query::fields::Unused<'_, Self>) -> gqlift::Result<schema::unions::Wide<Self>> {{
+                    async fn resolve_unused(&self, _: schema::objects::query::context::Unused<'_, Self>) -> gqlift::Result<schema::unions::Wide<Self>> {{
                         unreachable!(\"unselected resolver\")
                     }}
                 }} {objects}"),

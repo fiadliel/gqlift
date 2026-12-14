@@ -4097,7 +4097,7 @@ pub mod objects {
             [$out:ty] $names:tt $mode:tt $policy:tt
         ) => {
             fn $method < 'a > (& 'a self, cx : $($schema)::+ ::objects:: $module
-            ::fields:: $context < 'a, Self >) -> impl ::std::future::Future < Output =
+            ::context:: $context < 'a, Self >) -> impl ::std::future::Future < Output =
             ::std::result::Result < $out, ::gqlift::ResolverError >> +
             ::std::marker::Send + 'a { let value : $out = $($schema)::+
             ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy);
@@ -4188,7 +4188,7 @@ Copy this method into `impl schema::objects::item::Resolvers for YourApi` and re
 ```text
 async fn resolve_id<'a>(
     &'a self,
-    cx: schema::objects::item::fields::Id<'a, Self>,
+    cx: schema::objects::item::context::Id<'a, Self>,
 ) -> ::gqlift::Result<::std::borrow::Cow<'a, str>> {
     todo!()
 }
@@ -4197,7 +4197,7 @@ async fn resolve_id<'a>(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_id<'a>(
                 &'a self,
-                cx: fields::Id<'a, Self>,
+                cx: context::Id<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::borrow::Cow<'a, str>,
@@ -4208,7 +4208,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             ///Borrowed inputs for resolving `Item.id`.
             pub struct Id<'a, A: super::super::super::Schema + ?Sized> {
                 /// Application model for this row; root fields use `()`.
@@ -4261,7 +4261,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::item::Resolvers>::resolve_id(
                     api,
-                    super::super::objects::item::fields::Id::<A> {
+                    super::super::objects::item::context::Id::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4335,7 +4335,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 ```text
 async fn resolve_items(
     &self,
-    cx: schema::objects::query::fields::Items<'_, Self>,
+    cx: schema::objects::query::context::Items<'_, Self>,
 ) -> ::gqlift::Result<::std::vec::Vec<Self::ModelItem>> {
     todo!()
 }
@@ -4344,7 +4344,7 @@ async fn resolve_items(
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
             fn resolve_items<'a>(
                 &'a self,
-                cx: fields::Items<'a, Self>,
+                cx: context::Items<'a, Self>,
             ) -> impl ::std::future::Future<
                 Output = ::std::result::Result<
                     ::std::vec::Vec<Self::ModelItem>,
@@ -4355,7 +4355,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
         /// Borrowed contexts passed to field resolvers.
-        pub mod fields {
+        pub mod context {
             ///Borrowed inputs for resolving `Query.items`.
             pub struct Items<'a, A: super::super::super::Schema + ?Sized> {
                 /// Application model for this row; root fields use `()`.
@@ -4408,7 +4408,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 budget,
                 move || <A as super::super::objects::query::Resolvers>::resolve_items(
                     api,
-                    super::super::objects::query::fields::Items::<A> {
+                    super::super::objects::query::context::Items::<A> {
                         parent,
                         args: (),
                         request: context.request,

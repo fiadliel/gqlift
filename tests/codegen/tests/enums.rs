@@ -62,28 +62,28 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_current<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Current<'a, Self>,
+        cx: schema::objects::query::context::Current<'a, Self>,
     ) -> gqlift::Result<Status> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(*cx.request.current.lock().unwrap())
     }
     async fn resolve_accept<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Accept<'a, Self>,
+        cx: schema::objects::query::context::Accept<'a, Self>,
     ) -> gqlift::Result<bool> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(cx.args.value == Status::Archived)
     }
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Echo<'a, Self>,
+        cx: schema::objects::query::context::Echo<'a, Self>,
     ) -> gqlift::Result<Status> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(cx.args.value)
     }
     async fn resolve_optional<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Optional<'a, Self>,
+        cx: schema::objects::query::context::Optional<'a, Self>,
     ) -> gqlift::Result<Option<Status>> {
         Ok(match cx.args.value {
             Input::Missing => Some(Status::Active),
@@ -93,19 +93,19 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_defaulted<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Defaulted<'a, Self>,
+        cx: schema::objects::query::context::Defaulted<'a, Self>,
     ) -> gqlift::Result<Option<Status>> {
         Ok(cx.args.value)
     }
     async fn resolve_required<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Required<'a, Self>,
+        cx: schema::objects::query::context::Required<'a, Self>,
     ) -> gqlift::Result<Status> {
         Ok(cx.args.value)
     }
     async fn resolve_statuses<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Statuses<'a, Self>,
+        cx: schema::objects::query::context::Statuses<'a, Self>,
     ) -> gqlift::Result<Option<Vec<Option<Status>>>> {
         Ok(match cx.args.values {
             Input::Missing => Some(vec![Some(Status::Active)]),
@@ -115,7 +115,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_matrix<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Matrix<'a, Self>,
+        cx: schema::objects::query::context::Matrix<'a, Self>,
     ) -> gqlift::Result<Vec<Vec<Status>>> {
         Ok(cx.args.values.to_vec())
     }
@@ -123,7 +123,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_set_status<'a>(
         &'a self,
-        cx: schema::objects::mutation::fields::SetStatus<'a, Self>,
+        cx: schema::objects::mutation::context::SetStatus<'a, Self>,
     ) -> gqlift::Result<Person> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         let mut current = cx.request.current.lock().unwrap();
@@ -296,7 +296,7 @@ fn shared_contexts_preserve_field_identity_and_direct_construction() {
 
     use schema::objects::query::{
         args,
-        fields::{Accept, Echo},
+        context::{Accept, Echo},
     };
 
     assert_ne!(
@@ -344,7 +344,7 @@ fn native_enum_variables_and_direct_argument_construction_use_the_generated_type
     ))
     .unwrap();
     response::assert_equivalent(&bytes, &wire);
-    let direct = block_on(Api.resolve_echo(query::fields::Echo {
+    let direct = block_on(Api.resolve_echo(query::context::Echo {
         parent: (),
         args: query::args::Echo::new(Status::InProgress),
         request: &state,

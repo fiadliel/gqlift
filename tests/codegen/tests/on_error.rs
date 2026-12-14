@@ -62,7 +62,7 @@ fn failed() -> ResolverError {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_required<'a>(
         &'a self,
-        _: schema::objects::query::fields::Required<'a, Self>,
+        _: schema::objects::query::context::Required<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         if self.fail {
             Err(failed())
@@ -72,25 +72,25 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_item<'a>(
         &'a self,
-        _: schema::objects::query::fields::Item<'a, Self>,
+        _: schema::objects::query::context::Item<'a, Self>,
     ) -> gqlift::Result<Item> {
         Ok(Item { fail: self.fail })
     }
     async fn resolve_optional_item<'a>(
         &'a self,
-        _: schema::objects::query::fields::OptionalItem<'a, Self>,
+        _: schema::objects::query::context::OptionalItem<'a, Self>,
     ) -> gqlift::Result<Option<Item>> {
         Ok(Some(Item { fail: self.fail }))
     }
     async fn resolve_items<'a>(
         &'a self,
-        _: schema::objects::query::fields::Items<'a, Self>,
+        _: schema::objects::query::context::Items<'a, Self>,
     ) -> gqlift::Result<Vec<Item>> {
         Ok(vec![Item { fail: self.fail }, Item { fail: false }])
     }
     async fn resolve_values<'a>(
         &'a self,
-        _: schema::objects::query::fields::Values<'a, Self>,
+        _: schema::objects::query::context::Values<'a, Self>,
     ) -> gqlift::Result<Vec<Vec<f64>>> {
         Ok(vec![
             vec![if self.fail { f64::NAN } else { 1.0 }, 2.0],
@@ -99,19 +99,19 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_named<'a>(
         &'a self,
-        _: schema::objects::query::fields::Named<'a, Self>,
+        _: schema::objects::query::context::Named<'a, Self>,
     ) -> gqlift::Result<schema::interfaces::Named<Self>> {
         Ok(schema::interfaces::Named::Item(Item { fail: self.fail }))
     }
     async fn resolve_semantic<'a>(
         &'a self,
-        _: schema::objects::query::fields::Semantic<'a, Self>,
+        _: schema::objects::query::context::Semantic<'a, Self>,
     ) -> gqlift::Result<Item> {
         Ok(Item { fail: self.fail })
     }
     async fn resolve_argument<'a>(
         &'a self,
-        _: schema::objects::query::fields::Argument<'a, Self>,
+        _: schema::objects::query::context::Argument<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.argument_calls.fetch_add(1, Ordering::Relaxed);
         Ok("ok".into())
@@ -121,7 +121,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::item::Resolvers for Api {
     async fn resolve_value<'a>(
         &'a self,
-        cx: schema::objects::item::fields::Value<'a, Self>,
+        cx: schema::objects::item::context::Value<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         if cx.parent.fail {
             Err(failed())
@@ -131,7 +131,7 @@ impl schema::objects::item::Resolvers for Api {
     }
     async fn resolve_score<'a>(
         &'a self,
-        _: schema::objects::item::fields::Score<'a, Self>,
+        _: schema::objects::item::context::Score<'a, Self>,
     ) -> gqlift::Result<f64> {
         Ok(4.0)
     }
@@ -140,13 +140,13 @@ impl schema::objects::item::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_first<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::First<'a, Self>,
+        _: schema::objects::mutation::context::First<'a, Self>,
     ) -> gqlift::Result<Item> {
         Ok(Item { fail: self.fail })
     }
     async fn resolve_second<'a>(
         &'a self,
-        _: schema::objects::mutation::fields::Second<'a, Self>,
+        _: schema::objects::mutation::context::Second<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.second_calls.fetch_add(1, Ordering::Relaxed);
         Ok("second".into())
@@ -156,7 +156,7 @@ impl schema::objects::mutation::Resolvers for Api {
 impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_item<'a>(
         &'a self,
-        _: schema::objects::subscription::fields::Item<'a, Self>,
+        _: schema::objects::subscription::context::Item<'a, Self>,
         (): &(),
     ) -> gqlift::Result<Source<'a, Item>> {
         Ok(Box::pin(stream::iter([

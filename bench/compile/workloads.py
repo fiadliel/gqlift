@@ -42,9 +42,9 @@ def main_source(has_inputs):
 
 def method(owner, name, context, output, body, asynchronous=False):
     if asynchronous:
-        return f'''async fn resolve_{name}<'a>(&'a self, cx: schema::objects::{owner}::fields::{context}<'a, Self>)
+        return f'''async fn resolve_{name}<'a>(&'a self, cx: schema::objects::{owner}::context::{context}<'a, Self>)
             -> Result<{output}, gqlift::ResolverError> {{ {body} }}'''
-    return f'''fn resolve_{name}<'a>(&'a self, cx: schema::objects::{owner}::fields::{context}<'a, Self>)
+    return f'''fn resolve_{name}<'a>(&'a self, cx: schema::objects::{owner}::context::{context}<'a, Self>)
         -> impl Future<Output=Result<{output}, gqlift::ResolverError>> + Send + 'a {{ {body} }}'''
 
 

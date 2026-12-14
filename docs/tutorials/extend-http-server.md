@@ -68,7 +68,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: query::fields::People<'_, Self>,
+        cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         let prefix = cx.args.prefix.into_option().unwrap_or_default();
         let people = [
@@ -84,7 +84,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_greeting<'a>(
         &'a self,
-        cx: person::fields::Greeting<'a, Self>,
+        cx: person::context::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Owned(format!("{}, {}!", self.welcome, cx.parent.name)))
     }

@@ -172,14 +172,14 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     fn resolve_person(
         &self,
-        _cx: schema::objects::query::fields::Person<'_, Self>,
+        _cx: schema::objects::query::context::Person<'_, Self>,
     ) -> impl Future<Output = gqlift::Result<Model<Person>>> + Send {
         std::future::ready(Ok(Model::from_handle(Arc::clone(&self.person))))
     }
 
     fn resolve_company(
         &self,
-        _cx: schema::objects::query::fields::Company<'_, Self>,
+        _cx: schema::objects::query::context::Company<'_, Self>,
     ) -> impl Future<Output = gqlift::Result<Model<Company>>> + Send {
         std::future::ready(Ok(Model::from_handle(Arc::clone(&self.company))))
     }
@@ -241,7 +241,7 @@ impl schema::objects::person::Resolvers for Api {
 
     fn resolve_label<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Label<'a, Self>,
+        cx: schema::objects::person::context::Label<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
         let label = if cx.args.prefix.is_empty() {
             Cow::Borrowed(cx.parent.name.as_str())
@@ -272,7 +272,7 @@ impl schema::objects::company::Resolvers for Api {
 
     fn resolve_headcount(
         &self,
-        cx: schema::objects::company::fields::Headcount<'_, Self>,
+        cx: schema::objects::company::context::Headcount<'_, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<i32>>> + Send {
         let count = cx
             .parent
@@ -420,7 +420,7 @@ fn handwritten_resolver_keeps_concrete_context_and_borrows_through_the_handle() 
     let root = Model::from_handle(Arc::clone(&api.person));
     let label = block_on(schema::objects::person::Resolvers::resolve_label(
         &api,
-        schema::objects::person::fields::Label {
+        schema::objects::person::context::Label {
             parent: &root,
             args: schema::objects::person::args::Label::new(""),
             request: &(),
@@ -519,7 +519,7 @@ fn locked_collections_return_a_snapshot_of_shared_handles() {
     let weak = Arc::downgrade(&api.company);
     let teams = block_on(schema::objects::company::Resolvers::resolve_teams(
         &api,
-        schema::objects::company::fields::Teams {
+        schema::objects::company::context::Teams {
             parent: &root,
             args: (),
             request: &(),

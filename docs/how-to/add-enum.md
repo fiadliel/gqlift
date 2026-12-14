@@ -29,7 +29,7 @@ Add this method to `impl person::Resolvers for Api`.
 ```rust
 async fn resolve_status(
     &self,
-    cx: person::fields::Status<'_, Self>,
+    cx: person::context::Status<'_, Self>,
 ) -> gqlift::Result<schema::enums::Status> {
     use schema::enums::Status;
 

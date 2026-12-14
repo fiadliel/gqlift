@@ -31,19 +31,19 @@ macro_rules! implement {
         impl $schema::objects::query::Resolvers for Api {
             fn resolve_person<'a>(
                 &'a self,
-                _: $schema::objects::query::fields::Person<'a, Self>,
+                _: $schema::objects::query::context::Person<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<i32>> + Send + 'a {
                 std::future::ready(Ok(1))
             }
             fn resolve_people<'a>(
                 &'a self,
-                _: $schema::objects::query::fields::People<'a, Self>,
+                _: $schema::objects::query::context::People<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<Vec<i32>>> + Send + 'a {
                 std::future::ready(Ok(vec![1, 2]))
             }
             fn resolve_lookup<'a>(
                 &'a self,
-                cx: $schema::objects::query::fields::Lookup<'a, Self>,
+                cx: $schema::objects::query::context::Lookup<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<i32>> + Send + 'a {
                 let id = cx.args.id;
                 let mut suspended = false;
@@ -65,7 +65,7 @@ macro_rules! implement {
             }
             fn resolve_optional_failure<'a>(
                 &'a self,
-                _: $schema::objects::query::fields::OptionalFailure<'a, Self>,
+                _: $schema::objects::query::context::OptionalFailure<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<Option<i32>>> + Send + 'a {
                 std::future::ready(Err(ResolverError::new(
                     "private failure",
@@ -76,19 +76,19 @@ macro_rules! implement {
         impl $schema::objects::person::Resolvers for Api {
             fn resolve_name<'a>(
                 &'a self,
-                _: $schema::objects::person::fields::Name<'a, Self>,
+                _: $schema::objects::person::context::Name<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
                 std::future::ready(Ok(Cow::Borrowed("mapped name")))
             }
             fn resolve_value<'a>(
                 &'a self,
-                cx: $schema::objects::person::fields::Value<'a, Self>,
+                cx: $schema::objects::person::context::Value<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<i32>> + Send + 'a {
                 std::future::ready(Ok(*cx.parent))
             }
             fn resolve_score<'a>(
                 &'a self,
-                cx: $schema::objects::person::fields::Score<'a, Self>,
+                cx: $schema::objects::person::context::Score<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<i32>> + Send + 'a {
                 std::future::ready(Ok(*cx.parent * cx.args.multiplier))
             }

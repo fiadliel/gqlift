@@ -26,7 +26,7 @@ Replace the method in `impl query::Resolvers for Api`.
 ```rust
 async fn resolve_person(
     &self,
-    cx: query::fields::Person<'_, Self>,
+    cx: query::context::Person<'_, Self>,
 ) -> gqlift::Result<Option<Person>> {
     Ok(people().into_iter().find(|p| p.id == cx.args.id))
 }

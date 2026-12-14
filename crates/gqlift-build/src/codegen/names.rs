@@ -264,7 +264,7 @@ pub(super) fn validate(analysis: &SchemaAnalysis<'_>) -> Result<(), Error> {
         register(&mut objects, "objects", module.clone(), owner.clone())?;
         // Each group has its own trait, but all groups share the object's field contexts.
         let mut methods = BTreeMap::new();
-        let fields = format!("objects::{module}::fields");
+        let context_namespace = format!("objects::{module}::context");
         let mut contexts = BTreeMap::new();
         for (field, _) in &schema.types[owner.as_str()].as_object().unwrap().fields {
             let declaration = format!("{owner}.{field}");
@@ -284,7 +284,7 @@ pub(super) fn validate(analysis: &SchemaAnalysis<'_>) -> Result<(), Error> {
             register(names, namespace, resolver.to_string(), declaration.clone())?;
             register(
                 &mut contexts,
-                &fields,
+                &context_namespace,
                 field_context(field).to_string(),
                 declaration,
             )?;

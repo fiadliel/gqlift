@@ -81,7 +81,7 @@ fn patch_ids(input: &schema::inputs::values::Patch<'_>) -> Vec<String> {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_inspect<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Inspect<'a, Self>,
+        cx: schema::objects::query::context::Inspect<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         let input = cx.args.input;
@@ -106,7 +106,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_postcode<'a>(
         &'a self,
-        cx: schema::objects::query::fields::Postcode<'a, Self>,
+        cx: schema::objects::query::context::Postcode<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(Cow::Borrowed(cx.args.input.postcode.as_ref()))
@@ -115,7 +115,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_update_person<'a>(
         &'a self,
-        cx: schema::objects::mutation::fields::UpdatePerson<'a, Self>,
+        cx: schema::objects::mutation::context::UpdatePerson<'a, Self>,
     ) -> gqlift::Result<Person> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         let input = cx.args.input;
@@ -321,7 +321,7 @@ fn input_object_views_allow_direct_resolver_tests_and_borrow_text() {
         postcode: Cow::Owned("N1".to_owned()),
         country: Some("UK".into()),
     };
-    let value = block_on(Api.resolve_postcode(query::fields::Postcode {
+    let value = block_on(Api.resolve_postcode(query::context::Postcode {
         parent: (),
         args: query::args::Postcode::new(&address),
         request: &state,

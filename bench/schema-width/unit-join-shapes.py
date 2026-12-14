@@ -28,11 +28,11 @@ def main():
     models = "\n".join(f"struct Model{i}(u32);" for i in range(count))
     types = "\n".join(f"type ModelObject{i} = Model{i};" for i in range(count))
     fields = "\n".join(f'''async fn resolve_object{i}<'a>(&'a self,
-        cx: schema::objects::parent::fields::Object{i}<'a, Self>) -> gqlift::Result<Model{i}> {{
+        cx: schema::objects::parent::context::Object{i}<'a, Self>) -> gqlift::Result<Model{i}> {{
         Ok(Model{i}(*cx.parent))
     }}''' for i in range(count))
     objects = "\n".join(f'''impl schema::objects::object{i}::Resolvers for Api {{
-        async fn resolve_value<'a>(&'a self, cx: schema::objects::object{i}::fields::Value<'a, Self>)
+        async fn resolve_value<'a>(&'a self, cx: schema::objects::object{i}::context::Value<'a, Self>)
             -> gqlift::Result<i32> {{ Ok((cx.parent.0 + {i}) as i32) }}
     }}''' for i in range(count))
     (fixture / "src/main.rs").write_text(f'''#![allow(dead_code)]
@@ -45,7 +45,7 @@ impl schema::Schema for Api {{
     {types}
 }}
 impl schema::objects::query::Resolvers for Api {{
-    async fn resolve_rows<'a>(&'a self, _: schema::objects::query::fields::Rows<'a, Self>)
+    async fn resolve_rows<'a>(&'a self, _: schema::objects::query::context::Rows<'a, Self>)
         -> gqlift::Result<Vec<u32>> {{ Ok(vec![0, 1]) }}
 }}
 impl schema::objects::parent::Resolvers for Api {{ {fields} }}

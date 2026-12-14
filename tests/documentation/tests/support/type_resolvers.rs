@@ -3,7 +3,7 @@ use schema::objects::{mutation, person, query, team};
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _: query::fields::People<'_, Self>,
+        _: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(people())
     }

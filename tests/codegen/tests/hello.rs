@@ -26,7 +26,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_greeting<'a>(
         &'a self,
-        _cx: schema::objects::query::fields::Greeting<'a, Self>,
+        _cx: schema::objects::query::context::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         if self.fail_greeting {
             return Err(ResolverError::from_code("greeting_unavailable"));
@@ -36,14 +36,14 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_note<'a>(
         &'a self,
-        _cx: schema::objects::query::fields::Note<'a, Self>,
+        _cx: schema::objects::query::context::Note<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         Err(ResolverError::from_code("note_unavailable"))
     }
 
     async fn resolve_score(
         &self,
-        _cx: schema::objects::query::fields::Score<'_, Self>,
+        _cx: schema::objects::query::context::Score<'_, Self>,
     ) -> gqlift::Result<Option<f64>> {
         Ok(Some(42.0))
     }
@@ -79,7 +79,7 @@ mod tests {
         impl schema::objects::query::Resolvers for LazyApi {
             fn resolve_greeting<'a>(
                 &'a self,
-                _cx: schema::objects::query::fields::Greeting<'a, Self>,
+                _cx: schema::objects::query::context::Greeting<'a, Self>,
             ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send {
                 self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 std::future::ready(Ok(Cow::Borrowed("hello")))
@@ -87,14 +87,14 @@ mod tests {
 
             async fn resolve_note<'a>(
                 &'a self,
-                _cx: schema::objects::query::fields::Note<'a, Self>,
+                _cx: schema::objects::query::context::Note<'a, Self>,
             ) -> gqlift::Result<Option<Cow<'a, str>>> {
                 Ok(None)
             }
 
             async fn resolve_score(
                 &self,
-                _cx: schema::objects::query::fields::Score<'_, Self>,
+                _cx: schema::objects::query::context::Score<'_, Self>,
             ) -> gqlift::Result<Option<f64>> {
                 Ok(None)
             }
@@ -195,21 +195,21 @@ mod tests {
         impl schema::objects::query::Resolvers for BorrowedApi<'_> {
             async fn resolve_greeting<'a>(
                 &'a self,
-                _cx: schema::objects::query::fields::Greeting<'a, Self>,
+                _cx: schema::objects::query::context::Greeting<'a, Self>,
             ) -> gqlift::Result<Cow<'a, str>> {
                 Ok(Cow::Borrowed(self.0))
             }
 
             async fn resolve_note<'a>(
                 &'a self,
-                _cx: schema::objects::query::fields::Note<'a, Self>,
+                _cx: schema::objects::query::context::Note<'a, Self>,
             ) -> gqlift::Result<Option<Cow<'a, str>>> {
                 Ok(None)
             }
 
             async fn resolve_score(
                 &self,
-                _cx: schema::objects::query::fields::Score<'_, Self>,
+                _cx: schema::objects::query::context::Score<'_, Self>,
             ) -> gqlift::Result<Option<f64>> {
                 Ok(Some(42.0))
             }

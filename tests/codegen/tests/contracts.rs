@@ -62,7 +62,7 @@ impl schema::objects::validation_error::Resolvers for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_echo_ids<'a>(
         &'a self,
-        cx: schema::objects::query::fields::EchoIds<'a, Self>,
+        cx: schema::objects::query::context::EchoIds<'a, Self>,
     ) -> gqlift::Result<Vec<Cow<'a, str>>> {
         cx.response.vary("Accept-Language")?;
         cx.request.fetch_add(1, Ordering::Relaxed);
@@ -75,32 +75,32 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::fields::People<'_, Self>,
+        _cx: schema::objects::query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(vec![person()])
     }
     async fn resolve_node(
         &self,
-        _cx: schema::objects::query::fields::Node<'_, Self>,
+        _cx: schema::objects::query::context::Node<'_, Self>,
     ) -> gqlift::Result<schema::interfaces::Node<Self>> {
         Ok(schema::interfaces::Node::Person(person()))
     }
     async fn resolve_count(
         &self,
-        _cx: schema::objects::query::fields::Count<'_, Self>,
+        _cx: schema::objects::query::context::Count<'_, Self>,
     ) -> gqlift::Result<i32> {
         Ok(7)
     }
     async fn resolve_missing(
         &self,
-        cx: schema::objects::query::fields::Missing<'_, Self>,
+        cx: schema::objects::query::context::Missing<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         cx.response.vary("X-Missing")?;
         Ok(None)
     }
     async fn resolve_fail(
         &self,
-        _cx: schema::objects::query::fields::Fail<'_, Self>,
+        _cx: schema::objects::query::context::Fail<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Err(gqlift::ResolverError::builder()
             .message("failure")
@@ -110,7 +110,7 @@ impl schema::objects::query::Resolvers for Api {
     }
     async fn resolve_score(
         &self,
-        _cx: schema::objects::query::fields::Score<'_, Self>,
+        _cx: schema::objects::query::context::Score<'_, Self>,
     ) -> gqlift::Result<gqlift::scalars::BoundedU32<1, 10>> {
         Ok(gqlift::scalars::BoundedU32::new(7).unwrap())
     }
@@ -118,21 +118,21 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_update(
         &self,
-        cx: schema::objects::mutation::fields::Update<'_, Self>,
+        cx: schema::objects::mutation::context::Update<'_, Self>,
     ) -> gqlift::Result<Person> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(person())
     }
     async fn resolve_audit(
         &self,
-        cx: schema::objects::mutation::fields::Audit<'_, Self>,
+        cx: schema::objects::mutation::context::Audit<'_, Self>,
     ) -> gqlift::Result<i32> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(1)
     }
     async fn resolve_create_person(
         &self,
-        cx: schema::objects::mutation::fields::CreatePerson<'_, Self>,
+        cx: schema::objects::mutation::context::CreatePerson<'_, Self>,
     ) -> gqlift::Result<schema::unions::CreatePersonResult<Self>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(match cx.args.name {

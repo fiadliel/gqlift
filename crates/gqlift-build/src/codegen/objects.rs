@@ -227,7 +227,7 @@ impl<'a> Emitter<'a> {
             pub mod args { #(#arguments)* }
             #(#buffers)*
             /// Borrowed contexts passed to field resolvers.
-            pub mod fields { #contexts }
+            pub mod context { #contexts }
             #(#argument_resolvers)*
             #helpers
         };
@@ -278,15 +278,10 @@ impl<'a> Emitter<'a> {
         let body = quote! {
             pub use super::super::__gqlift_schema::objects::#module::{
                 #groups
+                context,
                 #args_reexport
                 #contract
             };
-            // Import the contexts without also importing the shared schema's
-            // crate-local fields! macro. Each shard supplies its own macro.
-            /// Borrowed contexts passed to field resolvers.
-            pub mod fields {
-                pub use super::super::super::__gqlift_schema::objects::#module::fields::*;
-            }
             #builtin_args_override
             #(#buffers)*
             #(#argument_resolvers)*
@@ -521,13 +516,13 @@ impl<'a> Emitter<'a> {
         let (prefix, context, object_trait) = if let Some(group) = group {
             (
                 quote!(super::super::super::),
-                quote!(super::fields::#field_context),
+                quote!(super::context::#field_context),
                 format!("{module}::groups::{group}"),
             )
         } else {
             (
                 quote!(super::super::),
-                quote!(fields::#field_context),
+                quote!(context::#field_context),
                 format!("{module}::Resolvers"),
             )
         };
@@ -538,7 +533,7 @@ impl<'a> Emitter<'a> {
             syn::parse_quote! {
                 async fn #method<'a>(
                     &'a self,
-                    cx: schema::objects::#module::fields::#field_context<'a, Self>,
+                    cx: schema::objects::#module::context::#field_context<'a, Self>,
                     setup_loaders: &Self::Loaders,
                 ) -> ::gqlift::Result<::gqlift::subscription::Source<'a, #implementation_output>> {
                     todo!()
@@ -551,7 +546,7 @@ impl<'a> Emitter<'a> {
             syn::parse_quote! {
                 async fn #method<'a>(
                     &'a self,
-                    cx: schema::objects::#module::fields::#field_context<'a, Self>,
+                    cx: schema::objects::#module::context::#field_context<'a, Self>,
                 ) -> ::gqlift::Result<#implementation_output> {
                     todo!()
                 }
@@ -560,7 +555,7 @@ impl<'a> Emitter<'a> {
             syn::parse_quote! {
                 async fn #method(
                     &self,
-                    cx: schema::objects::#module::fields::#field_context<'_, Self>,
+                    cx: schema::objects::#module::context::#field_context<'_, Self>,
                 ) -> ::gqlift::Result<#implementation_output> {
                     todo!()
                 }

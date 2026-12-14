@@ -59,7 +59,7 @@ impl schema::Schema for Api {
 @@SCHEMA_METHODS@@
 }
 impl schema::objects::query::Resolvers for Api {
-    fn resolve_row<'a>(&'a self, _: schema::objects::query::fields::Row<'a, Self>)
+    fn resolve_row<'a>(&'a self, _: schema::objects::query::context::Row<'a, Self>)
         -> impl Future<Output=Result<Arc<Record>, gqlift::ResolverError>> + Send + 'a {
         ready(Ok(Arc::clone(&self.record)))
     }
@@ -144,13 +144,13 @@ fn main() {
     futures::executor::block_on(ready(()));
     let api = Api::new();
     let model = Arc::clone(&api.record);
-    let small = api.resolve_field0(schema::objects::wide::fields::Field0 {
+    let small = api.resolve_field0(schema::objects::wide::context::Field0 {
         parent: &model, args: (), request: &(), loaders: &(),
         response: &gqlift::ResponsePolicy::STREAM,
     });
     let small_bytes = size_of_val(&small);
     drop(small);
-    let large = api.resolve_field@@BIG@@(schema::objects::wide::fields::Field@@BIG@@ {
+    let large = api.resolve_field@@BIG@@(schema::objects::wide::context::Field@@BIG@@ {
         parent: &model, args: (), request: &(), loaders: &(),
         response: &gqlift::ResponsePolicy::STREAM,
     });

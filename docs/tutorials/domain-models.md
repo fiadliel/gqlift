@@ -150,7 +150,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: query::fields::People<'_, Self>,
+        cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         cx.args.ids.iter().map(|id| self.store.person(id)).collect()
     }
@@ -170,7 +170,7 @@ impl person::Resolvers for Api {
 
     async fn resolve_team(
         &self,
-        cx: person::fields::Team<'_, Self>,
+        cx: person::context::Team<'_, Self>,
     ) -> gqlift::Result<Team> {
         self.store.team(&cx.parent.team_id)
     }

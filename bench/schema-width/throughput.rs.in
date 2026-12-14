@@ -56,11 +56,11 @@ impl schema::Schema for Api {
     type ModelWide = Arc<Record>;
 }
 impl schema::objects::query::Resolvers for Api {
-    fn resolve_row<'a>(&'a self, _: schema::objects::query::fields::Row<'a, Self>)
+    fn resolve_row<'a>(&'a self, _: schema::objects::query::context::Row<'a, Self>)
         -> impl Future<Output=Result<Arc<Record>, gqlift::ResolverError>> + Send + 'a
     { ready(Ok(Arc::clone(&self.record))) }
 
-    fn resolve_rows<'a>(&'a self, cx: schema::objects::query::fields::Rows<'a, Self>)
+    fn resolve_rows<'a>(&'a self, cx: schema::objects::query::context::Rows<'a, Self>)
         -> impl Future<Output=Result<Vec<Arc<Record>>, gqlift::ResolverError>> + Send + 'a
     { ready(Ok((0..cx.request.rows).map(|_| Arc::clone(&self.record)).collect())) }
 }

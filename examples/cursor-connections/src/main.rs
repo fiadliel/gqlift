@@ -87,7 +87,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::fields::People<'a, Self>,
+        cx: schema::objects::query::context::People<'a, Self>,
     ) -> gqlift::Result<PersonConnection> {
         // Zero is valid. The upper bound is this application's policy.
         if !(0..=100).contains(&cx.args.first) {

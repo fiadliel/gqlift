@@ -31,7 +31,7 @@ The method's documentation includes an async implementation you can copy.
 | --- | --- |
 | `Person` | The trait `person::Resolvers` |
 | `Person.greeting` | The method `resolve_greeting` |
-| Context for `Person.greeting` | `person::fields::Greeting` |
+| Context for `Person.greeting` | `person::context::Greeting` |
 | Model behind `Person` | `type ModelPerson` in your `impl schema::Schema for Api` |
 
 If you need to open the files directly, look in Cargo's build output

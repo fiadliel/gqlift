@@ -30,7 +30,7 @@ fn aliases_preserve_response_keys_and_resolver_identity() {
     assert!(code.contains("pub mod r#match"));
     let tokens = syn::parse_file(&code).unwrap();
     let compact = quote::quote!(#tokens).to_string();
-    assert!(compact.contains("objects :: query :: Resolvers > :: resolve_type (api , super :: super :: objects :: query :: fields :: Type :: < A >"));
+    assert!(compact.contains("objects :: query :: Resolvers > :: resolve_type (api , super :: super :: objects :: query :: context :: Type :: < A >"));
     assert!(compact.contains("field (\"result\""));
 }
 
@@ -135,7 +135,7 @@ fn collision_errors_name_the_generated_namespace() {
         (
             "type Query { fooBar: Int }",
             "extend type Query { foo_bar: Int }",
-            "objects::query::fields::FooBar",
+            "objects::query::context::FooBar",
         ),
         (
             "type Query { a: PersonName b: person_name } type PersonName { id: ID } type person_name { id: ID }",

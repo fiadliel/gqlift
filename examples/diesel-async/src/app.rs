@@ -94,7 +94,7 @@ impl schema::Schema for Api {
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::fields::People<'a, Self>,
+        cx: schema::objects::query::context::People<'a, Self>,
     ) -> gqlift::Result<PersonConnection> {
         if !(0..=100).contains(&cx.args.first) {
             return Err(ResolverError::new(
@@ -146,7 +146,7 @@ impl schema::objects::query::Resolvers for Api {
 impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename_person_and_team<'a>(
         &'a self,
-        cx: schema::objects::mutation::fields::RenamePersonAndTeam<'a, Self>,
+        cx: schema::objects::mutation::context::RenamePersonAndTeam<'a, Self>,
     ) -> gqlift::Result<Option<Arc<Person>>> {
         let id = cx
             .args
@@ -174,7 +174,7 @@ impl schema::objects::person_connection::Resolvers for Api {
     );
     async fn resolve_total_count(
         &self,
-        cx: schema::objects::person_connection::fields::TotalCount<'_, Self>,
+        cx: schema::objects::person_connection::context::TotalCount<'_, Self>,
     ) -> gqlift::Result<Option<i32>> {
         cx.parent
             .total_count
@@ -196,7 +196,7 @@ impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id = |person| person.id.to_string().into(), name, email);
     async fn resolve_team<'a>(
         &'a self,
-        cx: schema::objects::person::fields::Team<'a, Self>,
+        cx: schema::objects::person::context::Team<'a, Self>,
     ) -> gqlift::Result<Loaded<Team>> {
         cx.loaders
             .load(cx.parent.team_id)

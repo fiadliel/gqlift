@@ -336,7 +336,7 @@ impl api_dispatch::schema::Schema for Api {
 fn main() {
     let api = Api;
     let person = Person { id: "1".into(), name: "Ada".into() };
-    let cx = local_fields::objects::person::fields::Name {
+    let cx = local_fields::objects::person::context::Name {
         parent: &person, args: (), request: &(), loaders: &(),
         response: &gqlift::ResponsePolicy::STREAM,
     };

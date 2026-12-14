@@ -197,19 +197,19 @@ fn endpoint_scalar_failure_retains_diagnostics_and_restores_output() {
     impl schema::objects::query::Resolvers for Api {
         async fn resolve_count(
             &self,
-            _: schema::objects::query::fields::Count<'_, Self>,
+            _: schema::objects::query::context::Count<'_, Self>,
         ) -> gqlift::Result<i32> {
             Ok(1)
         }
         async fn resolve_token<'a>(
             &'a self,
-            cx: schema::objects::query::fields::Token<'a, Self>,
+            cx: schema::objects::query::context::Token<'a, Self>,
         ) -> gqlift::Result<Cow<'a, str>> {
             Ok(Cow::Borrowed(cx.args.value.as_ref()))
         }
         async fn resolve_tokens<'a>(
             &'a self,
-            cx: schema::objects::query::fields::Tokens<'a, Self>,
+            cx: schema::objects::query::context::Tokens<'a, Self>,
         ) -> gqlift::Result<Vec<Cow<'a, str>>> {
             Ok(cx
                 .args

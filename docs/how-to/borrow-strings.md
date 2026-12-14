@@ -29,13 +29,13 @@ use schema::objects::person;
 # person::fields!(id);
 async fn resolve_name<'a>(
     &'a self,
-    cx: person::fields::Name<'a, Self>,
+    cx: person::context::Name<'a, Self>,
 ) -> gqlift::Result<Cow<'a, str>> {
     Ok(Cow::Borrowed(&cx.parent.name))
 }
 # }
 # let person = Person { id: "1".into(), name: "Ada".into() };
-# let cx = person::fields::Name {
+# let cx = person::context::Name {
 #     parent: &person, args: (), request: &(), loaders: &(),
 #     response: &gqlift::ResponsePolicy::STREAM,
 # };

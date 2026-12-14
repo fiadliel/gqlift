@@ -82,7 +82,7 @@ impl schema::Schema for Api {
 impl query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: query::fields::Person<'a, Self>,
+        cx: query::context::Person<'a, Self>,
     ) -> gqlift::Result<Arc<Person>> {
         self.person(cx.args.id)
     }
@@ -90,31 +90,31 @@ impl query::Resolvers for Api {
 impl person::Resolvers for Api {
     async fn resolve_id<'a>(
         &'a self,
-        cx: person::fields::Id<'a, Self>,
+        cx: person::context::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.id))
     }
     async fn resolve_name<'a>(
         &'a self,
-        cx: person::fields::Name<'a, Self>,
+        cx: person::context::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.name))
     }
     async fn resolve_active<'a>(
         &'a self,
-        cx: person::fields::Active<'a, Self>,
+        cx: person::context::Active<'a, Self>,
     ) -> gqlift::Result<bool> {
         Ok(cx.parent.active)
     }
     async fn resolve_greeting<'a>(
         &'a self,
-        cx: person::fields::Greeting<'a, Self>,
+        cx: person::context::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Owned(greeting(cx.args.prefix, cx.parent)))
     }
     async fn resolve_note<'a>(
         &'a self,
-        cx: person::fields::Note<'a, Self>,
+        cx: person::context::Note<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         Ok(cx.parent.note.as_deref().map(Cow::Borrowed))
     }

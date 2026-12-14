@@ -56,20 +56,20 @@ macro_rules! implement {
         impl $schema::objects::root::Resolvers for Api {
             async fn resolve_greeting<'a>(
                 &'a self,
-                cx: $schema::objects::root::fields::Greeting<'a, Self>,
+                cx: $schema::objects::root::context::Greeting<'a, Self>,
             ) -> gqlift::Result<Cow<'a, str>> {
                 cx.request.calls.fetch_add(1, Ordering::Relaxed);
                 Ok(Cow::Borrowed("hello"))
             }
             async fn resolve_schema<'a>(
                 &'a self,
-                _: $schema::objects::root::fields::Schema<'a, Self>,
+                _: $schema::objects::root::context::Schema<'a, Self>,
             ) -> gqlift::Result<Cow<'a, str>> {
                 Ok(Cow::Borrowed("application schema field"))
             }
             async fn resolve_type<'a>(
                 &'a self,
-                _: $schema::objects::root::fields::Type<'a, Self>,
+                _: $schema::objects::root::context::Type<'a, Self>,
             ) -> gqlift::Result<Cow<'a, str>> {
                 Ok(Cow::Borrowed("application type field"))
             }
@@ -77,7 +77,7 @@ macro_rules! implement {
         impl $schema::objects::writes::Resolvers for Api {
             async fn resolve_reset<'a>(
                 &'a self,
-                _: $schema::objects::writes::fields::Reset<'a, Self>,
+                _: $schema::objects::writes::context::Reset<'a, Self>,
             ) -> gqlift::Result<bool> {
                 Ok(true)
             }

@@ -67,14 +67,14 @@ impl core_schema::Schema for Api {
 impl core_schema::objects::query::Resolvers for Api {
     async fn resolve_filter_supplied(
         &self,
-        cx: core_schema::objects::query::fields::FilterSupplied<'_, Self>,
+        cx: core_schema::objects::query::context::FilterSupplied<'_, Self>,
     ) -> gqlift::Result<bool> {
         Ok(matches!(cx.args.filter, Input::Value(_)))
     }
 
     async fn resolve_items<'a>(
         &'a self,
-        cx: core_schema::objects::query::fields::Items<'a, Self>,
+        cx: core_schema::objects::query::context::Items<'a, Self>,
     ) -> Result<Vec<Self::ModelItem>, ResolverError> {
         let min = match cx.args.filter {
             Input::Value(filter) => match filter.min {
@@ -102,7 +102,7 @@ impl core_schema::objects::query::Resolvers for Api {
 
     async fn resolve_pick<'a>(
         &'a self,
-        cx: core_schema::objects::query::fields::Pick<'a, Self>,
+        cx: core_schema::objects::query::context::Pick<'a, Self>,
     ) -> Result<core_schema::unions::SearchResult<Self>, ResolverError> {
         match cx.args.choice {
             core_schema::inputs::values::Choice::ById(id) => {
@@ -127,7 +127,7 @@ impl core_schema::objects::item::Resolvers for Api {
 
     async fn resolve_score<'a>(
         &'a self,
-        cx: core_schema::objects::item::fields::Score<'a, Self>,
+        cx: core_schema::objects::item::context::Score<'a, Self>,
     ) -> Result<BoundedU32<0, 100>, ResolverError> {
         Ok(BoundedU32::new(cx.parent.score).unwrap())
     }
@@ -140,7 +140,7 @@ impl core_schema::objects::note::Resolvers for Api {
 impl core_schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename<'a>(
         &'a self,
-        cx: core_schema::objects::mutation::fields::Rename<'a, Self>,
+        cx: core_schema::objects::mutation::context::Rename<'a, Self>,
     ) -> Result<Self::ModelItem, ResolverError> {
         Ok(ItemModel {
             id: cx.args.id.to_owned(),
@@ -153,7 +153,7 @@ impl core_schema::objects::mutation::Resolvers for Api {
 impl core_schema::objects::subscription::Resolvers for Api {
     async fn subscribe_ticks<'a>(
         &'a self,
-        cx: core_schema::objects::subscription::fields::Ticks<'a, Self>,
+        cx: core_schema::objects::subscription::context::Ticks<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         let base = match cx.args.min {
@@ -521,7 +521,7 @@ mod groups {
     }
 
     impl<const FULL: bool> query::groups::People for Service<FULL> {
-        async fn resolve_people(&self, _: query::fields::People<'_, Self>) -> gqlift::Result<i32> {
+        async fn resolve_people(&self, _: query::context::People<'_, Self>) -> gqlift::Result<i32> {
             Ok(3)
         }
     }
@@ -529,7 +529,7 @@ mod groups {
     impl query::groups::Projects for Service<true> {
         async fn resolve_projects(
             &self,
-            _: query::fields::Projects<'_, Self>,
+            _: query::context::Projects<'_, Self>,
         ) -> gqlift::Result<i32> {
             Ok(5)
         }
@@ -538,7 +538,7 @@ mod groups {
     impl mutation::groups::Projects for Service<true> {
         async fn resolve_archive(
             &self,
-            _: mutation::fields::Archive<'_, Self>,
+            _: mutation::context::Archive<'_, Self>,
         ) -> gqlift::Result<bool> {
             Ok(true)
         }
@@ -547,7 +547,7 @@ mod groups {
     impl shard::objects::mutation::Resolvers for Service<true> {
         async fn resolve_reset(
             &self,
-            _: mutation::fields::Reset<'_, Self>,
+            _: mutation::context::Reset<'_, Self>,
         ) -> gqlift::Result<bool> {
             Ok(false)
         }
@@ -556,7 +556,7 @@ mod groups {
     impl subscription::groups::People for Service<true> {
         async fn subscribe_updates<'a>(
             &'a self,
-            _: subscription::fields::Updates<'a, Self>,
+            _: subscription::context::Updates<'a, Self>,
             _setup_loaders: &Self::Loaders,
         ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
             Ok(Box::pin(futures::stream::iter([

@@ -96,7 +96,7 @@ pub(super) fn parser() -> TokenStream {
             // missing-method error. Pass cx to @value with its binding's hygiene.
             (@method [$($schema:ident)::+] $module:ident $context:ident $method:ident
                 [$out:ty] $names:tt $mode:tt $policy:tt) => {
-                fn $method<'a>(&'a self, cx: $($schema)::+::objects::$module::fields::$context<'a, Self>)
+                fn $method<'a>(&'a self, cx: $($schema)::+::objects::$module::context::$context<'a, Self>)
                     -> impl ::std::future::Future<Output = ::std::result::Result<$out, ::gqlift::ResolverError>> + ::std::marker::Send + 'a
                 {
                     let value: $out = $($schema)::+::objects::__gqlift_parse_fields!(

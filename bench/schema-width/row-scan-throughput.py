@@ -100,7 +100,7 @@ def prepare(args):
         body = f"self.field({i}, cx.parent, cx.request).await"
         if i == big:
             body = f"let ballast=black_box([3_u8;65_536]); let value={body}; black_box(&ballast); value"
-        methods.append(f"async fn resolve_field{i}<'a>(&'a self, cx: schema::objects::wide::fields::Field{i}<'a, Self>) -> Result<Cow<'a, str>, gqlift::ResolverError> {{ {body} }}")
+        methods.append(f"async fn resolve_field{i}<'a>(&'a self, cx: schema::objects::wide::context::Field{i}<'a, Self>) -> Result<Cow<'a, str>, gqlift::ResolverError> {{ {body} }}")
     rust = (Path(__file__).parent / "row-scan.rs.in").read_text()
     for key, value in {"COUNT": count, "MIDDLE": middle, "LAST": last,
                        "WIDE_SELECTION": wide_fields, "WIDE_INDICES": ", ".join(map(str, wide_indices)),

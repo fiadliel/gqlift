@@ -26,7 +26,7 @@ Add this method to `impl mutation::Resolvers for Api`.
 ```rust
 async fn resolve_rename_person(
     &self,
-    cx: mutation::fields::RenamePerson<'_, Self>,
+    cx: mutation::context::RenamePerson<'_, Self>,
 ) -> gqlift::Result<Person> {
     let name = cx.args.name.trim();
     if name.is_empty() {
