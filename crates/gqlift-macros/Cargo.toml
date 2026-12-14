@@ -3,11 +3,16 @@ name = "gqlift-macros"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
-description = "Diagnostic helpers for generated gqlift resolvers"
+description = "Derives and diagnostic helpers for gqlift resolvers"
 license = "MIT OR Apache-2.0"
 
 [lib]
 proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["visit-mut"] }
 
 [lints]
 workspace = true

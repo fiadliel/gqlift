@@ -366,7 +366,7 @@ impl std::error::Error for InputError {
 
 /// A value that does not name a member of a generated GraphQL enum.
 ///
-/// Converts to [`crate::ResolverError`] for `?` inside resolvers, with code
+/// Converts to [`ResolverError`](struct@crate::ResolverError) for `?` inside resolvers, with code
 /// `enum_value` and a public message naming the enum. The rejected value stays
 /// in the retained source error and is not included in the public message.
 #[derive(Clone, Debug, PartialEq, Eq, Snafu)]

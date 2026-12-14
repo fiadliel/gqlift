@@ -111,11 +111,12 @@ pub use error::{
     ExtensionValue, FieldError, IntoResolverError, Location, ResolverError, ResolverErrorBuilder,
     ResolverResultExt,
 };
+pub use gqlift_macros::ResolverError;
 pub use response_policy::{CachePolicy, CacheScope, ResponsePolicy};
 use serde::Serialize;
 pub use vary::{InvalidVaryField, Vary};
 
-/// A resolver result with a shared [`ResolverError`] failure.
+/// A resolver result with a shared [`ResolverError`](struct@ResolverError) failure.
 pub type Result<T> = std::result::Result<T, ResolverError>;
 
 /// A response path segment: an aliased field key or an index in a list.

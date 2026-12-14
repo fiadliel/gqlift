@@ -18,6 +18,12 @@ views (`person::args::Name`), helper macros (`person::fields!`), and named
 groups (`query::groups::People`) keep their paths. GraphQL documents stay
 the same.
 
+### Resolver errors
+
+- Derive `gqlift::ResolverError` on an application error to use `?` in
+  resolvers. Set a public code and optional message on each variant or
+  struct. The original error stays in the private source chain.
+
 ### REST and Axum
 
 - Endpoint errors now display each layer of context separately. Follow

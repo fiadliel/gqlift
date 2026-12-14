@@ -25,19 +25,13 @@ struct Transaction {
     staged: Directory,
 }
 
-#[derive(Debug, Snafu)]
-#[snafu(display("directory_changed"))]
+#[derive(Debug, Snafu, ResolverError)]
+#[snafu(display("Directory changed before commit"))]
+#[gqlift(
+    code = "directory_changed",
+    message = "The directory changed during the transaction."
+)]
 struct DirectoryChanged;
-
-impl From<DirectoryChanged> for ResolverError {
-    fn from(source: DirectoryChanged) -> Self {
-        Self::builder()
-            .code("directory_changed")
-            .message("The directory changed during the transaction.")
-            .source(source)
-            .build()
-    }
-}
 
 impl Transaction {
     fn begin(shared: &Directory) -> Self {

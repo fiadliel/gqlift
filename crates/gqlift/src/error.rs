@@ -88,6 +88,8 @@ impl Failure {
 /// does for response paths and query locations.
 /// For ordinary errors, import [`ResolverResultExt`] and call
 /// `.resolver_err(message, code)?` or `.internal()?` on the result.
+/// For an application error you own, [derive `ResolverError`](derive@crate::ResolverError)
+/// to use `?` with the same public message and code across resolvers.
 ///
 /// ```
 /// let error = gqlift::ResolverError::builder()

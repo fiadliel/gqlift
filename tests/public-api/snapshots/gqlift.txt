@@ -1,4 +1,5 @@
 pub mod gqlift
+pub use gqlift::ResolverError
 pub mod gqlift::contract
 pub use gqlift::contract::Aborted
 pub use gqlift::contract::Buffer

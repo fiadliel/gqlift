@@ -1,13 +1,18 @@
 # Return structured errors
 
-Give clients a useful message and error code while keeping backend causes
-private. Use this in any resolver or field guard that returns `gqlift::Result`.
+If your resolver or field guard returns `gqlift::Result`, you can choose
+what clients see when a field fails. Gqlift keeps the original error
+on the server for debugging.
 
-## Convert ordinary errors and use `?`
+- [Use `.resolver_err()`](#convert-an-error-at-the-point-of-failure) to choose a message for one call.
+- [Derive `ResolverError`](#give-an-application-error-a-public-code) to reuse a message across resolvers.
+- [Use `.internal()`](#use-a-generic-message-for-backend-failures) to send a generic message.
+- [Use the builder](#add-public-extensions-to-an-error) to include extra details.
 
-Import `ResolverResultExt` and call `.resolver_err(message, code)` before `?`.
-Choose a message that is safe to send to clients; the original error stays in
-the private source chain:
+## Convert an error at the point of failure
+
+Import `gqlift::ResolverResultExt` and call `.resolver_err(message, code)`
+before `?`. Choose a message and code you can share with clients.
 
 ```rust
 use gqlift::ResolverResultExt;
@@ -23,23 +28,58 @@ let error = parse_count("many").unwrap_err();
 assert_eq!(error.code(), Some("invalid_count"));
 ```
 
-Use the same pattern inside a resolver, for example on
-`cx.args.name.parse::<u32>()`. Successful results pass through unchanged.
-An ordinary error followed directly by `?` cannot choose a public message or
-code. Its compiler diagnostic points to these adapters; it doesn't require you
-to implement another error trait.
+If you parse a generated GraphQL enum, you can use `text.parse()?` directly.
+Gqlift sends the code `enum_value` and names the enum in the message.
+The rejected value stays private.
 
-Generated enums are an exception to the explicit adapter requirement:
-`Ok(text.parse()?)` works directly when the resolver returns a generated enum.
-`EnumParseError` converts to code `enum_value`, naming the enum in the public
-message and retaining the rejected value in the private source. Use
-`.resolver_err(...)` instead when you need a field-specific message or code.
+## Give an application error a public code
+
+If you own the error type, derive `gqlift::ResolverError` on it. Put
+`#[gqlift(code = "...")]` on the struct or on each enum variant. Add
+`message` to give clients a readable explanation. If you omit it, clients
+see the code as the message.
+
+If you already have a manual `From` implementation, keep it or replace it
+with the derive. Rust won't accept both for the same conversion.
+
+This example uses Snafu to include the ID in the server's diagnostic message.
+The resolver uses `?` to return the public error.
+
+```rust
+use std::error::Error;
+use snafu::Snafu;
+
+#[derive(Debug, Snafu, gqlift::ResolverError)]
+enum CreatePersonError {
+    #[snafu(display("Person {id} already exists"))]
+    #[gqlift(code = "person_exists", message = "This ID is already in use.")]
+    Exists { id: String },
+}
+
+fn check_id(id: &str, existing: &[&str]) -> Result<(), CreatePersonError> {
+    snafu::ensure!(!existing.contains(&id), ExistsSnafu { id });
+    Ok(())
+}
+
+fn create_person(id: &str, existing: &[&str]) -> gqlift::Result<()> {
+    check_id(id, existing)?;
+    Ok(())
+}
+
+let error = create_person("42", &["42"]).unwrap_err();
+assert_eq!(error.code(), Some("person_exists"));
+assert_eq!(error.message(), "This ID is already in use.");
+assert_eq!(error.source().unwrap().to_string(), "Person 42 already exists");
+```
+
+For type requirements and renamed dependencies, see the
+[derive attributes](../reference/errors.md#resolvererror-derive).
 
 ## Use a generic message for backend failures
 
-Call `.internal()` when clients should receive a generic error. It uses
-`Internal server error.` as the message and `internal_error` as the code,
-while retaining the original cause for server-side reporting:
+If clients don't need to know why a backend request failed, call
+`.internal()?`. Clients receive the message `Internal server error.` and
+the code `internal_error`. You can still inspect the cause on the server.
 
 ```rust,no_run
 use std::path::Path;
@@ -51,17 +91,11 @@ fn read_profile(path: &Path) -> gqlift::Result<String> {
 }
 ```
 
-Both adapters accept errors convertible to an owned
-`Box<dyn std::error::Error + Send + Sync>`, including standard-library errors
-and boxed error sources. Gqlift serializes the public message and extensions;
-it never serializes the source chain.
+## Add public extensions to an error
 
-## Return a structured `ResolverError`
-
-Use `ResolverError::builder()` when you also need extensions such as
-`retryable`. Attach a public message, a machine-readable
-`code` (stored at `extensions.code`), additional structured extensions, and a
-private backend cause:
+Use `ResolverError::builder()` to give clients extra information, such as
+whether they can retry a request. Gqlift sends the message and extensions
+to clients and keeps the error you pass to `.source()` private.
 
 ```rust
 use gqlift::ResolverError;
@@ -80,26 +114,27 @@ let err = lookup_profile().unwrap_err();
 assert_eq!(err.code(), Some("profile_unavailable"));
 ```
 
-For simple errors with only a message and code, use `ResolverError::new`:
+If you only need a message and code, use `ResolverError::new`.
 
 ```rust
 let err = gqlift::ResolverError::new("Access denied", "forbidden");
 assert_eq!(err.code(), Some("forbidden"));
 ```
 
-Inspect `field_error.source()` on the server side for logging.
-
 ## Verify with the example
 
-Run the repository's `errors-and-borrowing` example to see borrowed text,
-nullable field errors, and non-null propagation in action:
+From the repository root, run the example to see what clients receive
+when a nullable field fails.
 
 ```sh
 cargo run -p gqlift-example-errors-and-borrowing
 ```
 
+Check that `data.note` is `null` and `errors[0].extensions.code` is
+`note_unavailable`. The response still includes `data.message` and `data.score`.
+
 ## Related guides
 
-- Understand request vs. field errors and null bubbling in
+- Learn which fields can still return data in
   [Errors and null propagation](../explanation/errors-and-nulls.md).
 - Look up built-in error codes in [Error types and codes](../reference/errors.md).

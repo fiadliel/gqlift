@@ -1,6 +1,7 @@
 # Error types and codes
 
-Reference for Gqlift's error types and built-in `extensions.code` values.
+Look up [error types](#core-error-types), [derive attributes](#resolvererror-derive),
+and [built-in error codes](#built-in-extensionscode-values).
 
 ## Core error types
 
@@ -12,17 +13,45 @@ Reference for Gqlift's error types and built-in `extensions.code` values.
 | `LoadError<E>` | `gqlift-loader` | Loader outcome error: `Backend(Arc<E>)`, `MissingRecord`, `Cancelled`, or `Misuse`. Converted to `ResolverError` via `IntoResolverError` or `ResolverError::from_load_error`. |
 | `ExtensionValue` | `gqlift` | Format-neutral extension payload (`Null`, `String`, `Int`, `Float`, `Boolean`, `List`, `Map`). |
 
-`InputError::kind()` returns an `InputErrorKind` describing built-in failures
-such as `Required`, `NonNull`, and `TypeMismatch`. Construct one with
-`InputError::new(InputErrorKind::NonNull)`; use `InputError::invalid(code)` for
-an application-defined failure with its own stable code. Read the code with
-`code()` and the nested input path with `path()`. `NonNull` and other
-validation failures end at their contextual message. `TypeMismatch` retains the
-expected type and received kind as a cause; `Conversion` retains a codec or
-binding failure's original cause.
+### Input errors
 
-Build-time and runtime validation reports list field/type failures before
-unused-variable and unused-fragment reports. All diagnostics are retained.
+Use `InputError::new(InputErrorKind::NonNull)` for a built-in error or
+`InputError::invalid(code)` for an application-specific code. Read the kind
+with `kind()`, the code with `code()`, and the input path with `path()`.
+
+The kind determines which details you can inspect through `source()`.
+
+- `TypeMismatch` retains the expected type and the kind of value received.
+- `Conversion` retains the original error from the codec or binding.
+- `NonNull` and other validation errors have no underlying cause.
+
+At build time and at runtime, validation reports list field and type errors
+before errors about unused variables and fragments. The reports include all
+diagnostics.
+
+## `ResolverError` derive
+
+`#[derive(gqlift::ResolverError)]` implements `From<YourError> for gqlift::ResolverError`.
+You can use `?` to return the error from a resolver or guard. The original
+error must implement `std::error::Error + Send + Sync + 'static`. Snafu is optional.
+
+Use string literals for all options in `#[gqlift(...)]`. You can set each
+option once per struct, enum, or variant.
+
+| Option | Where it goes | Effect |
+| --- | --- | --- |
+| `code` | Required on the struct or each enum variant | Sets `extensions.code` in the response. |
+| `message` | Optional on the struct or each enum variant | Sets the public message. Defaults to `code`. |
+| `crate` | Optional on the struct or enum | Sets the Rust path to Gqlift. Defaults to `::gqlift`. |
+
+If you renamed the dependency to `my_api` in `Cargo.toml`, use
+`#[derive(my_api::ResolverError)]` with `#[gqlift(crate = "my_api")]`.
+
+Gqlift keeps the original error in `Error::source()`. It never uses the
+error's `Display` text as the public message. For an example, see
+[Give an application error a public code](../how-to/handle-errors.md#give-an-application-error-a-public-code).
+
+For loader errors wrapped in `Arc`, see [Translate backend errors once](../how-to/batch-reads.md#2-translate-backend-errors-once).
 
 ## Convert ordinary result errors
 

@@ -1198,29 +1198,33 @@ fn encode_into_budgeted_discards_partial_output_and_records_response_bytes() {
     );
     assert_eq!(payload["errors"][0]["extensions"]["limit"], "31");
 
-    // A policy rejection has no data and must retain request-error status.
-    let rejected = wiring::context_rejected::<Data>(
-        ResolverError::builder()
-            .message("denied".repeat(200))
-            .code("denied")
-            .build(),
-    );
-    let budget = ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(64).build());
-    let mut bytes = b"prefix:".to_vec();
-    let result = rejected
-        .encode_into_budgeted(Some(&budget), &mut bytes)
-        .unwrap();
-    assert_eq!(result.status, ExecutionStatus::RequestError);
-    assert_eq!(result.cache_policy, CachePolicy::NoStore);
-    assert!(budget.stats().stopped);
-    assert_eq!(budget.stats().response_bytes, 0);
-    let payload: serde_json::Value =
-        serde_json::from_slice(bytes.strip_prefix(b"prefix:").unwrap()).unwrap();
-    assert!(payload.get("data").is_none());
-    assert_eq!(
-        payload["errors"][0]["extensions"]["resource"],
-        "response_bytes"
-    );
+    #[cfg(feature = "operation-directives")]
+    {
+        // A policy rejection has no data and must retain request-error status.
+        let rejected = wiring::context_rejected::<Data>(
+            ResolverError::builder()
+                .message("denied".repeat(200))
+                .code("denied")
+                .build(),
+        );
+        let budget =
+            ExecutionBudget::new(ExecutionLimits::builder().max_response_bytes(64).build());
+        let mut bytes = b"prefix:".to_vec();
+        let result = rejected
+            .encode_into_budgeted(Some(&budget), &mut bytes)
+            .unwrap();
+        assert_eq!(result.status, ExecutionStatus::RequestError);
+        assert_eq!(result.cache_policy, CachePolicy::NoStore);
+        assert!(budget.stats().stopped);
+        assert_eq!(budget.stats().response_bytes, 0);
+        let payload: serde_json::Value =
+            serde_json::from_slice(bytes.strip_prefix(b"prefix:").unwrap()).unwrap();
+        assert!(payload.get("data").is_none());
+        assert_eq!(
+            payload["errors"][0]["extensions"]["resource"],
+            "response_bytes"
+        );
+    }
 
     // Aborted responses also enforce `max_response_bytes`.
     let aborted =

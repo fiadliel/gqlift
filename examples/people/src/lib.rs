@@ -54,35 +54,26 @@ pub struct Directory(
     Arc<Mutex<subscriptions::Subscribers>>,
 );
 
-#[derive(Debug, Snafu)]
+#[derive(Debug, Snafu, ResolverError)]
 enum CreatePersonError {
-    #[snafu(display("person_id_required"))]
+    #[snafu(display("Person ID is empty"))]
+    #[gqlift(
+        code = "person_id_required",
+        message = "A person's ID cannot be empty."
+    )]
     IdRequired,
-    #[snafu(display("person_name_required"))]
+    #[snafu(display("Person name is empty"))]
+    #[gqlift(
+        code = "person_name_required",
+        message = "A person's name cannot be empty."
+    )]
     NameRequired,
-    #[snafu(display("person_exists: {id}"))]
+    #[snafu(display("Person {id} already exists"))]
+    #[gqlift(
+        code = "person_exists",
+        message = "A person with this ID already exists."
+    )]
     Exists { id: String },
-}
-
-impl From<CreatePersonError> for ResolverError {
-    fn from(source: CreatePersonError) -> Self {
-        let (code, message) = match &source {
-            CreatePersonError::IdRequired => {
-                ("person_id_required", "A person's ID cannot be empty.")
-            }
-            CreatePersonError::NameRequired => {
-                ("person_name_required", "A person's name cannot be empty.")
-            }
-            CreatePersonError::Exists { .. } => {
-                ("person_exists", "A person with this ID already exists.")
-            }
-        };
-        Self::builder()
-            .code(code)
-            .message(message)
-            .source(source)
-            .build()
-    }
 }
 
 impl Directory {

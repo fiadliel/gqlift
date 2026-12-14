@@ -101,7 +101,7 @@ MCP tools reject field errors instead of returning partial successful data.
 
 | Location | What it holds |
 | --- | --- |
-| Error JSON `extensions` | Public fields set by `ResolverError::extension`. |
+| Error JSON `extensions` | Public fields set by `ResolverErrorBuilder::extension`, including the code set by [the derive](errors.md#resolvererror-derive). |
 | Top-level GraphQL `extensions` | No arbitrary accumulator is provided by `ResponsePolicy`. |
 | Axum `Extension<T>` | Server-side middleware metadata; never adds JSON fields. |
 
