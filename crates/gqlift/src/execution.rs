@@ -117,6 +117,13 @@ pub struct ExecutionBudget {
     state: Mutex<State>,
     stopped: AtomicBool,
 }
+
+#[derive(Clone, Copy)]
+enum Charge {
+    Resolvers(usize),
+    ListItems(usize),
+}
+
 impl ExecutionBudget {
     /// Start an unused budget.
     #[must_use]
@@ -135,19 +142,19 @@ impl ExecutionBudget {
             .unwrap_or_else(PoisonError::into_inner)
             .stats
     }
-    fn charge(&self, items: Option<usize>) -> bool {
+    fn charge(&self, charge: Charge) -> bool {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.error.is_some() {
             return false;
         }
-        let (counter, amount, limit, resource) = match items {
-            None => (
+        let (counter, amount, limit, resource) = match charge {
+            Charge::Resolvers(n) => (
                 &mut state.stats.resolver_calls,
-                1,
+                n,
                 self.limits.max_resolver_calls,
                 "resolver_calls",
             ),
-            Some(n) => (
+            Charge::ListItems(n) => (
                 &mut state.stats.list_items,
                 n,
                 self.limits.max_list_items,
@@ -158,6 +165,10 @@ impl ExecutionBudget {
             *counter = next;
             return true;
         }
+        // Denied rows count individually up to the limit. Lists are admitted whole.
+        if matches!(charge, Charge::Resolvers(_)) {
+            *counter = limit;
+        }
         state.error = Some(
             ResolverError::builder()
                 .message(format!("{resource} exceeds {limit}"))
@@ -167,7 +178,7 @@ impl ExecutionBudget {
                 .build(),
         );
         state.stats.stopped = true;
-        self.stopped.store(true, Ordering::Relaxed);
+        self.stopped.store(true, Ordering::Release);
         let waker = state.waker.take();
         drop(state);
         if let Some(waker) = waker {
@@ -178,7 +189,7 @@ impl ExecutionBudget {
     /// Reserve returned items before publication or descendant execution.
     #[doc(hidden)]
     pub fn list_items(&self, n: usize) -> bool {
-        self.charge(Some(n))
+        self.charge(Charge::ListItems(n))
     }
     /// Maximum encoded response size, including any tool result envelope.
     #[must_use]
@@ -211,11 +222,11 @@ impl ExecutionBudget {
             state.error = Some(error.clone());
         }
         state.stats.stopped = true;
-        self.stopped.store(true, Ordering::Relaxed);
+        self.stopped.store(true, Ordering::Release);
         error
     }
     fn error(&self) -> Option<ResolverError> {
-        if !self.stopped.load(Ordering::Relaxed) {
+        if !self.stopped.load(Ordering::Acquire) {
             return None;
         }
         self.state
@@ -302,7 +313,7 @@ impl<F: Future<Output = crate::Result<T>>, T, C: ListCheck<T>> Future for Counte
                 budget,
                 check,
             } => {
-                if budget.stopped.load(Ordering::Relaxed) {
+                if budget.stopped.load(Ordering::Acquire) {
                     return Poll::Pending;
                 }
                 match future.poll(cx) {
@@ -436,7 +447,7 @@ pub fn optional_query<F>(
 #[inline]
 #[must_use]
 pub fn stopped(budget: Option<&ExecutionBudget>) -> bool {
-    budget.is_some_and(|budget| budget.stopped.load(Ordering::Relaxed))
+    budget.is_some_and(|budget| budget.stopped.load(Ordering::Acquire))
 }
 
 /// Charge returned list items against the active budget, if any.
@@ -461,7 +472,7 @@ pub fn field<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
     match budget {
         None => Counted::Unrestricted { future: create() },
         Some(budget) => {
-            if budget.charge(None) {
+            if budget.charge(Charge::Resolvers(1)) {
                 Counted::Budgeted {
                     future: create(),
                     budget,
@@ -484,7 +495,7 @@ pub fn field_unchecked<'a, T: 'a, F: Future<Output = crate::Result<T>> + Send + 
     match budget {
         None => Counted::Unrestricted { future: create() },
         Some(budget) => {
-            if budget.charge(None) {
+            if budget.charge(Charge::Resolvers(1)) {
                 Counted::Budgeted {
                     future: create(),
                     budget,
@@ -543,7 +554,7 @@ pub fn ready<T>(
     let Some(budget) = budget else {
         return create();
     };
-    if !budget.charge(None) {
+    if !budget.charge(Charge::Resolvers(1)) {
         return Err(budget.error().expect("exhausted budget"));
     }
     let value = create()?;
@@ -673,12 +684,10 @@ pub enum SelectionAdmission<A> {
 }
 
 fn charge_denied_rows(budget: Option<&ExecutionBudget>, count: usize) {
-    if let Some(budget) = budget {
-        for _ in 1..count {
-            if !budget.charge(None) {
-                break;
-            }
-        }
+    if let Some(budget) = budget
+        && count > 1
+    {
+        budget.charge(Charge::Resolvers(count - 1));
     }
 }
 

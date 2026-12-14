@@ -329,7 +329,7 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
             let operation_directives = plan.operation_directives().iter().map(|directive| {
                 let values = directive.arguments.iter().map(|expression| expression.evaluate(&variables)).collect();
                 let name = ::std::format!("@{}", directive.name);
-                let value = super::directives::decode_operation(&directive.name, values, &mut scalar_cache).map_err(|error| error
+                let value = super::directives::__gqlift_decode_operation(&directive.name, values, &mut scalar_cache).map_err(|error| error
                     .under(::gqlift::PathSegment::OwnedField(name))
                     .under(::gqlift::PathSegment::OwnedField(plan.operation_name().unwrap_or("<anonymous>").to_owned())))?;
                 Ok(super::directives::ExecutableApplication { directive: value, source: None, is_extension: false, extension: None })

@@ -517,6 +517,46 @@ pub(crate) fn accepted<const N: usize>(
     Ok(candidates.map(|candidate| candidate.map_or(0, |(_, _, quality)| quality)))
 }
 
+/// Reject ambiguous GraphQL requests before reading the body or upgrading.
+///
+/// # Errors
+/// Returns HTTP 400 if the request contains multiple Host headers.
+#[doc(hidden)]
+pub fn validate_host(headers: &HeaderMap) -> Result<(), Response> {
+    if headers
+        .get_all(::http::header::HOST)
+        .iter()
+        .nth(1)
+        .is_some()
+    {
+        return Err(MediaType::Graphql.error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Multiple Host headers are not allowed.",
+        ));
+    }
+    Ok(())
+}
+
+/// Shared JSON request validation for GraphQL, REST and MCP adapters.
+#[doc(hidden)]
+#[must_use]
+pub fn is_json_content_type(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all(CONTENT_TYPE).iter();
+    let single = values.next().filter(|_| values.next().is_none());
+    single
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<mime::Mime>().ok())
+        .is_some_and(|value| {
+            value.type_() == mime::APPLICATION
+                && value.subtype() == mime::JSON
+                && value.suffix().is_none()
+                && value.params().all(|(name, value)| {
+                    name == "charset" && value.as_str().eq_ignore_ascii_case("utf-8")
+                })
+        })
+}
+
 /// Negotiated JSON response semantics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaType {
@@ -546,7 +586,7 @@ impl MediaType {
     /// Negotiate Accept and validate the JSON POST Content-Type.
     ///
     /// # Errors
-    /// Returns HTTP 406 or 415 responses for unsupported headers.
+    /// Returns HTTP 400 for duplicate Host headers, or 406 or 415 for unsupported media types.
     pub fn for_post(headers: &HeaderMap) -> Result<Self, Response> {
         let media = Self::for_get(headers)?;
         media.validate_post_content_type(headers)?;
@@ -556,8 +596,9 @@ impl MediaType {
     /// Negotiate a GET response without requiring a request Content-Type.
     ///
     /// # Errors
-    /// Returns HTTP 406 when no response media type is acceptable.
+    /// Returns HTTP 400 for duplicate Host headers or 406 when no response media type is acceptable.
     pub fn for_get(headers: &HeaderMap) -> Result<Self, Response> {
+        validate_host(headers)?;
         let [graphql, json] = accepted(headers, [Self::Graphql.essence(), Self::Json.essence()])?;
         if graphql == 0 && json == 0 {
             return Err(Self::Graphql.error(
@@ -575,19 +616,7 @@ impl MediaType {
     }
 
     pub(crate) fn validate_post_content_type(self, headers: &HeaderMap) -> Result<(), Response> {
-        let valid = headers
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<mime::Mime>().ok())
-            .is_some_and(|value| {
-                value.type_() == mime::APPLICATION
-                    && value.subtype() == mime::JSON
-                    && value.suffix().is_none()
-                    && value.params().all(|(name, value)| {
-                        name == "charset" && value.as_str().eq_ignore_ascii_case("utf-8")
-                    })
-            });
-        if !valid {
+        if !is_json_content_type(headers) {
             return Err(self.error(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "unsupported_media_type",

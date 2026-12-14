@@ -66,6 +66,13 @@ impl<C: crate::scalar::Scalar> Codec for Custom<C> {
 // Validate the entire opaque leaf before any bytes can be written. Nested
 // failures remain scalar failures, so completion nulls the whole field.
 fn normalize_custom(value: crate::scalar::Value<'_>) -> Result<Value<'_>, crate::scalar::Error> {
+    normalize_custom_at(value, 0)
+}
+
+fn normalize_custom_at(
+    value: crate::scalar::Value<'_>,
+    depth: usize,
+) -> Result<Value<'_>, crate::scalar::Error> {
     use crate::scalar::{self, Error};
     Ok(match value {
         scalar::Value::Null => Value::Null,
@@ -82,22 +89,35 @@ fn normalize_custom(value: crate::scalar::Value<'_>) -> Result<Value<'_>, crate:
         scalar::Value::Float(value) if value.is_finite() => Value::Float(value),
         scalar::Value::Float(_) => return Err(Error::NonfiniteFloat),
         scalar::Value::Boolean(value) => Value::Boolean(value),
-        scalar::Value::List(values) => Value::List(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    normalize_custom(value).map_err(|error| error.under(PathSegment::Index(index)))
-                })
-                .collect::<Result<_, _>>()?,
-        ),
+        scalar::Value::List(values) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                });
+            }
+            Value::List(
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        normalize_custom_at(value, depth + 1)
+                            .map_err(|error| error.under(PathSegment::Index(index)))
+                    })
+                    .collect::<Result<_, _>>()?,
+            )
+        }
         scalar::Value::Object(fields) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                });
+            }
             scalar::object_keys(&fields)?;
             Value::Object(
                 fields
                     .into_iter()
                     .map(|(key, value)| {
-                        let value = normalize_custom(value).map_err(|error| {
+                        let value = normalize_custom_at(value, depth + 1).map_err(|error| {
                             error.under(PathSegment::OwnedField(key.to_string()))
                         })?;
                         Ok((key, value))

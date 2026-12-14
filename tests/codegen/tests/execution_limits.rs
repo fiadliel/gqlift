@@ -294,11 +294,29 @@ fn execute(
     budget: &ExecutionBudget,
     variables: &Value,
 ) -> Value {
+    execute_with_behavior(
+        name,
+        dynamic,
+        api,
+        budget,
+        variables,
+        gqlift::execution::ErrorBehavior::Propagate,
+    )
+}
+
+fn execute_with_behavior(
+    name: &str,
+    dynamic: bool,
+    api: &Api,
+    budget: &ExecutionBudget,
+    variables: &Value,
+    behavior: gqlift::execution::ErrorBehavior,
+) -> Value {
     use gqlift::{operation::Registered, schema::Executable};
     let operation = schema::registered::Operation::by_name(name).unwrap();
     let request = ();
     let loaders = api.loaders();
-    let context = ResolverContext::borrowed(&request, &loaders);
+    let context = ResolverContext::borrowed(&request, &loaders).with_on_error(behavior);
     let mut output = Vec::new();
     let status = if dynamic {
         let interpreter =
@@ -820,22 +838,31 @@ fn mutation_budget_failure_discards_the_interrupted_root_and_preserves_completed
 
 #[test]
 fn stopped_mutations_respect_skipped_and_required_remaining_roots() {
+    use gqlift::execution::ErrorBehavior::{Null, Propagate};
     for dynamic in [false, true] {
-        for skip in [true, false] {
+        for (skip, behavior) in [
+            (true, Propagate),
+            (false, Propagate),
+            (true, Null),
+            (false, Null),
+        ] {
             let api = Api::default();
             let budget =
                 ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(3).build());
-            let output = execute(
+            let output = execute_with_behavior(
                 "ConditionalSerial",
                 dynamic,
                 &api,
                 &budget,
                 &json!({"skip":skip}),
+                behavior,
             );
             assert_eq!(
                 output["data"],
                 if skip {
                     json!({"a":"first","b":null,"d":null})
+                } else if behavior == Null {
+                    json!({"a":"first","b":null,"c":null,"d":null})
                 } else {
                     Value::Null
                 }

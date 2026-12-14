@@ -285,6 +285,46 @@ fn unsupported(feature: impl Into<String>) -> Error {
     }
 }
 
+#[derive(Debug)]
+struct MetadataIndex {
+    fields: std::collections::HashMap<(usize, &'static str), usize>,
+    input_types: std::collections::HashMap<&'static str, NamedInputType>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum NamedInputType {
+    Custom(&'static crate::wiring::input::CustomScalar),
+    Enum(&'static crate::wiring::input::Enum),
+    Object(&'static crate::wiring::input::Object),
+}
+
+impl MetadataIndex {
+    fn new(metadata: &'static dynamic::Metadata) -> Self {
+        let fields = metadata
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(id, definition)| ((definition.owner, definition.name), id))
+            .collect();
+        let mut input_types = std::collections::HashMap::with_capacity(
+            metadata.scalars.len() + metadata.enums.len() + metadata.input_objects.len(),
+        );
+        for definition in metadata.scalars {
+            input_types.insert(definition.name, NamedInputType::Custom(definition));
+        }
+        for definition in metadata.enums {
+            input_types.insert(definition.name, NamedInputType::Enum(definition));
+        }
+        for definition in metadata.input_objects {
+            input_types.insert(definition.name, NamedInputType::Object(definition));
+        }
+        Self {
+            fields,
+            input_types,
+        }
+    }
+}
+
 /// Parse, validate, and plan runtime queries using generated metadata.
 ///
 /// Construct once from the generated `schema::dynamic::METADATA`, then call
@@ -294,6 +334,7 @@ fn unsupported(feature: impl Into<String>) -> Error {
 #[derive(Debug)]
 pub struct Interpreter {
     metadata: &'static dynamic::Metadata,
+    index: MetadataIndex,
     validated: Valid<ApolloSchema>,
     limits: Limits,
     error_disclosure: ErrorDisclosure,
@@ -325,6 +366,7 @@ impl Interpreter {
             })?;
         Ok(Self {
             metadata,
+            index: MetadataIndex::new(metadata),
             validated,
             limits,
             error_disclosure: ErrorDisclosure::default(),
@@ -440,11 +482,12 @@ impl Interpreter {
             .iter()
             .map(|variable| variable.name.to_string())
             .collect::<Vec<_>>();
-        let variables = operation_variables(self.metadata, document, operation, &names)?;
+        let variables = operation_variables(&self.index, document, operation, &names)?;
         let mut selections = Vec::new();
         let roots = collect(
             &CollectionContext {
                 metadata: self.metadata,
+                index: &self.index,
                 schema: &self.validated,
                 document,
                 variables: &names,
@@ -498,7 +541,7 @@ impl Interpreter {
     }
 }
 fn operation_variables(
-    metadata: &'static dynamic::Metadata,
+    index: &MetadataIndex,
     document: &Valid<ExecutableDocument>,
     operation: &apollo_compiler::executable::Operation,
     names: &[String],
@@ -518,7 +561,7 @@ fn operation_variables(
                 ty: if condition_variables.contains(variable.name.as_str()) {
                     InputType::Scalar(Scalar::Boolean)
                 } else {
-                    input_type(metadata, &variable.ty)?
+                    input_type(index, &variable.ty)?
                 },
                 default: match &variable.default_value {
                     Some(value) => expression(value, names)?,
@@ -528,7 +571,7 @@ fn operation_variables(
         })
         .collect::<Result<Vec<_>, Error>>()
 }
-fn input_type(metadata: &'static dynamic::Metadata, ty: &Type) -> Result<InputType, Error> {
+fn input_type(index: &MetadataIndex, ty: &Type) -> Result<InputType, Error> {
     let inner = match ty {
         Type::Named(name) | Type::NonNullNamed(name) => match name.as_str() {
             "String" => InputType::Scalar(Scalar::String),
@@ -536,32 +579,15 @@ fn input_type(metadata: &'static dynamic::Metadata, ty: &Type) -> Result<InputTy
             "Int" => InputType::Scalar(Scalar::Int),
             "Float" => InputType::Scalar(Scalar::Float),
             "Boolean" => InputType::Scalar(Scalar::Boolean),
-            name => {
-                if let Some(definition) = metadata
-                    .scalars
-                    .iter()
-                    .find(|definition| definition.name == name)
-                {
-                    InputType::Custom(definition)
-                } else if let Some(definition) = metadata
-                    .enums
-                    .iter()
-                    .find(|definition| definition.name == name)
-                {
-                    InputType::Enum(definition)
-                } else if let Some(definition) = metadata
-                    .input_objects
-                    .iter()
-                    .find(|definition| definition.name == name)
-                {
-                    InputType::Object(definition)
-                } else {
-                    return Err(unsupported(format!("input_type:{name}")));
-                }
-            }
+            name => match index.input_types.get(name).copied() {
+                Some(NamedInputType::Custom(definition)) => InputType::Custom(definition),
+                Some(NamedInputType::Enum(definition)) => InputType::Enum(definition),
+                Some(NamedInputType::Object(definition)) => InputType::Object(definition),
+                None => return Err(unsupported(format!("input_type:{name}"))),
+            },
         },
         Type::List(inner) | Type::NonNullList(inner) => {
-            InputType::List(Box::new(input_type(metadata, inner)?))
+            InputType::List(Box::new(input_type(index, inner)?))
         }
     };
     Ok(if matches!(ty, Type::Named(_) | Type::List(_)) {
@@ -612,6 +638,7 @@ impl From<gqlift_frontend::Location> for crate::Location {
 }
 struct CollectionContext<'a> {
     metadata: &'static dynamic::Metadata,
+    index: &'a MetadataIndex,
     schema: &'a ApolloSchema,
     document: &'a ExecutableDocument,
     variables: &'a [String],
@@ -626,6 +653,7 @@ fn collect(
 ) -> Result<Vec<usize>, Error> {
     let CollectionContext {
         metadata,
+        index,
         schema,
         document,
         variables,
@@ -637,12 +665,10 @@ fn collect(
             Limits::check("plan_selections", max_selections, selections.len() + 1)?;
             let field = &collected.field;
             let key = field.alias.as_ref().unwrap_or(&field.name).as_str();
-            let id = metadata
+            let id = index
                 .fields
-                .iter()
-                .position(|definition| {
-                    definition.owner == owner && definition.name == field.name.as_str()
-                })
+                .get(&(owner, field.name.as_str()))
+                .copied()
                 .ok_or_else(|| unsupported(format!("schema_field:{}", field.name)))?;
             let definition = &metadata.fields[id];
             let arguments = definition

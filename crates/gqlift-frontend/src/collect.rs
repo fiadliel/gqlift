@@ -193,9 +193,19 @@ struct Collector<'a> {
 }
 impl Collector<'_> {
     fn applies(&self, condition: &str) -> bool {
-        concrete_types(self.schema, condition)
-            .iter()
-            .any(|name| name == self.concrete)
+        if condition == self.concrete {
+            return true;
+        }
+        let Some(ty) = self.schema.types.get(condition) else {
+            return false;
+        };
+        if let Some(union) = ty.as_union() {
+            union.members.iter().any(|member| member == self.concrete)
+        } else if ty.as_interface().is_some() {
+            implements(self.schema, self.concrete, condition)
+        } else {
+            false
+        }
     }
     fn visit(&mut self, set: &SelectionSet, inherited: &Guard) -> Result<(), Error> {
         for selection in &set.selections {

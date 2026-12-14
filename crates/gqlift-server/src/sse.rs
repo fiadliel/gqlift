@@ -11,8 +11,9 @@ use crate::http::{MediaType, Response, accepted};
 /// Validate SSE response negotiation and JSON POST content type before buffering.
 ///
 /// # Errors
-/// Returns HTTP 406 or 415 as a GraphQL JSON response.
+/// Returns HTTP 400 for duplicate Host headers, or 406 or 415 for unsupported media types.
 pub fn for_post(headers: &HeaderMap) -> Result<(), Response> {
+    crate::http::validate_host(headers)?;
     accept(headers)?;
     MediaType::Graphql.validate_post_content_type(headers)
 }

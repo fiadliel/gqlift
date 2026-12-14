@@ -2,7 +2,7 @@
 
 use axum::{
     extract::{FromRequest, FromRequestParts, Path, Request},
-    http::{header, request::Parts},
+    http::request::Parts,
 };
 use compact_str::CompactString;
 use gqlift::input::VariableValues;
@@ -75,19 +75,7 @@ impl EndpointRequest {
         let body = if bytes.is_empty() {
             None
         } else {
-            if parts
-                .headers
-                .get(header::CONTENT_TYPE)
-                .and_then(|value| value.to_str().ok())
-                .is_none_or(|value| {
-                    !value
-                        .split(';')
-                        .next()
-                        .unwrap_or("")
-                        .trim()
-                        .eq_ignore_ascii_case("application/json")
-                })
-            {
+            if !gqlift_server::http::is_json_content_type(&parts.headers) {
                 return Err(EndpointErrorKind::UnsupportedMediaType);
             }
             Some(IndexedJson::parse(bytes).map_err(EndpointErrorKind::Json)?)

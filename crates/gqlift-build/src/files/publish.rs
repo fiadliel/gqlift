@@ -130,8 +130,11 @@ pub(super) fn atomic_write(
     bytes: &[u8],
     modified: Option<SystemTime>,
 ) -> Result<(), Error> {
-    let mut next =
-        tempfile::NamedTempFile::new_in(path.parent().unwrap()).context(IoSnafu { path })?;
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut next = tempfile::NamedTempFile::new_in(parent).context(IoSnafu { path })?;
     next.write_all(bytes).context(IoSnafu { path })?;
     if let Some(modified) = modified {
         next.as_file()

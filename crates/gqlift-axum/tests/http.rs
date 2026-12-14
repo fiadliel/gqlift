@@ -250,6 +250,74 @@ async fn json(response: axum::response::Response) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn duplicate_hosts_are_rejected_before_graphql_execution() {
+    let (router, calls) = app(1024);
+    for method in ["GET", "HEAD", "POST"] {
+        for second in ["example.com", "other.example"] {
+            let request = Request::builder()
+                .method(method)
+                .uri("/graphql?query=%7Bvalue%7D")
+                .header(header::HOST, "example.com")
+                .header(header::HOST, second)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"query":"{value}"}"#))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            if method != "HEAD" {
+                assert_eq!(
+                    json(response).await["errors"][0]["extensions"]["code"],
+                    "invalid_request"
+                );
+            }
+        }
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+}
+
+#[cfg(feature = "sse")]
+#[tokio::test]
+async fn duplicate_hosts_are_rejected_before_graphql_sse_setup() {
+    use axum::extract::FromRequest;
+    use gqlift_axum::GraphqlSseRequest;
+
+    let request = Request::post("/graphql")
+        .header(header::HOST, "example.com")
+        .header(header::HOST, "other.example")
+        .header(header::ACCEPT, "text/event-stream")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::empty())
+        .unwrap();
+    let response = GraphqlSseRequest::from_request(request, &())
+        .await
+        .unwrap_err()
+        .into_response();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[cfg(feature = "ws")]
+#[tokio::test]
+async fn duplicate_hosts_are_rejected_before_graphql_websocket_upgrade() {
+    use axum::extract::FromRequestParts;
+    use gqlift_axum::GraphqlWebSocket;
+
+    let (mut parts, ()) = Request::get("/graphql")
+        .header(header::HOST, "example.com")
+        .header(header::HOST, "other.example")
+        .body(())
+        .unwrap()
+        .into_parts();
+    let Err(response) = GraphqlWebSocket::from_request_parts(&mut parts, &()).await else {
+        panic!("unexpected upgrade");
+    };
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json(response).await["errors"][0]["extensions"]["code"],
+        "invalid_request"
+    );
+}
+
+#[tokio::test]
 async fn vary_dependencies_merge_with_accept_and_survive_errors_without_leaking() {
     let (router, _) = app(1024);
     for (value, accept, status, expected) in [

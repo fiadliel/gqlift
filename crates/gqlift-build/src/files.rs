@@ -125,13 +125,17 @@ impl Renderer<'_> {
     fn operations(&mut self, items: Vec<syn::Item>) -> Result<Vec<syn::Item>, Error> {
         let mut result = Vec::new();
         let mut shared = Vec::new();
+        let mut shared_index = 0usize;
         for item in items {
             if let syn::Item::Mod(module) = &item {
                 if !shared.is_empty() {
-                    result.push(self.include(
-                        PathBuf::from("operations/shared.rs"),
-                        std::mem::take(&mut shared),
-                    )?);
+                    let name = if shared_index == 0 {
+                        PathBuf::from("operations/shared.rs")
+                    } else {
+                        PathBuf::from(format!("operations/shared_{shared_index}.rs"))
+                    };
+                    shared_index += 1;
+                    result.push(self.include(name, std::mem::take(&mut shared))?);
                 }
                 result.push(self.include(
                     filename("operations", &module.ident.to_string()),
@@ -142,7 +146,12 @@ impl Renderer<'_> {
             }
         }
         if !shared.is_empty() {
-            result.push(self.include(PathBuf::from("operations/shared.rs"), shared)?);
+            let name = if shared_index == 0 {
+                PathBuf::from("operations/shared.rs")
+            } else {
+                PathBuf::from(format!("operations/shared_{shared_index}.rs"))
+            };
+            result.push(self.include(name, shared)?);
         }
         Ok(result)
     }

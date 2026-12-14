@@ -35,14 +35,14 @@ fn decode_base64(input: &[u8]) -> Result<Vec<u8>, ()> {
         let b = b64_val(chunk[1])?;
         out.push((a << 2) | (b >> 4));
         if chunk[2] == b'=' {
-            if !is_last || chunk[3] != b'=' {
+            if !is_last || chunk[3] != b'=' || (b & 0x0f) != 0 {
                 return Err(());
             }
         } else {
             let c = b64_val(chunk[2])?;
             out.push((b << 4) | (c >> 2));
             if chunk[3] == b'=' {
-                if !is_last {
+                if !is_last || (c & 0x03) != 0 {
                     return Err(());
                 }
             } else {

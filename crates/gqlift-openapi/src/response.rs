@@ -139,6 +139,11 @@ impl<O: OperationType> Endpoint<O> {
             {
                 return Err(Error::UndeclaredResponse { status: requested });
             }
+            let cache_policy = if on_null.status >= 400 {
+                gqlift::CachePolicy::NoStore
+            } else {
+                cache_policy
+            };
             self.representation_headers(&mut headers, &output.vary)?;
             transport_headers(&mut headers, ResponseBody::Empty, cache_policy)?;
             required_headers(on_null, &headers)?;
@@ -179,6 +184,11 @@ impl<O: OperationType> Endpoint<O> {
             Some(&branch.response)
         };
         let status = response.map_or(304, |response| response.status);
+        let cache_policy = if status >= 400 {
+            gqlift::CachePolicy::NoStore
+        } else {
+            cache_policy
+        };
         let body = response.map_or(ResponseBody::Empty, |response| response.body);
         transport_headers(&mut headers, body, cache_policy)?;
         if let Some(response) = response {

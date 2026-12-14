@@ -45,6 +45,10 @@ overriding a single field on a route.
 
 ## GraphQL JSON requests
 
+Gqlift rejects requests with more than one `Host` header, even if the
+values match. This check also applies to GraphQL SSE requests and WebSocket
+handshakes.
+
 ### POST
 
 - `Content-Type: application/json` (UTF-8).
@@ -93,7 +97,7 @@ extraction use HTTP 200 and stream their GraphQL errors; see
 | --- | --- |
 | `200` | Completed without field errors, or completed with field errors when `Accept: application/json`. |
 | `294` | Completed with field errors (including `data: null`) when `Accept: application/graphql-response+json`. |
-| `400` | Invalid JSON or GraphQL syntax (`document_parse`). |
+| `400` | Duplicate `Host` headers, invalid JSON, or invalid GraphQL syntax (`document_parse`). |
 | `403` | Introspection is disabled, `allow_introspection` denied the operation, or the visibility hook hid the query root (`introspection_disabled`). |
 | `405` | Unsupported HTTP method, or a mutation sent over `GET`/`HEAD` (`Allow: POST`). |
 | `406` | No acceptable response media type. |

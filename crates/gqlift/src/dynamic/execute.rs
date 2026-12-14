@@ -638,7 +638,9 @@ pub fn execute<'a, D: Dispatch + 'a>(
                     }
                 };
                 let root = if crate::execution::stopped(D::budget(dispatch)) {
-                    status = if D::root_required(selected.field) {
+                    status = if on_error == crate::execution::ErrorBehavior::Propagate
+                        && D::root_required(selected.field)
+                    {
                         CompletionStatus::PropagateNull
                     } else {
                         CompletionStatus::Complete

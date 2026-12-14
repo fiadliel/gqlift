@@ -77,7 +77,13 @@ pub(super) fn execution(
             let interrupted = fallback(quote!(::std::option::Option::Some(error)));
             let unstarted = fallback(quote!(::std::option::Option::None));
             let required = if fields[root].output().ty().propagates_error() {
-                quote!(::gqlift::wiring::output::CompletionStatus::PropagateNull)
+                quote! {
+                    if on_error == ::gqlift::execution::ErrorBehavior::Propagate {
+                        ::gqlift::wiring::output::CompletionStatus::PropagateNull
+                    } else {
+                        ::gqlift::wiring::output::CompletionStatus::Complete
+                    }
+                }
             } else {
                 quote!(::gqlift::wiring::output::CompletionStatus::Complete)
             };

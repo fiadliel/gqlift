@@ -16,8 +16,21 @@ fn scalar_value<'a>(
     value: Value<'a>,
     scalars: &impl ScalarCache<'a>,
 ) -> Result<scalar::Value<'a>, InputError> {
+    scalar_value_at(value, scalars, 0)
+}
+
+fn scalar_value_at<'a>(
+    value: Value<'a>,
+    scalars: &impl ScalarCache<'a>,
+    depth: usize,
+) -> Result<scalar::Value<'a>, InputError> {
     Ok(match value.resolve_number() {
-        Value::Cached(reference) => scalars.serialize(reference)?,
+        Value::Cached(reference) => {
+            let value = scalars.serialize(reference)?;
+            // A cached subtree shares the surrounding literal's nesting limit.
+            validate_serialized_at(&value, depth).map_err(InputError::from_scalar)?;
+            value
+        }
         Value::Null => scalar::Value::Null,
         Value::Text(value) | Value::StringLiteral(value) => scalar::Value::String(value),
         Value::Int(value) => scalar::Value::Integer(value),
@@ -33,24 +46,36 @@ fn scalar_value<'a>(
             scalar::Value::Float(value)
         }
         Value::Boolean(value) => scalar::Value::Boolean(value),
-        Value::List(values) => scalar::Value::List(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    scalar_value(value, scalars)
-                        .map_err(|error| error.under(PathSegment::Index(index)))
-                })
-                .collect::<Result<_, _>>()?,
-        ),
+        Value::List(values) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(InputError::from_scalar(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                }));
+            }
+            scalar::Value::List(
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        scalar_value_at(value, scalars, depth + 1)
+                            .map_err(|error| error.under(PathSegment::Index(index)))
+                    })
+                    .collect::<Result<_, _>>()?,
+            )
+        }
         Value::Object(fields) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(InputError::from_scalar(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                }));
+            }
             scalar::object_keys(&fields).map_err(InputError::from_scalar)?;
             let mut values = Vec::with_capacity(fields.len());
             for (key, value) in fields {
                 let value = match value {
                     Input::Missing => continue,
                     Input::Null => scalar::Value::Null,
-                    Input::Value(value) => scalar_value(value, scalars)
+                    Input::Value(value) => scalar_value_at(value, scalars, depth + 1)
                         .map_err(|error| error.under(PathSegment::OwnedField(key.to_string())))?,
                 };
                 values.push((key, value));
@@ -91,27 +116,34 @@ pub fn serialize_custom_cached<C: scalar::Scalar>(
     if matches!(value, scalar::Value::Null) {
         return Err(InputError::from_scalar(scalar::Error::Null));
     }
-    validate_serialized(&value).map_err(InputError::from_scalar)?;
     Ok(value)
 }
 
-// A serialized reference is a fresh wire boundary. Validate it without building
-// an intermediate input tree; outer literal conversion can consume it directly.
-fn validate_serialized(value: &scalar::Value<'_>) -> Result<(), scalar::Error> {
+fn validate_serialized_at(value: &scalar::Value<'_>, depth: usize) -> Result<(), scalar::Error> {
     match value {
         scalar::Value::Float(value) if !value.is_finite() => {
             return Err(scalar::Error::NonfiniteFloat);
         }
         scalar::Value::List(values) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                });
+            }
             for (index, value) in values.iter().enumerate() {
-                validate_serialized(value)
+                validate_serialized_at(value, depth + 1)
                     .map_err(|error| error.under(PathSegment::Index(index)))?;
             }
         }
         scalar::Value::Object(fields) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                });
+            }
             scalar::object_keys(fields)?;
             for (key, value) in fields {
-                validate_serialized(value)
+                validate_serialized_at(value, depth + 1)
                     .map_err(|error| error.under(PathSegment::OwnedField(key.to_string())))?;
             }
         }
@@ -121,6 +153,10 @@ fn validate_serialized(value: &scalar::Value<'_>) -> Result<(), scalar::Error> {
 }
 
 fn wire(value: scalar::Value<'_>) -> Result<Value<'_>, InputError> {
+    wire_at(value, 0)
+}
+
+fn wire_at(value: scalar::Value<'_>, depth: usize) -> Result<Value<'_>, InputError> {
     Ok(match value {
         scalar::Value::Null => Value::Null,
         scalar::Value::String(value) => Value::Text(value),
@@ -130,22 +166,35 @@ fn wire(value: scalar::Value<'_>) -> Result<Value<'_>, InputError> {
             return Err(InputError::from_scalar(scalar::Error::NonfiniteFloat));
         }
         scalar::Value::Boolean(value) => Value::Boolean(value),
-        scalar::Value::List(values) => Value::List(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    wire(value).map_err(|error| error.under(PathSegment::Index(index)))
-                })
-                .collect::<Result<_, _>>()?,
-        ),
+        scalar::Value::List(values) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(InputError::from_scalar(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                }));
+            }
+            Value::List(
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        wire_at(value, depth + 1)
+                            .map_err(|error| error.under(PathSegment::Index(index)))
+                    })
+                    .collect::<Result<_, _>>()?,
+            )
+        }
         scalar::Value::Object(fields) => {
+            if depth == crate::scalars::serde_json::MAX_DEPTH {
+                return Err(InputError::from_scalar(scalar::Error::Custom {
+                    source: Box::new(crate::scalars::serde_json::NestingLimit),
+                }));
+            }
             scalar::object_keys(&fields).map_err(InputError::from_scalar)?;
             Value::Object(
                 fields
                     .into_iter()
                     .map(|(key, value)| {
-                        let value = wire(value).map_err(|error| {
+                        let value = wire_at(value, depth + 1).map_err(|error| {
                             error.under(PathSegment::OwnedField(key.to_string()))
                         })?;
                         Ok((key, Input::Value(value)))
@@ -157,7 +206,14 @@ fn wire(value: scalar::Value<'_>) -> Result<Value<'_>, InputError> {
 }
 
 // Normalize integer digits once while retaining transport/literal float kinds.
-fn prepare(value: &mut Value<'_>) -> Result<(), InputError> {
+fn prepare(value: &mut Value<'_>, depth: usize) -> Result<(), InputError> {
+    if depth == crate::scalars::serde_json::MAX_DEPTH
+        && matches!(value, Value::List(_) | Value::Object(_))
+    {
+        return Err(InputError::from_scalar(scalar::Error::Custom {
+            source: Box::new(crate::scalars::serde_json::NestingLimit),
+        }));
+    }
     if matches!(value, Value::JsonNumber(_)) {
         *value = std::mem::replace(value, Value::Invalid).resolve_number();
     }
@@ -170,13 +226,14 @@ fn prepare(value: &mut Value<'_>) -> Result<(), InputError> {
         }
         Value::List(values) => {
             for (index, value) in values.iter_mut().enumerate() {
-                prepare(value).map_err(|error| error.under(PathSegment::Index(index)))?;
+                prepare(value, depth + 1)
+                    .map_err(|error| error.under(PathSegment::Index(index)))?;
             }
         }
         Value::Object(fields) => {
             for (key, value) in fields {
                 if let Input::Value(value) = value {
-                    prepare(value)
+                    prepare(value, depth + 1)
                         .map_err(|error| error.under(PathSegment::OwnedField(key.to_string())))?;
                 }
             }
@@ -213,7 +270,7 @@ fn borrowed<'a>(value: &'a Value<'_>) -> Value<'a> {
 
 /// Validate a custom leaf, preserving float literal kinds and borrowed text.
 pub fn validate<C: scalar::Scalar>(mut value: Value<'_>) -> Result<Value<'_>, InputError> {
-    prepare(&mut value)?;
+    prepare(&mut value, 0)?;
     // Standalone coercion retains wire values. Generated binding uses typed
     // scalar columns and consumes the wire value through parse_custom_cached.
     parse::<C>(borrowed(&value))?;

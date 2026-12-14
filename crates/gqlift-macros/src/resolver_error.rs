@@ -71,7 +71,12 @@ struct SourceType(PathSegment);
 impl VisitMut for SourceType {
     fn visit_path_mut(&mut self, path: &mut Path) {
         visit_mut::visit_path_mut(self, path);
-        if path.segments[0].ident == "Self" {
+        if path.leading_colon.is_none()
+            && path
+                .segments
+                .first()
+                .is_some_and(|segment| segment.ident == "Self")
+        {
             path.segments[0] = self.0.clone();
         }
     }

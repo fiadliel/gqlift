@@ -56,16 +56,16 @@ pub(super) fn generate(
         };
         reborrows.push(quote!(Self::#ty(value) => OperationDirective::#ty(#value),));
         let field = names::input_field(name)?;
-        let decode = format_ident!("decode_values_{}", names::snake_case(name));
+        let decode = format_ident!("__gqlift_decode_values_{}", names::snake_case(name));
         decoders.push(quote!(#name => #decode(values, scalar_cache).map(OperationDirective::#ty),));
         let select = if operation_definitions.len() == 1 {
             quote!(|application: &'a ExecutableApplication<'a>| {
                 let OperationDirective::#ty(value) = &application.directive;
-                Some(value)
+                ::std::option::Option::Some(value)
             })
         } else {
             quote!(|application: &'a ExecutableApplication<'a>| {
-                if let OperationDirective::#ty(value) = &application.directive { Some(value) } else { None }
+                if let OperationDirective::#ty(value) = &application.directive { ::std::option::Option::Some(value) } else { ::std::option::Option::None }
             })
         };
         if definition.repeatable {
@@ -74,7 +74,7 @@ pub(super) fn generate(
                 quote!(#field: ::gqlift::wiring::directives::Repeated::new(values, #select),),
             );
         } else {
-            accessors.push(quote!(#[doc = #name] pub #field: Option<&'a details::#ty<'a>>,));
+            accessors.push(quote!(#[doc = #name] pub #field: ::std::option::Option<&'a details::#ty<'a>>,));
             initializers.push(quote!(#field: values.iter().find_map(#select),));
         }
     }
@@ -111,7 +111,7 @@ pub(super) fn generate(
             /// Whether the operation has no directives.
             #[must_use] pub fn is_empty(&self) -> bool { self.__gqlift_values.is_empty() }
         }
-        impl<'a> IntoIterator for OperationApplications<'a> {
+        impl<'a> ::std::iter::IntoIterator for OperationApplications<'a> {
             type Item = &'a ExecutableApplication<'a>;
             type IntoIter = ::std::slice::Iter<'a, ExecutableApplication<'a>>;
             fn into_iter(self) -> Self::IntoIter { self.iter() }
@@ -126,10 +126,10 @@ pub(super) fn generate(
             pub const fn new(data: &'a OperationData<'a>) -> Self { Self { data } }
             /// An anonymous query context for direct resolver tests.
             #[must_use] pub const fn empty() -> Self {
-                Self::new(const { &OperationData::new(None, ::gqlift::operation::Kind::Query, Vec::new()) })
+                Self::new(const { &OperationData::new(::std::option::Option::None, ::gqlift::operation::Kind::Query, ::std::vec::Vec::new()) })
             }
             /// Selected operation name; anonymous runtime operations use `None`.
-            #[must_use] pub fn name(self) -> Option<&'a str> { self.data.name }
+            #[must_use] pub fn name(self) -> ::std::option::Option<&'a str> { self.data.name }
             /// Query, mutation, or subscription.
             #[must_use] pub fn kind(self) -> ::gqlift::operation::Kind { self.data.kind }
             /// Coerced operation directives, without schema annotation inheritance.
@@ -138,13 +138,13 @@ pub(super) fn generate(
         #[doc(hidden)]
         #[derive(Debug)]
         pub struct OperationData<'a> {
-            name: Option<&'a str>,
+            name: ::std::option::Option<&'a str>,
             kind: ::gqlift::operation::Kind,
-            directives: Vec<ExecutableApplication<'a>>,
+            directives: ::std::vec::Vec<ExecutableApplication<'a>>,
         }
         impl<'a> OperationData<'a> {
             #[doc(hidden)]
-            pub const fn new(name: Option<&'a str>, kind: ::gqlift::operation::Kind, directives: Vec<ExecutableApplication<'a>>) -> Self { Self { name, kind, directives } }
+            pub const fn new(name: ::std::option::Option<&'a str>, kind: ::gqlift::operation::Kind, directives: ::std::vec::Vec<ExecutableApplication<'a>>) -> Self { Self { name, kind, directives } }
             #[doc(hidden)]
             pub fn context(&'a self) -> OperationContext<'a> { OperationContext::new(self) }
             #[doc(hidden)]
@@ -156,14 +156,14 @@ pub(super) fn generate(
             #[doc(hidden)]
             pub fn __gqlift_reborrow<'a>(&'a self) -> OperationDirective<'a> { match self { #(#reborrows)* } }
         }
-        #[doc(hidden)] pub fn decode_operation<'a>(name: &str, values: Vec<::gqlift::input::Input<::gqlift::input::Value<'a>>>, scalar_cache: &mut super::__gqlift_scalar_inputs::Store<'a>) -> Result<OperationDirective<'a>, ::gqlift::input::InputError> {
-            match name { #(#decoders)* _ => Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::UnsupportedOperationDirective)) }
+        #[doc(hidden)] pub fn __gqlift_decode_operation<'a>(name: &str, values: ::std::vec::Vec<::gqlift::input::Input<::gqlift::input::Value<'a>>>, scalar_cache: &mut super::__gqlift_scalar_inputs::Store<'a>) -> ::std::result::Result<OperationDirective<'a>, ::gqlift::input::InputError> {
+            match name { #(#decoders)* _ => ::std::result::Result::Err(::gqlift::input::InputError::new(::gqlift::input::InputErrorKind::UnsupportedOperationDirective)) }
         }
         #[doc(hidden)]
-        pub fn reborrow_operation<'a>(applications: &'a [ExecutableApplication<'_>]) -> Vec<ExecutableApplication<'a>> {
+        pub fn reborrow_operation<'a>(applications: &'a [ExecutableApplication<'_>]) -> ::std::vec::Vec<ExecutableApplication<'a>> {
             applications.iter().map(|application| ExecutableApplication {
                 directive: application.directive.__gqlift_reborrow(),
-                source: application.source, is_extension: false, extension: None,
+                source: application.source, is_extension: false, extension: ::std::option::Option::None,
             }).collect()
         }
     })

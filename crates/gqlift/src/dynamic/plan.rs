@@ -332,6 +332,15 @@ fn check_conditions(selected: &Selection, variables: &mut [Variable]) -> Result<
     }
     Ok(())
 }
+fn check_expr(expr: &Expr, count: usize) -> bool {
+    match expr {
+        Expr::Variable(index) => *index < count,
+        Expr::List(items) => items.iter().all(|item| check_expr(item, count)),
+        Expr::Object(fields) => fields.iter().all(|(_, value)| check_expr(value, count)),
+        _ => true,
+    }
+}
+
 impl Plan {
     /// Check a parser-produced selection forest against its generated schema.
     /// This checks execution structure, not GraphQL language validation or
@@ -353,14 +362,6 @@ impl Plan {
         roots: Vec<usize>,
         introspection: bool,
     ) -> Result<Self, PlanError> {
-        fn check_expr(expr: &Expr, count: usize) -> bool {
-            match expr {
-                Expr::Variable(index) => *index < count,
-                Expr::List(items) => items.iter().all(|item| check_expr(item, count)),
-                Expr::Object(fields) => fields.iter().all(|(_, value)| check_expr(value, count)),
-                _ => true,
-            }
-        }
         let bad = |code| PlanError { code };
         let root = schema.validated_root(kind)?;
         if kind == Kind::Subscription && roots.len() != 1 {
@@ -478,21 +479,13 @@ impl Plan {
     #[cfg(feature = "operation-directives")]
     pub fn with_operation_directives(
         mut self,
-        #[cfg(feature = "operation-directives")] directives: Vec<OperationDirective>,
+        directives: Vec<OperationDirective>,
     ) -> Result<Self, PlanError> {
-        fn valid(expr: &Expr, count: usize) -> bool {
-            match expr {
-                Expr::Variable(index) => *index < count,
-                Expr::List(values) => values.iter().all(|value| valid(value, count)),
-                Expr::Object(fields) => fields.iter().all(|(_, value)| valid(value, count)),
-                _ => true,
-            }
-        }
         if !directives.iter().all(|directive| {
             directive
                 .arguments
                 .iter()
-                .all(|expr| valid(expr, self.variables.len()))
+                .all(|expr| check_expr(expr, self.variables.len()))
         }) {
             return Err(PlanError {
                 code: "directive_variable_id",

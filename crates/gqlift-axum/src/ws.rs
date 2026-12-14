@@ -85,6 +85,8 @@ impl<S: Send + Sync> FromRequestParts<S> for GraphqlWebSocket {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        gqlift_server::http::validate_host(&parts.headers)
+            .map_err(|error| crate::GraphqlResponse(error).into_response())?;
         let upgrade = WebSocketUpgrade::from_request_parts(parts, state)
             .await
             .map_err(IntoResponse::into_response)?
@@ -342,7 +344,7 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
     let init_deadline = tokio::time::sleep(options.init_timeout);
     tokio::pin!(init_deadline);
     let heartbeat = options.heartbeat.filter(|duration| !duration.is_zero());
-    let mut next_ping = heartbeat.map(|duration| tokio::time::Instant::now() + duration);
+    let mut next_ping = None;
     let mut probe = Probe::Idle;
     let close = {
         let writer = write_messages(
@@ -370,6 +372,8 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
                     match result {
                         Ok(context) => {
                             identity = Some(context);
+                            next_ping = heartbeat
+                                .map(|duration| tokio::time::Instant::now() + duration);
                             connection.acknowledge();
                             if controls_tx.try_send(Outgoing::control(ServerMessage::ConnectionAck)).is_err() {
                                 break Some(Close::OVERLOADED);

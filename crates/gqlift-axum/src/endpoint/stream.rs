@@ -232,6 +232,13 @@ impl ResponseStream {
         }
         Pin::new(&mut self.incoming).poll_next(cx)
     }
+
+    fn finish(&mut self) {
+        self.finished = true;
+        self.operation = None;
+        self.shutdown = None;
+        self.incoming.close();
+    }
 }
 
 impl Stream for ResponseStream {
@@ -240,15 +247,27 @@ impl Stream for ResponseStream {
         if self.finished {
             return Poll::Ready(None);
         }
-        if let Some(shutdown) = self.shutdown.as_mut()
-            && shutdown.as_mut().poll(cx).is_ready()
-        {
-            self.operation = None;
-            self.shutdown = None;
-            self.finished = true;
-            return Poll::Ready(Some(Ok(Event::default().event("complete").data("null"))));
-        }
-        match std::task::ready!(self.poll_message(cx)) {
+        // Preserve queued results and natural completion before cancelling work.
+        let message = match Pin::new(&mut self.incoming).poll_next(cx) {
+            Poll::Ready(message) => message,
+            Poll::Pending => {
+                if self.operation.is_some()
+                    && let Some(shutdown) = &mut self.shutdown
+                    && shutdown.as_mut().poll(cx).is_ready()
+                {
+                    self.finish();
+                    return Poll::Ready(Some(Ok(Event::default().event("complete").data("null"))));
+                }
+                if let Some(operation) = &mut self.operation
+                    && operation.as_mut().poll(cx).is_ready()
+                {
+                    self.operation = None;
+                    self.shutdown = None;
+                }
+                std::task::ready!(Pin::new(&mut self.incoming).poll_next(cx))
+            }
+        };
+        match message {
             Some(Message::Data(body)) => Poll::Ready(Some(Ok(Event::default()
                 .event("next")
                 .data(String::from_utf8(body).expect("JSON is UTF-8"))))),
@@ -256,19 +275,17 @@ impl Stream for ResponseStream {
                 if error.status().is_server_error() {
                     tracing::error!(error = %error, "subscription endpoint failed");
                 }
-                self.finished = true;
-                self.operation = None;
+                self.finish();
                 Poll::Ready(Some(Ok(Event::default()
                     .event("problem")
                     .data(error.body().to_string()))))
             }
             Some(Message::Complete) => {
-                self.finished = true;
-                self.operation = None;
+                self.finish();
                 Poll::Ready(Some(Ok(Event::default().event("complete").data("null"))))
             }
             None => {
-                self.finished = true;
+                self.finish();
                 Poll::Ready(None)
             }
             Some(Message::Ready) => unreachable!("setup was consumed before response construction"),
@@ -318,5 +335,32 @@ impl IntoResponse for EndpointStreamResponse {
         };
         response.headers_mut().extend(self.headers);
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures_util::{FutureExt, StreamExt};
+
+    use super::*;
+
+    #[test]
+    fn shutdown_delivers_queued_data_before_completing_once() {
+        let (mut outgoing, incoming) = mpsc::channel(0);
+        outgoing.try_send(Message::Data(b"42".to_vec())).unwrap();
+        let mut stream = ResponseStream {
+            operation: Some(Box::pin(async {
+                panic!("shutdown must cancel the operation")
+            })),
+            incoming,
+            shutdown: Some(Box::pin(std::future::ready(()))),
+            finished: false,
+        };
+        assert!(matches!(stream.next().now_or_never(), Some(Some(Ok(_)))));
+        assert!(!stream.finished);
+        assert!(matches!(stream.next().now_or_never(), Some(Some(Ok(_)))));
+        assert!(stream.finished);
+        assert!(stream.operation.is_none());
+        assert!(matches!(stream.next().now_or_never(), Some(None)));
     }
 }

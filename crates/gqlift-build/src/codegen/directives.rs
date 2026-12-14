@@ -212,8 +212,8 @@ fn builtin_directive(definition: &Node<DirectiveDefinition>) -> Option<&'static 
 
 fn decoder(schema: &Schema, definition: &Node<DirectiveDefinition>) -> Result<TokenStream, Error> {
     let variant = names::type_ident(&definition.name);
-    let function = format_ident!("decode_{}", names::snake_case(&definition.name));
-    let decode_values = format_ident!("decode_values_{}", names::snake_case(&definition.name));
+    let function = format_ident!("__gqlift_decode_directive_{}", names::snake_case(&definition.name));
+    let decode_values = format_ident!("__gqlift_decode_values_{}", names::snake_case(&definition.name));
     let arguments = format_ident!("ARGUMENTS_{}", definition.name.as_str());
     let mut descriptors = Vec::new();
     let mut values = Vec::new();
@@ -266,7 +266,7 @@ fn application(
     directive: &Node<Directive>,
 ) -> Result<TokenStream, Error> {
     let definition = &schema.directive_definitions[&directive.name];
-    let function = format_ident!("decode_{}", names::snake_case(&directive.name));
+    let function = format_ident!("__gqlift_decode_directive_{}", names::snake_case(&directive.name));
     let variant = names::type_ident(&directive.name);
     let expressions = definition
         .arguments
@@ -851,7 +851,7 @@ mod tests {
             .iter()
             .filter_map(|item| match item {
                 syn::Item::Fn(function)
-                    if function.sig.ident.to_string().starts_with("decode_") =>
+                    if function.sig.ident.to_string().starts_with("__gqlift_decode_") =>
                 {
                     Some(function.sig.ident.to_string())
                 }
@@ -862,11 +862,11 @@ mod tests {
         assert_eq!(
             decoders,
             [
-                "decode_operation",
-                "decode_runtime",
-                "decode_used",
-                "decode_values_runtime",
-                "decode_values_used"
+                "__gqlift_decode_directive_runtime",
+                "__gqlift_decode_directive_used",
+                "__gqlift_decode_operation",
+                "__gqlift_decode_values_runtime",
+                "__gqlift_decode_values_used"
             ]
         );
     }
@@ -914,5 +914,43 @@ mod tests {
                 .iter()
                 .any(|variant| variant.ident == "Policy")
         );
+    }
+
+    #[test]
+    fn directive_decoder_names_do_not_collide_with_operation_or_values_prefixes() {
+        let schema = r"
+            directive @operation on QUERY | FIELD_DEFINITION
+            directive @foo on QUERY | FIELD_DEFINITION
+            directive @values_foo on QUERY | FIELD_DEFINITION
+            type Query { value: String! @operation @foo @values_foo }
+        ";
+        let generated = crate::generation::Options::builder()
+            .operation_directives(true)
+            .build()
+            .generate_text(schema, "query Read @operation @foo @values_foo { value }")
+            .unwrap();
+        let file = syn::parse_file(&generated).unwrap();
+        let module = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+                syn::Item::Mod(module) if module.ident == "directives" => Some(module),
+                _ => None,
+            })
+            .unwrap();
+        let mut names = std::collections::BTreeSet::new();
+        for item in &module.content.as_ref().unwrap().1 {
+            if let syn::Item::Fn(function) = item {
+                let ident = function.sig.ident.to_string();
+                assert!(
+                    names.insert(ident.clone()),
+                    "duplicate generated function {ident} in mod directives"
+                );
+            }
+        }
+        assert!(names.contains("__gqlift_decode_operation"));
+        assert!(names.contains("__gqlift_decode_directive_operation"));
+        assert!(names.contains("__gqlift_decode_values_foo"));
+        assert!(names.contains("__gqlift_decode_directive_values_foo"));
     }
 }

@@ -457,6 +457,58 @@ fn input_type_mismatches_retain_expected_and_received_types() {
     }
 }
 
+struct CachedScalar(scalar::Value<'static>);
+
+impl<'a> input::ScalarCache<'a> for CachedScalar {
+    fn validate(
+        &mut self,
+        _: &input::CustomScalar,
+        _: input::Value<'a>,
+    ) -> std::result::Result<input::Value<'a>, input::InputError> {
+        unreachable!()
+    }
+
+    fn serialize(
+        &self,
+        _: input::ScalarRef,
+    ) -> std::result::Result<scalar::Value<'a>, input::InputError> {
+        input::serialize_custom_cached::<Identity>(self.0.clone())
+    }
+}
+
+fn cached_ref() -> input::Value<'static> {
+    input::Value::Cached(input::ScalarRef {
+        column: 0,
+        index: 0,
+    })
+}
+
+#[test]
+fn cached_scalar_depth_includes_the_surrounding_literal() {
+    use output::Codec as _;
+
+    use crate::scalars::serde_json::MAX_DEPTH;
+    let nested = |n| {
+        (0..n).fold(scalar::Value::Integer(1), |value, _| {
+            scalar::Value::List(vec![value])
+        })
+    };
+    let literal = || {
+        input::Value::Object(vec![(
+            Cow::Borrowed("nested"),
+            input::Input::Value(cached_ref()),
+        )])
+    };
+    input::parse_custom_cached::<Identity>(literal(), &CachedScalar(nested(MAX_DEPTH - 1)))
+        .unwrap();
+    let error = input::parse_custom_cached::<Identity>(literal(), &CachedScalar(nested(MAX_DEPTH)))
+        .unwrap_err();
+    assert_eq!(error.path().len(), MAX_DEPTH);
+    assert_eq!(error.path()[0], PathSegment::Field("nested"));
+    output::Custom::<Identity>::normalize(nested(MAX_DEPTH)).unwrap();
+    assert!(output::Custom::<Identity>::normalize(nested(MAX_DEPTH + 1)).is_err());
+}
+
 #[test]
 fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
     use crate::scalar;
@@ -495,7 +547,8 @@ fn structured_input_conversion_rejects_invalid_values_and_keeps_nested_paths() {
         Cow::Borrowed("nested"),
         scalar::Value::List(vec![scalar::Value::Float(f64::NAN)]),
     )]);
-    let error = input::serialize_custom_cached::<Identity>(serialized).unwrap_err();
+    let error = input::parse_custom_cached::<Identity>(cached_ref(), &CachedScalar(serialized))
+        .unwrap_err();
     assert_eq!(error.code(), "nonfinite_float");
     assert_eq!(
         error.path(),
@@ -881,8 +934,9 @@ fn loader_misuse_details_stay_in_the_source_chain() {
 
 #[test]
 fn input_error_conversions_keep_private_causes_and_encode_only_public_details() {
-    use crate::input::InputError;
     use std::error::Error as _;
+
+    use crate::input::InputError;
     let original = InputError::from_resolver(
         "invalid_key",
         ResolverError::builder()

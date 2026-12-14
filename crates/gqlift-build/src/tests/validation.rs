@@ -246,7 +246,7 @@ fn operation_directives_are_opt_in_and_change_the_shared_schema_contract() {
         "ContextualExecutable",
         "run_with_context",
         "stream_with_context",
-        "decode_policy",
+        "__gqlift_decode_directive_policy",
     ] {
         assert!(
             !disabled.contains(symbol),

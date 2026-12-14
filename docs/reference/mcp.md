@@ -151,7 +151,15 @@ proxies deliver model-recoverable errors cleanly:
 
 ## Origin and host protection
 
-Configure DNS-rebinding defenses on `RouteOptions`:
+Gqlift rejects duplicate `Origin` or `Host` headers under every policy.
+It also rejects user information such as `user@localhost` in the request
+authority or `Host` header, even with `AllowAny`.
+When the request URI includes an authority, such as HTTP/2 `:authority`,
+Gqlift checks it against the host policy. If the request also includes
+`Host`, both must agree. For example, `example.com` and `example.com:443`
+match on HTTPS.
+
+Use `RouteOptions` to choose which origins and hosts to allow.
 
 - **`RouteOptions::mcp_origins` (`McpOriginPolicy`):**
   - `McpOriginPolicy::DenyAll` (default): Rejects any request carrying an

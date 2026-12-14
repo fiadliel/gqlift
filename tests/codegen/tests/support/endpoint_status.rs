@@ -877,6 +877,36 @@ fn branch_selection_distinguishes_objects_from_single_member_interfaces() {
 }
 
 #[test]
+fn error_statuses_override_public_query_caching() {
+    let public = gqlift::CachePolicy::public(std::time::Duration::from_secs(60));
+    let missing = super::schema::operations::null::endpoints::missing().unwrap();
+    let null = EndpointOutput {
+        is_null: true,
+        cache_policy: public,
+        ..output()
+    };
+    let branch = Endpoint::<super::schema::operations::named_branch::Op>::new("/node", &[])
+        .unwrap()
+        .project("node")
+        .unwrap()
+        .branch("Person", Response::json(409))
+        .unwrap();
+    let conflict = EndpointOutput {
+        typename: Some("Person"),
+        cache_policy: public,
+        ..output()
+    };
+    for (response, status) in [
+        (missing.respond(null).call().unwrap(), 404),
+        (branch.respond(conflict).call().unwrap(), 409),
+    ] {
+        assert_eq!(response.status(), status);
+        assert_eq!(response.cache_policy(), gqlift::CachePolicy::NoStore);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+    }
+}
+
+#[test]
 fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_schema() {
     // Error-free null projection triggers on_null (404 empty, no ETag even with conditional GET).
     let endpoint = super::schema::operations::null::endpoints::missing().unwrap();

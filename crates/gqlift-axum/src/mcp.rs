@@ -42,9 +42,13 @@ pub enum McpOriginPolicy {
 
 impl McpOriginPolicy {
     fn permits(&self, headers: &HeaderMap) -> bool {
-        let Some(origin) = headers.get(header::ORIGIN) else {
+        let mut origins = headers.get_all(header::ORIGIN).iter();
+        let Some(origin) = origins.next() else {
             return true;
         };
+        if origins.next().is_some() {
+            return false;
+        }
         let Ok(origin) = origin.to_str() else {
             return false;
         };
@@ -82,7 +86,7 @@ impl ParsedOrigin {
             return Some(Self::Null);
         }
         let (scheme, rest) = input.split_once("://")?;
-        if scheme.is_empty() || rest.is_empty() || rest.contains(['/', '?', '#', '@']) {
+        if scheme.is_empty() || rest.is_empty() || rest.contains(['/', '?', '#']) {
             return None;
         }
         let scheme = scheme.to_ascii_lowercase();
@@ -131,6 +135,9 @@ impl ParsedOrigin {
 }
 
 fn split_host_port(authority: &str) -> Option<(&str, Option<&str>)> {
+    if authority.contains('@') {
+        return None;
+    }
     if authority.starts_with('[') {
         let end = authority.find(']')?;
         let host = &authority[..=end];
@@ -152,7 +159,20 @@ fn split_host_port(authority: &str) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// `Host` header policy for stateless MCP HTTP requests.
+fn same_authority(left: &str, right: &str, default_port: Option<u16>) -> bool {
+    let (Some((a, port_a)), Some((b, port_b))) = (split_host_port(left), split_host_port(right))
+    else {
+        return false;
+    };
+    let port = |raw: Option<&str>| raw.map(str::parse::<u16>).transpose();
+    matches!((port(port_a), port(port_b)), (Ok(x), Ok(y))
+        if a.eq_ignore_ascii_case(b) && x.or(default_port) == y.or(default_port))
+}
+
+/// Host policy for stateless MCP HTTP requests.
+///
+/// The request URI's authority takes precedence. If the request also
+/// carries a `Host` header, the host and port must agree.
 ///
 /// Defaults to [`Self::AllowAny`] so deployed HTTP servers behind proxies or
 /// load balancers work out of the box. For local servers (where DNS rebinding
@@ -172,15 +192,32 @@ pub enum McpHostPolicy {
 }
 
 impl McpHostPolicy {
-    fn permits(&self, headers: &HeaderMap) -> bool {
-        if matches!(self, Self::AllowAny) {
-            return true;
-        }
-        let Some(raw) = headers
-            .get(header::HOST)
-            .and_then(|value| value.to_str().ok())
-        else {
+    fn permits(&self, headers: &HeaderMap, uri: &axum::http::Uri) -> bool {
+        let mut hosts = headers.get_all(header::HOST).iter();
+        let host = hosts.next();
+        if hosts.next().is_some() {
             return false;
+        }
+        let host = match host.map(axum::http::HeaderValue::to_str).transpose() {
+            Ok(value) => value.map(str::trim),
+            Err(_) => return false,
+        };
+        let raw = match (uri.authority(), host) {
+            (Some(authority), host) => {
+                if let Some(host) = host {
+                    let default_port = match uri.scheme_str() {
+                        Some("https") => Some(443),
+                        Some("http") => Some(80),
+                        _ => None,
+                    };
+                    if !same_authority(host, authority.as_str(), default_port) {
+                        return false;
+                    }
+                }
+                authority.as_str()
+            }
+            (None, Some(host)) => host,
+            (None, None) => return matches!(self, Self::AllowAny),
         };
         let Some((host, port)) = split_host_port(raw.trim()) else {
             return false;
@@ -319,7 +356,7 @@ impl<S: Send + Sync> FromRequest<S> for McpRequest {
                 None,
             ));
         }
-        if !options.mcp_hosts.permits(request.headers()) {
+        if !options.mcp_hosts.permits(request.headers(), request.uri()) {
             return Err(McpResponse::http_error(
                 StatusCode::FORBIDDEN,
                 &Value::Null,
@@ -360,19 +397,7 @@ impl<S: Send + Sync> FromRequest<S> for McpRequest {
                 ));
             }
         }
-        if request
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_none_or(|value| {
-                !value
-                    .split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .eq_ignore_ascii_case("application/json")
-            })
-        {
+        if !gqlift_server::http::is_json_content_type(request.headers()) {
             return Err(McpResponse::http_error(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 &Value::Null,
@@ -494,5 +519,108 @@ impl McpRequest {
                 )
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{HeaderValue, Uri};
+
+    use super::*;
+
+    #[test]
+    fn duplicate_origin_headers_are_rejected() {
+        let mut headers = HeaderMap::new();
+        headers.append(header::ORIGIN, HeaderValue::from_static("https://a.test"));
+        headers.append(header::ORIGIN, HeaderValue::from_static("https://b.test"));
+        let policy = McpOriginPolicy::AllowList(vec!["https://a.test".into()]);
+        assert!(!policy.permits(&headers));
+        assert!(!McpOriginPolicy::AllowAny.permits(&headers));
+    }
+
+    #[test]
+    fn host_policy_rejects_duplicate_host_and_supports_http2_authority() {
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(header::HOST, HeaderValue::from_static("localhost:3000"));
+        duplicate.append(header::HOST, HeaderValue::from_static("evil.test"));
+        assert!(!McpHostPolicy::LoopbackOnly.permits(&duplicate, &Uri::default()));
+
+        let empty = HeaderMap::new();
+        let loopback: Uri = "https://localhost:3000/".parse().unwrap();
+        let remote: Uri = "https://example.com:443/".parse().unwrap();
+        assert!(McpHostPolicy::LoopbackOnly.permits(&empty, &loopback));
+        assert!(!McpHostPolicy::LoopbackOnly.permits(&empty, &remote));
+    }
+
+    #[test]
+    fn host_policies_reject_userinfo_in_uri_and_host_header() {
+        let uri: Uri = "http://user@localhost:3000/mcp".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::HOST,
+            HeaderValue::from_static("user@localhost:3000"),
+        );
+        for policy in [
+            McpHostPolicy::AllowAny,
+            McpHostPolicy::LoopbackOnly,
+            McpHostPolicy::AllowList(vec!["localhost".into()]),
+        ] {
+            assert!(!policy.permits(&HeaderMap::new(), &uri));
+            assert!(!policy.permits(&headers, &Uri::default()));
+            assert!(!policy.permits(&headers, &uri));
+        }
+    }
+
+    #[test]
+    fn host_must_agree_with_the_request_authority() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("LOCALHOST:443"));
+        for policy in [
+            McpHostPolicy::LoopbackOnly,
+            McpHostPolicy::AllowList(vec!["localhost".into()]),
+            McpHostPolicy::AllowAny,
+        ] {
+            for (url, allowed) in [
+                ("https://localhost/", true),
+                ("https://localhost:443/", true),
+                ("https://localhost:3000/", false),
+                ("http://localhost/", false),
+                ("https://example.com/", false),
+            ] {
+                assert_eq!(
+                    policy.permits(&headers, &url.parse().unwrap()),
+                    allowed,
+                    "{url}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn json_content_type_rejects_non_utf8_and_duplicates() {
+        let mut ok = HeaderMap::new();
+        ok.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=UTF-8"),
+        );
+        assert!(gqlift_server::http::is_json_content_type(&ok));
+
+        let mut bad_charset = HeaderMap::new();
+        bad_charset.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=iso-8859-1"),
+        );
+        assert!(!gqlift_server::http::is_json_content_type(&bad_charset));
+
+        let mut dup = HeaderMap::new();
+        dup.append(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        dup.append(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        assert!(!gqlift_server::http::is_json_content_type(&dup));
     }
 }
