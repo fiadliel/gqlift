@@ -307,7 +307,14 @@ impl Field<'_> {
                 quote!(::std::result::Result::<_, ::gqlift::ResolverError>::Ok(::std::borrow::Cow::Borrowed(#owner))),
             ),
             FieldResolver::Introspection(resolver) => {
-                let value = resolver.emit(&invocation_args, &quote!(__GQLIFT_INTROSPECTION));
+                let visibility = cx
+                    .introspection_visibility
+                    .then(|| quote!(adapter.context.introspection));
+                let value = resolver.emit(
+                    &invocation_args,
+                    &quote!(__GQLIFT_INTROSPECTION),
+                    visibility.as_ref(),
+                );
                 (
                     &mut group.ready_resolvers,
                     quote!(::std::result::Result::Ok(#value)),

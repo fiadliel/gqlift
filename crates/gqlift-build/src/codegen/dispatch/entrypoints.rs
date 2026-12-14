@@ -21,6 +21,19 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             }
         }
     });
+    let mask = cx.introspection_visibility.then(|| quote!(, visibility));
+    let prepare = cx.introspection_visibility.then(|| {
+        quote! {
+            if inputs.plan.uses_introspection() {
+                if let ::std::result::Result::Err(error) = super::__gqlift_prepare_visibility(
+                    api, context.request, visibility, response_policy,
+                ) {
+                    return ::gqlift::wiring::context_rejected(error);
+                }
+            }
+            let context = context.with_introspection(visibility);
+        }
+    });
     let entrypoints = quote! {
             /// Execute an interpreted query or mutation using the context's options.
             /// Subscription plans return a request error and must use a subscription run entry point.
@@ -34,8 +47,9 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
                         return ::gqlift::wiring::introspection_disabled();
                     }
                     #reject_subscription
-                    let (destinations, response_policy) = storage.destinations(inputs.plan, &inputs.selected);
+                    let (destinations, response_policy #mask) = storage.destinations(inputs.plan, &inputs.selected);
                     let context = context.with_response(response_policy) #attach_operation;
+                    #prepare
                     let operation = ::gqlift::dynamic::execute::<DynamicSchema<A>>(Api { resolver: api, context, budget, #lookahead_initial }, inputs.plan, &inputs.selected, &inputs.arguments, destinations);
                     // Serial mutations admit and cancel each root independently.
                     let query_budget = if inputs.plan.kind() == ::gqlift::operation::Kind::Mutation { None } else { budget };

@@ -85,6 +85,90 @@ query Inspect {
 Send `{ __typename greeting }` anonymously. You should get the greeting
 and `"__typename": "Query"` with either build setting.
 
+## Hide selected objects from introspection
+
+If callers can browse the schema but some objects are only useful to
+staff, add `.introspection_visibility(true)` to the compiler builder in
+`build.rs`. Leave `.introspection(true)` enabled.
+
+Suppose your schema includes an audit log. Define `@internal` in your
+schema and apply it to the objects you want to hide. Your application
+chooses what this directive means.
+
+<!-- snippet: visibility-schema -->
+```graphql
+directive @internal on OBJECT
+
+type Query {
+  greeting: String!
+  audit: [AuditEntry!]!
+}
+
+type AuditEntry @internal {
+  message: String!
+}
+
+type Mutation {
+  refresh(input: RefreshInput!): Boolean!
+}
+
+input RefreshInput {
+  force: Boolean!
+}
+```
+
+In your existing `impl schema::Schema for Api`, bind `AuditEntry` to your
+Rust model and add the visibility method below. This example uses a Rust
+struct named `AuditEntry` and the same `Option<Viewer>` request type as above.
+
+Callers with `schema:internal` can discover the mutation root and internal
+objects.
+If you also use the earlier `allow_introspection` check, they need
+`schema:read` to browse the schema at all.
+
+<!-- snippet: visibility-hook -->
+```rust
+type ModelAuditEntry = AuditEntry;
+
+fn visible_in_introspection(
+    &self,
+    viewer: &Self::Request,
+    ty: &'static schema::TypeInfo,
+) -> gqlift::Result<bool> {
+    if viewer.as_ref().is_some_and(|user| user.scopes.contains("schema:internal")) {
+        return Ok(true);
+    }
+    Ok(!ty.is_mutation_root() && ty.directives()?.internal.is_none())
+}
+```
+
+Run this query with and without `schema:internal`.
+
+<!-- snippet: visibility-query -->
+```graphql
+query Browse {
+  __schema { mutationType { name } }
+  root: __type(name: "Query") { fields { name } }
+  entry: __type(name: "AuditEntry") { name }
+  refreshInput: __type(name: "RefreshInput") { name }
+}
+```
+
+Without the scope, `mutationType`, `entry`, and `refreshInput` are null.
+The field list contains only `greeting`. With the scope, you should also
+see `Mutation`, `audit`, `AuditEntry`, and `RefreshInput`.
+
+You don't need to mark `RefreshInput` as internal. Gqlift hides it because
+only the hidden mutation uses it. If a visible query also accepts that
+input, callers can still discover it.
+
+**Hiding an object only changes introspection.** A caller who knows the
+field name can still request `audit` or run `refresh`. Keep your
+[field authorization](authorize-fields.md) in place.
+
+Anyone who can browse the schema can still see the `@internal` definition
+in `__schema.directives`. Introspection doesn't show which objects use it.
+
 ## Check validation messages separately
 
 Keep the default `ErrorDisclosure::Redacted` for public requests. To see

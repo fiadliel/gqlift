@@ -14,7 +14,7 @@ struct Emitter<'a, 'document> {
     input_parameter: TokenStream,
     reborrow_inputs: bool,
     uses_introspection: bool,
-    operation_directives: bool,
+    options: Options<'a>,
 }
 
 struct Storage {
@@ -60,8 +60,8 @@ pub(super) fn emit(
         bounds: resolver_bounds(&operation.fields),
         input_parameter,
         reborrow_inputs,
+        options,
         uses_introspection: gqlift_frontend::uses_introspection(document, definition),
-        operation_directives: options.operation_directives,
     };
     let imports = emitter.imports();
     let storage = emitter.storage();
@@ -75,7 +75,7 @@ pub(super) fn emit(
         .then_some(options.operation_directives)
         .filter(|enabled| *enabled)
         .map(|_| super::contextual::runners(&emitter.bounds, emitter.has_inputs(), false));
-    let operation_contract = emitter.contract(document, options)?;
+    let operation_contract = emitter.contract(document)?;
     let name = definition.name.as_ref().expect("validated named operation");
     let endpoint_constructors = crate::endpoints::generate(name.as_str(), options.endpoints);
     let Storage {
@@ -196,15 +196,20 @@ impl Emitter<'_, '_> {
                 quote!(self.#store.clear();)
             }
         });
+        let filter = self.uses_introspection && self.options.introspection_visibility;
+        let visibility =
+            filter.then(|| quote!(visibility: ::gqlift::wiring::introspection::Visibility,));
+        let initial = filter.then(|| quote!(visibility: ::std::default::Default::default(),));
         let declaration = quote! {
             /// Reusable model columns for this registered operation.
             pub struct Storage<A: Schema> {
                 #(#storage_fields)*
+                #visibility
                 response: ::gqlift::ResponsePolicy,
                 _types: ::std::marker::PhantomData<fn() -> A>,
             }
             impl<A: Schema> ::std::default::Default for Storage<A> {
-                fn default() -> Self { Self { #(#storage_defaults)* response: ::gqlift::ResponsePolicy::new(), _types: ::std::marker::PhantomData } }
+                fn default() -> Self { Self { #(#storage_defaults)* #initial response: ::gqlift::ResponsePolicy::new(), _types: ::std::marker::PhantomData } }
             }
             impl<A: Schema> Storage<A> {
                 /// Drop retained models and policy constraints while preserving column capacity.
@@ -331,6 +336,17 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn prepare_visibility(&self) -> Option<TokenStream> {
+        self.options.introspection_visibility.then(|| quote! {
+            if let ::std::result::Result::Err(error) = super::super::__gqlift_prepare_visibility(
+                api, context.request, visibility, response,
+            ) {
+                return ::gqlift::wiring::context_rejected(error);
+            }
+            let context = context.with_introspection(visibility);
+        })
+    }
+
     fn work(
         &self,
         storage: &Storage,
@@ -382,11 +398,17 @@ impl Emitter<'_, '_> {
                 ::gqlift::wiring::complete(Data { #(#columns,)* #selection_init _types: ::std::marker::PhantomData }, on_error)
             }))
         };
+        let filter = uses_introspection && self.options.introspection_visibility;
+        let visibility = filter.then(|| quote!(visibility,));
+        let prepare = self.prepare_visibility();
+        let unfiltered = (self.options.introspection_visibility && !uses_introspection)
+            .then(|| quote!(.with_introspection(&::gqlift::wiring::introspection::ALL_VISIBLE)));
         let work = if uses_introspection {
             quote!(async move {
                 if !api.allow_introspection(context.request) {
                     return ::gqlift::wiring::introspection_disabled();
                 }
+                #prepare
                 #work.await
             })
         } else {
@@ -405,6 +427,7 @@ impl Emitter<'_, '_> {
             quote!(operation())
         };
         let attach_operation = self
+            .options
             .operation_directives
             .then(|| quote!(.with_operation(#operation)));
         let function = quote! {
@@ -418,10 +441,10 @@ impl Emitter<'_, '_> {
             ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + ::std::marker::Send + 'a {
                 #selection_binding
                 storage.reset();
-                let Storage { #(#storage_names,)* response, _types: _ } = storage;
+                let Storage { #(#storage_names,)* #visibility response, _types: _ } = storage;
                 let response = &*response;
                 let on_error = context.options.on_error;
-                let context = context.with_response(response) #attach_operation;
+                let context = context.with_response(response) #attach_operation #unfiltered;
                 let work = #work;
                 ::gqlift::wiring::output::map(work, move |result| ::gqlift::wiring::with_response_policy(result, response, #operation_kind))
             }
@@ -485,11 +508,8 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn contract(
-        &self,
-        document: &ExecutableDocument,
-        options: Options<'_>,
-    ) -> Result<Option<TokenStream>, Error> {
+    fn contract(&self, document: &ExecutableDocument) -> Result<Option<TokenStream>, Error> {
+        let options = self.options;
         let schema = self.schema;
         let operation = self.operation.definition;
         let name = operation.name.as_ref().expect("validated named operation");
@@ -516,8 +536,10 @@ impl Emitter<'_, '_> {
                 self.operation,
                 self.has_inputs(),
                 bounds,
-                self.operation_directives,
-                options.authorize_field || self.uses_introspection || self.operation_directives,
+                self.options.operation_directives,
+                options.authorize_field
+                    || self.uses_introspection
+                    || self.options.operation_directives,
             ))
         })
         .transpose()
@@ -547,7 +569,7 @@ impl Emitter<'_, '_> {
                     uses_introspection,
                     bounds,
                     contracts,
-                    operation_directives: self.operation_directives,
+                    operation_directives: self.options.operation_directives,
                 })
             }
             plan::Roots::SingleResponse { kind, .. } => {

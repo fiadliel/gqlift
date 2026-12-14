@@ -12,6 +12,7 @@ pub(super) fn event_schema(
     reachable: &BTreeSet<String>,
     roots: &BTreeSet<String>,
     authorize_field: bool,
+    introspection_visibility: bool,
 ) -> TokenStream {
     if schema.schema_definition.subscription.is_none() {
         return TokenStream::new();
@@ -27,6 +28,11 @@ pub(super) fn event_schema(
         });
     // This uninhabited type only supplies shared event model layouts.
     // Event execution always invokes guards on the real application API.
+    let visibility = introspection_visibility.then(|| quote! {
+        fn visible_in_introspection(&self, _: &Self::Request, _: &'static TypeInfo) -> ::gqlift::Result<bool> {
+            match self { Self::__Uninhabited(never, _) => match *never {} }
+        }
+    });
     let guard = authorize_field.then(|| quote! {
         fn authorize_field(&self, _: &Self::Request, _: &'static FieldInfo, _: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
@@ -41,6 +47,7 @@ pub(super) fn event_schema(
             type Request = A::Request;
             type Loaders = A::Loaders;
             #guard
+            #visibility
             #(#models)*
         }
     }

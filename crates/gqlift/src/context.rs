@@ -169,7 +169,7 @@ impl<'a, 'b: 'a, C: Sync + 'b, L: Sync + 'b> IntoResolverContext<'a, C, L>
 }
 
 /// Execution-local view shared by generated guards and field futures.
-pub struct ExecutionContext<'a, C, L, O = ()> {
+pub struct ExecutionContext<'a, C, L, O = (), V = ()> {
     /// Borrowed application request data.
     pub request: &'a C,
     /// Borrowed loader set.
@@ -178,26 +178,44 @@ pub struct ExecutionContext<'a, C, L, O = ()> {
     pub response: &'a crate::ResponsePolicy,
     /// Prepared operation information supplied by the generated schema.
     pub operation: O,
+    /// A borrowed visibility mask when the generated schema opts into filtering.
+    pub introspection: V,
     /// Error behavior selected for this execution.
     pub on_error: crate::execution::ErrorBehavior,
 }
 
-impl<C, L, O: Copy> Copy for ExecutionContext<'_, C, L, O> {}
+impl<C, L, O: Copy, V: Copy> Copy for ExecutionContext<'_, C, L, O, V> {}
 
-impl<C, L, O: Copy> Clone for ExecutionContext<'_, C, L, O> {
+impl<C, L, O: Copy, V: Copy> Clone for ExecutionContext<'_, C, L, O, V> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<'a, C, L, O> ExecutionContext<'a, C, L, O> {
+impl<'a, C, L, O, V> ExecutionContext<'a, C, L, O, V> {
+    /// Attach the object visibility decisions for this execution.
+    pub fn with_introspection(
+        self,
+        visibility: &'a crate::wiring::introspection::Visibility,
+    ) -> ExecutionContext<'a, C, L, O, &'a crate::wiring::introspection::Visibility> {
+        ExecutionContext {
+            request: self.request,
+            loaders: self.loaders,
+            response: self.response,
+            operation: self.operation,
+            introspection: visibility,
+            on_error: self.on_error,
+        }
+    }
+
     /// Attach schema-specific, prepared operation information.
-    pub fn with_operation<T>(self, operation: T) -> ExecutionContext<'a, C, L, T> {
+    pub fn with_operation<T>(self, operation: T) -> ExecutionContext<'a, C, L, T, V> {
         ExecutionContext {
             request: self.request,
             loaders: self.loaders,
             response: self.response,
             operation,
+            introspection: self.introspection,
             on_error: self.on_error,
         }
     }
@@ -233,6 +251,7 @@ impl<'a, C, L> BorrowedResolverContext<'a, C, L> {
             loaders: self.loaders,
             response,
             operation: (),
+            introspection: (),
             on_error: self.options.on_error,
         }
     }

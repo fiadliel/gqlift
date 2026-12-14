@@ -26,6 +26,7 @@ runtime documents and, separately, runtime subscriptions. See
 | Runtime documents | `Resolver::builder().runtime_documents(bool)` | `false` | Resolver instance |
 | [Schema introspection](schema-metadata.md#introspection-settings) | `Compiler::builder().introspection(bool)` | `true` | Generated schema |
 | Introspection access | `Schema::allow_introspection` | Allowed | Request |
+| [Object visibility](schema-metadata.md#object-visibility) | `Schema::visible_in_introspection` | All visible | Request |
 | [Validation messages](#validation-error-disclosure) | `Resolver::builder().error_disclosure(...)` | `ErrorDisclosure::Redacted` | Resolver instance |
 | Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | `false` | Resolver instance |
 | Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
@@ -92,7 +93,7 @@ extraction use HTTP 200 and stream their GraphQL errors; see
 | `200` | Completed without field errors, or completed with field errors when `Accept: application/json`. |
 | `294` | Completed with field errors (including `data: null`) when `Accept: application/graphql-response+json`. |
 | `400` | Invalid JSON or GraphQL syntax (`document_parse`). |
-| `403` | Schema introspection was disabled with `.introspection(false)`, or `Schema::allow_introspection` denied the operation (`introspection_disabled`). |
+| `403` | Introspection is disabled, `allow_introspection` denied the operation, or the visibility hook hid the query root (`introspection_disabled`). |
 | `405` | Unsupported HTTP method, or a mutation sent over `GET`/`HEAD` (`Allow: POST`). |
 | `406` | No acceptable response media type. |
 | `413` | Request body exceeds Axum's `DefaultBodyLimit`. |

@@ -1,6 +1,43 @@
 use super::*;
 
 #[test]
+fn introspection_visibility_is_opt_in_and_requires_introspection() {
+    let schema = "type Query { value: Int }";
+    let operation = "query Greeting { value }";
+    let default = Options::builder()
+        .runtime_dispatch(true)
+        .build()
+        .generate_text(schema, operation)
+        .unwrap();
+    assert!(!default.contains("visible_in_introspection"));
+    assert!(!default.contains("with_introspection"));
+    assert!(!default.contains("::Visibility"));
+
+    let ordinary = Options::builder()
+        .runtime_dispatch(false)
+        .introspection_visibility(true)
+        .build()
+        .generate_text(schema, operation)
+        .unwrap();
+    assert!(!ordinary.contains("__gqlift_prepare_visibility"));
+    // The shared execution context borrows a static mask. Storage owns no mask.
+    assert!(ordinary.contains("ALL_VISIBLE"));
+    assert!(!ordinary.contains("visibility: ::gqlift::wiring::introspection::Visibility"));
+
+    let error = Options::builder()
+        .introspection(false)
+        .introspection_visibility(true)
+        .build()
+        .generate_text(schema, operation)
+        .unwrap_err();
+    assert_matches!(
+        error,
+        Error::Codegen { source: CodegenError::Unsupported { feature } }
+            if feature == "introspection_visibility_requires_introspection"
+    );
+}
+
+#[test]
 fn introspection_disabled_rejects_registered_meta_fields_even_in_skipped_fragments() {
     for operation in [
         "query Q { __schema { queryType { name } } }",

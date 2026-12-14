@@ -35,6 +35,8 @@ pub(crate) struct Options<'a> {
     #[builder(default = true)]
     pub(crate) introspection: bool,
     #[builder(default)]
+    pub(crate) introspection_visibility: bool,
+    #[builder(default)]
     pub(crate) scalars: &'a [(String, String)],
     #[builder(default)]
     pub(crate) enum_mappings: &'a [(String, EnumMapping)],
@@ -57,6 +59,7 @@ impl Compiler {
             endpoints: &self.endpoints,
             authorize_field: self.authorize_field,
             introspection: self.introspection,
+            introspection_visibility: self.introspection_visibility,
             scalars: &self.scalars,
             enum_mappings: &self.enum_mappings,
             instrumented_resolvers: &self.instrumented_resolvers,

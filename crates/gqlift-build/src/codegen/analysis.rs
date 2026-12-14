@@ -59,6 +59,11 @@ impl<'a> SchemaAnalysis<'a> {
             .operations
             .iter()
             .any(|operation| gqlift_frontend::uses_introspection(document, operation));
+        if options.introspection_visibility && !options.introspection {
+            return Err(unsupported(
+                "introspection_visibility_requires_introspection",
+            ));
+        }
         if registered_introspection && !options.introspection {
             return Err(unsupported("introspection_disabled"));
         }
@@ -217,6 +222,9 @@ pub(super) fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
         u8::from(analysis.options.operation_directives),
         u8::from(analysis.options.introspection),
     ]);
+    if analysis.options.introspection_visibility {
+        hasher.update(b"introspection_visibility");
+    }
     hasher.update((analysis.requested_lookahead.len() as u64).to_le_bytes());
     for (owner, field) in &analysis.requested_lookahead {
         hasher.update((owner.len() as u64).to_le_bytes());

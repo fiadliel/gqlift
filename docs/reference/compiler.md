@@ -23,6 +23,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
 | `.introspection(bool)` | `bool` | `true` | Emit [`__schema` and `__type` metadata and resolvers](schema-metadata.md#introspection-settings). This setting leaves `__typename` available. |
+| `.introspection_visibility(bool)` | `bool` | `false` | Require `Schema::visible_in_introspection` to [filter objects by request](schema-metadata.md#object-visibility). Requires introspection. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
 | `.contract_operations(vec)` | `Vec<String>` | Empty | Emit contracts for specific named operations. |
@@ -188,7 +189,8 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 
 | Generated API | Purpose |
 | --- | --- |
-| `schema::Schema` | Application binding trait you implement on your API: associates `Request`, `Loaders`, `Model<Object>` types, optional `authorize_field`, and `allow_introspection`. |
+| `schema::Schema` | Application binding trait for `Request`, `Loaders`, `Model<Object>` types, field guards, and introspection hooks. |
+| `schema::TypeInfo` | Object metadata for `visible_in_introspection`, generated with `.introspection_visibility(true)`. |
 | `schema::objects::<object>::Resolvers` | Resolver trait for the object’s ungrouped fields. |
 | `schema::objects::<object>::context::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |

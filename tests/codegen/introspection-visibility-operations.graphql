@@ -1,0 +1,26 @@
+query Discover {
+  catalog { count }
+  __schema {
+    queryType { name }
+    mutationType { name }
+    subscriptionType { name }
+    types {
+      name
+      fields(includeDeprecated: true) { name }
+      interfaces { name }
+      possibleTypes { name }
+    }
+  }
+  privateUnion: __type(name: "PrivateSearch") { name }
+  writeInput: __type(name: "UpdatePersonInput") { name }
+  actor: __type(name: "Actor") { name }
+  hidden: __type(name: "Report") { name }
+  catalogType: __type(name: "Catalog") {
+    fields { name }
+    all: fields(includeDeprecated: true) { name }
+  }
+  nodes: __type(name: "Node") { possibleTypes { name } }
+  results: __type(name: "Search") { possibleTypes { name } }
+}
+
+query Ordinary { __typename catalog { reports { __typename id } } }

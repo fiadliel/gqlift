@@ -87,6 +87,11 @@ the same.
 
 ### Code generation
 
+- Enable `.introspection_visibility(true)` to choose which objects each
+  caller can discover through `__schema` and `__type`. Gqlift also hides
+  unreachable types and types that lose all their fields or members. The new
+  `Schema::visible_in_introspection` hook leaves field access unchanged.
+
 - `gqlift_build::Compiler` now splits generated Rust files by default. Keep the
   `.parts` directory alongside the entry file. Use `.split_files(false)` for the
   previous two-file layout.

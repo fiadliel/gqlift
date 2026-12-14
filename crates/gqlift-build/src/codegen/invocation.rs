@@ -216,6 +216,24 @@ pub(super) enum ResolverGuard<'a> {
     Selection,
 }
 
+impl ResolverGuard<'_> {
+    fn wrap(self, invoke: TokenStream) -> TokenStream {
+        let guard = super::guards::check(
+            match self {
+                ResolverGuard::Inline(field) => Some(field),
+                _ => None,
+            },
+            &quote!(api),
+            &quote!(context.request),
+            &quote!(context.response),
+            &quote!(super::super::),
+        );
+        // Authorize at poll time, after budget admission, while still preventing
+        // construction of the application's resolver future on denial.
+        super::guards::future(guard.as_ref(), invoke)
+    }
+}
+
 /// Give selections the same opaque argument-resolution future.
 pub(super) fn resolver(
     analysis: &super::SchemaAnalysis<'_>,
@@ -263,7 +281,15 @@ pub(super) fn resolver(
     let output = output_type(schema, &semantic_ty, quote!(A), &quote!(super::super::));
     let (bound, invoke) = match resolver {
         Helper::Introspection(resolver) => {
-            let value = resolver.emit(&args, &quote!(super::super::__GQLIFT_INTROSPECTION));
+            let visibility = analysis
+                .options
+                .introspection_visibility
+                .then(|| quote!(context.introspection));
+            let value = resolver.emit(
+                &args,
+                &quote!(super::super::__GQLIFT_INTROSPECTION),
+                visibility.as_ref(),
+            );
             (
                 quote!(super::super::Schema),
                 quote!(::std::future::ready(::std::result::Result::Ok(#value))),
@@ -288,19 +314,7 @@ pub(super) fn resolver(
             (quote!(super::#object), invoke)
         }
     };
-    let guard = super::guards::check(
-        match guard {
-            ResolverGuard::Inline(field) => Some(field),
-            _ => None,
-        },
-        &quote!(api),
-        &quote!(context.request),
-        &quote!(context.response),
-        &quote!(super::super::),
-    );
-    // Authorize at poll time, after budget admission, while still preventing
-    // construction of the application's resolver future on denial.
-    let invoke = super::guards::future(guard.as_ref(), invoke);
+    let invoke = guard.wrap(invoke);
     let invoke = counted(
         &semantic_ty,
         &invoke,

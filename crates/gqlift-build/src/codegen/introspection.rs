@@ -1,5 +1,7 @@
 //! Static introspection graph and built-in resolver expressions.
 
+pub(super) mod visibility;
+
 use std::collections::BTreeMap;
 
 use apollo_compiler::{
@@ -300,7 +302,7 @@ impl Graph<'_> {
     }
 }
 
-pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
+pub(super) fn generate(schema: &Schema, filter: bool) -> Result<TokenStream, Error> {
     let mut graph = Graph {
         schema,
         records: Vec::new(),
@@ -358,7 +360,9 @@ pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
     fields.objects("directives", &directives);
     graph.records[0].fields = fields;
     graph.validate_required_fields()?;
-    Ok(emit(&graph))
+    let graph_code = emit(&graph);
+    let prepare = filter.then(|| visibility::prepare(&graph));
+    Ok(quote!(#graph_code #prepare))
 }
 
 fn emit(graph: &Graph<'_>) -> TokenStream {
@@ -475,10 +479,16 @@ impl Resolver {
         Some(Self(kind))
     }
 
-    pub(super) fn emit(&self, args: &TokenStream, schema: &TokenStream) -> TokenStream {
+    pub(super) fn emit(
+        &self,
+        args: &TokenStream,
+        schema: &TokenStream,
+        visibility: Option<&TokenStream>,
+    ) -> TokenStream {
+        let filter = visibility.map(|mask| quote!(.filter(|object| #mask.allows(object))));
         match &self.0 {
             ResolverKind::Schema => quote!(#schema.root()),
-            ResolverKind::Type => quote!(#schema.type_by_name(#args.name)),
+            ResolverKind::Type => quote!(#schema.type_by_name(#args.name) #filter),
             ResolverKind::Field {
                 name,
                 access,
@@ -488,6 +498,11 @@ impl Resolver {
                     Access::Text => quote!(parent.text(#name)),
                     Access::Boolean => quote!(parent.boolean(#name)),
                     Access::Enumeration => quote!(parent.enumeration(#name)),
+                    Access::Object
+                        if matches!(name.as_str(), "mutationType" | "subscriptionType") =>
+                    {
+                        quote!(parent.object(#name) #filter)
+                    }
                     Access::Object => quote!(parent.object(#name)),
                     Access::Enumerations => quote!(parent.enumerations(#name)),
                     Access::Objects(include) => {
@@ -498,7 +513,16 @@ impl Resolver {
                                 quote!(#args.include_deprecated.unwrap_or(false))
                             }
                         };
-                        quote!(parent.objects(#name, #include))
+                        if let Some(mask) = visibility
+                            && matches!(
+                                name.as_str(),
+                                "types" | "fields" | "interfaces" | "possibleTypes"
+                            )
+                        {
+                            quote!(parent.visible_objects(#name, #include, #mask))
+                        } else {
+                            quote!(parent.objects(#name, #include))
+                        }
                     }
                 };
                 if *required {

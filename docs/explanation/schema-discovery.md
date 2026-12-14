@@ -21,10 +21,14 @@ an operation that asks for it. A field guard answers a separate question
 when execution reaches `Person.salary`. The guard can deny access to the
 value. It doesn't remove `salary` from the list of fields on `Person`.
 
-Gqlift doesn't generate a different introspection view for each caller.
-If your public API must omit payroll fields entirely, a separate public
-schema gives clients a consistent set of fields for discovery and query
-validation.
+You can [hide objects from introspection](../how-to/control-schema-introspection.md#hide-selected-objects-from-introspection)
+for some callers. For example, hiding `Payroll` also removes
+`Person.payroll: Payroll` from the field list. A scalar field like
+`Person.salary: Int` stays visible as long as `Person` does.
+
+Clients who know the field names can still query them. If you also need
+validation to reject payroll fields, a separate public schema gives
+clients the same set of fields for discovery and validation.
 
 ## What a type name tells a client
 

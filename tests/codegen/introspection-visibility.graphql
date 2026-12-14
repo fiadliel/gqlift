@@ -1,0 +1,43 @@
+schema { query: Reads mutation: Writes subscription: Events }
+directive @internal on OBJECT
+
+type Reads { catalog: Catalog! }
+type Catalog {
+  count(filter: SharedInput): Int!
+  search: Search
+  audit: AuditView
+  log: AuditLog
+  container: Container
+  group: Group
+  privateSearch(filter: PrivateFilter): PrivateSearch
+  reports: [Report!]!
+  obsolete: String @deprecated
+}
+type Writes { refresh(input: UpdatePersonInput): Boolean! }
+input UpdatePersonInput { mode: WriteMode!, shared: SharedInput }
+enum WriteMode { UPDATE }
+input SharedInput { next: SharedInput, mode: SharedMode }
+enum SharedMode { DEFAULT }
+input PrivateFilter { term: String }
+directive @format(options: FormatOptions) on FIELD_DEFINITION
+input FormatOptions { label: String }
+enum Unused { NEVER }
+type Events { update: Int! }
+
+interface Node { id: ID! }
+type Report implements Node @internal { id: ID!, actor: Actor, severity: AuditSeverity }
+type Actor { name: String }
+enum AuditSeverity { LOW HIGH }
+union PrivateSearch = Report
+interface AuditView { entries: [PrivateSearch!]! }
+type AuditLog implements AuditView { entries: [PrivateSearch!]! }
+
+interface Container { item: Node }
+interface Group { content: Container }
+type Person implements Node & Group & Container & ReportContainer {
+  id: ID!
+  item: Report
+  content: Person
+}
+interface ReportContainer implements Container { id: ID!, item: Report }
+union Search = Report | Person

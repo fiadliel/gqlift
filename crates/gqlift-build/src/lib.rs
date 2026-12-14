@@ -158,6 +158,14 @@ pub struct Compiler {
     /// `Schema::allow_introspection` method.
     #[builder(default = true)]
     introspection: bool,
+    /// Filter application object types in GraphQL introspection for each request.
+    /// Omit unions with no visible members and types unreachable from the
+    /// remaining roots, directive definitions, and introspection types.
+    ///
+    /// Requires introspection support and a `Schema::visible_in_introspection` implementation.
+    /// This does not change validation, field authorization, or execution of application fields.
+    #[builder(default)]
+    introspection_visibility: bool,
     /// Crate-relative path of the module containing this output. Used by the
     /// short form of `fields!` in every resolver module. For example, set
     /// `.fields_path("crate::schema")` to avoid importing `schema` at each call site.

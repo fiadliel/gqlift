@@ -46,7 +46,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
         });
     let introspection_import = emit_introspection.then(|| quote!(__GQLIFT_INTROSPECTION,));
     let routes = routes(cx, parts);
-    let storage = storage(&parts.parents);
+    let storage = storage(&parts.parents, cx.introspection_visibility);
     let inputs = inputs(&parts.field_table, cx.operation_directives);
     let dispatch = dispatch(cx, parts);
     let entrypoints = entrypoints::generate(cx);
@@ -192,7 +192,12 @@ fn routes(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
     }
 }
 
-fn storage(parents: &parents::Generated) -> TokenStream {
+fn storage(parents: &parents::Generated, filter: bool) -> TokenStream {
+    let visibility =
+        filter.then(|| quote!(visibility: ::gqlift::wiring::introspection::Visibility,));
+    let initial = filter.then(|| quote!(visibility: ::std::default::Default::default(),));
+    let mask_type = filter.then(|| quote!(, &'a mut ::gqlift::wiring::introspection::Visibility));
+    let mask = filter.then(|| quote!(, &mut self.visibility));
     let parents::Generated {
         model_columns,
         model_initializers,
@@ -242,9 +247,10 @@ fn storage(parents: &parents::Generated) -> TokenStream {
         pub struct Storage<A: Schema> {
             columns: ::std::vec::Vec<ModelColumn<A>>,
             response: ::gqlift::ResponsePolicy,
+            #visibility
         }
         impl<A: Schema> ::std::default::Default for Storage<A> {
-            fn default() -> Self { Self { columns: ::std::vec::Vec::new(), response: ::gqlift::ResponsePolicy::new() } }
+            fn default() -> Self { Self { columns: ::std::vec::Vec::new(), #initial response: ::gqlift::ResponsePolicy::new() } }
         }
         impl<A: Schema> Storage<A> {
             /// Release retained models and policy constraints while preserving column capacity.
@@ -254,7 +260,7 @@ fn storage(parents: &parents::Generated) -> TokenStream {
             }
             // Direct execution resets on first poll. The subscription runner
             // starts empty and resets after each event, including cancellation.
-            fn destinations<'a>(&'a mut self, plan: &::gqlift::dynamic::Plan, selected: &::gqlift::dynamic::Selected<'_>) -> (::std::vec::Vec<::std::option::Option<Destination<'a, A>>>, &'a ::gqlift::ResponsePolicy) {
+            fn destinations<'a>(&'a mut self, plan: &::gqlift::dynamic::Plan, selected: &::gqlift::dynamic::Selected<'_>) -> (::std::vec::Vec<::std::option::Option<Destination<'a, A>>>, &'a ::gqlift::ResponsePolicy #mask_type) {
                 // Stable plan slots retain capacity even when directives change
                 // execution order or exclude a selection on the next request.
                 self.columns.resize_with(plan.selections().len(), || ModelColumn::Empty);
@@ -271,7 +277,7 @@ fn storage(parents: &parents::Generated) -> TokenStream {
                         destinations[slot] = column.destination();
                     }
                 }
-                (destinations, response)
+                (destinations, response #mask)
             }
         }
     }

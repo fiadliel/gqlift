@@ -115,9 +115,8 @@ pub fn introspection_disabled<'b, D>() -> Response<'b, D> {
     }
 }
 
-/// Reject an operation during application context construction.
+/// Reject an operation during application context or introspection setup.
 #[must_use]
-#[cfg(feature = "operation-directives")]
 pub fn context_rejected<'b, D>(error: ResolverError) -> Response<'b, D> {
     Response {
         budget: None,

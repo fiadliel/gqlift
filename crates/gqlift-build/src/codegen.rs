@@ -417,6 +417,10 @@ fn shard_tokens(
             ]
         })
         .collect::<Vec<_>>();
+    let type_info_reexport = analysis
+        .options
+        .introspection_visibility
+        .then(|| quote!(TypeInfo, TypeKind,));
     let field_info_reexport = analysis.options.authorize_field.then(|| quote!(FieldInfo,));
     let event_schema_reexport = schema
         .schema_definition
@@ -430,7 +434,7 @@ fn shard_tokens(
         .then(|| quote!(OperationContext,));
     quote! {
         const _: () = {
-            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, operation_directives, introspection, lookahead, schema groups) differ from the schema crate";
+            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, operation_directives, introspection, introspection_visibility, lookahead, schema groups) differ from the schema crate";
             const EXPECTED: &[u8] = #fingerprint.as_bytes();
             const ACTUAL: &[u8] = #schema_module::__GQLIFT_SCHEMA_FINGERPRINT.as_bytes();
             assert!(EXPECTED.len() == ACTUAL.len(), "{}", MSG);
@@ -456,6 +460,7 @@ fn shard_tokens(
             __gqlift_scalar_inputs,
             #(#abstract_reexports,)*
             #field_info_reexport
+            #type_info_reexport
             #event_schema_reexport
         };
         #introspection_metadata
@@ -487,6 +492,7 @@ fn schema_tokens(
         &analysis.reachable,
         &analysis.operation_roots,
         analysis.options.authorize_field,
+        analysis.options.introspection_visibility,
     );
     let guard_contracts = guards.definitions();
     let guard_method = guards::method(analysis.options.authorize_field);
@@ -502,10 +508,16 @@ fn schema_tokens(
             pub use directives::OperationContext;
         )
     });
-    let operation_type = analysis
-        .options
-        .operation_directives
-        .then(|| quote!(, OperationContext<'a>));
+    let visibility = analysis.options.introspection_visibility;
+    let type_info = visibility.then(|| introspection::visibility::descriptors(schema));
+    let visibility_method = visibility.then(introspection::visibility::method);
+    let operation_type = match (analysis.options.operation_directives, visibility) {
+        (true, _) => quote!(, OperationContext<'a>),
+        (false, true) => quote!(, ()),
+        (false, false) => TokenStream::new(),
+    };
+    let visibility_type =
+        visibility.then(|| quote!(, &'a ::gqlift::wiring::introspection::Visibility));
     let associated_types = ["Request".to_owned(), "Loaders".to_owned()]
         .into_iter()
         .chain(model_contracts.iter().map(|(name, _)| name.to_string()))
@@ -527,7 +539,8 @@ fn schema_tokens(
         #directive_contracts
         #operation_context
         #[doc(hidden)]
-        pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<'a, <A as Schema>::Request, <A as Schema>::Loaders #operation_type>;
+        pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<'a, <A as Schema>::Request, <A as Schema>::Loaders #operation_type #visibility_type>;
+        #type_info
         #guard_contracts
         /// Application binding trait shared by every object's resolver contract.
         ///
@@ -553,6 +566,7 @@ fn schema_tokens(
             /// or `__type`, including aliases, fragments, and skipped fields.
             /// `__typename` is unaffected. Requires build-time introspection support.
             fn allow_introspection(&self, request: &Self::Request) -> bool { true }
+            #visibility_method
             #guard_method
             #(#model_contracts)*
         }
@@ -641,7 +655,7 @@ pub(super) fn generate(
     let parts = GeneratedParts {
         introspection_metadata: analysis
             .emit_introspection
-            .then(|| introspection::generate(schema))
+            .then(|| introspection::generate(schema, analysis.options.introspection_visibility))
             .transpose()?,
         model_contracts,
         object_traits,

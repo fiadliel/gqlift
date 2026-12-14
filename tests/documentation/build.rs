@@ -426,6 +426,34 @@ fn curl_payload(command: &str) -> &str {
         .expect("closing quote")
 }
 
+fn introspection_visibility(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guide = "../../docs/how-to/control-schema-introspection.md";
+    let schema = out.join("visibility.graphql");
+    let operations = out.join("visibility-operations.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "visibility-schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(guide, "visibility-query"))?;
+    let hook = snippet(guide, "visibility-hook");
+    gqlift_build::write_if_changed(
+        out.join("visibility-hook.rs"),
+        format!(
+            "impl schema::Schema for Api {{
+            type Request = Option<Viewer>;
+            type Loaders = ();
+            {hook}
+        }}"
+        ),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(schema)
+        .operations(operations)
+        .runtime_dispatch(false)
+        .introspection_visibility(true)
+        .output("visibility.rs")
+        .build()
+        .compile()?;
+    Ok(())
+}
+
 fn authentication(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let guards = "../../docs/how-to/authorize-fields.md";
     let auth = "../../docs/how-to/authenticate-requests.md";
@@ -591,6 +619,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = Path::new(&out);
     http_quickstart(out)?;
     authentication(out)?;
+    introspection_visibility(out)?;
     type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;

@@ -218,6 +218,15 @@ fn names() -> Result<(), Box<dyn std::error::Error>> {
 fn introspection() -> Result<(), Box<dyn std::error::Error>> {
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
+        .introspection_visibility(true)
+        .authorize_field(true)
+        .schema("introspection-visibility.graphql")
+        .operations("introspection-visibility-operations.graphql")
+        .output("introspection-visibility.rs")
+        .build()
+        .compile()?;
+    gqlift_build::Compiler::builder()
+        .runtime_dispatch(true)
         .introspection(false)
         .split_files(false) // The test checks the entry file for introspection metadata.
         .schema("introspection.graphql")

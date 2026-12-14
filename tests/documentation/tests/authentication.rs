@@ -314,3 +314,58 @@ mod introspection {
         }
     }
 }
+
+mod visibility {
+    use serde_json::json;
+
+    use super::Viewer;
+
+    mod schema {
+        gqlift::include_schema!("visibility.rs");
+    }
+
+    struct Api;
+    struct AuditEntry;
+    include!(concat!(env!("OUT_DIR"), "/visibility-hook.rs"));
+
+    #[tokio::test]
+    async fn staff_can_discover_internal_objects() {
+        use schema::operations::browse;
+
+        let mut storage = browse::Storage::default();
+        let variables = json!({});
+        let inputs = browse::decode(&variables).unwrap();
+        for staff in [true, false] {
+            let mut scopes = std::collections::HashSet::from(["schema:read".to_owned()]);
+            if staff {
+                scopes.insert("schema:internal".to_owned());
+            }
+            let viewer = Some(Viewer {
+                id: "42".into(),
+                scopes,
+                acr: None,
+            });
+            let context = gqlift::ResolverContext::borrowed(&viewer, &());
+            let response = browse::execute(&Api, context, &inputs, &mut storage).await;
+            let mut bytes = Vec::new();
+            response.encode_into(&mut bytes).unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            let data = &body["data"];
+            assert!(body.get("errors").is_none(), "{body}");
+            if staff {
+                assert_eq!(data["entry"]["name"], "AuditEntry");
+                assert_eq!(data["refreshInput"]["name"], "RefreshInput");
+                assert_eq!(data["__schema"]["mutationType"]["name"], "Mutation");
+                assert_eq!(
+                    data["root"]["fields"],
+                    json!([{"name":"greeting"},{"name":"audit"}])
+                );
+            } else {
+                assert_eq!(data["entry"], json!(null));
+                assert_eq!(data["refreshInput"], json!(null));
+                assert_eq!(data["__schema"]["mutationType"], json!(null));
+                assert_eq!(data["root"]["fields"], json!([{"name":"greeting"}]));
+            }
+        }
+    }
+}

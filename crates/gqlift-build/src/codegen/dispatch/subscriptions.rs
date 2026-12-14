@@ -75,8 +75,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, table: &mut FieldTable) -> Gene
         if shape_id == next_shape {
             let event = source.event(cx);
             event.register(&mut out.columns);
-            out.helpers
-                .push(event.emit(cx.has_custom_arguments, cx.operation_directives));
+            out.helpers.push(event.emit(cx));
         }
         source.emit(cx, &mut out, index, &args, &guard);
     }
@@ -343,7 +342,20 @@ impl Event {
             .push(quote!(Self::#column(column) => column.write(row, output, #leaf_write),));
     }
 
-    fn emit(&self, has_custom_arguments: bool, operation_directives: bool) -> TokenStream {
+    fn emit(&self, cx: &DispatchContext<'_>) -> TokenStream {
+        let has_custom_arguments = cx.has_custom_arguments;
+        let operation_directives = cx.operation_directives;
+        let mask = cx.introspection_visibility.then(|| quote!(, visibility));
+        let prepare_visibility = cx.introspection_visibility.then(|| quote! {
+            if self.inputs.plan.uses_introspection() {
+                if let Err(error) = super::__gqlift_prepare_visibility(api, context.request, visibility, response_policy) {
+                    let mut body = Vec::new();
+                    let result = ::gqlift::wiring::context_rejected::<::gqlift::dynamic::Data<Column<'_>>>(error).encode_into_budgeted(budget, &mut body)?;
+                    return Ok(::gqlift::subscription::EncodedResponse { body, status: result.status });
+                }
+            }
+            let context = context.with_introspection(visibility);
+        });
         let Self {
             execution,
             models,
@@ -404,9 +416,10 @@ impl Event {
                         let result = ::gqlift::wiring::introspection_disabled::<::gqlift::dynamic::Data<Column<'_>>>().encode_into_budgeted(budget, &mut body)?;
                         return Ok(::gqlift::subscription::EncodedResponse { body, status: result.status });
                     }
-                    let (destinations, response_policy) = self.storage.destinations(self.inputs.plan, &self.inputs.selected);
+                    let (destinations, response_policy #mask) = self.storage.destinations(self.inputs.plan, &self.inputs.selected);
                     let context = context.with_response(response_policy);
                     #attach_operation
+                    #prepare_visibility
                     let event = ::gqlift::execution::ready(budget, || #authorize, #list_check);
                     let column = ::gqlift::wiring::output::publish::<#shape>(::std::iter::once(event), &mut self.models).into_response();
                     let publication = ::gqlift::dynamic::Publication { column: Column::#column(column), parents: #parents };
