@@ -92,7 +92,7 @@ impl schema::Schema for Api {
 
 impl schema::objects::Person for Api {
     // Generate the id resolver from the model's id member.
-    schema::objects::person::fields!(id);
+    person::fields!(id);
 
     async fn resolve_name<'a>(
         &'a self,
