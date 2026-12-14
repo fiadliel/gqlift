@@ -9,6 +9,7 @@ or follow the [step-by-step lessons](#tutorials) from a CLI to a full service.
 | You want to… | Start here |
 | --- | --- |
 | Follow a query from schema to response | [How Gqlift works](explanation/how-gqlift-works.md) |
+| Find the Rust type for a GraphQL field | [GraphQL types in Rust](reference/type-mappings.md) |
 | Diagnose a build or request error | [Troubleshooting](how-to/troubleshooting.md) |
 | Learn Gqlift by building an API | [Tutorials](tutorials/README.md) |
 | Get a specific task done | [How-to guides](how-to/README.md) |
@@ -20,8 +21,10 @@ doing.
 
 ## Tutorials
 
-For a short HTTP project, [start a server](tutorials/http-quickstart.md) and
-[add a filter and a greeting](tutorials/extend-http-server.md) in `people-api`.
+For a short HTTP project, [start a server](tutorials/http-quickstart.md).
+Then try [filtering people](tutorials/extend-http-server.md),
+[searching across types](tutorials/search.md), or
+[updating a name](tutorials/rename-person.md).
 
 For a longer walkthrough, follow these lessons in order. Each lesson extends
 the same `hello-api` application and gives you a working result.

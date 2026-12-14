@@ -4,6 +4,8 @@ A GraphQL response can contain useful data even when a field fails. What stays
 in the response depends on where the error happened and which fields allow
 null.
 
+To allow missing results, [make a field nullable](../how-to/make-field-nullable.md).
+
 ## Request errors vs. field errors
 
 A request error prevents execution: the query is invalid, an operation can't

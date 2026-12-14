@@ -15,6 +15,9 @@ If you're starting from scratch, follow the
 ## Define your API
 
 - [Add a field](add-field.md).
+- [Add an enum](add-enum.md) or [accept an input object](accept-input-object.md).
+- [Add a union](add-union.md) or [add an interface](add-interface.md).
+- [Make a field nullable](make-field-nullable.md).
 - [Expose model fields](expose-model-fields.md), including [domain enum mappings](../reference/compiler.md#domain-enum-mappings).
 - [Return structured errors](handle-errors.md).
 - [Borrow strings in resolvers](borrow-strings.md).
@@ -23,6 +26,7 @@ If you're starting from scratch, follow the
 
 ## Read and write data
 
+- [Add a mutation](add-mutation.md).
 - [Batch backend reads](batch-reads.md).
 - [Use Diesel with async resolvers](diesel-async.md).
 - [Transact compound mutations](transact-mutations.md).

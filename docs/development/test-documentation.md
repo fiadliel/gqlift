@@ -35,7 +35,8 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
-| `getting_started` | Greeting CLIs, HTTP responses, query and execution limits, and HTTP routing alongside WebSockets. |
+| `getting_started` | Greeting CLIs, HTTP lessons including search and rename, request limits, and HTTP routing alongside WebSockets. |
+| `types` | Schema fragments, resolver methods and responses from the type and mutation guides. |
 | `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
 | `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |
@@ -80,27 +81,29 @@ cargo run --offline --manifest-path target/documentation/first-query/Cargo.toml 
 Expect `{"data":{"greeting":"Hello, Ada!"}}` on standard output and exit status 0.
 This separate manifest intentionally checks a different dependency feature set.
 
-For the [HTTP quickstart](../tutorials/http-quickstart.md), prepare and run
-its standalone binary with the same cache.
+### Check an HTTP lesson
+
+Choose one lesson. Each uses the quickstart's manifest and build script.
+The preparer replaces the schema and server in `target/documentation/people-api`
+so Cargo sees changes when you switch lessons.
+
+| Lesson | Value for `lesson` |
+| --- | --- |
+| [Start a server](../tutorials/http-quickstart.md) | `http-quickstart` |
+| [Extend the server](../tutorials/extend-http-server.md) | `extend-http-server` |
+| [Search for people and teams](../tutorials/search.md) | `search` |
+| [Rename a person](../tutorials/rename-person.md) | `rename-person` |
+
+From the repository root, set `lesson` and start the server.
 
 ```sh
-python3 tests/documentation/prepare_tutorial.py --http
-cargo run --offline --manifest-path target/documentation/http-quickstart/Cargo.toml --target-dir target -p people-api
+lesson=search
+python3 tests/documentation/prepare_tutorial.py --http "$lesson"
+cargo run --offline --manifest-path target/documentation/people-api/Cargo.toml --target-dir target -p people-api
 ```
 
-In another terminal, run the quickstart's `curl` command and compare the JSON.
-Stop the server with **Ctrl+C**.
-
-For [Extend your GraphQL server](../tutorials/extend-http-server.md), use
-the same manifest and build script with the new schema and server.
-
-```sh
-python3 tests/documentation/prepare_tutorial.py --extend-http
-cargo run --offline --manifest-path target/documentation/extend-http-server/Cargo.toml --target-dir target -p people-api
-```
-
-In another terminal, try both queries from the lesson. Compare the responses
-with the expected JSON, then stop the server with **Ctrl+C**.
+In another terminal, run the lesson's requests in order. Compare the responses
+with the expected JSON. Stop the server with **Ctrl+C** before switching lessons.
 
 ## Check commands and responses
 

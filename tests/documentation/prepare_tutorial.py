@@ -33,10 +33,15 @@ def local_dependency(match):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--http", action="store_true", help="prepare the standalone Axum quickstart")
-    parser.add_argument("--extend-http", action="store_true", help="prepare the extended Axum server")
-    args = parser.parse_args()
-    http = args.http or args.extend_http
+    lessons = parser.add_mutually_exclusive_group()
+    lessons.add_argument(
+        "--http", nargs="?", const="http-quickstart",
+        choices=["http-quickstart", "extend-http-server", "search", "rename-person"],
+        help="prepare an Axum lesson (defaults to the quickstart)",
+    )
+    lessons.add_argument("--extend-http", dest="http", action="store_const",
+                         const="extend-http-server", help="prepare the extended Axum server")
+    http = parser.parse_args().http
     tutorial = ROOT / "docs/tutorials" / ("http-quickstart.md" if http else "getting-started.md")
     prefix = "http" if http else "cli"
     manifest = snippet(tutorial, f"{prefix}-manifest")
@@ -60,11 +65,10 @@ def main():
     if profile is None:
         raise ValueError("Missing workspace dev profile")
     manifest += "\n[workspace]\n\n" + profile.group(0)
-    directory = ROOT / "target/documentation" / ("http-quickstart" if http else "first-query")
-    source = tutorial
-    if args.extend_http:
-        source = tutorial.with_name("extend-http-server.md")
-        directory = directory.with_name("extend-http-server")
+    # All HTTP lessons build the same package in the same target directory.
+    # Update one source tree so Cargo sees changes when switching lessons.
+    directory = ROOT / "target/documentation" / ("people-api" if http else "first-query")
+    source = tutorial.with_name(f"{http}.md") if http else tutorial
     files = {
         "Cargo.toml": manifest,
         "schema.graphql": snippet(source, "schema"),

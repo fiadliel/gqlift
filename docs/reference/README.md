@@ -7,6 +7,7 @@ in an application, use the [how-to guides](../how-to/README.md).
 
 | Page | Look up |
 | --- | --- |
+| [GraphQL types in Rust](type-mappings.md) | Arguments, inputs, resolver results, lists, enums, unions, and interfaces. |
 | [Build compiler and generated API](compiler.md) | Builder options, Cargo features, generated types, field contexts, and lookahead. |
 | [Loader API and lifecycle](loader.md) | Sources, loaded handles, operation driving, context mapping, and invalidation. |
 | [Error types and codes](errors.md) | Error payloads, built-in codes, error behavior, and semantic nullability. |

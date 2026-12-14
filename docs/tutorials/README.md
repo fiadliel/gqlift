@@ -1,8 +1,13 @@
 # Tutorials
 
-For a standalone HTTP project, [start a GraphQL server with Axum](http-quickstart.md).
-Then [extend your server](extend-http-server.md) with a name filter and
-a greeting. Both lessons use the same `people-api` directory.
+## Build an HTTP server
+
+[Start a GraphQL server with Axum](http-quickstart.md). Then choose a
+lesson to try in `people-api`. Each starts from the original quickstart.
+
+- [Filter people and compute a greeting](extend-http-server.md).
+- [Search for people and teams](search.md) with a union.
+- [Rename a person](rename-person.md) with a mutation and read back the change.
 
 ## Step-by-step lessons
 

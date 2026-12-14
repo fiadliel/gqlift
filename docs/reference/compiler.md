@@ -193,6 +193,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::objects::<object>::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |
 | `schema::Resolvers` | Marker trait automatically implemented when all reachable object traits are implemented. |
+| `schema::unions` and `schema::interfaces` | [Generated enums](type-mappings.md#unions-and-interfaces) that hold the concrete model for each result. |
 | `schema::enums` | `Copy` Rust enums with `ALL`, `as_str`, `Display`, `FromStr`, and `TryFrom<&str>`. |
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
 | `schema::directives` | Typed schema directive views (`metadata()?`, `DEFINITIONS`, `Directive`). |
@@ -262,6 +263,8 @@ traits they use. Dynamic execution requires all resolvers. Use the same
 group assignments in the shared schema and its operation shards.
 
 ## Resolver contracts
+
+For the types on each side of a resolver, see [GraphQL types in Rust](type-mappings.md).
 
 - **Method names:** GraphQL `camelCase` field names become `resolve_snake_case`
   methods (for example, `uppercaseName` → `resolve_uppercase_name`).

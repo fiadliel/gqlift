@@ -153,5 +153,6 @@ You should see both people.
 Try removing `id` from the query. The server now returns just the names.
 Press **Ctrl+C** in the server terminal to stop it.
 
-Next, [extend your server](extend-http-server.md) so clients can filter people
-by name and ask for a personal greeting.
+Next, [filter people by name](extend-http-server.md),
+[search for people and teams](search.md), or [rename a person](rename-person.md).
+Each lesson starts with the server you just built.

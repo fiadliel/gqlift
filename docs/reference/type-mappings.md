@@ -1,0 +1,94 @@
+# GraphQL types in Rust
+
+Look up the types you use inside a resolver. The examples assume the generated
+module is called `schema`. `Self` is the API type that implements the resolver
+trait. `'a` is the lifetime of the borrowed field context.
+
+## Arguments and input objects
+
+These examples show what a resolver reads through `cx.args`. The nullable
+examples have no schema default. `Input` means `gqlift::input::Input` and
+`Cow` means `std::borrow::Cow`.
+
+| GraphQL argument | Rust type |
+| --- | --- |
+| `id: ID!` or `name: String!` | `&'a str` |
+| `prefix: String` | `Input<&'a str>` |
+| `prefix: String = "A"` | `Option<&'a str>` |
+| `limit: Int!` | `i32` |
+| `ratio: Float!` | `f64` |
+| `enabled: Boolean!` | `bool` |
+| `ids: [ID!]!` | `&'a [Cow<'a, str>]` |
+| `status: Status!` | `schema::enums::Status` |
+| `input: RenameInput!` in the [rename lesson](../tutorials/rename-person.md) | `&'a schema::inputs::values::RenameInput<'a>` |
+
+Inside that `RenameInput`, `id: ID!` and `name: String!` are both
+`Cow<'a, str>`. An optional `note: String` without a default would be
+`Input<Cow<'a, str>>`. See [input presence](compiler.md#input-presence)
+for the three variants.
+
+When constructing variables in Rust, use the [native input builders](compiler.md#when-registered-operations-have-inputs)
+in `schema::inputs`. Resolvers receive validated values from `schema::inputs::values`.
+
+## Resolver results
+
+The table shows the successful value inside `gqlift::Result<T>`. In these
+examples `type ModelPerson = Person;` binds the GraphQL object to a Rust model.
+
+| GraphQL field type | Rust value |
+| --- | --- |
+| `String!` or `ID!` | `Cow<'a, str>` |
+| `Int!`, `Float!`, `Boolean!` | `i32`, `f64`, `bool` respectively |
+| `Status!` | `schema::enums::Status` |
+| `Person!` | `Person` |
+| `Person` | `Option<Person>` |
+| `[Person!]!` | `Vec<Person>` |
+| `[Person]!` | `Vec<Option<Person>>` |
+| `[Person!]` | `Option<Vec<Person>>` |
+| `[Person]` | `Option<Vec<Option<Person>>>` |
+
+Each list adds a `Vec`. Each nullable level adds an `Option` unless the
+level uses [`@semanticNonNull`](../explanation/errors-and-nulls.md#semantic-non-nullability-semanticnonnull).
+For custom scalars, see [output values](compiler.md#output-values).
+
+## Enums
+
+For `enum Status { ACTIVE ARCHIVED }` the generated variants are
+`schema::enums::Status::Active` and `schema::enums::Status::Archived`.
+`as_str()` returns the GraphQL spelling. Use an unquoted enum name in a
+GraphQL literal and a string in JSON variables.
+
+See [domain enum mappings](compiler.md#domain-enum-mappings) for existing
+Rust enums and variant overrides.
+
+## Unions and interfaces
+
+| GraphQL field | Resolver method | Successful result |
+| --- | --- | --- |
+| `featured: Match!` | `resolve_featured` | `schema::unions::Match<Self>` |
+| `directory: [Named!]!` | `resolve_directory` | `Vec<schema::interfaces::Named<Self>>` |
+
+For a query field, the context types are `schema::objects::query::Featured<'_, Self>`
+and `schema::objects::query::Directory<'_, Self>`. The methods take `&self`
+and the context. See the full [union](../how-to/add-union.md) and
+[interface](../how-to/add-interface.md) signatures.
+
+Each variant takes the model bound to its concrete object. For example,
+`schema::unions::Match::Person(person)` and
+`schema::interfaces::Named::Person(person)` both take `Self::ModelPerson`.
+
+- A union lists object types. You can't use a scalar or an input object as a member.
+- An object that implements an interface must supply its declared fields with
+  compatible types.
+- Unions and interfaces are output types. For a choice between inputs, see
+  [input objects](../how-to/accept-input-object.md).
+
+## Mutations
+
+A field on `Mutation` uses the same argument and result mappings as a query.
+For `renamePerson` the generated method is `resolve_rename_person` on
+`schema::objects::Mutation`. Its context is `schema::objects::mutation::RenamePerson<'_, Self>`.
+
+Top-level mutation fields execute in order. Each field finishes its selected
+children before the next top-level field runs. They share the request's
+loaders. See [mutation ordering and cache freshness](../explanation/batching-and-mutations.md#serial-mutations-and-why-they-are-not-transactions).

@@ -49,6 +49,63 @@ mod extended {
     }
 }
 
+#[allow(
+    clippy::unused_async_trait_impl,
+    reason = "The search tutorial uses in-memory resolvers."
+)]
+mod search {
+    include!(concat!(env!("OUT_DIR"), "/search-main.rs"));
+
+    #[tokio::test]
+    async fn filters_union_members() {
+        let router = app().unwrap();
+        let request = include_str!(concat!(env!("OUT_DIR"), "/search-query.json"));
+        super::check_response(
+            &router,
+            request,
+            include_str!(concat!(env!("OUT_DIR"), "/search-response.json")),
+        )
+        .await;
+        super::check_response(
+            &router,
+            &request.replace("Ada", "Lab"),
+            r#"{"data":{"search":[{"__typename":"Team","title":"Ada Lab"}]}}"#,
+        )
+        .await;
+    }
+}
+
+#[allow(
+    clippy::unused_async_trait_impl,
+    reason = "The rename tutorial uses in-memory resolvers."
+)]
+mod rename {
+    include!(concat!(env!("OUT_DIR"), "/rename-main.rs"));
+
+    #[tokio::test]
+    async fn rename_persists_and_blank_name_preserves_the_previous_value() {
+        let router = app().unwrap();
+        super::check_response(
+            &router,
+            include_str!(concat!(env!("OUT_DIR"), "/rename-query.json")),
+            include_str!(concat!(env!("OUT_DIR"), "/rename-response.json")),
+        )
+        .await;
+        let read = include_str!(concat!(env!("OUT_DIR"), "/read-query.json"));
+        let expected = include_str!(concat!(env!("OUT_DIR"), "/read-response.json"));
+        super::check_response(&router, read, expected).await;
+        let response = super::post(
+            router.clone(),
+            include_str!(concat!(env!("OUT_DIR"), "/blank-query.json")),
+            axum::http::StatusCode::from_u16(294).unwrap(),
+        )
+        .await;
+        assert_eq!(response["errors"][0]["message"], "Enter a name.");
+        assert_eq!(response["errors"][0]["extensions"]["code"], "name_required");
+        super::check_response(&router, read, expected).await;
+    }
+}
+
 async fn check_original_query(router: &axum::Router) {
     check_response(
         router,
@@ -212,14 +269,36 @@ mod typed_static_cli {
     }
 }
 
+async fn post(
+    router: axum::Router,
+    payload: &str,
+    status: axum::http::StatusCode,
+) -> serde_json::Value {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    let request = Request::post("/graphql")
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/graphql-response+json")
+        .body(Body::from(payload.to_owned()))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), status);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
 mod server_guides {
     use axum::{
-        Router,
         body::Body,
         http::{Request, StatusCode},
     };
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tower::ServiceExt;
+
+    use super::post;
 
     include!(concat!(env!("OUT_DIR"), "/protected-router.rs"));
     include!(concat!(env!("OUT_DIR"), "/websocket-handler.rs"));
@@ -230,20 +309,6 @@ mod server_guides {
         pub(super) fn router() -> axum::Router {
             protected_router().unwrap()
         }
-    }
-
-    async fn post(router: Router, payload: &str, status: StatusCode) -> Value {
-        let request = Request::post("/graphql")
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/graphql-response+json")
-            .body(Body::from(payload.to_owned()))
-            .unwrap();
-        let response = router.oneshot(request).await.unwrap();
-        assert_eq!(response.status(), status);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        serde_json::from_slice(&body).unwrap()
     }
 
     #[tokio::test]

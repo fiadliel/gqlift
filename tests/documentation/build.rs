@@ -393,6 +393,8 @@ fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     for (name, guide) in [
         ("http", page),
         ("extended", "../../docs/tutorials/extend-http-server.md"),
+        ("search", "../../docs/tutorials/search.md"),
+        ("rename", "../../docs/tutorials/rename-person.md"),
     ] {
         let schema = out.join(format!("{name}-quickstart.graphql"));
         gqlift_build::write_if_changed(&schema, snippet(guide, "schema"))?;
@@ -418,6 +420,71 @@ fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             snippet(guide, "http-response"),
         )?;
     }
+    let rename = "../../docs/tutorials/rename-person.md";
+    for block in ["read-query", "blank-query"] {
+        gqlift_build::write_if_changed(
+            out.join(format!("{block}.json")),
+            curl_payload(&snippet(rename, block)),
+        )?;
+    }
+    gqlift_build::write_if_changed(
+        out.join("read-response.json"),
+        snippet(rename, "read-response"),
+    )?;
+    Ok(())
+}
+
+fn type_guides(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let mut schema = String::new();
+    let mut query = String::from("type Query { people: [Person!]!\n");
+    let mut resolvers = include_str!("tests/support/type_resolvers.rs").to_owned();
+    let mut cases = String::from("&[\n");
+    for guide in [
+        "add-union",
+        "add-interface",
+        "add-enum",
+        "accept-input-object",
+        "make-field-nullable",
+        "add-mutation",
+    ] {
+        let path = format!("../../docs/how-to/{guide}.md");
+        let block = |name| snippet(&path, name);
+        if !matches!(guide, "make-field-nullable" | "add-mutation") {
+            schema.push_str(&block("definition"));
+        }
+        let field = block("field");
+        match guide {
+            "add-enum" => schema.push_str(&format!(
+                "type Person implements Named {{ id: ID! name: String! {field} }}\n"
+            )),
+            "add-mutation" => schema.push_str(&format!("type Mutation {{ {field} }}\n")),
+            _ => query.push_str(&field),
+        }
+        resolvers = replace_once(
+            &resolvers,
+            &format!("// snippet: {guide}"),
+            &block("resolver"),
+        );
+        cases.push_str(&format!(
+            "({guide:?}, {:?}, {:?}),\n",
+            block("operation"),
+            block("response")
+        ));
+    }
+    cases.push(']');
+    gqlift_build::write_if_changed(out.join("type-resolvers.rs"), resolvers)?;
+    gqlift_build::write_if_changed(out.join("type-cases.rs"), cases)?;
+    schema.push_str("type Team implements Named { id: ID! name: String! }\n");
+    schema.push_str(&query);
+    schema.push('}');
+    let path = out.join("types.graphql");
+    gqlift_build::write_if_changed(&path, schema)?;
+    gqlift_build::Compiler::builder()
+        .schema(path)
+        .runtime_dispatch(true)
+        .output("types.rs")
+        .build()
+        .compile()?;
     Ok(())
 }
 
@@ -429,6 +496,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is missing")?;
     let out = Path::new(&out);
     http_quickstart(out)?;
+    type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;
     rest_guide(out)?;

@@ -5,6 +5,10 @@ Read whichever topic matches your question.
 
 - [How does Gqlift work?](how-gqlift-works.md) Follow one query from the
   schema to the JSON response.
+- [Union or interface?](unions-and-interfaces.md) When clients can select
+  a field across different types.
+- [What if a client leaves out a field?](input-values.md) How missing values,
+  nulls, and defaults affect an update.
 - [Where should state live?](state-and-borrowing.md) Shared services, request
   data, models, and borrowing.
 - [Should you compile queries or accept query text?](operations-and-caching.md)
