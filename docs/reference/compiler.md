@@ -25,6 +25,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.introspection(bool)` | `bool` | `true` | Emit [`__schema` and `__type` metadata and resolvers](schema-metadata.md#introspection-settings). This setting leaves `__typename` available. |
 | `.introspection_visibility(bool)` | `bool` | `false` | Require `Schema::visible_in_introspection` to [filter objects by request](schema-metadata.md#object-visibility). Requires introspection. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
+| `.async_guard_directive(name)` | `impl Into<String>` | None | Require [`Schema::authorize_field_async`](#async-field-guards) for fields with this directive. Repeat for more names. |
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
 | `.contract_operations(vec)` | `Vec<String>` | Empty | Emit contracts for specific named operations. |
 | `.endpoints(vec)` | `Vec<endpoints::Endpoint>` | Empty | Validate and emit typed `gqlift-openapi` endpoint constructors. |
@@ -467,6 +468,40 @@ When `.authorize_field(true)` is enabled, `Schema::authorize_field` receives
 | `coordinate` | Full coordinate (`"Person.email"`). |
 | `directives()` | Cached typed annotations applied directly to the field. |
 | `owner_directives()` | Cached typed annotations applied directly to the concrete owner. |
+
+### Async field guards
+
+`.async_guard_directive("permission")` selects concrete fields annotated
+with `@permission` at build time. The name must identify a directive
+declared for `FIELD_DEFINITION`. Use the same names in the schema crate
+and every `.schema_module(...)` shard.
+
+Implement `async fn authorize_field_async(&self, cx: schema::AuthorizationContext<'_, Self>) -> gqlift::Result<()>`.
+The context borrows `request`, `loaders`, `field` (the concrete `FieldInfo`),
+and `response` (the execution's `ResponsePolicy`). The future must be `Send`.
+
+- Gqlift skips checks for skipped selections and absent parents. After
+  argument coercion and budget admission, the optional synchronous guard
+  runs first. Both guards must succeed before Gqlift constructs the resolver.
+- Multiple matching annotations select one async hook. Fields without a
+  matching directive have no async guard future.
+- If an interface field has a configured guard directive, every implementing
+  object or interface field must declare it too. Otherwise the build fails
+  with `missing_async_guard_directive`. Arguments can differ. The guard
+  reads the directive arguments from the concrete field.
+- The guard returns one `Result<()>` for the request and concrete field.
+  A denial produces a field error for each affected row and counts toward
+  the same execution budget as a resolver. Keep [record checks](../how-to/authorize-records.md)
+  in the resolver.
+- Nested compiled operations can call the guard once per parent row.
+  Flat compiled operations and dynamic execution can share a check across
+  rows in a selection. Keep the decision stable and avoid counting guard
+  calls to measure requests or rows.
+- A subscription checks its source with the setup loaders. A denial stops
+  setup with a request error. Each event checks again with fresh resources.
+
+See [Check field permissions with a loader](../how-to/authorize-with-loaders.md)
+for an example.
 
 ### `ResponsePolicy` and `CachePolicy`
 

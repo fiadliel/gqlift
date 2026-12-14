@@ -355,3 +355,66 @@ fn object_queries_reject_unsupported_nested_directives() {
         );
     }
 }
+
+#[test]
+fn async_guard_directives_are_validated_and_only_generate_selected_checks() {
+    let schema = "directive @check on FIELD_DEFINITION directive @object on OBJECT
+                  type Query { public: Int protected: Int @check }";
+    for invalid in ["missing", "object", "@check"] {
+        let error = Options::builder()
+            .async_guard_directives(&[invalid.to_owned()])
+            .build()
+            .generate_text(schema, "query Read { public }")
+            .unwrap_err();
+        assert_eq!(error.code(), "invalid_async_guard_directive");
+    }
+    let generated = |names: &[String], operation: &str| {
+        Options::builder()
+            .async_guard_directives(names)
+            .build()
+            .generate_text(schema, operation)
+            .unwrap()
+    };
+    let default = generated(&[], "query Read { public protected }");
+    assert!(!default.contains("authorize_field_async"));
+    assert!(!default.contains("AuthorizationContext"));
+    let names = ["check".to_owned()];
+    let public = generated(&names, "query Read { public }");
+    assert!(!public.contains(".authorize_field_async("));
+    assert!(!public.contains("admit_selection("));
+    let protected = generated(&names, "query Read { protected }");
+    assert!(protected.contains(".authorize_field_async("));
+}
+
+#[test]
+fn async_guards_require_explicit_interface_implementations() {
+    let schema = r#"
+        directive @check(action: String!) on FIELD_DEFINITION
+        directive @other on FIELD_DEFINITION
+        interface Node { id: ID! @check(action: "node") }
+        interface Named implements Node { id: ID! @check(action: "named") }
+        type Person implements Named & Node { id: ID! @check(action: "person") }
+        type Query { viewer: Node }
+    "#;
+    let names = ["check".to_owned(), "other".to_owned()];
+    let options = Options::builder().async_guard_directives(&names).build();
+    let query = "query Read { viewer { id } }";
+    options.generate_text(schema, query).unwrap();
+    for (annotation, coordinate) in [
+        (r#"@check(action: "person")"#, "Person.id"),
+        (r#"@check(action: "named")"#, "Named.id"),
+    ] {
+        let missing = schema.replace(annotation, "@other");
+        let error = options.generate_text(&missing, query).unwrap_err();
+        assert_eq!(error.code(), "missing_async_guard_directive");
+        assert_matches!(error, Error::Config {
+            source: ConfigError::MissingAsyncGuardDirective { name, interface, implementation }
+        } if name == "check" && interface == "Node.id" && implementation == coordinate);
+        // Existing synchronous guards may read the interface metadata directly.
+        Options::builder()
+            .authorize_field(true)
+            .build()
+            .generate_text(&missing, query)
+            .unwrap();
+    }
+}

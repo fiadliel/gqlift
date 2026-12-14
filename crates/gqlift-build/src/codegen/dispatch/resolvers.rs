@@ -17,6 +17,7 @@ pub(super) struct Generated {
 #[derive(Clone, Copy)]
 enum Execution {
     Async,
+    Guarded,
     Ready,
 }
 
@@ -33,6 +34,7 @@ struct Selector {
 fn selector(shape: usize, execution: Execution, fields: &[Invocation]) -> Selector {
     let prefix = match execution {
         Execution::Async => "Async",
+        Execution::Guarded => "Guarded",
         Execution::Ready => "Ready",
     };
     let ty = format_ident!("{prefix}Fields_{shape}");
@@ -109,10 +111,11 @@ fn resolver_selector(
 
 pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
     let mut out = Generated::default();
-    for execution in [Execution::Async, Execution::Ready] {
+    for execution in [Execution::Async, Execution::Guarded, Execution::Ready] {
         for (shape_id, group) in groups.iter().enumerate() {
             let fields = match execution {
                 Execution::Async => &group.async_resolvers,
+                Execution::Guarded => &group.guarded_resolvers,
                 Execution::Ready => &group.ready_resolvers,
             };
             if fields.is_empty() {
@@ -130,6 +133,11 @@ pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
                     format_ident!("resolve_field_shape_{shape_id}"),
                     quote!(::gqlift::dynamic::Resolve<'a, #result>),
                     quote!(resolve),
+                ),
+                Execution::Guarded => (
+                    format_ident!("resolve_guarded_shape_{shape_id}"),
+                    quote!(::gqlift::dynamic::Resolve<'a, #result>),
+                    quote!(resolve_guarded),
                 ),
                 Execution::Ready => (
                     format_ident!("ready_field_shape_{shape_id}"),
@@ -152,10 +160,22 @@ pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
 
             let publish = format_ident!("publish_shape_{shape_id}");
             let check = &group.check;
+            let guard = matches!(execution, Execution::Guarded).then(|| {
+                let descriptors = fields.iter().map(|invocation| {
+                    let tag = format_ident!("Field_{}", invocation.field);
+                    let descriptor = invocation.async_guard.as_ref().expect("guarded resolver");
+                    quote!(#ty::#tag => &super::#descriptor,)
+                });
+                quote!(move || adapter.resolver.authorize_field_async(super::AuthorizationContext::__gqlift_new(
+                    adapter.context.request, adapter.context.loaders,
+                    match field { #(#descriptors)* }, adapter.context.response,
+                )))
+            });
             out.resolutions.push(quote! {
                 FieldRoute::#variant(field) => batch.#resolve(
                     #select_name::<A>(field),
                     ::gqlift::dynamic::RowHooks { publish: #publish::<A>, check: #check },
+                    #guard
                 ),
             });
         }

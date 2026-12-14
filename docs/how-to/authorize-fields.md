@@ -5,10 +5,12 @@ directive, then check the caller's permissions in `Schema::authorize_field`.
 
 ## Prerequisites
 
-Start with generated Gqlift bindings. Field guards run synchronously, so
-[authenticate the caller](authenticate-requests.md) and fetch permissions
-before execution. Store them in `Schema::Request`. The first example uses
-an `admin` flag.
+Start with generated Gqlift bindings and [authenticate the caller](authenticate-requests.md).
+The synchronous guard in this guide checks permissions already in
+`Schema::Request`. The first example uses an `admin` flag.
+
+If you need to fetch permissions during execution,
+[check field permissions with a loader](authorize-with-loaders.md).
 
 - To require sign-in by default, [mark only public fields with `@public`](authenticate-requests.md#allow-anonymous-access-to-selected-fields).
 - To restrict what signed-in callers can read, [check scopes and authentication strength](#check-scopes-and-authentication-strength).

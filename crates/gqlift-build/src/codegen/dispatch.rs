@@ -41,6 +41,7 @@ pub(super) fn disabled() -> TokenStream {
 }
 
 struct Invocation {
+    async_guard: Option<Ident>,
     field: usize,
     body: TokenStream,
 }
@@ -50,6 +51,7 @@ struct ResolverGroup {
     ty: TokenStream,
     check: TokenStream,
     async_resolvers: Vec<Invocation>,
+    guarded_resolvers: Vec<Invocation>,
     ready_resolvers: Vec<Invocation>,
 }
 

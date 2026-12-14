@@ -37,6 +37,7 @@ If you're starting from scratch, follow the
 - [Allow a web app to call your API with CORS](configure-cors.md).
 - [Use an authenticated identity in GraphQL resolvers](authenticate-requests.md).
 - [Authorize fields](authorize-fields.md).
+- [Check field permissions with a loader](authorize-with-loaders.md).
 - [Check access to a record](authorize-records.md).
 - [Control schema introspection](control-schema-introspection.md).
 - [Read operation directives](operation-directives.md).

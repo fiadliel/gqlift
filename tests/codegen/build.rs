@@ -924,6 +924,19 @@ fn lookahead() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn guards() -> Result<(), Box<dyn std::error::Error>> {
+    for (sync, output) in [(true, "async-guards.rs"), (false, "async-only.rs")] {
+        gqlift_build::Compiler::builder()
+            .schema("async-guards.graphql")
+            .operations("async-guard-operations.graphql")
+            .runtime_dispatch(true)
+            .authorize_field(sync)
+            .async_guard_directive("permission")
+            .async_guard_directive("audit")
+            .contract_operations(vec!["Read".into(), "PublicOnly".into()])
+            .output(output)
+            .build()
+            .compile()?;
+    }
     let guard_operations =
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("guard-operations.graphql");
     // Reuse the full introspection shape that previously exposed stack overflows.

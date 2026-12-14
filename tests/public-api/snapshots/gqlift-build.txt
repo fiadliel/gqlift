@@ -112,6 +112,8 @@ pub gqlift_build::ConfigError::EnumMapping::reason: gqlift_build::EnumMappingRea
 pub gqlift_build::ConfigError::Instrumentation
 pub gqlift_build::ConfigError::Instrumentation::coordinate: alloc::string::String
 pub gqlift_build::ConfigError::Instrumentation::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::InvalidAsyncGuardDirective
+pub gqlift_build::ConfigError::InvalidAsyncGuardDirective::name: alloc::string::String
 pub gqlift_build::ConfigError::InvalidFieldsPath
 pub gqlift_build::ConfigError::InvalidFieldsPath::path: alloc::string::String
 pub gqlift_build::ConfigError::InvalidSchemaGroup
@@ -122,6 +124,10 @@ pub gqlift_build::ConfigError::InvalidSchemaModule::source: syn::error::Error
 pub gqlift_build::ConfigError::Lookahead
 pub gqlift_build::ConfigError::Lookahead::coordinate: alloc::string::String
 pub gqlift_build::ConfigError::Lookahead::reason: gqlift_build::CoordinateReason
+pub gqlift_build::ConfigError::MissingAsyncGuardDirective
+pub gqlift_build::ConfigError::MissingAsyncGuardDirective::implementation: alloc::string::String
+pub gqlift_build::ConfigError::MissingAsyncGuardDirective::interface: alloc::string::String
+pub gqlift_build::ConfigError::MissingAsyncGuardDirective::name: alloc::string::String
 pub gqlift_build::ConfigError::MissingOperation
 pub gqlift_build::ConfigError::MissingOperation::name: alloc::string::String
 pub gqlift_build::ConfigError::MissingOutDir
@@ -329,6 +335,7 @@ impl gqlift_build::Compiler
 pub fn gqlift_build::Compiler::builder() -> gqlift_build::CompilerBuilder
 pub struct gqlift_build::CompilerBuilder<S: gqlift_build::compiler_builder::State>
 impl<S: gqlift_build::compiler_builder::State> gqlift_build::CompilerBuilder<S>
+pub fn gqlift_build::CompilerBuilder<S>::async_guard_directive(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::enum_mapping(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<gqlift_build::EnumMapping>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::instrument_resolver(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::CompilerBuilder<S>::lookahead(self, impl core::convert::Into<alloc::string::String>) -> Self

@@ -454,6 +454,27 @@ fn introspection_visibility(out: &Path) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
+fn async_guard(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guide = "../../docs/how-to/authorize-with-loaders.md";
+    let schema = out.join("async-guard.graphql");
+    let operation = out.join("async-guard-operation.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "async-guard-schema"))?;
+    gqlift_build::write_if_changed(&operation, snippet(guide, "async-guard-operation"))?;
+    gqlift_build::write_if_changed(
+        out.join("async-guard-impl.rs"),
+        snippet(guide, "async-guard-impl"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(schema)
+        .operations(operation)
+        .runtime_dispatch(false)
+        .async_guard_directive("permission")
+        .output("async-guard.rs")
+        .build()
+        .compile()?;
+    Ok(())
+}
+
 fn authentication(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let guards = "../../docs/how-to/authorize-fields.md";
     let auth = "../../docs/how-to/authenticate-requests.md";
@@ -620,6 +641,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     http_quickstart(out)?;
     authentication(out)?;
     introspection_visibility(out)?;
+    async_guard(out)?;
     type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;

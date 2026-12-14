@@ -10,9 +10,10 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
+pub use gqlift_loader::Serve;
+
 use crate::ResolverError;
 pub use crate::wiring::{Completed, output::CompletionStatus};
-pub use gqlift_loader::Serve;
 
 /// How execution errors affect the GraphQL response.
 ///
@@ -552,6 +553,23 @@ pub fn ready<T>(
     Ok(value)
 }
 
+/// Charge a subscription event before awaiting its guard, then account for list items.
+#[doc(hidden)]
+pub async fn ready_async<T, F: Future<Output = crate::Result<T>>>(
+    budget: Option<&ExecutionBudget>,
+    create: impl FnOnce() -> F,
+    check: fn(&T, &ExecutionBudget) -> bool,
+) -> crate::Result<T> {
+    ready(budget, || Ok(()), |(), _| true)?;
+    let value = create().await?;
+    if let Some(budget) = budget
+        && !check(&value, budget)
+    {
+        return Err(budget.error().expect("exhausted budget"));
+    }
+    Ok(value)
+}
+
 /// Enclose a serial mutation root in a cancellation boundary when a budget is active.
 #[doc(hidden)]
 #[inline]
@@ -654,6 +672,42 @@ pub enum SelectionAdmission<A> {
     Stopped,
 }
 
+fn charge_denied_rows(budget: Option<&ExecutionBudget>, count: usize) {
+    if let Some(budget) = budget {
+        for _ in 1..count {
+            if !budget.charge(None) {
+                break;
+            }
+        }
+    }
+}
+
+impl<A> SelectionAdmission<A> {
+    /// Check a previously admitted selection before starting any of its rows.
+    #[doc(hidden)]
+    pub async fn authorize_async<F: Future<Output = crate::Result<()>>>(
+        self,
+        budget: Option<&ExecutionBudget>,
+        count: usize,
+        check: impl FnOnce() -> F,
+    ) -> Self {
+        if !matches!(self, Self::Admitted(_)) {
+            return self;
+        }
+        let decision = check().await;
+        if decision.is_err() {
+            charge_denied_rows(budget, count);
+        }
+        if stopped(budget) {
+            Self::Stopped
+        } else if let Err(error) = decision {
+            Self::Denied(error)
+        } else {
+            self
+        }
+    }
+}
+
 /// Admit a reached selection against argument errors, authorization, and the execution budget.
 ///
 /// Zero-row selections skip argument errors, authorization, and charging.
@@ -676,12 +730,7 @@ pub fn admit_selection<A>(
             Ok(arguments) => {
                 let decision = ready(budget, authorize, |(), _| true);
                 if decision.is_err() {
-                    for _ in 1..count {
-                        if stopped(budget) {
-                            break;
-                        }
-                        let _ = ready(budget, || Ok(()), |(), _| true);
-                    }
+                    charge_denied_rows(budget, count);
                 }
                 decision.map(|()| Some(arguments))
             }

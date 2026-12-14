@@ -120,7 +120,50 @@ where
         T: Send + 'a,
         O: Send + 'a,
     {
-        let (arguments, count) = match self.prepare() {
+        let admission = self.prepare();
+        self.resolve_prepared(admission, resolver, hooks)
+    }
+
+    /// Run a loader-aware guard once for all reached rows of this selection.
+    pub fn resolve_guarded<T, O, F>(
+        self,
+        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        hooks: RowHooks<T, D, O>,
+        guard: impl FnOnce() -> F + Send + 'a,
+    ) -> Resolve<'a, O>
+    where
+        T: Send + 'a,
+        O: Send + 'a,
+        F: Future<Output = crate::Result<()>> + Send + 'a,
+    {
+        let admission = self.prepare();
+        let Admission::Ready(arguments, count) = admission else {
+            return self.resolve_prepared(admission, resolver, hooks);
+        };
+        Box::pin(async move {
+            match SelectionAdmission::Admitted(arguments)
+                .authorize_async(self.budget, count, guard)
+                .await
+            {
+                SelectionAdmission::Admitted(args) => {
+                    self.resolve_rows(args, count, resolver, &hooks).await
+                }
+                SelectionAdmission::Denied(error) => {
+                    hooks.publish_error(error, self.root, count, self.destination)
+                }
+                SelectionAdmission::Stopped => std::future::pending().await,
+                SelectionAdmission::Empty => unreachable!("already admitted"),
+            }
+        })
+    }
+
+    fn resolve_prepared<T: Send + 'a, O: Send + 'a>(
+        self,
+        admission: Admission<'a, A>,
+        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        hooks: RowHooks<T, D, O>,
+    ) -> Resolve<'a, O> {
+        let (arguments, count) = match admission {
             Admission::Ready(arguments, count) => (arguments, count),
             Admission::Empty => {
                 let output = (hooks.publish)(
@@ -135,6 +178,17 @@ where
             }
             Admission::Stopped => return Box::pin(std::future::pending()),
         };
+        Box::pin(self.resolve_rows(arguments, count, resolver, &hooks))
+    }
+
+    fn resolve_rows<T: Send + 'a, O: Send + 'a>(
+        self,
+        arguments: &'a A,
+        count: usize,
+        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        hooks: &RowHooks<T, D, O>,
+    ) -> impl Future<Output = O> + Send + 'a + use<'a, C, P, A, D, T, O> {
+        let RowHooks { publish, check } = *hooks;
         let Self {
             context,
             root,
@@ -143,7 +197,7 @@ where
             budget,
             ..
         } = self;
-        Box::pin(async move {
+        async move {
             if root || count == 1 {
                 if crate::execution::stopped(budget) {
                     return std::future::pending().await;
@@ -153,11 +207,11 @@ where
                     return std::future::pending().await;
                 }
                 if let Ok(value) = &result
-                    && !crate::execution::check_result(budget, value, hooks.check)
+                    && !crate::execution::check_result(budget, value, check)
                 {
                     return std::future::pending().await;
                 }
-                (hooks.publish)(crate::wiring::output::Rows::One(result), destination)
+                publish(crate::wiring::output::Rows::One(result), destination)
             } else {
                 let mut slots = Vec::with_capacity(count);
                 for row in 0..count {
@@ -171,10 +225,10 @@ where
                         arguments,
                     )));
                 }
-                let results = crate::execution::join_fields(slots, budget, hooks.check).await;
-                (hooks.publish)(crate::wiring::output::Rows::Many(results), destination)
+                let results = crate::execution::join_fields(slots, budget, check).await;
+                publish(crate::wiring::output::Rows::Many(results), destination)
             }
-        })
+        }
     }
 
     /// Resolve synchronous meta-fields without allocating an async state machine.

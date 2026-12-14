@@ -1,0 +1,20 @@
+directive @permission(key: Int!) on FIELD_DEFINITION
+directive @audit on FIELD_DEFINITION
+
+type Query {
+  public: Int!
+  first: Int @permission(key: 1) @audit
+  second: Int @permission(key: 2)
+  rows: [Row!]!
+  missing: Row
+  node: Node!
+}
+
+interface Node { id: Int @permission(key: 6) }
+type Person implements Node { id: Int @permission(key: 7) }
+type Row { value: Int @permission(key: 3) }
+type Mutation { edit: Int @permission(key: 4) }
+type Subscription {
+  events: Int @permission(key: 5)
+  open: Int
+}

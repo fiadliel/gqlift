@@ -65,6 +65,8 @@ use snafu::ResultExt;
 )]
 pub struct Compiler {
     #[builder(field)]
+    async_guard_directives: Vec<String>,
+    #[builder(field)]
     instrumented_resolvers: Vec<String>,
     #[builder(field)]
     lookahead_fields: Vec<String>,
@@ -195,6 +197,17 @@ impl<S: compiler_builder::State> CompilerBuilder<S> {
         S::Schema: compiler_builder::IsUnset,
     {
         self.schemas([path])
+    }
+
+    /// Run `Schema::authorize_field_async` for concrete fields with this directive.
+    ///
+    /// Pass the directive name without `@`. Repeat for more directives. Matching
+    /// several directives still selects one check. The synchronous guard, if
+    /// enabled, runs first. If an interface field uses the directive, each
+    /// implementing field must declare it too. Arguments can differ.
+    pub fn async_guard_directive(mut self, name: impl Into<String>) -> Self {
+        self.async_guard_directives.push(name.into());
+        self
     }
 
     /// Append an SDL file and group its query, mutation and subscription fields.

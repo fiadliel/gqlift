@@ -41,8 +41,7 @@ struct Event {
     leaf_complete: TokenStream,
     leaf_write: TokenStream,
     reset_models: Option<TokenStream>,
-    authorize: TokenStream,
-    list_check: TokenStream,
+    value_expression: TokenStream,
     lookahead: Option<TokenStream>,
 }
 
@@ -57,8 +56,12 @@ pub(super) fn generate(cx: &DispatchContext<'_>, table: &mut FieldTable) -> Gene
         let object_id = cx.names.iter().position(|&name| name == ty.named());
         let shape = codegen::subscriptions::event_shape_at(cx.schema, &ty, &quote!(super::));
         let next_shape = shapes.len();
+        let guarded = cx
+            .guards
+            .field(owner, name)
+            .is_some_and(|field| field.asynchronous);
         let shape_id = *shapes
-            .entry((shape.to_string(), object_id))
+            .entry((shape.to_string(), object_id, guarded.then_some(name)))
             .or_insert(next_shape);
         let source = Source {
             owner,
@@ -122,13 +125,10 @@ impl Source<'_> {
             })
             .collect::<Vec<_>>();
         let metadata = quote!(::gqlift::dynamic::Field { owner: #owner_id, name: #name, arguments: #args_meta, output: #object_meta, objects: &[#(#concrete_ids),*] });
+        let descriptor = guards.field(owner, name);
+        let guard = descriptor.map_or_else(TokenStream::new, codegen::guards::Descriptor::setup);
         let guard_field =
-            authorize_field.then(|| guards.field(owner, name).expect("source guard descriptor"));
-        let guard = if let Some(field) = guard_field {
-            quote!(api.authorize_field(request, &super::super::#field, &::gqlift::ResponsePolicy::STREAM).map_err(|source| ::gqlift::subscription::Error::Request { source })?;)
-        } else {
-            TokenStream::new()
-        };
+            authorize_field.then(|| &descriptor.expect("source guard descriptor").ident);
         let entry = table.push(
             metadata,
             argument_values.as_ref(),
@@ -182,13 +182,32 @@ impl Source<'_> {
         let lookahead = (!requested_lookahead.is_empty())
             .then(|| quote!(lookahead: ::gqlift::lookahead::Lookahead::empty(),));
         let list_check = codegen::invocation::list_check(ty);
-        let authorize = if authorize_field {
+        let authorize = authorize_field.then(|| {
             quote!(__gqlift_authorize::<A>(
                 Api { resolver: api, context, budget, #lookahead },
                 self.inputs.plan.selections()[self.inputs.plan.roots()[0]].field,
-            ).and_then(|()| #clone_event))
+            ))
+        });
+        let value_expression = if let Some(guard) = cx
+            .guards
+            .field(self.owner, self.name)
+            .filter(|field| field.asynchronous)
+        {
+            let field = &guard.ident;
+            let sync = authorize.map(|call| quote!(#call?;));
+            quote!(::gqlift::execution::ready_async(budget, || async {
+                #sync
+                ::gqlift::wiring::drive_with(|| api.authorize_field_async(super::AuthorizationContext::__gqlift_new(
+                    context.request, context.loaders, &super::#field, context.response,
+                )), context.loaders, context.request).await?;
+                #clone_event
+            }, #list_check).await)
         } else {
-            quote!(#clone_event)
+            let value = authorize.map_or_else(
+                || clone_event.clone(),
+                |call| quote!(#call.and_then(|()| #clone_event)),
+            );
+            quote!(::gqlift::execution::ready(budget, || #value, #list_check))
         };
         let response_shape = codegen::types::response_shape(schema, ty);
         Event {
@@ -204,8 +223,7 @@ impl Source<'_> {
             leaf_complete,
             leaf_write,
             reset_models,
-            authorize,
-            list_check,
+            value_expression,
             lookahead,
         }
     }
@@ -363,8 +381,7 @@ impl Event {
             prepared,
             prepare,
             reset_models,
-            authorize,
-            list_check,
+            value_expression,
             shape,
             column,
             parents,
@@ -420,7 +437,7 @@ impl Event {
                     let context = context.with_response(response_policy);
                     #attach_operation
                     #prepare_visibility
-                    let event = ::gqlift::execution::ready(budget, || #authorize, #list_check);
+                    let event = #value_expression;
                     let column = ::gqlift::wiring::output::publish::<#shape>(::std::iter::once(event), &mut self.models).into_response();
                     let publication = ::gqlift::dynamic::Publication { column: Column::#column(column), parents: #parents };
                     #borrow_arguments

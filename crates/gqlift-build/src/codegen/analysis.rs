@@ -42,6 +42,7 @@ impl<'a> SchemaAnalysis<'a> {
         super::semantic_non_null::validate(schema)?;
         crate::endpoints::validate(schema, document, options.endpoints)?;
         let scalar_bindings = scalars::validate_bindings(schema, options.scalars)?;
+        validate_async_guards(schema, options.async_guard_directives)?;
         for name in options.contract_operations {
             if document.operations.get(Some(name)).is_err() {
                 return Err(crate::ConfigError::MissingOperation { name: name.clone() }.into());
@@ -225,6 +226,16 @@ pub(super) fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
     if analysis.options.introspection_visibility {
         hasher.update(b"introspection_visibility");
     }
+    for name in analysis
+        .options
+        .async_guard_directives
+        .iter()
+        .collect::<BTreeSet<_>>()
+    {
+        hasher.update(b"async_guard_directive");
+        hasher.update((name.len() as u64).to_le_bytes());
+        hasher.update(name.as_bytes());
+    }
     hasher.update((analysis.requested_lookahead.len() as u64).to_le_bytes());
     for (owner, field) in &analysis.requested_lookahead {
         hasher.update((owner.len() as u64).to_le_bytes());
@@ -240,4 +251,56 @@ pub(super) fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
         let _ = write!(&mut hex, "{byte:02x}");
     }
     hex
+}
+
+fn validate_async_guards(schema: &Schema, names: &[String]) -> Result<(), Error> {
+    for name in names {
+        if !schema
+            .directive_definitions
+            .get(name.as_str())
+            .is_some_and(|definition| {
+                definition
+                    .locations
+                    .contains(&apollo_compiler::ast::DirectiveLocation::FieldDefinition)
+            })
+        {
+            return Err(
+                crate::ConfigError::InvalidAsyncGuardDirective { name: name.clone() }.into(),
+            );
+        }
+    }
+    if names.is_empty() {
+        return Ok(());
+    }
+
+    // Iterate in schema order for stable diagnostics. Validated schemas list
+    // transitive interfaces explicitly, including on implementing interfaces.
+    let implementers = schema.implementers_map();
+    for (owner, definition) in &schema.types {
+        let Some(implementers) = implementers.get(owner) else {
+            continue;
+        };
+        let interface = definition.as_interface().expect("validated interface");
+        for (field, definition) in &interface.fields {
+            for name in names {
+                if definition.directives.get(name).is_none() {
+                    continue;
+                }
+                for ty in implementers.objects.iter().chain(&implementers.interfaces) {
+                    let implementation = schema
+                        .type_field(ty, field)
+                        .expect("validated implementation");
+                    if implementation.directives.get(name).is_none() {
+                        return Err(crate::ConfigError::MissingAsyncGuardDirective {
+                            name: name.clone(),
+                            interface: format!("{owner}.{field}"),
+                            implementation: format!("{ty}.{field}"),
+                        }
+                        .into());
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }

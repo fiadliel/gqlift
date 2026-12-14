@@ -32,6 +32,8 @@ pub(crate) struct Options<'a> {
     pub(crate) endpoints: &'a [endpoints::Endpoint],
     #[builder(default)]
     pub(crate) authorize_field: bool,
+    #[builder(default)]
+    pub(crate) async_guard_directives: &'a [String],
     #[builder(default = true)]
     pub(crate) introspection: bool,
     #[builder(default)]
@@ -58,6 +60,7 @@ impl Compiler {
             contract_operations: &self.contract_operations,
             endpoints: &self.endpoints,
             authorize_field: self.authorize_field,
+            async_guard_directives: &self.async_guard_directives,
             introspection: self.introspection,
             introspection_visibility: self.introspection_visibility,
             scalars: &self.scalars,

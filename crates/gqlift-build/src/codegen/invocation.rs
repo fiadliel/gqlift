@@ -113,14 +113,7 @@ impl<'a> Builder<'a> {
     }
     fn ready(&self, invoke: TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
         let field = self.field;
-        let guard = super::guards::check(
-            field.authorization.inline(),
-            &quote!(api),
-            &quote!(context.request),
-            &quote!(context.response),
-            &quote!(super::super::),
-        );
-        let invoke = super::guards::future(guard.as_ref(), invoke);
+        let invoke = super::guards::wrap(field.authorization.inline(), invoke);
         counted(&field.output().ty(), &invoke, admitted)
     }
     fn helper_call(
@@ -191,14 +184,24 @@ impl<'a> Builder<'a> {
             let arguments = &self.arguments;
             (quote!(::std::result::Result::as_ref(#arguments)), quote!(_))
         };
+        let ident = &descriptor.ident;
+        let sync = if descriptor.sync {
+            quote!(api.authorize_field(context.request, &super::super::#ident, context.response))
+        } else {
+            quote!(::std::result::Result::Ok(()))
+        };
+        let asynchronous = descriptor.asynchronous.then(|| {
+            let call = descriptor.async_call();
+            quote!(.authorize_async(budget, __gqlift_count, || #call).await)
+        });
         quote!({
             let __gqlift_count = #count;
             match ::gqlift::execution::admit_selection(
                 budget,
                 __gqlift_count,
                 #arguments,
-                || api.authorize_field(context.request, &super::super::#descriptor, context.response),
-            ) {
+                || #sync,
+            ) #asynchronous {
                 ::gqlift::execution::SelectionAdmission::Empty
                 | ::gqlift::execution::SelectionAdmission::Admitted(#admitted) => { #value }
                 ::gqlift::execution::SelectionAdmission::Denied(error) => { #error_value }
@@ -212,25 +215,16 @@ impl<'a> Builder<'a> {
 #[derive(Clone, Copy)]
 pub(super) enum ResolverGuard<'a> {
     None,
-    Inline(&'a Ident),
+    Inline(&'a super::guards::Descriptor),
     Selection,
 }
 
 impl ResolverGuard<'_> {
     fn wrap(self, invoke: TokenStream) -> TokenStream {
-        let guard = super::guards::check(
-            match self {
-                ResolverGuard::Inline(field) => Some(field),
-                _ => None,
-            },
-            &quote!(api),
-            &quote!(context.request),
-            &quote!(context.response),
-            &quote!(super::super::),
-        );
-        // Authorize at poll time, after budget admission, while still preventing
-        // construction of the application's resolver future on denial.
-        super::guards::future(guard.as_ref(), invoke)
+        match self {
+            Self::Inline(field) => super::guards::wrap(Some(field), invoke),
+            Self::None | Self::Selection => invoke,
+        }
     }
 }
 

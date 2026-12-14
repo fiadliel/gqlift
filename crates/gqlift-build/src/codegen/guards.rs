@@ -8,12 +8,12 @@ use super::{
 /// A selection guard always owns its descriptor; disabled guards have no placement.
 pub(super) enum Authorization {
     Disabled,
-    Resolver(Ident),
-    Selection(Ident),
+    Resolver(Descriptor),
+    Selection(Descriptor),
 }
 
 impl Authorization {
-    pub(super) fn new(descriptor: Option<Ident>, layout: Layout) -> Self {
+    pub(super) fn new(descriptor: Option<Descriptor>, layout: Layout) -> Self {
         match (descriptor, layout) {
             (None, _) => Self::Disabled,
             (Some(descriptor), Layout::Nested) => Self::Resolver(descriptor),
@@ -21,25 +21,59 @@ impl Authorization {
         }
     }
 
-    pub(super) fn descriptor(&self) -> Option<&Ident> {
+    pub(super) fn descriptor(&self) -> Option<&Descriptor> {
         match self {
             Self::Disabled => None,
             Self::Resolver(descriptor) | Self::Selection(descriptor) => Some(descriptor),
         }
     }
 
-    pub(super) fn inline(&self) -> Option<&Ident> {
+    pub(super) fn inline(&self) -> Option<&Descriptor> {
         match self {
             Self::Resolver(descriptor) => Some(descriptor),
             Self::Disabled | Self::Selection(_) => None,
         }
     }
 
-    pub(super) fn selection(&self) -> Option<&Ident> {
+    pub(super) fn selection(&self) -> Option<&Descriptor> {
         match self {
             Self::Selection(descriptor) => Some(descriptor),
             Self::Disabled | Self::Resolver(_) => None,
         }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Descriptor {
+    pub(super) ident: Ident,
+    pub(super) sync: bool,
+    pub(super) asynchronous: bool,
+}
+
+impl Descriptor {
+    pub(super) fn setup(&self) -> TokenStream {
+        let field = &self.ident;
+        let sync = self.sync.then(|| quote! {
+            api.authorize_field(request, &super::super::#field, &::gqlift::ResponsePolicy::STREAM)
+                .map_err(|source| ::gqlift::subscription::Error::Request { source })?;
+        });
+        let asynchronous = self.asynchronous.then(|| {
+            quote! {
+                ::gqlift::wiring::drive_with(
+                    || api.authorize_field_async(super::super::AuthorizationContext::__gqlift_new(
+                        request, setup_loaders, &super::super::#field, &::gqlift::ResponsePolicy::STREAM,
+                    )), setup_loaders, request,
+                ).await.map_err(|source| ::gqlift::subscription::Error::Request { source })?;
+            }
+        });
+        quote!(#sync #asynchronous)
+    }
+
+    pub(super) fn async_call(&self) -> TokenStream {
+        let field = &self.ident;
+        quote!(api.authorize_field_async(super::super::AuthorizationContext::__gqlift_new(
+            context.request, context.loaders, &super::super::#field, context.response,
+        )))
     }
 }
 
@@ -54,8 +88,9 @@ struct Entry {
 
 #[derive(Default)]
 pub(super) struct Generator {
-    enabled: bool,
-    fields: BTreeMap<String, BTreeMap<String, Ident>>,
+    sync: bool,
+    async_directives: BTreeSet<String>,
+    fields: BTreeMap<String, BTreeMap<String, Descriptor>>,
     entries: Vec<Entry>,
 }
 
@@ -64,15 +99,15 @@ impl Generator {
         schema: &Schema,
         reachable: &BTreeSet<String>,
         introspection: bool,
-        enabled: bool,
-        runtime_dispatch: bool,
+        options: super::Options<'_>,
         directives: &mut directives::Generator,
     ) -> Self {
         let mut generator = Self {
-            enabled,
+            sync: options.authorize_field,
+            async_directives: options.async_guard_directives.iter().cloned().collect(),
             ..Self::default()
         };
-        if !enabled || !runtime_dispatch {
+        if !generator.enabled() || !options.runtime_dispatch {
             return generator;
         }
         for owner in reachable {
@@ -92,6 +127,10 @@ impl Generator {
         generator
     }
 
+    fn enabled(&self) -> bool {
+        self.sync || !self.async_directives.is_empty()
+    }
+
     /// Compiled-only schemas intern descriptors for actual collected fields.
     /// Dynamic schemas pre-register all possible fields before operation preparation.
     pub(super) fn register(
@@ -100,12 +139,24 @@ impl Generator {
         owner: &str,
         name: &str,
         directives: &mut directives::Generator,
-    ) -> Option<Ident> {
-        if !self.enabled {
+    ) -> Option<Descriptor> {
+        if !self.enabled() {
             return None;
         }
         if let Some(field) = self.field(owner, name) {
             return Some(field.clone());
+        }
+        let asynchronous = !self.async_directives.is_empty()
+            && !types::builtin(owner)
+            && !types::builtin(name)
+            && schema
+                .type_field(owner, name)
+                .unwrap()
+                .directives
+                .iter()
+                .any(|directive| self.async_directives.contains(directive.name.as_str()));
+        if !self.sync && !asynchronous {
+            return None;
         }
         let empty = format_ident!("EMPTY_ELEMENT");
         let owner_element = if types::builtin(owner) {
@@ -132,6 +183,11 @@ impl Generator {
             element,
             owner_element,
         });
+        let field = Descriptor {
+            ident: field,
+            sync: self.sync,
+            asynchronous,
+        };
         self.fields
             .entry(owner.to_owned())
             .or_default()
@@ -139,12 +195,12 @@ impl Generator {
         Some(field)
     }
 
-    pub(super) fn field(&self, owner: &str, name: &str) -> Option<&Ident> {
+    pub(super) fn field(&self, owner: &str, name: &str) -> Option<&Descriptor> {
         self.fields.get(owner)?.get(name)
     }
 
     pub(super) fn definitions(&self) -> TokenStream {
-        if !self.enabled {
+        if !self.enabled() {
             return TokenStream::new();
         }
         let definitions = self.entries.iter().map(|entry| {
@@ -219,7 +275,7 @@ impl Generator {
     }
 
     pub(super) fn shard_definitions(&self) -> TokenStream {
-        if !self.enabled {
+        if !self.enabled() {
             return TokenStream::new();
         }
         let definitions = self.entries.iter().map(|entry| {
@@ -242,6 +298,51 @@ impl Generator {
             }
         });
         quote!(#(#definitions)*)
+    }
+}
+
+pub(super) fn async_context() -> TokenStream {
+    quote! {
+        /// Inputs for an asynchronous field permission check.
+        #[non_exhaustive]
+        pub struct AuthorizationContext<'a, A: Schema + ?Sized> {
+            /// Verified request data supplied by the application.
+            pub request: &'a A::Request,
+            /// This execution's cooperative loaders.
+            pub loaders: &'a A::Loaders,
+            /// Concrete field and its schema annotations.
+            pub field: &'static FieldInfo,
+            /// Idempotent cache and variation constraints.
+            pub response: &'a ::gqlift::ResponsePolicy,
+            // Bindings are often generated in the same crate as the application.
+            _private: (),
+        }
+        impl<'a, A: Schema + ?Sized> AuthorizationContext<'a, A> {
+            #[doc(hidden)]
+            #[must_use]
+            pub const fn __gqlift_new(
+                request: &'a A::Request,
+                loaders: &'a A::Loaders,
+                field: &'static FieldInfo,
+                response: &'a ::gqlift::ResponsePolicy,
+            ) -> Self {
+                Self { request, loaders, field, response, _private: () }
+            }
+        }
+    }
+}
+
+pub(super) fn async_method() -> TokenStream {
+    quote! {
+        /// Check a field selected by an async guard directive after synchronous
+        /// authorization and before constructing its resolver. Decisions must be
+        /// stable for a request and field. Checks may be repeated or shared.
+        /// Keep logging and metering outside this hook.
+        ///
+        /// # Errors
+        /// Denials become field errors, or request errors during subscription setup.
+        fn authorize_field_async(&self, cx: AuthorizationContext<'_, Self>)
+            -> impl ::std::future::Future<Output = ::gqlift::Result<()>> + ::std::marker::Send;
     }
 }
 
@@ -268,26 +369,24 @@ pub(super) fn method(enabled: bool) -> TokenStream {
     }
 }
 
-/// Call sites supply their receiver and schema path explicitly; compiled object
-/// helpers, operation modules, and dynamic dispatch use different module depths.
-pub(super) fn check(
-    guard: Option<&Ident>,
-    api: &TokenStream,
-    request: &TokenStream,
-    response: &TokenStream,
-    prefix: &TokenStream,
-) -> Option<TokenStream> {
-    guard.map(|field| quote!(#api.authorize_field(#request, &#prefix #field, #response)?;))
-}
-
-/// No wrapper or future-type change when guards are disabled. The enabled path
-/// defers even resolver construction until authorization succeeds.
-pub(super) fn future(check: Option<&TokenStream>, invoke: TokenStream) -> TokenStream {
-    match check {
-        None => invoke,
-        Some(check) => quote!(async move {
-            #check
-            #invoke.await
-        }),
-    }
+/// Inline checks execute inside the compiled resolver or event future.
+pub(super) fn wrap(guard: Option<&Descriptor>, invoke: TokenStream) -> TokenStream {
+    let Some(descriptor) = guard else {
+        return invoke;
+    };
+    let field = &descriptor.ident;
+    let sync = descriptor.sync.then(|| {
+        quote! {
+            api.authorize_field(context.request, &super::super::#field, context.response)?;
+        }
+    });
+    let asynchronous = descriptor.asynchronous.then(|| {
+        let call = descriptor.async_call();
+        quote!(#call.await?;)
+    });
+    quote!(async move {
+        #sync
+        #asynchronous
+        #invoke.await
+    })
 }

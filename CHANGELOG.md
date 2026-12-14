@@ -92,6 +92,11 @@ the same.
 
 ### Code generation
 
+- Use `.async_guard_directive("permission")` to check annotated fields
+  with request loaders before their resolvers run. You can combine this
+  with the existing synchronous field guard. If an interface field has an
+  async guard directive, the compiler requires it on each implementation.
+
 - Enable `.introspection_visibility(true)` to choose which objects each
   caller can discover through `__schema` and `__type`. Gqlift also hides
   unreachable types and types that lose all their fields or members. The new

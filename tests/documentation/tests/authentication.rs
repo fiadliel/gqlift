@@ -370,3 +370,102 @@ mod visibility {
         }
     }
 }
+
+mod async_guard {
+    use gqlift_loader::{Loader, Source, SourceRows};
+    use serde_json::json;
+
+    use super::{Cow, Viewer};
+
+    mod schema {
+        gqlift::include_schema!("async-guard.rs");
+    }
+
+    struct Api;
+    struct Permissions {
+        unavailable: bool,
+    }
+
+    impl Source for Permissions {
+        type Context = Viewer;
+        type Error = std::io::Error;
+        type Key = String;
+        type Value = bool;
+        async fn fetch(
+            &self,
+            viewer: &Viewer,
+            keys: &[String],
+        ) -> SourceRows<String, bool, Self::Error> {
+            if self.unavailable {
+                return Err(std::io::Error::other("private backend diagnostic"));
+            }
+            Ok(keys
+                .iter()
+                .map(|key| (key.clone(), Ok(viewer.scopes.contains(key))))
+                .collect())
+        }
+    }
+
+    include!(concat!(env!("OUT_DIR"), "/async-guard-impl.rs"));
+
+    impl schema::objects::query::Resolvers for Api {
+        async fn resolve_title<'a>(
+            &'a self,
+            _: schema::objects::query::context::Title<'a, Self>,
+        ) -> gqlift::Result<Cow<'a, str>> {
+            Ok("Compiler".into())
+        }
+        async fn resolve_budget(
+            &self,
+            _: schema::objects::query::context::Budget<'_, Self>,
+        ) -> gqlift::Result<i32> {
+            Ok(500)
+        }
+        async fn resolve_forecast(
+            &self,
+            _: schema::objects::query::context::Forecast<'_, Self>,
+        ) -> gqlift::Result<i32> {
+            panic!("the viewer cannot read the forecast")
+        }
+    }
+
+    async fn costs(permissions: Permissions) -> serde_json::Value {
+        let viewer = Viewer {
+            id: "ada".into(),
+            scopes: ["budget:read".into()].into(),
+            acr: None,
+        };
+        let context = gqlift::ResolverContext::new(viewer, Loader::new(permissions));
+        let result = schema::operations::costs::run(&Api, &context, &json!({}))
+            .await
+            .unwrap();
+        serde_json::from_slice(&result.body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn permission_service_failure_keeps_diagnostics_private() {
+        let body = costs(Permissions { unavailable: true }).await;
+        assert_eq!(
+            body["data"],
+            json!({"title":"Compiler","budget":null,"forecast":null})
+        );
+        let errors = body["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 2);
+        for error in errors {
+            assert_eq!(error["extensions"]["code"], "authorization_unavailable");
+            assert_eq!(error["message"], "Could not check permissions.");
+        }
+        assert!(!body.to_string().contains("private backend diagnostic"));
+    }
+
+    #[tokio::test]
+    async fn permission_lookup_preserves_authorized_fields() {
+        let body = costs(Permissions { unavailable: false }).await;
+        assert_eq!(
+            body["data"],
+            json!({"title":"Compiler","budget":500,"forecast":null})
+        );
+        assert_eq!(body["errors"][0]["extensions"]["code"], "forbidden");
+        assert_eq!(body["errors"][0]["path"], json!(["forecast"]));
+    }
+}

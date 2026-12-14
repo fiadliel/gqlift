@@ -386,6 +386,10 @@ fn root_policy(fields: &fields::Generated) -> (Vec<TokenStream>, TokenStream) {
             let variant = format_ident!("Async_{id}");
             routes.push(quote!(FieldRoute::#variant(_)));
         }
+        if !group.guarded_resolvers.is_empty() {
+            let variant = format_ident!("Guarded_{id}");
+            routes.push(quote!(FieldRoute::#variant(_)));
+        }
         if !group.ready_resolvers.is_empty() {
             let variant = format_ident!("Ready_{id}");
             routes.push(quote!(FieldRoute::#variant(_)));

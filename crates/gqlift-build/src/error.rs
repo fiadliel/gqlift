@@ -123,6 +123,26 @@ pub enum SemanticNonNullReason {
 #[derive(Debug, Snafu)]
 #[non_exhaustive]
 pub enum ConfigError {
+    /// An async guard requires a schema directive that applies to field definitions.
+    #[snafu(display(
+        "Invalid async guard directive {name:?}. Provide a directive declared on FIELD_DEFINITION without the @ prefix."
+    ))]
+    InvalidAsyncGuardDirective {
+        /// Configured directive name.
+        name: String,
+    },
+    /// A guarded interface field has an implementation without the configured directive.
+    #[snafu(display(
+        "{interface} uses @{name}. Add @{name} to the implementing field {implementation}."
+    ))]
+    MissingAsyncGuardDirective {
+        /// Configured directive name.
+        name: String,
+        /// Annotated interface field coordinate.
+        interface: String,
+        /// Implementing object or interface field coordinate.
+        implementation: String,
+    },
     /// The schema file list was empty.
     #[snafu(display(
         "Provide at least one GraphQL schema file with .schema(path) or .schemas(paths)."
@@ -511,6 +531,8 @@ impl ConfigError {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
+            Self::InvalidAsyncGuardDirective { .. } => "invalid_async_guard_directive",
+            Self::MissingAsyncGuardDirective { .. } => "missing_async_guard_directive",
             Self::Lookahead { .. } => "invalid_lookahead_coordinate",
             Self::Instrumentation { .. } => "invalid_instrumentation_coordinate",
             Self::InvalidSchemaGroup { .. } => "invalid_schema_group",

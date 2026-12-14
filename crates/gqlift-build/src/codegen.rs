@@ -421,7 +421,11 @@ fn shard_tokens(
         .options
         .introspection_visibility
         .then(|| quote!(TypeInfo, TypeKind,));
-    let field_info_reexport = analysis.options.authorize_field.then(|| quote!(FieldInfo,));
+    let field_info_reexport = if analysis.options.async_guard_directives.is_empty() {
+        analysis.options.authorize_field.then(|| quote!(FieldInfo,))
+    } else {
+        Some(quote!(FieldInfo, AuthorizationContext,))
+    };
     let event_schema_reexport = schema
         .schema_definition
         .subscription
@@ -434,7 +438,7 @@ fn shard_tokens(
         .then(|| quote!(OperationContext,));
     quote! {
         const _: () = {
-            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, operation_directives, introspection, introspection_visibility, lookahead, schema groups) differ from the schema crate";
+            const MSG: &str = "gqlift schema_module fingerprint mismatch: schema SDL or schema-level compiler options (authorize_field, async_guard_directive, operation_directives, introspection, introspection_visibility, lookahead, schema groups) differ from the schema crate";
             const EXPECTED: &[u8] = #fingerprint.as_bytes();
             const ACTUAL: &[u8] = #schema_module::__GQLIFT_SCHEMA_FINGERPRINT.as_bytes();
             assert!(EXPECTED.len() == ACTUAL.len(), "{}", MSG);
@@ -491,11 +495,13 @@ fn schema_tokens(
         schema,
         &analysis.reachable,
         &analysis.operation_roots,
-        analysis.options.authorize_field,
-        analysis.options.introspection_visibility,
+        analysis.options,
     );
     let guard_contracts = guards.definitions();
     let guard_method = guards::method(analysis.options.authorize_field);
+    let asynchronous = !analysis.options.async_guard_directives.is_empty();
+    let async_context = asynchronous.then(guards::async_context);
+    let async_method = asynchronous.then(guards::async_method);
     // Context emission registers its own directive entries. Validate and finish
     // directive generation after those registrations are complete.
     let directive_contracts = directive_generator.generate(
@@ -542,6 +548,7 @@ fn schema_tokens(
         pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<'a, <A as Schema>::Request, <A as Schema>::Loaders #operation_type #visibility_type>;
         #type_info
         #guard_contracts
+        #async_context
         /// Application binding trait shared by every object's resolver contract.
         ///
         /// Implement this trait on your API type to associate request data,
@@ -568,6 +575,7 @@ fn schema_tokens(
             fn allow_introspection(&self, request: &Self::Request) -> bool { true }
             #visibility_method
             #guard_method
+            #async_method
             #(#model_contracts)*
         }
         #event_schema
@@ -625,8 +633,7 @@ pub(super) fn generate(
         schema,
         &analysis.reachable,
         analysis.emit_introspection,
-        analysis.options.authorize_field,
-        analysis.options.runtime_dispatch,
+        analysis.options,
         &mut directive_generator,
     );
     names::validate(&analysis)?;

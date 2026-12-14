@@ -538,6 +538,9 @@ impl Emitter<'_, '_> {
                 bounds,
                 self.options.operation_directives,
                 options.authorize_field
+                    || fields
+                        .iter()
+                        .any(|field| field.authorization.descriptor().is_some())
                     || self.uses_introspection
                     || self.options.operation_directives,
             ))

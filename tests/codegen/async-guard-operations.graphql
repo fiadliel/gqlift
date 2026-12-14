@@ -1,0 +1,9 @@
+query PublicOnly { public }
+query Read { public first second }
+query Skip($skip: Boolean!) { public first @skip(if: $skip) missing { value } }
+query ReadNode { node { id } }
+query Rows { rows { value } }
+mutation Edit { edit }
+subscription Events { events }
+subscription Open { open }
+query Wide { rows { v0: value v1: value v2: value v3: value v4: value v5: value v6: value v7: value v8: value v9: value v10: value v11: value v12: value v13: value v14: value v15: value v16: value v17: value v18: value v19: value v20: value v21: value v22: value v23: value v24: value v25: value v26: value v27: value v28: value v29: value v30: value v31: value v32: value } }

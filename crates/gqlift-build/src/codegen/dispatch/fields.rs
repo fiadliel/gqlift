@@ -204,6 +204,7 @@ impl Field<'_> {
             ty: shape.clone(),
             check: codegen::invocation::list_check(&self.ty),
             async_resolvers: Vec::new(),
+            guarded_resolvers: Vec::new(),
             ready_resolvers: Vec::new(),
         });
         let required = self.ty.propagates_error();
@@ -263,6 +264,7 @@ impl Field<'_> {
             let field = guards
                 .field(owner, name)
                 .expect("guard descriptor for every dispatch field");
+            let field = &field.ident;
             quote!(&super::#field)
         });
         let entry = table.push(metadata, argument_values.as_ref(), guard_field);
@@ -296,6 +298,11 @@ impl Field<'_> {
         let owner = &self.owner;
         let name = self.name;
         let group = &mut out.resolver_groups[self.shape_id];
+        let async_guard = cx
+            .guards
+            .field(owner, name)
+            .filter(|field| field.asynchronous)
+            .map(|field| field.ident.clone());
         let parent_argument = if cx.operation_roots.contains(*owner) {
             codegen::invocation::Parent::Root
         } else {
@@ -337,12 +344,17 @@ impl Field<'_> {
                     application.instrumented,
                 );
                 (
-                    &mut group.async_resolvers,
+                    if async_guard.is_some() {
+                        &mut group.guarded_resolvers
+                    } else {
+                        &mut group.async_resolvers
+                    },
                     quote!(::std::boxed::Box::pin(#invoke)),
                 )
             }
         };
         resolvers.push(Invocation {
+            async_guard,
             field: index,
             body: quote!(|adapter, parents, row, arguments| {
                 #select_parent

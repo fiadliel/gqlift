@@ -11,8 +11,7 @@ pub(super) fn event_schema(
     schema: &Schema,
     reachable: &BTreeSet<String>,
     roots: &BTreeSet<String>,
-    authorize_field: bool,
-    introspection_visibility: bool,
+    options: super::Options<'_>,
 ) -> TokenStream {
     if schema.schema_definition.subscription.is_none() {
         return TokenStream::new();
@@ -26,14 +25,19 @@ pub(super) fn event_schema(
             let model = names::model(name);
             quote!(type #model = ::std::sync::Arc<A::#model>;)
         });
+    let asynchronous = (!options.async_guard_directives.is_empty()).then(|| quote! {
+        async fn authorize_field_async(&self, _: AuthorizationContext<'_, Self>) -> ::gqlift::Result<()> {
+            match self { Self::__Uninhabited(never, _) => match *never {} }
+        }
+    });
     // This uninhabited type only supplies shared event model layouts.
     // Event execution always invokes guards on the real application API.
-    let visibility = introspection_visibility.then(|| quote! {
+    let visibility = options.introspection_visibility.then(|| quote! {
         fn visible_in_introspection(&self, _: &Self::Request, _: &'static TypeInfo) -> ::gqlift::Result<bool> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
         }
     });
-    let guard = authorize_field.then(|| quote! {
+    let guard = options.authorize_field.then(|| quote! {
         fn authorize_field(&self, _: &Self::Request, _: &'static FieldInfo, _: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
         }
@@ -47,6 +51,7 @@ pub(super) fn event_schema(
             type Request = A::Request;
             type Loaders = A::Loaders;
             #guard
+            #asynchronous
             #visibility
             #(#models)*
         }
@@ -288,12 +293,10 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             }
         }
     });
-    let guard = root.authorization.descriptor().map(|field| {
-        quote! {
-            api.authorize_field(request, &super::super::#field, &::gqlift::ResponsePolicy::STREAM)
-                .map_err(|source| ::gqlift::subscription::Error::Request { source })?;
-        }
-    });
+    let guard = root
+        .authorization
+        .descriptor()
+        .map(super::guards::Descriptor::setup);
     let module = names::operation(name)?;
     let object = super::groups::path(&root.owner, root.group.as_deref());
     let owner = names::object_module(&root.owner);
