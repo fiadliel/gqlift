@@ -60,7 +60,15 @@ Run `cargo run` and leave the server running. In another terminal, send your
 saved query. You should get the same response as before the move.
 
 When you add teams, put the `team::Resolvers` implementation in `resolvers/teams.rs`
-and declare `mod teams;` in `resolvers/mod.rs`. Keep a single `query::Resolvers`
-implementation and call functions in the relevant modules from it.
+and declare `mod teams;` in `resolvers/mod.rs`.
+
+If you keep one schema file, use a single `query::Resolvers` implementation
+and call functions in the people and teams modules.
+
+If you split the schema into separate files, use
+[`.schema_group(...)` to group root resolvers by domain](../reference/compiler.md#group-root-resolvers-by-domain).
+For example, `.schema_group("Teams", "teams.graphql")` lets you implement
+`query::groups::Teams` in `resolvers/teams.rs` for the query fields in that file.
+
 For a larger application, see how the [portfolio example](../../examples/portfolio/README.md)
 splits work across crates.

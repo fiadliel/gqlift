@@ -7,11 +7,11 @@ use syn::{Data, DeriveInput, Fields, parse_macro_input, parse_quote};
 /// Implementation detail of `gqlift_loader::loaders!`.
 #[proc_macro_derive(LoaderSet, attributes(gqlift_loader))]
 pub fn derive_loader_set(input: TokenStream) -> TokenStream {
-    expand(parse_macro_input!(input as DeriveInput))
+    expand(&parse_macro_input!(input as DeriveInput))
         .unwrap_or_else(|error| error.into_compile_error().into())
 }
 
-fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
+fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
     let Data::Struct(syn::DataStruct {
         fields: Fields::Named(fields),
