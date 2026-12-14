@@ -55,6 +55,7 @@ pub gqlift_server::http::RequestOptions::allow_registered_names: bool
 pub gqlift_server::http::RequestOptions::cache_policy: gqlift::response_policy::CachePolicy
 impl gqlift_server::http::RequestOptions
 pub fn gqlift_server::http::RequestOptions::constrain_response(self, &http::header::map::HeaderMap, &mut gqlift::operation::ExecutionResult)
+pub fn gqlift_server::http::RequestOptions::constrain_response_with(self, &http::header::map::HeaderMap, &mut gqlift::operation::ExecutionResult, impl core::ops::function::FnOnce() -> bool)
 impl core::clone::Clone for gqlift_server::http::RequestOptions
 pub fn gqlift_server::http::RequestOptions::clone(&self) -> Self
 impl core::default::Default for gqlift_server::http::RequestOptions

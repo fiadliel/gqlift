@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use axum::http::StatusCode;
+use axum::http::{StatusCode, request::Parts};
 use gqlift::{
     BorrowedResolverContext,
     execution::{ExecutionBudget, ExecutionLimits},
@@ -68,10 +68,29 @@ pub struct RouteOptions {
     #[builder(default)]
     pub allow_registered_names: bool,
     /// Route-wide cache floor joined with completed execution policy.
-    /// Fields cannot relax it. Authorization also restricts successful responses
-    /// to private caches without granting a lifetime. Streams always use no-store.
+    /// Fields cannot relax it. By default, an `Authorization` or `Cookie` header restricts
+    /// storage to private caches without granting a lifetime. Streams use no-store.
     #[builder(default)]
     pub cache_policy: gqlift::CachePolicy,
+    /// Replace the default cookie check for GraphQL JSON and fixed REST endpoints.
+    ///
+    /// Return `true` to restrict storage to private caches without granting a
+    /// lifetime. Return `false` to keep the route and execution policies.
+    /// An `Authorization` header always restricts storage to private caches
+    /// and skips the check. This setting only affects caching.
+    ///
+    /// Use a function or noncapturing closure. Ensure the extension is present
+    /// whenever the response depends on a signed-in caller.
+    ///
+    /// ```
+    /// use gqlift_axum::RouteOptions;
+    ///
+    /// struct VerifiedClaims;
+    /// let options = RouteOptions::builder()
+    ///     .private_cache_when(|parts| parts.extensions.get::<VerifiedClaims>().is_some())
+    ///     .build();
+    /// ```
+    pub private_cache_when: Option<fn(&Parts) -> bool>,
     /// Problem definitions, full-batch matching, and response format for fixed
     /// endpoint errors. `EndpointRouter` selects applicable responses from this
     /// policy for `OpenAPI` metadata. GraphQL JSON and SSE keep their error contracts.
@@ -160,6 +179,13 @@ impl RouteOptions {
         self
     }
 
+    /// Replace the cookie check for private caching. Pass `None` to restore it.
+    #[must_use]
+    pub fn with_private_cache_when(mut self, predicate: Option<fn(&Parts) -> bool>) -> Self {
+        self.private_cache_when = predicate;
+        self
+    }
+
     /// Set the fixed endpoint error policy.
     #[cfg(feature = "openapi")]
     #[must_use]
@@ -197,10 +223,15 @@ impl RouteOptions {
 
     pub(crate) fn constrain_response(
         &self,
-        headers: &axum::http::HeaderMap,
+        parts: &Parts,
         result: &mut gqlift::operation::ExecutionResult,
     ) {
-        self.http_options().constrain_response(headers, result);
+        let options = self.http_options();
+        if let Some(predicate) = self.private_cache_when {
+            options.constrain_response_with(&parts.headers, result, || predicate(parts));
+        } else {
+            options.constrain_response(&parts.headers, result);
+        }
     }
 
     pub(crate) async fn run(

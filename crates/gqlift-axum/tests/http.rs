@@ -759,65 +759,64 @@ async fn mutations_cannot_enable_http_caching() {
 struct Budgeted;
 
 #[tokio::test]
-async fn cache_policy_joins_api_floor_authorization_and_resolver_contributions() {
+async fn cache_policy_joins_api_floor_credentials_and_resolver_contributions() {
     use std::time::Duration;
 
     use gqlift::CachePolicy;
+    let bearer = Some(("authorization", "Bearer test"));
+    let session = Some(("cookie", "session=abc"));
+    let preference = Some(("cookie", "theme=dark"));
+    let public = CachePolicy::public(Duration::from_secs(20));
+    let cases = [
+        (
+            CachePolicy::Unspecified,
+            None,
+            "public",
+            "public, max-age=60",
+        ),
+        (
+            CachePolicy::Unspecified,
+            bearer,
+            "public",
+            "private, max-age=60",
+        ),
+        (CachePolicy::Unspecified, bearer, "hello", "no-store"),
+        (CachePolicy::PrivateOnly, None, "hello", "no-store"),
+        (
+            CachePolicy::PrivateOnly,
+            None,
+            "public",
+            "private, max-age=60",
+        ),
+        (public, bearer, "hello", "private, max-age=20"),
+        (public, None, "hello", "public, max-age=20"),
+        (
+            CachePolicy::private(Duration::from_secs(20)),
+            None,
+            "public",
+            "private, max-age=20",
+        ),
+        (
+            CachePolicy::private(Duration::from_secs(120)),
+            None,
+            "public",
+            "private, max-age=60",
+        ),
+        (public, None, "no-store", "no-store"),
+        (CachePolicy::NoStore, None, "public", "no-store"),
+        (
+            CachePolicy::Unspecified,
+            session,
+            "public",
+            "private, max-age=60",
+        ),
+        (public, preference, "hello", "private, max-age=20"),
+        (CachePolicy::Unspecified, session, "hello", "no-store"),
+        (CachePolicy::NoStore, session, "public", "no-store"),
+    ];
     for budgeted in [false, true] {
         for is_get in [false, true] {
-            for (floor, authorized, value, expected) in [
-                (
-                    CachePolicy::Unspecified,
-                    false,
-                    "public",
-                    "public, max-age=60",
-                ),
-                (
-                    CachePolicy::Unspecified,
-                    true,
-                    "public",
-                    "private, max-age=60",
-                ),
-                (CachePolicy::Unspecified, true, "hello", "no-store"),
-                (CachePolicy::PrivateOnly, false, "hello", "no-store"),
-                (
-                    CachePolicy::PrivateOnly,
-                    false,
-                    "public",
-                    "private, max-age=60",
-                ),
-                (
-                    CachePolicy::public(Duration::from_secs(20)),
-                    true,
-                    "hello",
-                    "private, max-age=20",
-                ),
-                (
-                    CachePolicy::public(Duration::from_secs(20)),
-                    false,
-                    "hello",
-                    "public, max-age=20",
-                ),
-                (
-                    CachePolicy::private(Duration::from_secs(20)),
-                    false,
-                    "public",
-                    "private, max-age=20",
-                ),
-                (
-                    CachePolicy::private(Duration::from_secs(120)),
-                    false,
-                    "public",
-                    "private, max-age=60",
-                ),
-                (
-                    CachePolicy::public(Duration::from_secs(20)),
-                    false,
-                    "no-store",
-                    "no-store",
-                ),
-                (CachePolicy::NoStore, false, "public", "no-store"),
-            ] {
+            for (floor, credential, value, expected) in cases {
                 let (router, calls) = app(1024);
                 let router = router.layer(Extension(
                     RouteOptions::builder().cache_policy(floor).build(),
@@ -829,10 +828,8 @@ async fn cache_policy_joins_api_floor_authorization_and_resolver_contributions()
                 } else {
                     request(serde_json::json!({"query":"query Saved { value }", "variables":{"value":value}}).to_string())
                 };
-                if authorized {
-                    request
-                        .headers_mut()
-                        .insert(header::AUTHORIZATION, "Bearer test".parse().unwrap());
+                if let Some((name, value)) = credential {
+                    request.headers_mut().insert(name, value.parse().unwrap());
                 }
                 if budgeted {
                     request.extensions_mut().insert(Budgeted);
@@ -842,11 +839,60 @@ async fn cache_policy_joins_api_floor_authorization_and_resolver_contributions()
                 assert_eq!(
                     response.headers()[header::CACHE_CONTROL],
                     expected,
-                    "floor={floor:?}, authorized={authorized}, value={value}, budgeted={budgeted}, get={is_get}"
+                    "floor={floor:?}, credential={credential:?}, value={value}, budgeted={budgeted}, get={is_get}"
                 );
                 assert_eq!(calls.load(Ordering::Relaxed), 1);
             }
         }
+    }
+}
+
+#[tokio::test]
+async fn private_cache_predicate_replaces_only_the_cookie_check() {
+    #[derive(Clone)]
+    struct VerifiedClaims;
+
+    let options = RouteOptions::builder()
+        .private_cache_when(|parts| {
+            assert!(!parts.headers.contains_key(header::AUTHORIZATION));
+            parts.extensions.get::<VerifiedClaims>().is_some()
+        })
+        .build();
+    let (router, _) = app(1024);
+    let router = router.layer(Extension(options));
+    for (value, claims, credential, expected) in [
+        ("public", true, None, "private, max-age=60"),
+        (
+            "public",
+            false,
+            Some(("cookie", "theme=dark")),
+            "public, max-age=60",
+        ),
+        (
+            "public",
+            false,
+            Some(("authorization", "Bearer test")),
+            "private, max-age=60",
+        ),
+        ("hello", true, None, "no-store"),
+        ("no-store", false, None, "no-store"),
+        ("cache", false, None, "private, max-age=30"),
+    ] {
+        let mut req = request(
+            serde_json::json!({
+                "query":"query Saved { value }", "variables":{"value":value}
+            })
+            .to_string(),
+        );
+        if claims {
+            req.extensions_mut().insert(VerifiedClaims);
+        }
+        if let Some((name, value)) = credential {
+            req.headers_mut().insert(name, value.parse().unwrap());
+        }
+        let response = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], expected);
     }
 }
 

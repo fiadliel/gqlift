@@ -58,8 +58,9 @@ Cache contributions only tighten policy: the shortest lifetime and private scope
 win, and `NoStore` dominates. Unspecified policy or private scope without a
 lifetime does not grant storage. Applications must account for every field's
 cacheability, including fields without annotations. Route constraints join the
-completed policy; an `Authorization` header adds `PrivateOnly`. Errors, mutations,
-and streams remain `no-store`.
+completed policy. By default, an `Authorization` or `Cookie` header adds
+`PrivateOnly`. You can [replace the cookie check](http.md#cache-control-finalization).
+Errors, mutations, and streams remain `no-store`.
 
 `vary` takes one request header name per call. Names deduplicate case-insensitively,
 and `*` dominates. Declare a dependency even if the request lacks that header;

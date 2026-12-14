@@ -241,6 +241,7 @@ pub gqlift_axum::RouteOptions::endpoint_errors: gqlift_openapi::problem::Endpoin
 pub gqlift_axum::RouteOptions::limits: core::option::Option<gqlift::execution::ExecutionLimits>
 pub gqlift_axum::RouteOptions::mcp_hosts: gqlift_axum::McpHostPolicy
 pub gqlift_axum::RouteOptions::mcp_origins: gqlift_axum::McpOriginPolicy
+pub gqlift_axum::RouteOptions::private_cache_when: core::option::Option<fn(&http::request::Parts) -> bool>
 pub gqlift_axum::RouteOptions::timeout: core::option::Option<core::time::Duration>
 impl gqlift_axum::RouteOptions
 pub const gqlift_axum::RouteOptions::DEFAULT_TIMEOUT: core::time::Duration
@@ -249,6 +250,7 @@ pub fn gqlift_axum::RouteOptions::with_endpoint_errors(self, gqlift_openapi::pro
 pub fn gqlift_axum::RouteOptions::with_limits(self, impl core::convert::Into<core::option::Option<gqlift::execution::ExecutionLimits>>) -> Self
 pub fn gqlift_axum::RouteOptions::with_mcp_hosts(self, gqlift_axum::McpHostPolicy) -> Self
 pub fn gqlift_axum::RouteOptions::with_mcp_origins(self, gqlift_axum::McpOriginPolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_private_cache_when(self, core::option::Option<fn(&http::request::Parts) -> bool>) -> Self
 pub fn gqlift_axum::RouteOptions::with_registered_names(self, bool) -> Self
 pub fn gqlift_axum::RouteOptions::with_timeout(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
 pub fn gqlift_axum::RouteOptions::without_limits_and_timeout() -> Self

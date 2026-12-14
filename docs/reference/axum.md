@@ -85,9 +85,13 @@ Contributions only tighten the result: the shortest lifetime and private scope
 win; `NoStore` dominates. Add a route-wide constraint through
 `RouteOptions::cache_policy`.
 
-Requests with `Authorization` also receive a `PrivateOnly` constraint. Cookie
-identity needs an application-defined constraint. Errors, mutations, streams,
-and policies without a lifetime use `no-store`.
+By default, requests with `Authorization` or `Cookie` also receive a
+`PrivateOnly` constraint. Use `RouteOptions::builder().private_cache_when(...)`
+to [replace the cookie check](http.md#cache-control-finalization).
+Pass a function or noncapturing closure. On existing options,
+`with_private_cache_when(None)` restores the default check.
+
+Errors, mutations, streams, and policies without a lifetime use `no-store`.
 
 For accumulation, finalization, and `Vary`, see [Response customization](responses.md).
 

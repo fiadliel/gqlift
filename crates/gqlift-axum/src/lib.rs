@@ -284,7 +284,7 @@ impl GraphqlRequest {
     ) -> GraphqlResponse {
         match result {
             Ok(mut execution) => {
-                options.constrain_response(&self.parts.headers, &mut execution);
+                options.constrain_response(&self.parts, &mut execution);
                 let mut response = self.media.success(output, execution.status);
                 response.vary = execution.vary;
                 if kind == gqlift::operation::Kind::Query {

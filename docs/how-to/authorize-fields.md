@@ -21,7 +21,8 @@ protect:
 <!-- snippet: guard-schema -->
 ```graphql
 directive @auth on FIELD_DEFINITION
-type Query { secret: String @auth }
+directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+type Query { secret: String @auth @semanticNonNull }
 ```
 
 ## 2. Enable field guards in `build.rs`
@@ -66,7 +67,7 @@ impl schema::Schema for Api {
     }
 }
 # impl schema::objects::query::Resolvers for Api {
-#     async fn resolve_secret<'a>(&'a self, _: schema::objects::query::context::Secret<'a, Self>) -> gqlift::Result<Option<std::borrow::Cow<'a, str>>> { Ok(Some("secret".into())) }
+#     async fn resolve_secret<'a>(&'a self, _: schema::objects::query::context::Secret<'a, Self>) -> gqlift::Result<std::borrow::Cow<'a, str>> { Ok("secret".into()) }
 # }
 ```
 
@@ -76,8 +77,9 @@ Keep `authorize_field` pure and repeatable:
   repeat or share guard checks depending on query shape.
 - Contributing cache constraints to `response: &gqlift::ResponsePolicy` is
   idempotent and safe inside the guard.
-- Put checks that depend on parent models or typed field arguments inside the
-  field resolver instead.
+- If the rule depends on the parent or field arguments,
+  [check access to the record](authorize-records.md) in the resolver or the
+  service it calls.
 
 If your policy also checks directives on interface fields, call
 `schema::directives::metadata()?.interface_fields(field.coordinate)`.
@@ -124,6 +126,13 @@ to allow schema browsing for selected callers.
 Query `secret` with `Request { admin: false }`. Expect a field error with
 `extensions.code` set to `forbidden`. With `admin: true`, the resolver can run.
 Guards apply only to fields execution reaches.
+
+If a guarded field always has a value on success, use
+[`@semanticNonNull`](../reference/errors.md#semantic-non-nullability-semanticnonnull).
+A denial leaves the rest of the response intact. With `secret: String!`,
+the default [`onError: PROPAGATE`](../explanation/errors-and-nulls.md#client-selected-error-behavior-onerror)
+would null the parent and, here, all of `data`. Clients can opt into
+`onError: NULL` to keep the error at the field.
 
 ## Check scopes and authentication strength
 

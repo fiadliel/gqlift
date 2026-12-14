@@ -89,9 +89,14 @@ while editing tool definitions.
 
 ## 3. Mount `McpRequest` in Axum
 
-Put the body-consuming `McpRequest` last in your Axum handler. Reuse your
-existing authentication middleware and build fresh request resources in
-`app.context`:
+If your GraphQL route requires sign-in, [apply the same authentication
+layer to `/mcp`](authenticate-requests.md#protect-graphql-rest-and-mcp-routes-together).
+The host and origin checks don't identify the caller. Field guards run
+during tool execution and can't restrict discovery or `tools/list`.
+
+Here, `auth` is your application's authentication layer. In `app.context`,
+read the verified identity from the request extensions and create fresh
+loaders. Keep `McpRequest` last because it reads the body.
 
 ```rust,ignore
 use axum::{Extension, Router, extract::State, routing::post};
@@ -115,6 +120,7 @@ let options = RouteOptions::builder()
 let router = Router::new()
     .route("/mcp", post(mcp_handler))
     .layer(Extension(options))
+    .layer(auth)
     .with_state(app);
 ```
 
@@ -125,8 +131,10 @@ clients that omit `Origin`.
 ## 4. Verify discovery and tool calls
 
 Start your application with its usual command. Once it's listening at
-`127.0.0.1:3000`, send a discovery request from another terminal. Keep the
-protocol headers and `_meta` block; the adapter requires both:
+`127.0.0.1:3000`, send a discovery request from another terminal. Add your
+usual credentials to both curl commands. For bearer tokens, include
+`-H "Authorization: Bearer $TOKEN"`. Keep the protocol headers and
+`_meta` block.
 
 ```sh
 curl --silent --show-error http://127.0.0.1:3000/mcp \

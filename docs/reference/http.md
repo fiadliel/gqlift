@@ -33,6 +33,7 @@ runtime documents and, separately, runtime subscriptions. See
 | Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
 | Name-only requests | `RouteOptions::builder().allow_registered_names(true)` | `false` | GraphQL JSON and SSE routes |
 | Cache floor | `RouteOptions::builder().cache_policy(...)` | `Unspecified` | GraphQL JSON and fixed endpoints |
+| [Private caching](#cache-control-finalization) | `RouteOptions::builder().private_cache_when(...)` | Checks for `Cookie` unless `Authorization` is present | GraphQL JSON and fixed endpoints |
 | Execution budget | `RouteOptions::builder().limits(...)` | `Some(ExecutionLimits::default())` | JSON/REST per request; SSE/WebSockets per event/retry |
 | Execution timeout | `RouteOptions::builder().timeout(...)` | `Some(30s)` | JSON/fixed endpoints after extraction; SSE/WebSocket queries/mutations, subscription setup, and per-event execution |
 | Fixed-endpoint errors | `RouteOptions::builder().endpoint_errors(...)` | Adapter defaults | Fixed endpoints and OpenAPI responses |
@@ -190,9 +191,20 @@ See [MCP tool result budgets](mcp.md#tool-result-budgets) for JSON-RPC.
 ## Cache-Control finalization
 
 For successful queries, the adapter joins the completed `ResponsePolicy` with
-`RouteOptions::cache_policy`. If the request contains an `Authorization`
-header, the adapter also joins `CachePolicy::PrivateOnly` so authenticated
-responses are never emitted as `public`.
+`RouteOptions::cache_policy`. The adapter also applies `CachePolicy::PrivateOnly`
+according to these rules.
+
+| Request | When the adapter adds `PrivateOnly` |
+| --- | --- |
+| With `Authorization` | Always. The adapter skips the predicate. |
+| Without `Authorization`, using the default settings | When any `Cookie` header is present, including a preference cookie. |
+| Without `Authorization`, using `private_cache_when` | When the predicate returns `true`, whether or not the request carries cookies. |
+
+The predicate takes `&http::request::Parts`. It can read headers and
+middleware extensions. Returning `false` preserves the route and resolver
+constraints. See [how to check for a verified caller](../how-to/authenticate-requests.md#choose-when-to-restrict-caching).
+
+The resulting policy determines the response headers.
 
 - `public(ttl)` → `Cache-Control: public, max-age=N` (rounded down to seconds).
 - `private(ttl)` → `Cache-Control: private, max-age=N`.
@@ -203,6 +215,10 @@ responses are never emitted as `public`.
   `cx.response.vary("Accept-Language")?` merge case-insensitively with transport
   dependencies; `*` dominates. Contributions name request headers, not response
   headers, and apply even when the named request header is absent.
+
+If a cookie changes the response, call `cx.response.vary("Cookie")?` even
+for requests without cookies. This keeps caches from reusing an anonymous
+response for a later request with a session cookie.
 
 Middleware adding `Vary` afterward must merge rather than overwrite existing
 dependencies. `gqlift_server::http::merge_vary` accepts a validated `gqlift::Vary`

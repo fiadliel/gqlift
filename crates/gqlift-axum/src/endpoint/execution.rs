@@ -21,8 +21,8 @@ impl EndpointRequest {
     /// Bind, execute, and encode with the registered endpoint's projection.
     ///
     /// The context's budget takes precedence over `RouteOptions::limits`.
-    /// Route timeout and cache policy still apply. Authorization restricts successful responses to private caches
-    /// without granting a lifetime.
+    /// Route timeout and cache policy still apply, including the request check
+    /// configured with [`RouteOptions::private_cache_when`].
     /// GET/HEAD permit queries only; PUT/PATCH/DELETE permit mutations only.
     /// POST permits either. PUT/PATCH/DELETE require an explicit declaration via
     /// [`super::endpoint_route`] or [`super::EndpointRouter`]; an `any(handler)` route retains
@@ -271,7 +271,7 @@ fn finish_output(
             gqlift::CachePolicy::NoStore
         },
     };
-    options.constrain_response(&request.parts.headers, &mut execution);
+    options.constrain_response(&request.parts, &mut execution);
     output.cache_policy = execution.cache_policy;
     output.vary = execution.vary;
     output

@@ -309,8 +309,8 @@ the endpoint:
 - Validates and normalizes application-supplied `Vary` even when the endpoint has
   no configured or execution-contributed dependencies. Invalid values reject
   response construction.
-- Reuses `ResponsePolicy` and `RouteOptions::cache_policy` (including
-  `Authorization` → `PrivateOnly` finalization).
+- Uses the same [cache policy](http.md#cache-control-finalization) as GraphQL,
+  including `RouteOptions::private_cache_when`.
 
 OpenAPI marks `Cache-Control`, `ETag`, and `Vary` as required on each response
 where the transport guarantees them. Custom header declarations keep their

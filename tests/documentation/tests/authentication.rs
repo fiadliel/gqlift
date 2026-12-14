@@ -141,9 +141,9 @@ mod public_fields {
         async fn resolve_viewer_id<'a>(
             &'a self,
             cx: schema::objects::query::context::ViewerId<'a, Self>,
-        ) -> gqlift::Result<Option<Cow<'a, str>>> {
+        ) -> gqlift::Result<Cow<'a, str>> {
             let viewer = cx.request.as_ref().expect("the guard must run first");
-            Ok(Some(viewer.id.as_str().into()))
+            Ok(viewer.id.as_str().into())
         }
     }
 
@@ -264,8 +264,9 @@ mod introspection {
         async fn resolve_viewer_id<'a>(
             &'a self,
             cx: schema::objects::query::context::ViewerId<'a, Self>,
-        ) -> gqlift::Result<Option<Cow<'a, str>>> {
-            Ok(cx.request.as_ref().map(|viewer| viewer.id.as_str().into()))
+        ) -> gqlift::Result<Cow<'a, str>> {
+            let viewer = cx.request.as_ref().expect("the guard must run first");
+            Ok(viewer.id.as_str().into())
         }
     }
 

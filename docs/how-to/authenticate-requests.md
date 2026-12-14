@@ -103,6 +103,62 @@ with your usual credentials, then repeat it without them.
 
 To require more than sign-in, [check scopes and authentication strength](authorize-fields.md#check-scopes-and-authentication-strength).
 
+## Choose when to restrict caching
+
+By default, Gqlift restricts responses to private caches when it sees
+`Authorization` or any `Cookie` header. If your site also uses preference
+cookies, you can check for a verified caller instead of checking for cookies.
+
+In `src/main.rs`, attach these options to your GraphQL and REST routes.
+Use the exact type your authentication middleware inserts into the request.
+
+```rust
+let options = gqlift_axum::RouteOptions::builder()
+    .private_cache_when(|parts| parts.extensions.get::<Viewer>().is_some())
+    .build();
+let router = app()?.layer(Extension(options)).layer(auth);
+```
+
+This replaces the cookie check. Make sure every personalized request
+carries the extension, even if middleware removes the original credentials.
+An `Authorization` header always restricts caching to private caches.
+
+If the extension isn't reliable, set the route's cache policy to
+`gqlift::CachePolicy::PrivateOnly`. Use `NoStore` to prevent storage in
+the browser too. If a cookie changes the response, also
+[declare the dependency with `Vary`](../reference/http.md#cache-control-finalization).
+
+## Protect GraphQL, REST, and MCP routes together
+
+If you require sign-in for `/graphql`, protect your REST endpoints and
+`/mcp` too. A layer on the GraphQL router only covers the routes on that
+router when you apply it.
+
+In `src/main.rs`, merge the protected Axum routers before applying your
+authentication layer. For example, if each router already has its state,
+use `graphql.merge(rest).merge(mcp).layer(auth)`. Keep public routes
+outside that group.
+
+Pass the same verified `Viewer` to each operation. In a REST context
+factory, read it from `parts.extensions`. In an MCP handler, extract
+`Extension(viewer): Extension<Viewer>` before `McpRequest`. Create a fresh
+`ResolverContext` for each request.
+
+Field guards still run when a REST endpoint or MCP tool executes a
+compiled operation. MCP discovery and tool listings don't execute
+resolvers, so field guards can't protect those methods.
+
+Try each request with valid credentials, then repeat it without them.
+
+- Send a GraphQL query and call a [fixed REST endpoint](expose-rest-endpoints.md).
+- On `/mcp`, try [discovery and a tool call](expose-mcp-tools.md#4-verify-discovery-and-tool-calls).
+  To check the tool list, change both the discovery request's `Mcp-Method`
+  header and its JSON `method` to `tools/list`.
+
+Without credentials, expect your middleware to reject all of these
+requests before the handlers run. If you get a tool list or a JSON-RPC
+result, check where you applied the layer.
+
 ## Allow anonymous access to selected fields
 
 If your API serves both public and private data, require sign-in for every
@@ -116,10 +172,11 @@ Declare `@public` in `schema.graphql`. In this example, anyone can read
 <!-- snippet: public-schema -->
 ```graphql
 directive @public on FIELD_DEFINITION
+directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
 
 type Query {
   greeting: String! @public
-  viewerId: ID
+  viewerId: ID @semanticNonNull
 }
 ```
 
@@ -212,5 +269,7 @@ Then run `{ greeting viewerId }` with each of these credentials.
 | Valid | The greeting and the caller's ID. |
 | Invalid | The middleware rejects the whole request before execution. |
 
-The example makes `viewerId` nullable so the greeting survives a denied
-request for the ID. See [how null propagation works](../explanation/errors-and-nulls.md#how-null-propagation-works).
+With [`@semanticNonNull`](../explanation/errors-and-nulls.md#semantic-non-nullability-semanticnonnull),
+the resolver always returns an ID on success. If the guard denies access,
+only `viewerId` becomes null. Clients keep the greeting with the default
+[`onError` setting](../explanation/errors-and-nulls.md#client-selected-error-behavior-onerror).

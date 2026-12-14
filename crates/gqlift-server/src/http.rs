@@ -9,7 +9,7 @@ use std::{borrow::Cow, fmt, marker::PhantomData};
 
 use ::http::{
     HeaderMap, StatusCode,
-    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
+    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE},
 };
 use serde::{
     Deserialize,
@@ -147,16 +147,30 @@ pub struct RequestOptions {
 impl RequestOptions {
     /// Join the API baseline and request-specific constraints into execution metadata.
     ///
-    /// Authorization restricts scope to private caches without granting a lifetime.
-    /// This prevents public contributions from enabling shared caching of
-    /// authenticated responses. Other identity mechanisms remain application policy.
+    /// An `Authorization` or `Cookie` header restricts storage to private caches
+    /// without granting a lifetime. Use [`Self::constrain_response_with`] to
+    /// replace the cookie check with a request-specific rule.
     pub fn constrain_response(
         self,
         headers: &HeaderMap,
         response: &mut gqlift::operation::ExecutionResult,
     ) {
+        self.constrain_response_with(headers, response, || headers.contains_key(COOKIE));
+    }
+
+    /// Apply the route policy and a custom private-cache check.
+    ///
+    /// The predicate replaces the default cookie check. An `Authorization`
+    /// header always restricts storage to private caches and skips the predicate.
+    /// Returning `false` preserves all route and execution constraints.
+    pub fn constrain_response_with(
+        self,
+        headers: &HeaderMap,
+        response: &mut gqlift::operation::ExecutionResult,
+        private_cache_when: impl FnOnce() -> bool,
+    ) {
         response.cache_policy = response.cache_policy.join(self.cache_policy);
-        if headers.contains_key(AUTHORIZATION) {
+        if headers.contains_key(AUTHORIZATION) || private_cache_when() {
             response.cache_policy = response.cache_policy.join(gqlift::CachePolicy::PrivateOnly);
         }
     }

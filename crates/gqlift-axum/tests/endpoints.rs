@@ -1075,15 +1075,53 @@ async fn shared_handler_preserves_execution_timeouts() {
 }
 
 #[tokio::test]
+async fn fixed_endpoints_use_the_private_cache_predicate() {
+    #[derive(Clone)]
+    struct VerifiedClaims;
+
+    let options = RouteOptions::default().with_private_cache_when(Some(|parts| {
+        parts.extensions.get::<VerifiedClaims>().is_some()
+    }));
+    let app = Router::new()
+        .route("/fixed", any(execute::<false>))
+        .with_state(Arc::new(Api::default()));
+    for (claims, options, expected) in [
+        (false, options.clone(), "public, max-age=60"),
+        (true, options.clone(), "private, max-age=60"),
+        (
+            false,
+            options.with_private_cache_when(None),
+            "private, max-age=60",
+        ),
+    ] {
+        let mut request = Request::get("/fixed").header(header::COOKIE, "theme=dark");
+        if claims {
+            request = request.extension(VerifiedClaims);
+        }
+        let (status, headers, _) = response(
+            app.clone().layer(Extension(options)),
+            request.body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CACHE_CONTROL], expected);
+    }
+}
+
+#[tokio::test]
 async fn execution_defaults_join_cache_policy_and_reject_get_mutations() {
     let api = Arc::new(Api::default());
     let app = Router::new()
         .route("/fixed", any(execute::<false>))
         .with_state(Arc::clone(&api));
-    for authorization in [false, true] {
+    for credential in [
+        None,
+        Some((header::AUTHORIZATION, "Bearer private")),
+        Some((header::COOKIE, "session=abc")),
+    ] {
         let request = Request::get("/fixed");
-        let request = if authorization {
-            request.header(header::AUTHORIZATION, "Bearer private")
+        let request = if let Some((name, value)) = &credential {
+            request.header(name, *value)
         } else {
             request
         };
@@ -1092,7 +1130,7 @@ async fn execution_defaults_join_cache_policy_and_reject_get_mutations() {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             headers[header::CACHE_CONTROL],
-            if authorization {
+            if credential.is_some() {
                 "private, max-age=60"
             } else {
                 "public, max-age=60"

@@ -265,6 +265,12 @@ impl subscription::Resolvers for Api {
 }
 ```
 
+If your GraphQL route requires sign-in, [protect the REST routes with the
+same middleware](authenticate-requests.md#protect-graphql-rest-and-mcp-routes-together).
+Read the verified caller from `parts.extensions` in the context factory.
+OpenAPI security requirements describe the credentials clients need.
+Your application checks them.
+
 This example uses `()` for request state and loaders. In your application,
 return fresh request state and loaders from each context factory. Subscription
 factories run for setup and for each event. See

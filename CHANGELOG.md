@@ -38,6 +38,11 @@ the same.
 
 ### REST and Axum
 
+- GraphQL and fixed REST endpoints now restrict responses to private caches
+  when a request includes any `Cookie` header, even for preference cookies.
+  Use `RouteOptions::builder().private_cache_when(...)` to check verified
+  claims instead. Requests with `Authorization` always stay private.
+
 - Endpoint errors now display each layer of context separately. Follow
   `std::error::Error::source` to inspect the underlying cause. HTTP response
   bodies are unchanged.
