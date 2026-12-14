@@ -377,27 +377,47 @@ fn main() {
     Ok(())
 }
 
+fn curl_payload(command: &str) -> &str {
+    command
+        .split_once("--data '")
+        .expect("curl payload")
+        .1
+        .trim_end()
+        .strip_suffix('\'')
+        .expect("closing quote")
+}
+
 fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let page = "../../docs/tutorials/http-quickstart.md";
-    let schema = out.join("http-quickstart.graphql");
-    gqlift_build::write_if_changed(&schema, snippet(page, "schema"))?;
-    gqlift_build::Compiler::builder()
-        .schema(&schema)
-        .runtime_dispatch(true)
-        .output("http-quickstart.rs")
-        .build()
-        .compile()?;
-    let server = replace_once(
-        &snippet(page, "http-main"),
-        "include_schema!()",
-        "include_schema!(\"http-quickstart.rs\")",
-    );
-    gqlift_build::write_if_changed(out.join("http-main.rs"), server)?;
     gqlift_build::write_if_changed(out.join("http-build.rs"), snippet(page, "http-build"))?;
-    gqlift_build::write_if_changed(
-        out.join("http-response.json"),
-        snippet(page, "http-response"),
-    )?;
+    for (name, guide) in [
+        ("http", page),
+        ("extended", "../../docs/tutorials/extend-http-server.md"),
+    ] {
+        let schema = out.join(format!("{name}-quickstart.graphql"));
+        gqlift_build::write_if_changed(&schema, snippet(guide, "schema"))?;
+        let output = format!("{name}-quickstart.rs");
+        gqlift_build::Compiler::builder()
+            .schema(&schema)
+            .runtime_dispatch(true)
+            .output(output.clone())
+            .build()
+            .compile()?;
+        let server = replace_once(
+            &snippet(guide, "http-main"),
+            "include_schema!()",
+            &format!("include_schema!(\"{output}\")"),
+        );
+        gqlift_build::write_if_changed(out.join(format!("{name}-main.rs")), server)?;
+        gqlift_build::write_if_changed(
+            out.join(format!("{name}-query.json")),
+            curl_payload(&snippet(guide, "http-query")),
+        )?;
+        gqlift_build::write_if_changed(
+            out.join(format!("{name}-response.json")),
+            snippet(guide, "http-response"),
+        )?;
+    }
     Ok(())
 }
 
@@ -444,14 +464,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ".max_resolver_calls(1)",
         ),
     )?;
-    let curl = snippet(protection, "limit-check");
-    let (_, payload) = curl.split_once("--data '").expect("curl payload");
     gqlift_build::write_if_changed(
         out.join("limit-check.json"),
-        payload
-            .trim_end()
-            .strip_suffix('\'')
-            .expect("closing quote"),
+        curl_payload(&snippet(protection, "limit-check")),
     )?;
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)

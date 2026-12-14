@@ -1,7 +1,8 @@
 # Tutorials
 
 For a standalone HTTP project, [start a GraphQL server with Axum](http-quickstart.md).
-You'll return a list of people and query it with `curl`.
+Then [extend your server](extend-http-server.md) with a name filter and
+a greeting. Both lessons use the same `people-api` directory.
 
 ## Step-by-step lessons
 

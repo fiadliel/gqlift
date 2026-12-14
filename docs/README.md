@@ -8,6 +8,8 @@ or follow the [step-by-step lessons](#tutorials) from a CLI to a full service.
 
 | You want to… | Start here |
 | --- | --- |
+| Follow a query from schema to response | [How Gqlift works](explanation/how-gqlift-works.md) |
+| Diagnose a build or request error | [Troubleshooting](how-to/troubleshooting.md) |
 | Learn Gqlift by building an API | [Tutorials](tutorials/README.md) |
 | Get a specific task done | [How-to guides](how-to/README.md) |
 | Check an option, default, or API contract | [Reference](reference/README.md) |
@@ -18,8 +20,11 @@ doing.
 
 ## Tutorials
 
-New to Gqlift? Use Rust 1.100 or later and follow these lessons in order. Each
-lesson extends the same `hello-api` application and gives you a working result.
+For a short HTTP project, [start a server](tutorials/http-quickstart.md) and
+[add a filter and a greeting](tutorials/extend-http-server.md) in `people-api`.
+
+For a longer walkthrough, follow these lessons in order. Each lesson extends
+the same `hello-api` application and gives you a working result.
 
 1. [Run your first GraphQL query](tutorials/getting-started.md).
 2. [Serve your API over HTTP](tutorials/serve-graphql.md).

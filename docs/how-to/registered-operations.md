@@ -96,6 +96,8 @@ If you require query documents on the route, leave `.allow_registered_names(true
 off the `RouteOptions` builder. Other route settings still apply.
 That preserves the adapter's default request policy.
 
+If a client receives `documents_disabled`, [check the query text and resolver settings](troubleshooting.md#the-server-returns-documents_disabled).
+
 Register a new operation by adding a named operation to `operations.graphql`
 and rebuilding. See [Registered and runtime operations](../explanation/operations-and-caching.md)
 for document matching and plan caching.

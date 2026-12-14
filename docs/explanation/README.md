@@ -3,6 +3,8 @@
 Understand the choices behind Gqlift and what they mean for your application.
 Read whichever topic matches your question.
 
+- [How does Gqlift work?](how-gqlift-works.md) Follow one query from the
+  schema to the JSON response.
 - [Where should state live?](state-and-borrowing.md) Shared services, request
   data, models, and borrowing.
 - [Should you compile queries or accept query text?](operations-and-caching.md)

@@ -18,30 +18,60 @@ mod http_quickstart {
 
     #[tokio::test]
     async fn returns_only_the_selected_person_fields() {
-        use axum::{body::Body, http::Request};
-        use tower::ServiceExt;
-
         let router = app().unwrap();
-        let expected = include_str!(concat!(env!("OUT_DIR"), "/http-response.json"));
-        for (query, expected) in [
-            ("{ people { id name } }", expected.trim()),
-            (
-                "{ people { name } }",
-                r#"{"data":{"people":[{"name":"Ada"},{"name":"Grace"}]}}"#,
-            ),
-        ] {
-            let request = Request::post("/graphql")
-                .header("Content-Type", "application/json")
-                .body(Body::from(serde_json::json!({"query":query}).to_string()))
-                .unwrap();
-            let response = router.clone().oneshot(request).await.unwrap();
-            assert_eq!(response.status(), axum::http::StatusCode::OK);
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            assert_eq!(body.as_ref(), expected.as_bytes());
-        }
+        super::check_original_query(&router).await;
+        super::check_response(
+            &router,
+            r#"{"query":"{ people { name } }"}"#,
+            r#"{"data":{"people":[{"name":"Ada"},{"name":"Grace"}]}}"#,
+        )
+        .await;
     }
+}
+
+#[allow(
+    clippy::unused_async_trait_impl,
+    reason = "The extended quickstart uses in-memory resolvers."
+)]
+mod extended {
+    include!(concat!(env!("OUT_DIR"), "/extended-main.rs"));
+
+    #[tokio::test]
+    async fn filters_people_and_computes_greetings() {
+        let router = app().unwrap();
+        super::check_response(
+            &router,
+            include_str!(concat!(env!("OUT_DIR"), "/extended-query.json")),
+            include_str!(concat!(env!("OUT_DIR"), "/extended-response.json")),
+        )
+        .await;
+        super::check_original_query(&router).await;
+    }
+}
+
+async fn check_original_query(router: &axum::Router) {
+    check_response(
+        router,
+        include_str!(concat!(env!("OUT_DIR"), "/http-query.json")),
+        include_str!(concat!(env!("OUT_DIR"), "/http-response.json")),
+    )
+    .await;
+}
+
+async fn check_response(router: &axum::Router, payload: &str, expected: &str) {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    let request = Request::post("/graphql")
+        .header("Content-Type", "application/json")
+        .body(Body::from(payload.to_owned()))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), expected.trim().as_bytes());
 }
 
 mod cli_build {

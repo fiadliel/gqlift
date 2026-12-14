@@ -153,5 +153,5 @@ You should see both people.
 Try removing `id` from the query. The server now returns just the names.
 Press **Ctrl+C** in the server terminal to stop it.
 
-Next, [expose more model fields](../how-to/expose-model-fields.md) or
-[configure request limits](../how-to/protect-server.md).
+Next, [extend your server](extend-http-server.md) so clients can filter people
+by name and ask for a personal greeting.

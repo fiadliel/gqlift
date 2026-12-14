@@ -6,6 +6,12 @@ application; each guide lists any extra setup it needs.
 If you're starting from scratch, follow the
 [first-query tutorial](../tutorials/getting-started.md).
 
+## Work on your application
+
+- [Organize your application](organize-an-application.md).
+- [Find and implement a generated resolver](work-with-generated-code.md).
+- [Troubleshoot build errors and unexpected responses](troubleshooting.md).
+
 ## Define your API
 
 - [Add a field](add-field.md).

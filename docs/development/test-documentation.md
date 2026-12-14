@@ -91,6 +91,17 @@ cargo run --offline --manifest-path target/documentation/http-quickstart/Cargo.t
 In another terminal, run the quickstart's `curl` command and compare the JSON.
 Stop the server with **Ctrl+C**.
 
+For [Extend your GraphQL server](../tutorials/extend-http-server.md), use
+the same manifest and build script with the new schema and server.
+
+```sh
+python3 tests/documentation/prepare_tutorial.py --extend-http
+cargo run --offline --manifest-path target/documentation/extend-http-server/Cargo.toml --target-dir target -p people-api
+```
+
+In another terminal, try both queries from the lesson. Compare the responses
+with the expected JSON, then stop the server with **Ctrl+C**.
+
 ## Check commands and responses
 
 Doctests don't validate TOML, shell commands, or sample HTTP responses. When

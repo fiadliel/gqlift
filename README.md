@@ -56,6 +56,7 @@ limits each lookup to the current tenant's directory.
 ## Start here
 
 - **Start an HTTP server:** [Serve GraphQL with Axum](docs/tutorials/http-quickstart.md).
+- **Understand the pieces:** [Follow a query through Gqlift](docs/explanation/how-gqlift-works.md).
 - **Learn step by step:** [Run your first GraphQL query](docs/tutorials/getting-started.md).
 - **Try working code:** Run the command below from a repository checkout.
 - **Work on an existing API:** Browse the [how-to guides](docs/how-to/README.md).

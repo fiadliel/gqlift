@@ -143,6 +143,10 @@ a repeated ID. Concurrent reads should share a batch, and the duplicate key
 should appear once. After a write and invalidation, a new read should fetch the
 updated value.
 
+If you still see [repeated lookups](troubleshooting.md#the-backend-receives-repeated-lookups)
+or [old values after a write](troubleshooting.md#a-read-returns-old-data-after-a-write),
+check how you create and reuse loaders.
+
 ## Related guides
 
 - Understand how cooperative batching and cache generations work in

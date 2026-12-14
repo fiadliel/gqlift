@@ -34,7 +34,9 @@ def local_dependency(match):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--http", action="store_true", help="prepare the standalone Axum quickstart")
-    http = parser.parse_args().http
+    parser.add_argument("--extend-http", action="store_true", help="prepare the extended Axum server")
+    args = parser.parse_args()
+    http = args.http or args.extend_http
     tutorial = ROOT / "docs/tutorials" / ("http-quickstart.md" if http else "getting-started.md")
     prefix = "http" if http else "cli"
     manifest = snippet(tutorial, f"{prefix}-manifest")
@@ -59,13 +61,17 @@ def main():
         raise ValueError("Missing workspace dev profile")
     manifest += "\n[workspace]\n\n" + profile.group(0)
     directory = ROOT / "target/documentation" / ("http-quickstart" if http else "first-query")
+    source = tutorial
+    if args.extend_http:
+        source = tutorial.with_name("extend-http-server.md")
+        directory = directory.with_name("extend-http-server")
     files = {
         "Cargo.toml": manifest,
-        "schema.graphql": snippet(tutorial, "schema"),
+        "schema.graphql": snippet(source, "schema"),
         "build.rs": snippet(tutorial, f"{prefix}-build"),
     }
     if http:
-        files["src/main.rs"] = snippet(tutorial, "http-main")
+        files["src/main.rs"] = snippet(source, "http-main")
     else:
         files["src/lib.rs"] = snippet(tutorial, "library")
         files["examples/cli.rs"] = snippet(tutorial, "cli-main")
