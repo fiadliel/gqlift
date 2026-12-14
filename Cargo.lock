@@ -1782,6 +1782,7 @@ dependencies = [
  "snafu",
  "tokio",
  "tower",
+ "tower-http",
 ]
 
 [[package]]

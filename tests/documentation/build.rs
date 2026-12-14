@@ -387,6 +387,53 @@ fn curl_payload(command: &str) -> &str {
         .expect("closing quote")
 }
 
+fn authentication(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guards = "../../docs/how-to/authorize-fields.md";
+    let auth = "../../docs/how-to/authenticate-requests.md";
+    for (guide, name, output) in [
+        (guards, "guard", "guard-example.rs"),
+        (guards, "access", "access.rs"),
+        (auth, "public", "public.rs"),
+    ] {
+        let schema = out.join(format!("{name}.graphql"));
+        gqlift_build::write_if_changed(&schema, snippet(guide, &format!("{name}-schema")))?;
+        gqlift_build::Compiler::builder()
+            .schema(&schema)
+            .authorize_field(true)
+            .runtime_dispatch(name != "guard")
+            .output(output)
+            .build()
+            .compile()?;
+    }
+    for (guide, block) in [
+        (auth, "viewer"),
+        (auth, "auth-imports"),
+        (auth, "required-handler"),
+        (auth, "auth-app"),
+        (auth, "optional-handler"),
+        (auth, "public-guard"),
+        (guards, "access-guard"),
+    ] {
+        gqlift_build::write_if_changed(out.join(format!("{block}.rs")), snippet(guide, block))?;
+    }
+
+    // Supply the surrounding application for the standalone guard doctest.
+    let guard = snippet(guards, "access-guard");
+    let viewer = snippet(auth, "viewer");
+    let setup = format!(
+        r#"# mod schema {{ gqlift::include_schema!("access.rs"); }}
+# struct Api;
+{viewer}"#
+    );
+    let markdown = replace_once(
+        &fs::read_to_string(guards)?,
+        &guard,
+        &format!("{setup}{guard}"),
+    );
+    gqlift_build::write_if_changed(out.join("authorize-fields.md"), markdown)?;
+    Ok(())
+}
+
 fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let page = "../../docs/tutorials/http-quickstart.md";
     gqlift_build::write_if_changed(out.join("http-build.rs"), snippet(page, "http-build"))?;
@@ -420,6 +467,8 @@ fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             snippet(guide, "http-response"),
         )?;
     }
+    let cors = "../../docs/how-to/configure-cors.md";
+    gqlift_build::write_if_changed(out.join("cors-layer.rs"), snippet(cors, "cors-layer"))?;
     let rename = "../../docs/tutorials/rename-person.md";
     for block in ["read-query", "blank-query"] {
         gqlift_build::write_if_changed(
@@ -496,6 +545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is missing")?;
     let out = Path::new(&out);
     http_quickstart(out)?;
+    authentication(out)?;
     type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;
@@ -541,18 +591,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .schema(&schema)
         .operations(&operations)
         .operation_contracts(true)
-        .build()
-        .compile()?;
-
-    let guard_schema = out.join("guard.graphql");
-    gqlift_build::write_if_changed(
-        &guard_schema,
-        snippet("../../docs/how-to/authorize-fields.md", "guard-schema"),
-    )?;
-    gqlift_build::Compiler::builder()
-        .schema(&guard_schema)
-        .authorize_field(true)
-        .output("guard-example.rs")
         .build()
         .compile()?;
 

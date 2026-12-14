@@ -5,9 +5,13 @@ directive, then check the caller's permissions in `Schema::authorize_field`.
 
 ## Prerequisites
 
-Start with generated Gqlift bindings. Authenticate the caller and fetch roles
-before execution, such as in an Axum extractor. Store the result in
-`Schema::Request`; field guards run synchronously.
+Start with generated Gqlift bindings. Field guards run synchronously, so
+[authenticate the caller](authenticate-requests.md) and fetch permissions
+before execution. Store them in `Schema::Request`. The first example uses
+an `admin` flag.
+
+- To require sign-in by default, [mark only public fields with `@public`](authenticate-requests.md#allow-anonymous-access-to-selected-fields).
+- To restrict what signed-in callers can read, [check scopes and authentication strength](#check-scopes-and-authentication-strength).
 
 ## 1. Annotate fields with custom directives
 
@@ -111,6 +115,90 @@ time, set `.introspection(false)` in `build.rs`.
 Query `secret` with `Request { admin: false }`. Expect a field error with
 `extensions.code` set to `forbidden`. With `admin: true`, the resolver can run.
 Guards apply only to fields execution reaches.
+
+## Check scopes and authentication strength
+
+If you use the [`Viewer` request type](authenticate-requests.md#1-choose-what-resolvers-can-read),
+you can check permissions and authentication strength separately. For
+example, you might require permission to read an email address and a
+stronger sign-in to read a phone number.
+
+Declare the directives in `schema.graphql` and annotate the protected fields.
+Here, `mfa` is an example value for the authentication context (`acr`).
+Use a value your identity provider recognizes.
+
+<!-- snippet: access-schema -->
+```graphql
+directive @requiresScope(name: String!) on FIELD_DEFINITION
+directive @requiresAcr(value: String!) on FIELD_DEFINITION
+
+type Query {
+  displayName: String!
+  email: String @requiresScope(name: "people:email")
+  phone: String @requiresAcr(value: "mfa")
+}
+```
+
+Enable `.authorize_field(true)` in `build.rs` and implement the three query
+fields as usual. Add this guard to your `schema::Schema` implementation,
+keeping any model and loader types your application uses.
+
+<!-- snippet: access-guard -->
+```rust
+impl schema::Schema for Api {
+    type Request = Viewer;
+    type Loaders = ();
+
+    fn authorize_field(
+        &self,
+        viewer: &Viewer,
+        field: &'static schema::FieldInfo,
+        _response: &gqlift::ResponsePolicy,
+    ) -> gqlift::Result<()> {
+        let rules = field.directives()?;
+        if let Some(scope) = &rules.requires_scope
+            && !viewer.scopes.contains(scope.name.as_ref())
+        {
+            return Err(gqlift::ResolverError::builder()
+                .message("You need permission to read this field.")
+                .code("insufficient_scope")
+                .extension("scope", scope.name.to_string())
+                .build());
+        }
+        if let Some(acr) = &rules.requires_acr
+            && viewer.acr.as_deref() != Some(acr.value.as_ref())
+        {
+            return Err(gqlift::ResolverError::builder()
+                .message("Sign in with stronger authentication.")
+                .code("insufficient_user_authentication")
+                .extension("requiredAcr", acr.value.to_string())
+                .build());
+        }
+        Ok(())
+    }
+}
+```
+
+This guard allows signed-in callers to read unmarked fields. It compares whole scope names and
+requires an exact `acr` match. A missing `acr` fails the check.
+
+Try `{ displayName email phone }` with a caller who has `people:email` but
+hasn't signed in with `mfa`. Expect a name and email, a null `phone`, and
+an error with `path: ["phone"]` and `extensions.requiredAcr` set to `mfa`.
+With `mfa` and no email scope, only `email` should fail.
+
+## Choose what to tell the client
+
+- If the entire request needs authentication, let your HTTP middleware
+  reject it and send any authentication challenge before execution.
+- If one field needs extra access, use [GraphQL error extensions](handle-errors.md#add-public-extensions-to-an-error).
+  The client can use the error path to identify the field and still show
+  the data it received. These extensions don't set `WWW-Authenticate`.
+- If the requirement itself is private, return
+  `gqlift::ResolverError::new("Access denied.", "forbidden")` instead.
+
+The codes and extension names above are part of your application's API.
+Only include details you're willing to share with the caller.
 
 ## Related guides
 

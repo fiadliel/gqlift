@@ -102,8 +102,9 @@ ordinary Axum handlers:
 - Create fresh loaders for the request's identity and access scope.
 - Keep borrowed state alive through encoding; context needn't be `'static`.
 
-Authentication belongs to your middleware and extractors. Resolvers decide
-field and record access.
+Use middleware or an extractor to [authenticate the caller](../how-to/authenticate-requests.md).
+Use [field guards](../how-to/authorize-fields.md) for field permissions
+and resolvers for record access.
 
 Requests require `query` by default, with `operationName` selecting an operation
 within that document. Controlled clients can opt into gqlift's non-standard
@@ -206,9 +207,9 @@ composition, such as `(Extension(stats), response)`. HTTP extensions are metadat
 for middleware, separate from GraphQL's JSON `extensions`. Request extensions are
 not automatically copied to responses or serialized.
 
-Applications compose tracing, CORS, authentication, and any broader request
-deadlines through their normal Axum stack. The crate starts no runtime or
-listener. Batching, uploads, and APQ remain future work.
+Use Axum middleware for tracing, authentication, and request deadlines.
+For browser clients on another origin, [configure CORS](../how-to/configure-cors.md).
+The crate starts no runtime or listener. Batching, uploads, and APQ remain future work.
 
 The [People server](../../examples/people/src/server.rs) is a working integration
 with a shared backend, per-request loaders, and both execution paths. Its

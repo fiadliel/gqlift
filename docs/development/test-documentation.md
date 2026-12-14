@@ -35,6 +35,7 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
+| `authentication` | Verified request identity, field guards, and public errors for missing scopes or authentication requirements. |
 | `getting_started` | Greeting CLIs, HTTP lessons including search and rename, request limits, and HTTP routing alongside WebSockets. |
 | `types` | Schema fragments, resolver methods and responses from the type and mutation guides. |
 | `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |

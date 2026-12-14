@@ -135,6 +135,7 @@ Check that `data.note` is `null` and `errors[0].extensions.code` is
 
 ## Related guides
 
+- [Choose what to tell the client](authorize-fields.md#choose-what-to-tell-the-client) when a field guard denies access.
 - Learn which fields can still return data in
   [Errors and null propagation](../explanation/errors-and-nulls.md).
 - Look up built-in error codes in [Error types and codes](../reference/errors.md).

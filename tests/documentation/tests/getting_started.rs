@@ -16,6 +16,81 @@ mod http_build {
 mod http_quickstart {
     include!(concat!(env!("OUT_DIR"), "/http-main.rs"));
 
+    include!(concat!(env!("OUT_DIR"), "/cors-layer.rs"));
+
+    #[tokio::test]
+    async fn cors_preflight_only_allows_the_configured_origin() {
+        use axum::{
+            body::Body,
+            http::{Request, header},
+        };
+        use tower::ServiceExt;
+
+        let router = app().unwrap().layer(cors());
+        for origin in ["http://localhost:5173", "http://localhost:5174"] {
+            let request = Request::options("/graphql")
+                .header(header::ORIGIN, origin)
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "content-type")
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert!(response.status().is_success());
+            let headers = response.headers();
+            if origin == "http://localhost:5173" {
+                assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin);
+                assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_METHODS], "POST");
+                assert_eq!(
+                    headers[header::ACCESS_CONTROL_ALLOW_HEADERS],
+                    "content-type"
+                );
+            } else {
+                assert!(!headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cors_preserves_graphql_vary_and_covers_errors() {
+        use axum::{
+            body::Body,
+            http::{Request, header},
+        };
+        use tower::ServiceExt;
+
+        let router = app().unwrap().layer(cors());
+        let origin = "http://localhost:5173";
+        for (body, success) in [
+            (
+                include_str!(concat!(env!("OUT_DIR"), "/http-query.json")),
+                true,
+            ),
+            ("{", false),
+        ] {
+            let request = Request::post("/graphql")
+                .header(header::ORIGIN, origin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status().is_success(), success);
+            let headers = response.headers();
+            assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], origin);
+            if success {
+                for name in ["accept", "origin"] {
+                    assert!(
+                        headers.get_all(header::VARY).iter().any(|value| value
+                            .to_str()
+                            .unwrap()
+                            .split(',')
+                            .any(|v| v.trim().eq_ignore_ascii_case(name))),
+                        "missing Vary: {name}"
+                    );
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     async fn returns_only_the_selected_person_fields() {
         let router = app().unwrap();

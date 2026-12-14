@@ -162,3 +162,5 @@ Press **Ctrl+C** in the server terminal to stop it.
 Next, [filter people by name](extend-http-server.md),
 [search for people and teams](search.md), or [rename a person](rename-person.md).
 Each lesson starts with the server you just built.
+
+If your web app runs on another origin, [configure CORS](../how-to/configure-cors.md).

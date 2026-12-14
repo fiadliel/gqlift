@@ -40,7 +40,7 @@ mod documentation {
     #[doc = include_str!("../../../docs/how-to/expose-model-fields.md")]
     mod expose_model_fields {}
 
-    #[doc = include_str!("../../../docs/how-to/authorize-fields.md")]
+    #[doc = include_str!(concat!(env!("OUT_DIR"), "/authorize-fields.md"))]
     mod authorize_fields {}
 
     #[doc = include_str!("../../../docs/how-to/handle-errors.md")]

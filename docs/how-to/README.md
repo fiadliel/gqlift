@@ -33,6 +33,8 @@ If you're starting from scratch, follow the
 
 ## Control access and execution
 
+- [Allow a web app to call your API with CORS](configure-cors.md).
+- [Use an authenticated identity in GraphQL resolvers](authenticate-requests.md).
 - [Authorize fields](authorize-fields.md).
 - [Read operation directives](operation-directives.md).
 - [Accept only registered operations](registered-operations.md).
