@@ -18,11 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .schema("rest/schema.graphql")
         .operations("rest/operations.graphql")
         .output("rest_schema.rs")
-        .endpoints(if cfg!(feature = "server") {
-            rest_endpoints()
-        } else {
-            vec![]
-        })
+        .endpoints(rest_endpoints())
         .build()
         .compile()?;
     Ok(())

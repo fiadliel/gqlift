@@ -1,17 +1,12 @@
 //! Generate the schema's resolver contracts and registered operation API.
 
 fn main() {
-    let server = cfg!(feature = "server");
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .contract_operations(if server {
-            vec!["UpdatePerson".into()]
-        } else {
-            vec![]
-        })
-        .endpoints(if server { endpoints() } else { vec![] })
+        .contract_operations(vec!["UpdatePerson".into()])
+        .endpoints(endpoints())
         .build()
         .compile_or_exit();
 }
