@@ -199,6 +199,64 @@ fn contracts_keep_schema_coordinates_across_aliases_and_projection() {
 }
 
 #[test]
+fn coordinates_preserve_aliases_and_propagate_selection_conditions() {
+    use schema::operations::{correlated_card, people, skip_parent};
+
+    assert_eq!(
+        people::CONTRACT.coordinates().collect::<Vec<_>>(),
+        [
+            ("Query.people", false),
+            ("Person.id", false),
+            ("Person.name", false),
+            ("Person.note", true),
+            ("Query.count", false),
+            ("Query.missing", true),
+        ]
+    );
+    assert_eq!(
+        correlated_card::CONTRACT.coordinates().collect::<Vec<_>>(),
+        [
+            ("Query.people", false),
+            ("Person.id", false),
+            ("Person.name", true),
+            ("Query.people", true),
+            ("Person.id", true),
+            ("Person.name", true),
+        ]
+    );
+    assert_eq!(
+        skip_parent::CONTRACT.coordinates().collect::<Vec<_>>(),
+        [("Query.people", true), ("Person.name", true)]
+    );
+}
+
+#[test]
+fn coordinates_visit_each_concrete_variant_in_contract_order() {
+    use schema::operations::{r#abstract, create_person};
+
+    assert_eq!(
+        r#abstract::CONTRACT.coordinates().collect::<Vec<_>>(),
+        [
+            ("Query.node", false),
+            ("Person.__typename", false),
+            ("Person.id", false),
+            ("Person.name", false),
+        ]
+    );
+    assert_eq!(
+        create_person::CONTRACT.coordinates().collect::<Vec<_>>(),
+        [
+            ("Mutation.createPerson", false),
+            ("Person.id", false),
+            ("Person.name", false),
+            ("PersonExists.existingId", false),
+            ("ValidationError.field", false),
+            ("ValidationError.reason", false),
+        ]
+    );
+}
+
+#[test]
 fn interface_selections_use_concrete_coordinates() {
     use gqlift::contract::Type;
     use schema::operations::r#abstract;

@@ -10,85 +10,188 @@ OpenAPI describes what callers need. Keep
 ## Describe the permission
 
 Suppose your application uses `@permission` to describe an action on a
-resource. In this example, reading the list of people requires the
-`people:read` scope.
+resource. Listing people requires `people:read`. Reading an ID also requires
+`ids:read`, and reading an email address requires `email:read`.
 
 <!-- snippet: security-schema -->
 ```graphql
 directive @permission(resource: String!, action: String!) on FIELD_DEFINITION
 
+interface Node {
+  id: ID! @permission(resource: "ids", action: "read")
+}
+
+type Person implements Node {
+  id: ID! @permission(resource: "people", action: "read")
+  email: String @permission(resource: "email", action: "read")
+}
+
 type Query {
-  people: [String!]! @permission(resource: "people", action: "read")
+  people: [Node!]! @permission(resource: "people", action: "read")
 }
 ```
 
-Compile this operation with `.operation_contracts(true)` in your
-`Compiler` configuration.
+Enable `.authorize_field(true)` and `.operation_contracts(true)` in your
+`Compiler` configuration, then compile this operation.
 
 <!-- snippet: security-operation -->
 ```graphql
-query ListPeople {
-  names: people
+query ListPeople($details: Boolean! = false) {
+  results: people {
+    kind: __typename
+    id
+    ... on Person {
+      contact: email @include(if: $details)
+    }
+  }
 }
 ```
 
-## Map the directive to a scope
+## Share the scope rule
 
-Use the response key (`names`) for projection. Use the schema coordinate
-(`Query.people`) to find the directive, even if the operation uses an alias.
+Use the same function in the field guard and the OpenAPI helper. This
+example requires **all** permissions declared on a field and its matching
+interface fields. For example, `Person.id` requires both `people:read` and
+`ids:read`.
 
-This helper accepts one unconditional root field. It returns an error if
-the permission is missing or the operation needs a more specific policy.
-Adapt the mapping to your own directive and scope names.
+Build a table once for the whole schema. Include fields without their own
+directives because an interface can still supply a permission. Store only
+the entries that require scopes.
+
+The first lookup builds the table. Build the OpenAPI document at startup
+so the guard can borrow the stored scope names on every request.
+
+<!-- snippet: security-scopes -->
+```rust
+use std::{collections::HashMap, sync::LazyLock};
+
+use gqlift::input::InputError;
+use schema::directives;
+
+type ScopeMap = HashMap<&'static str, Vec<String>>;
+
+static SCOPES: LazyLock<Result<ScopeMap, InputError>> = LazyLock::new(|| {
+    let metadata = directives::metadata()?;
+    let mut table = HashMap::new();
+    for coordinate in metadata.coordinates() {
+        let interfaces = metadata.interface_fields(coordinate);
+        let scopes: Vec<_> = std::iter::once(coordinate)
+            .chain(interfaces.iter().copied())
+            .filter_map(|key| metadata.get(key)?.permission)
+            .map(|p| format!("{}:{}", p.resource, p.action))
+            .collect();
+        if !scopes.is_empty() {
+            table.insert(coordinate, scopes);
+        }
+    }
+    Ok(table)
+});
+
+fn scopes_for(coordinate: &str) -> Result<&'static [String], &'static InputError> {
+    let table = SCOPES.as_ref()?;
+    Ok(table.get(coordinate).map_or(&[], Vec::as_slice))
+}
+
+fn is_typename(coordinate: &str) -> bool {
+    coordinate.ends_with(".__typename")
+}
+```
+
+Use your application's `Person` model and pass verified scopes from the
+[authentication layer](authenticate-requests.md) to the guard. This
+example allows `__typename` and denies access to other fields if no
+permission applies or the caller lacks any required scope.
+
+<!-- snippet: security-guard -->
+```rust
+use std::collections::HashSet;
+
+struct Api;
+
+impl schema::Schema for Api {
+    type Request = HashSet<String>;
+    type Loaders = ();
+    type ModelPerson = Person;
+
+    fn authorize_field(
+        &self,
+        scopes: &Self::Request,
+        field: &'static schema::FieldInfo,
+        _response: &gqlift::ResponsePolicy,
+    ) -> gqlift::Result<()> {
+        if is_typename(field.coordinate) {
+            return Ok(());
+        }
+        let required = scopes_for(field.coordinate).map_err(InputError::resolver_error)?;
+        if !required.is_empty() && required.iter().all(|scope| scopes.contains(scope)) {
+            return Ok(());
+        }
+        Err(gqlift::ResolverError::new("Access denied", "forbidden"))
+    }
+}
+```
+
+## Collect scopes for the whole operation
+
+OpenAPI can't make a scope depend on a GraphQL selection. This example
+lists **every scope a caller might need**, including scopes for fields
+with `@include` or `@skip` and every possible result type. That gives
+clients enough access for any response.
+
+For example, OpenAPI lists `email:read` even when `details` defaults to
+`false`. The guard checks that scope only when it runs for `Person.email`.
+The same distinction applies when a parent is null or a list is empty.
+
+`contract.coordinates()` visits all selected fields, including other
+roots that can execute even when you project one field. It returns the
+original coordinate and a flag for conditional selections. This example
+keeps both conditional and unconditional fields.
+
+Put the distinct scopes together under one OAuth scheme in a single
+[security requirement](https://spec.openapis.org/oas/v3.1.1.html#security-requirement-object).
+This tells clients they need all the listed scopes.
 
 <!-- snippet: security-mapping -->
 ```rust
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use gqlift::contract::OperationType;
-use gqlift_openapi::{Endpoint, EndpointMetadata};
+use gqlift::contract::Operation;
+use gqlift_openapi::EndpointMetadata;
 
-fn metadata<O: OperationType>(
-    endpoint: &Endpoint<O>,
-) -> Result<EndpointMetadata, Box<dyn std::error::Error>> {
-    let [root] = endpoint.contract().fields else {
-        return Err("Expected one root field".into());
-    };
-    if root.conditional {
-        return Err("Expected an unconditional root field".into());
+fn metadata(contract: &Operation) -> Result<EndpointMetadata, Box<dyn std::error::Error>> {
+    let mut scopes = BTreeSet::new();
+    for (coordinate, _conditional) in contract.coordinates() {
+        if is_typename(coordinate) {
+            continue;
+        }
+        let required = scopes_for(coordinate)?;
+        if required.is_empty() {
+            return Err(format!("Missing @permission on {coordinate}").into());
+        }
+        scopes.extend(required.iter().cloned());
     }
-
-    let permission = schema::directives::metadata()?
-        .get(root.coordinate)
-        .and_then(|directives| directives.permission)
-        .ok_or_else(|| format!("Missing @permission on {}", root.coordinate))?;
-    let scope = format!("{}:{}", permission.resource, permission.action);
-
+    let oauth = BTreeMap::from([("oauth".to_owned(), scopes.into_iter().collect())]);
     Ok(EndpointMetadata {
-        security: Some(vec![BTreeMap::from([("oauth".to_owned(), vec![scope])])]),
+        security: Some(vec![oauth]),
         ..EndpointMetadata::default()
     })
 }
 ```
 
-Use directive metadata from the same schema as the operation. Projection
-changes the response, but the operation can still execute other root fields.
-For operations with multiple roots or conditional selections, decide which
-permissions every caller needs. A nested field might require a scope only
-when the response includes that field.
-
-If you check nested fields, remember that [directive lookups use the
-concrete type](../reference/openapi.md#contract-generation). For example,
-looking up `Person.id` won't find a permission declared only on `Node.id`.
+Use directive metadata from the same schema as the operation. The lookup
+uses a string key. A missing permission causes an error when you build
+the document.
 
 ## Register the security scheme and route
 
 Register the scheme under the same name the helper uses. Replace the
 example URLs and scopes with those from your authorization server.
+Bind `details` to a query parameter so clients can request email addresses
+with `GET /people?details=true`.
 
 <!-- snippet: security-document -->
 ```rust
-use gqlift_openapi::{Document, Method};
+use gqlift_openapi::{Binding, Document, Endpoint, Method};
 use serde_json::json;
 
 fn document() -> Result<Document, Box<dyn std::error::Error>> {
@@ -99,20 +202,25 @@ fn document() -> Result<Document, Box<dyn std::error::Error>> {
             "authorizationCode": {
                 "authorizationUrl": "https://auth.example.com/authorize",
                 "tokenUrl": "https://auth.example.com/token",
-                "scopes": { "people:read": "List people" }
+                "scopes": {
+                    "people:read": "List people",
+                    "ids:read": "Read IDs",
+                    "email:read": "Read email addresses"
+                }
             }
         }
     }))?;
 
-    let endpoint = Endpoint::<schema::operations::list_people::Op>::new("/people", &[])?
-        .project("names")?;
-    doc.route(Method::Get, "listPeople", &endpoint, metadata(&endpoint)?)?;
+    let bindings = [Binding::Query { variable: "details", name: "details" }];
+    let endpoint = Endpoint::<schema::operations::list_people::Op>::new("/people", &bindings)?
+        .project("results")?;
+    doc.route(Method::Get, "listPeople", &endpoint, metadata(endpoint.contract())?)?;
     Ok(doc)
 }
 ```
 
 Check `paths["/people"].get.security` in the generated document. It should
-contain `[{"oauth":["people:read"]}]`.
+contain `[{"oauth":["email:read","ids:read","people:read"]}]`.
 
 If you register routes with Axum's `EndpointRouter`, pass the same
 `EndpointMetadata` to `.metadata(...)` in `route_with`. Setting `security`

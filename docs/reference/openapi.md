@@ -37,11 +37,26 @@ schema coordinate (`coordinate`). For `label: name` on a `Person` object,
 these are `label` and `Person.name`. Abstract selections use the concrete
 object type in each variant.
 
+Call `contract.coordinates()` to visit every selected field in depth-first
+order. Each pair contains the schema coordinate and a flag that is true
+when `@skip` or `@include` can omit the field or an ancestor. For example,
+`people @include(if: $show) { id }` marks both `Query.people` and
+`Person.id` as conditional.
+
+The iterator visits all concrete variants and keeps repeated selections
+under different aliases. It visits list selections once. The flag doesn't
+predict the result type, null values, or the number of items in a list.
+
 Use `schema::directives::metadata()?.get(field.coordinate)` to look up
 directives on the field definition. If you select `id` through the `Node`
 interface, the `Person` variant uses `Person.id`. A directive on `Node.id`
-doesn't appear in that lookup. If your policy uses interface directives,
-look up each relevant interface field separately.
+doesn't appear in that lookup. Call `metadata.interface_fields("Person.id")`
+to get the coordinates of all matching interface fields, including `Node.id`.
+Use `metadata.get()` on each coordinate to apply your own policy.
+
+To build a lookup table at startup, iterate over `metadata.coordinates()`.
+It includes schema elements without directives, so you can also find
+fields that have permissions only on an interface.
 
 See
 [Document endpoint security from schema directives](../how-to/document-endpoint-security.md).

@@ -152,6 +152,8 @@ pub gqlift::contract::Operation::name: &'static str
 pub gqlift::contract::Operation::request_policy: bool
 pub gqlift::contract::Operation::scalars: &'static [gqlift::contract::Scalar]
 pub gqlift::contract::Operation::variables: &'static [Variable]
+impl gqlift::contract::Operation
+pub fn gqlift::contract::Operation::coordinates(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&'static str, bool)>
 pub struct gqlift::contract::Projection
 impl gqlift::contract::Projection
 pub fn gqlift::contract::Projection::descriptor(&self) -> &'static gqlift::contract::Field

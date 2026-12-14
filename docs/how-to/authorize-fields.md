@@ -79,6 +79,11 @@ Keep `authorize_field` pure and repeatable:
 - Put checks that depend on parent models or typed field arguments inside the
   field resolver instead.
 
+If your policy also checks directives on interface fields, call
+`schema::directives::metadata()?.interface_fields(field.coordinate)`.
+For example, `Person.id` can implement `Node.id`. See how to
+[combine permissions from both fields](document-endpoint-security.md#share-the-scope-rule).
+
 ## 4. Warm directive metadata at startup (optional)
 
 Reading `field.directives()?` initializes the schema's directive cache on first

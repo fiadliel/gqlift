@@ -296,6 +296,43 @@ fn application(
     })
 }
 
+fn interface_fields(schema: &Schema) -> std::collections::BTreeMap<String, Vec<String>> {
+    use apollo_compiler::schema::ExtendedType;
+
+    let mut fields = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for (owner, definition) in &schema.types {
+        // Validated schemas explicitly list transitive interfaces as well.
+        let interfaces = match definition {
+            ExtendedType::Object(object) => &object.implements_interfaces,
+            ExtendedType::Interface(interface) => &interface.implements_interfaces,
+            _ => continue,
+        };
+        for name in interfaces {
+            let interface = schema.types[name.as_str()]
+                .as_interface()
+                .expect("validated interface");
+            for field in interface.fields.keys() {
+                fields
+                    .entry(format!("{owner}.{field}"))
+                    .or_default()
+                    .push(format!("{name}.{field}"));
+            }
+        }
+    }
+    fields
+}
+
+fn interface_index(schema: &Schema) -> Option<TokenStream> {
+    let fields = interface_fields(schema);
+    if fields.is_empty() {
+        return None;
+    }
+    let entries = fields
+        .iter()
+        .map(|(field, interfaces)| quote!((#field, &[#(#interfaces,)*])));
+    Some(quote!(.map(|metadata| metadata.with_interface_fields(&[#(#entries,)*]))))
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "Emit one coherent public directive metadata API."
@@ -474,6 +511,7 @@ fn generate(
     let operation_contracts = operation_directives
         .then(|| operation::generate(schema, scalar_bindings))
         .transpose()?;
+    let interface_index = interface_index(schema);
     let operation_docs = operation_directives
         .then(|| quote!(#[doc = "Operation directives are bound separately for each execution."]));
     Ok(quote! {
@@ -560,7 +598,7 @@ fn generate(
                 });
                 Metadata::try_new(
                     #schema_element.get(Applications::new)?, empty, EMPTY_COORDINATES, elements,
-                )
+                ) #interface_index
             }
             /// Materialize all schema annotations once, sharing the result across execution paths.
             ///
@@ -578,6 +616,23 @@ fn generate(
 #[cfg(test)]
 mod tests {
     use crate::{Error, ScalarBindingReason};
+
+    #[test]
+    fn interface_coordinates_include_all_and_only_matching_fields() {
+        let schema = super::Schema::parse_and_validate(
+            "interface Node { id: ID! }
+             interface Record implements Node { id: ID! title: String }
+             type Person implements Record & Node { id: ID! title: String name: String }
+             type Query { person: Person }",
+            "schema.graphql",
+        )
+        .unwrap();
+        let fields = super::interface_fields(&schema);
+        assert_eq!(fields["Person.id"], ["Record.id", "Node.id"]);
+        assert_eq!(fields["Record.id"], ["Node.id"]);
+        assert_eq!(fields["Person.title"], ["Record.title"]);
+        assert!(!fields.contains_key("Person.name"));
+    }
 
     #[test]
     fn field_registration_supplies_entries_omitted_by_general_collection() {

@@ -24,8 +24,11 @@ the same.
   set `coordinate` to the concrete type and original field name, such as
   `Person.name`. Keep the response key in `name`. Use
   `Field::new("label", "Person.name", ty)` to fill in the defaults.
+- Walk all selected fields with `Operation::coordinates()`. Each item pairs
+  a schema coordinate with a flag for conditional selections.
 - Use `Endpoint::contract()` to look up selected fields and their schema
-  directives when you document a route.
+  directives when you document a route. Call `metadata.interface_fields()`
+  to find matching interface fields without changing directive inheritance.
 
 ### Resolver errors
 

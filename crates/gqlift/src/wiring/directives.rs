@@ -136,6 +136,7 @@ impl<'a, D, T> Repeated<'a, D, T> {
 pub struct Metadata<V: 'static> {
     schema: &'static V,
     elements: BTreeMap<&'static str, &'static V>,
+    interface_fields: &'static [(&'static str, &'static [&'static str])],
 }
 
 impl<V> Metadata<V> {
@@ -160,7 +161,41 @@ impl<V> Metadata<V> {
         Ok(Self {
             schema,
             elements: index,
+            interface_fields: &[],
         })
+    }
+
+    /// Attach the compiler's table sorted by implementing field coordinate.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_interface_fields(
+        mut self,
+        fields: &'static [(&'static str, &'static [&'static str])],
+    ) -> Self {
+        debug_assert!(
+            fields.is_sorted_by(|a, b| a.0 < b.0),
+            "implementing field coordinates must be strictly sorted"
+        );
+        self.interface_fields = fields;
+        self
+    }
+
+    /// Returns coordinates of interface fields implemented by this field.
+    ///
+    /// For example, `Person.id` can implement both `Node.id` and `Record.id`.
+    /// Look up each coordinate with [`Self::get`] to read its own annotations.
+    /// Unknown coordinates and fields without interfaces return an empty slice.
+    #[must_use]
+    pub fn interface_fields(&self, coordinate: &str) -> &'static [&'static str] {
+        self.interface_fields
+            .binary_search_by_key(&coordinate, |&(field, _)| field)
+            .map_or(&[], |index| self.interface_fields[index].1)
+    }
+
+    /// Lists indexed schema coordinates, including elements without directives.
+    /// The schema itself has no coordinate. Use [`Self::schema`] to read its annotations.
+    pub fn coordinates(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.elements.keys().copied()
     }
 
     /// Look up a schema element such as `Query.secret`, `Role.ADMIN`, or `@auth(role:)`.
@@ -455,4 +490,17 @@ pub mod builtins {
         is_deprecated: false,
         deprecation_reason: None,
     };
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::Metadata;
+
+    #[test]
+    #[should_panic(expected = "implementing field coordinates must be strictly sorted")]
+    fn rejects_unsorted_interface_fields() {
+        let metadata = Metadata::try_new(&(), &(), &[], []).unwrap();
+        let _ = metadata
+            .with_interface_fields(&[("Team.id", &["Node.id"]), ("Person.id", &["Node.id"])]);
+    }
 }

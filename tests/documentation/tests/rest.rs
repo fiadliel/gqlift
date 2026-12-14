@@ -42,13 +42,145 @@ mod security {
 
     include!(concat!(env!("OUT_DIR"), "/security-guide.rs"));
 
+    struct Person {
+        id: String,
+        email: Option<String>,
+    }
+
+    impl schema::objects::person::Resolvers for Api {
+        schema::objects::person::fields!(id, email);
+    }
+
+    impl schema::objects::query::Resolvers for Api {
+        fn resolve_people(
+            &self,
+            _: schema::objects::query::context::People<'_, Self>,
+        ) -> impl Future<Output = gqlift::Result<Vec<schema::interfaces::Node<Self>>>> + Send
+        {
+            std::future::ready(Ok(vec![schema::interfaces::Node::Person(Person {
+                id: "1".into(),
+                email: Some("ada@example.com".into()),
+            })]))
+        }
+    }
+
+    async fn list_people(scopes: HashSet<String>, details: bool) -> serde_json::Value {
+        use schema::operations::list_people;
+
+        let mut storage = list_people::Storage::default();
+        let context = gqlift::ResolverContext::new(scopes, ());
+        let variables = json!({"details": details});
+        let inputs = list_people::decode(&variables).unwrap();
+        let response = list_people::execute(&Api, &context, &inputs, &mut storage).await;
+        let mut bytes = Vec::new();
+        response.encode_into(&mut bytes).unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
     #[test]
-    fn aliased_field_permission_sets_the_route_scope() {
-        let doc = document().unwrap().into_json().unwrap();
+    fn interface_permissions_are_combined_only_by_the_application() {
+        let metadata = directives::metadata().unwrap();
+        assert_eq!(metadata.interface_fields("Person.id"), &["Node.id"]);
+        assert_eq!(metadata.interface_fields("Person.email"), [] as [&str; 0]);
         assert_eq!(
-            doc["paths"]["/people"]["get"]["security"],
-            json!([{"oauth": ["people:read"]}])
+            metadata
+                .get("Person.id")
+                .unwrap()
+                .permission
+                .unwrap()
+                .resource,
+            "people"
         );
+        let required = scopes_for("Person.id").unwrap();
+        assert_eq!(required, ["people:read", "ids:read"]);
+        assert!(std::ptr::eq(required, scopes_for("Person.id").unwrap()));
+    }
+
+    #[tokio::test]
+    async fn documented_scopes_cover_interface_and_optional_fields() {
+        let doc = document().unwrap().into_json().unwrap();
+        let security = &doc["paths"]["/people"]["get"]["security"];
+        assert_eq!(
+            security,
+            &json!([{"oauth": ["email:read", "ids:read", "people:read"]}])
+        );
+        let mut scopes: HashSet<String> =
+            serde_json::from_value(security[0]["oauth"].clone()).unwrap();
+        let allowed = list_people(scopes.clone(), true).await;
+        assert_eq!(
+            allowed,
+            json!({"data": {"results": [{"kind":"Person","id":"1","contact":"ada@example.com"}]}})
+        );
+
+        scopes.remove("email:read");
+        let omitted = list_people(scopes.clone(), false).await;
+        assert_eq!(
+            omitted,
+            json!({"data": {"results": [{"kind":"Person","id":"1"}]}})
+        );
+        let denied = list_people(scopes.clone(), true).await;
+        assert_eq!(
+            denied["errors"][0]["path"],
+            json!(["results", 0, "contact"])
+        );
+        assert_eq!(denied["errors"][0]["extensions"]["code"], "forbidden");
+
+        scopes.remove("ids:read");
+        let denied = list_people(scopes, false).await;
+        assert_eq!(denied["errors"][0]["path"], json!(["results", 0, "id"]));
+        assert_eq!(denied["errors"][0]["extensions"]["code"], "forbidden");
+    }
+
+    #[test]
+    fn scope_collection_visits_all_roots_and_nested_objects() {
+        use gqlift::contract::{Field, Type, Variant};
+
+        const FIELDS: &[Field] = &[
+            Field::new(
+                "first",
+                "Query.people",
+                Type::Nullable(&Type::List(&Type::Object(&Variant {
+                    name: "Person",
+                    fragment: None,
+                    fields: &[
+                        Field::new("kind", "Person.__typename", Type::Scalar("String")),
+                        Field::new("id", "Person.id", Type::Scalar("ID")),
+                    ],
+                }))),
+            ),
+            Field::new(
+                "second",
+                "Query.people",
+                Type::List(&Type::Object(&Variant {
+                    name: "Person",
+                    fragment: None,
+                    fields: &[Field::new(
+                        "contact",
+                        "Person.email",
+                        Type::Scalar("String"),
+                    )],
+                })),
+            ),
+        ];
+        let mut contract = Operation {
+            name: "People",
+            description: None,
+            kind: gqlift::operation::Kind::Query,
+            request_policy: true,
+            variables: &[],
+            documentation: gqlift::contract::Documentation::EMPTY,
+            scalars: &[],
+            fields: FIELDS,
+        };
+        let security = metadata(&contract).unwrap().security.unwrap();
+        assert_eq!(
+            security[0]["oauth"],
+            ["email:read", "ids:read", "people:read"]
+        );
+
+        contract.fields = const { &[Field::new("alias", "Query.missing", Type::Scalar("String"))] };
+        let error = metadata(&contract).unwrap_err();
+        assert_eq!(error.to_string(), "Missing @permission on Query.missing");
     }
 }
 

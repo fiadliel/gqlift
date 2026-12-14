@@ -155,6 +155,64 @@ pub struct Operation {
     pub fields: &'static [Field],
 }
 
+impl Operation {
+    /// Visits selected fields depth first, yielding `(coordinate, conditional)`.
+    ///
+    /// The flag is true when selection directives can omit the field or an
+    /// ancestor. It doesn't account for null parents, empty lists, or which
+    /// concrete type a resolver returns.
+    ///
+    /// Visits each collected field once per selection path, including
+    /// `__typename` and every concrete variant in contract order. Different
+    /// aliases can yield the same coordinate. List items don't repeat the walk.
+    pub fn coordinates(&self) -> impl Iterator<Item = (&'static str, bool)> {
+        struct Level {
+            fields: std::slice::Iter<'static, Field>,
+            variants: std::slice::Iter<'static, Variant>,
+            conditional: bool,
+        }
+
+        let mut level = Level {
+            fields: self.fields.iter(),
+            variants: [].iter(),
+            conditional: false,
+        };
+        let mut parents = Vec::new();
+        std::iter::from_fn(move || {
+            loop {
+                let Some(field) = level.fields.next() else {
+                    if let Some(variant) = level.variants.next() {
+                        level.fields = variant.fields.iter();
+                    } else {
+                        level = parents.pop()?;
+                    }
+                    continue;
+                };
+
+                let conditional = level.conditional || field.conditional;
+                let mut ty = &field.ty;
+                let variants = loop {
+                    match ty {
+                        Type::List(inner) | Type::Nullable(inner) => ty = inner,
+                        Type::Object(object) => break std::slice::from_ref(*object),
+                        Type::Abstract(variants) => break *variants,
+                        Type::Scalar(_) | Type::Enum { .. } => break &[][..],
+                    }
+                };
+                if let Some((first, rest)) = variants.split_first() {
+                    let child = Level {
+                        fields: first.fields.iter(),
+                        variants: rest.iter(),
+                        conditional,
+                    };
+                    parents.push(std::mem::replace(&mut level, child));
+                }
+                return Some((field.coordinate, conditional));
+            }
+        })
+    }
+}
+
 /// Input to a fixed operation. Ordinary [`crate::input::VariableValues`]
 /// providers automatically support strict endpoint decoding. Adapters that
 /// already bound the request can reuse the checked declaration order.

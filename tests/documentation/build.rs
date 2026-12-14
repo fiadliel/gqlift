@@ -218,12 +218,20 @@ fn security_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .schema(&schema)
         .operations(&operations)
         .operation_contracts(true)
+        .authorize_field(true)
         .output("security.rs")
         .build()
         .compile()?;
     gqlift_build::write_if_changed(
         out.join("security-guide.rs"),
-        snippet(guide, "security-mapping") + &snippet(guide, "security-document"),
+        [
+            "security-scopes",
+            "security-guard",
+            "security-mapping",
+            "security-document",
+        ]
+        .map(|name| snippet(guide, name))
+        .concat(),
     )?;
     Ok(())
 }
