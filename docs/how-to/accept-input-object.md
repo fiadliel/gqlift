@@ -22,13 +22,14 @@ findPeople(filter: PeopleFilter!): [Person!]!
 
 ## 2. Implement the resolver
 
-Add this method to `impl schema::objects::Query for Api`.
+Import the query module with `use schema::objects::query;`.
+Add this method to `impl query::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_find_people(
     &self,
-    cx: schema::objects::query::FindPeople<'_, Self>,
+    cx: query::fields::FindPeople<'_, Self>,
 ) -> gqlift::Result<Vec<Person>> {
     let prefix = cx.args.filter.prefix.as_ref().into_option();
     Ok(people().into_iter()

@@ -65,7 +65,7 @@ pipeline:
    - A shared `Schema` trait holding associated types (`Request`, `Loaders`,
      and `Model<Object>`).
    - One trait per concrete object under `objects` (with `resolve_<field>`
-     methods) and an automatic `Resolvers` marker trait for applications that
+     methods) and an automatic `AllResolvers` marker trait for applications that
      implement all reachable object traits.
    - One snake-case module per registered operation under `operations`,
      exposing `Variables`, `Inputs`, `Storage`, `Data`, `bind`, `decode`,
@@ -74,8 +74,8 @@ pipeline:
      enabled) and optional fixed-endpoint `CONTRACT` metadata (when
      `.operation_contracts(true)` is enabled).
 
-For the `GetPeople` example, `gqlift-build` emits `objects::Query`,
-`objects::Person`, `objects::Company`, and `operations::get_people`. The
+For the `GetPeople` example, `gqlift-build` emits `objects::query::Resolvers`,
+`objects::person::Resolvers`, `objects::company::Resolvers`, and `operations::get_people`. The
 operation function bounds `Self` only by `Schema` and the object traits that
 `GetPeople` actually reaches. Built-in `__typename` and introspection fields
 add no object-trait bounds.

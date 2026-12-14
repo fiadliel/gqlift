@@ -70,81 +70,81 @@ impl schema::Schema for Api {
     }
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: schema::objects::query::Person<'a, Self>,
+        cx: schema::objects::query::fields::Person<'a, Self>,
     ) -> gqlift::Result<()> {
         self.record("Query.person", cx.lookahead);
         Ok(())
     }
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+        cx: schema::objects::query::fields::People<'a, Self>,
     ) -> gqlift::Result<Vec<()>> {
         self.record("Query.people", cx.lookahead);
         Ok(vec![(), ()])
     }
     async fn resolve_node<'a>(
         &'a self,
-        cx: schema::objects::query::Node<'a, Self>,
+        cx: schema::objects::query::fields::Node<'a, Self>,
     ) -> gqlift::Result<schema::interfaces::Named<Self>> {
         self.record("Query.node", cx.lookahead);
         Ok(schema::interfaces::Named::Person(()))
     }
 }
 
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     async fn resolve_name<'a>(
         &'a self,
-        _: schema::objects::person::Name<'a, Self>,
+        _: schema::objects::person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("person".into())
     }
     async fn resolve_secret<'a>(
         &'a self,
-        _: schema::objects::person::Secret<'a, Self>,
+        _: schema::objects::person::fields::Secret<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         Ok(Some("secret".into()))
     }
     async fn resolve_friends<'a>(
         &'a self,
-        cx: schema::objects::person::Friends<'a, Self>,
+        cx: schema::objects::person::fields::Friends<'a, Self>,
     ) -> gqlift::Result<Vec<()>> {
         self.record(format!("Person.friends({})", cx.args.limit), cx.lookahead);
         Ok(vec![(); usize::try_from(cx.args.limit).unwrap()])
     }
 }
 
-impl schema::objects::Robot for Api {
+impl schema::objects::robot::Resolvers for Api {
     async fn resolve_name<'a>(
         &'a self,
-        _: schema::objects::robot::Name<'a, Self>,
+        _: schema::objects::robot::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("robot".into())
     }
     async fn resolve_serial<'a>(
         &'a self,
-        _: schema::objects::robot::Serial<'a, Self>,
+        _: schema::objects::robot::fields::Serial<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("r1".into())
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_change<'a>(
         &'a self,
-        cx: schema::objects::mutation::Change<'a, Self>,
+        cx: schema::objects::mutation::fields::Change<'a, Self>,
     ) -> gqlift::Result<()> {
         self.record("Mutation.change", cx.lookahead);
         Ok(())
     }
 }
 
-impl schema::objects::Subscription for Api {
+impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_events<'a>(
         &'a self,
-        _: schema::objects::subscription::Events<'a, Self>,
+        _: schema::objects::subscription::fields::Events<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
         Ok(Box::pin(stream::iter([

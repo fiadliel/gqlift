@@ -5,7 +5,7 @@ use portfolio_directory::Person;
 
 use crate::{
     Api, Request,
-    schema::objects::{self, person, query},
+    schema::objects::{person, query},
 };
 
 #[derive(Default)]
@@ -36,7 +36,7 @@ impl Source for People {
 impl query::groups::People for Api {
     async fn resolve_people(
         &self,
-        cx: query::People<'_, Self>,
+        cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Self::ModelPerson>> {
         try_rows(cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)))
             .await
@@ -44,10 +44,13 @@ impl query::groups::People for Api {
     }
 }
 
-impl objects::Person for Api {
+impl person::Resolvers for Api {
     person::fields!(id, name);
 
-    async fn resolve_team(&self, cx: person::Team<'_, Self>) -> gqlift::Result<Self::ModelTeam> {
+    async fn resolve_team(
+        &self,
+        cx: person::fields::Team<'_, Self>,
+    ) -> gqlift::Result<Self::ModelTeam> {
         Ok(cx.loaders.teams.load_ref(cx.parent.team_id).await?)
     }
 }

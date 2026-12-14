@@ -107,14 +107,14 @@ or an error if any read fails. Add its import to `src/lib.rs`:
 use gqlift_loader::try_rows;
 ```
 
-Replace the `schema::objects::Query` implementation:
+Replace the `query::Resolvers` implementation:
 
 <!-- snippet: one-query -->
 ```rust
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: schema::objects::query::People<'_, Self>,
+        cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.load_ref(id)),

@@ -8,8 +8,7 @@ use gqlift::ResolverContext;
 mod generated {
     gqlift::include_schema!("field-helpers.rs");
 }
-use generated::enums::Status;
-use generated::objects::Person as _;
+use generated::{enums::Status, objects::person::Resolvers as _};
 
 #[derive(Clone)]
 struct CoercedText(String);
@@ -53,10 +52,10 @@ impl generated::Schema for Api {
     type ModelChild = Arc<Child>;
     type ModelBadge = Badge;
 }
-impl generated::objects::Query for Api {
+impl generated::objects::query::Resolvers for Api {
     fn resolve_person<'a>(
         &'a self,
-        _cx: generated::objects::query::Person<'a, Self>,
+        _cx: generated::objects::query::fields::Person<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Person>> + Send + 'a {
         std::future::ready(Ok(self.0.clone()))
     }
@@ -65,7 +64,7 @@ impl generated::objects::Query for Api {
 mod resolvers {
     use super::Api;
 
-    impl crate::generated::objects::Person for Api {
+    impl crate::generated::objects::person::Resolvers for Api {
         crate::generated::objects::person::fields!(in crate::generated;
             id, display_name = name, coerced_name,
             note, age, active, rating, r#type,
@@ -77,16 +76,16 @@ mod resolvers {
 
         fn resolve_lookup<'a>(
             &'a self,
-            cx: crate::generated::objects::person::Lookup<'a, Self>,
+            cx: crate::generated::objects::person::fields::Lookup<'a, Self>,
         ) -> impl Future<Output = gqlift::Result<Option<std::borrow::Cow<'a, str>>>> + Send + 'a
         {
             std::future::ready(Ok(Some(std::borrow::Cow::Borrowed(cx.args.prefix))))
         }
     }
-    impl crate::generated::objects::Child for Api {
+    impl crate::generated::objects::child::Resolvers for Api {
         crate::generated::objects::child::fields!(in crate::generated; id);
     }
-    impl crate::generated::objects::Badge for Api {
+    impl crate::generated::objects::badge::Resolvers for Api {
         crate::generated::objects::badge::fields!(in crate::generated; rank);
     }
 }
@@ -112,13 +111,15 @@ fn person() -> Person {
 
 macro_rules! resolve_field {
     ($api:expr, $parent:expr, $method:ident, $context:ident) => {
-        block_on(($api).$method(generated::objects::person::$context {
-            parent: $parent,
-            args: (),
-            request: &(),
-            loaders: &(),
-            response: &gqlift::ResponsePolicy::STREAM,
-        }))
+        block_on(
+            ($api).$method(generated::objects::person::fields::$context {
+                parent: $parent,
+                args: (),
+                request: &(),
+                loaders: &(),
+                response: &gqlift::ResponsePolicy::STREAM,
+            }),
+        )
         .unwrap()
     };
 }
@@ -148,7 +149,7 @@ impl NonOptionalApi {
 fn plain_contexts_keep_field_identity_and_borrowed_inputs() {
     use std::any::TypeId;
 
-    use generated::objects::person::{DisplayName, Id};
+    use generated::objects::person::fields::{DisplayName, Id};
 
     assert_ne!(
         TypeId::of::<Id<'static, Api>>(),
@@ -222,10 +223,10 @@ fn helpers_borrow_members_without_copying_text_and_preserve_nulls() {
 
 #[test]
 fn helpers_coexist_with_custom_resolvers() {
-    use generated::objects::{Person as _, person};
+    use generated::objects::person::{self, Resolvers as _};
 
     let api = Api(person());
-    let lookup = block_on(api.resolve_lookup(person::Lookup {
+    let lookup = block_on(api.resolve_lookup(person::fields::Lookup {
         parent: &api.0,
         args: person::args::Lookup::new("custom resolver"),
         request: &(),

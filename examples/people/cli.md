@@ -178,8 +178,8 @@ The build script writes bindings to Cargo's output directory. Include those
 bindings in a `schema` module, as [lib.rs](src/lib.rs) does.
 
 Implement `schema::Schema` to choose request data, loaders, and model types. Implement
-`schema::objects::Query`, `schema::objects::Mutation`,
-`schema::objects::Person`, and `schema::objects::PeoplePage` on the API type. The native
+`schema::objects::query::Resolvers`, `schema::objects::mutation::Resolvers`,
+`schema::objects::person::Resolvers`, and `schema::objects::people_page::Resolvers` on the API type. The native
 `Person` record has no GraphQL traits. Here `ModelPerson` is `Loaded<Person>`:
 storage retains the loaded handles so child resolvers can borrow record fields
 after the backend batch completes. The separate `gqlift-loader` crate supplies
@@ -206,7 +206,7 @@ application supplies a transaction source and commits after successful encoding.
 
 Import the field modules with `use schema::objects::{mutation, person, query};`.
 Resolvers receive plain per-field inputs such as
-`person::Name<'a, Self>` or `mutation::UpdatePerson<'a, Self>`, with `cx.parent`, `cx.args`,
+`person::fields::Name<'a, Self>` or `mutation::fields::UpdatePerson<'a, Self>`, with `cx.parent`, `cx.args`,
 `cx.request`, and `cx.loaders`. Root fields have `()` parents. Adding arguments
 changes `cx.args` without changing the resolver's signature. The `id` resolver
 uses `person::fields!(id, note)` to borrow the matching model members;

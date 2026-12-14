@@ -91,10 +91,10 @@ impl schema::Schema for Api {
     }
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+        cx: schema::objects::query::fields::People<'a, Self>,
     ) -> gqlift::Result<PersonConnection> {
         if !(0..=100).contains(&cx.args.first) {
             return Err(ResolverError::new(
@@ -143,10 +143,10 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename_person_and_team<'a>(
         &'a self,
-        cx: schema::objects::mutation::RenamePersonAndTeam<'a, Self>,
+        cx: schema::objects::mutation::fields::RenamePersonAndTeam<'a, Self>,
     ) -> gqlift::Result<Option<Arc<Person>>> {
         let id = cx
             .args
@@ -167,14 +167,14 @@ impl schema::objects::Mutation for Api {
     }
 }
 
-impl schema::objects::PersonConnection for Api {
+impl schema::objects::person_connection::Resolvers for Api {
     schema::objects::person_connection::fields!(
         edges = |connection| connection.edges.clone(),
         page_info = |connection| connection.page_info.clone(),
     );
     async fn resolve_total_count(
         &self,
-        cx: schema::objects::person_connection::TotalCount<'_, Self>,
+        cx: schema::objects::person_connection::fields::TotalCount<'_, Self>,
     ) -> gqlift::Result<Option<i32>> {
         cx.parent
             .total_count
@@ -186,17 +186,17 @@ impl schema::objects::PersonConnection for Api {
             .transpose()
     }
 }
-impl schema::objects::PersonEdge for Api {
+impl schema::objects::person_edge::Resolvers for Api {
     schema::objects::person_edge::fields!(node = |edge| edge.node.clone(), cursor);
 }
-impl schema::objects::PageInfo for Api {
+impl schema::objects::page_info::Resolvers for Api {
     schema::objects::page_info::fields!(has_next_page, has_previous_page, start_cursor, end_cursor);
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id = |person| person.id.to_string().into(), name, email);
     async fn resolve_team<'a>(
         &'a self,
-        cx: schema::objects::person::Team<'a, Self>,
+        cx: schema::objects::person::fields::Team<'a, Self>,
     ) -> gqlift::Result<Loaded<Team>> {
         cx.loaders
             .load(cx.parent.team_id)
@@ -204,7 +204,7 @@ impl schema::objects::Person for Api {
             .map_err(|error| ResolverError::from_load_error(error, |cause| (*cause).clone()))
     }
 }
-impl schema::objects::Team for Api {
+impl schema::objects::team::Resolvers for Api {
     schema::objects::team::fields!(id = |team| team.id.to_string().into(), name);
 }
 

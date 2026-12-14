@@ -12,7 +12,6 @@ use gqlift_loader::{Loaded, Loader};
 use crate::{
     Api, Directory, Person, Request,
     schema::{
-        self,
         objects::{person_change, subscription},
         operations::person_changed,
     },
@@ -67,10 +66,10 @@ impl Directory {
     }
 }
 
-impl schema::objects::Subscription for Api {
+impl subscription::Resolvers for Api {
     async fn subscribe_person_changed<'a>(
         &'a self,
-        cx: subscription::PersonChanged<'a, Self>,
+        cx: subscription::fields::PersonChanged<'a, Self>,
         setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, PersonChange>> {
         let (sender, receiver) = mpsc::channel(16);
@@ -113,10 +112,10 @@ impl schema::objects::Subscription for Api {
         )))
     }
 }
-impl schema::objects::PersonChange for Api {
+impl person_change::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: person_change::Person<'a, Self>,
+        cx: person_change::fields::Person<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         Ok(cx.loaders.load_ref(&cx.parent.id).await?)
     }

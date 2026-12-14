@@ -18,14 +18,14 @@ impl schema::Schema for Api {
     type Loaders = (); // No backend loading is needed for this query.
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     #[allow(
         clippy::unused_async_trait_impl,
         reason = "Real backends can await I/O here."
     )]
     async fn resolve_greeting(
         &self,
-        cx: schema::objects::query::Greeting<'_, Self>,
+        cx: schema::objects::query::fields::Greeting<'_, Self>,
     ) -> gqlift::Result<Cow<'_, str>> {
         Ok(format!("Hello, {}!", cx.args.name).into())
     }

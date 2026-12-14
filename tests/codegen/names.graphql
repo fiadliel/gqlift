@@ -2,6 +2,7 @@ schema { query: _1 subscription: _1Subscription }
 
 type _1 {
   gen(gen: Int!): Int!
+  resolvers: Int!
   _1Object(_1Input: _1Input!, _: Int!, choice: _1Choice!): _1Object!
   _: Int!
   interface: _1Interface

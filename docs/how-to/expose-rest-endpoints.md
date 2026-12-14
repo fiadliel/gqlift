@@ -170,6 +170,7 @@ use std::sync::Mutex;
 use futures::stream;
 use gqlift::subscription::{Source, SourceEvent};
 use tokio::sync::broadcast;
+use schema::objects::{mutation, person, query, subscription};
 
 pub mod schema {
     gqlift::include_schema!();
@@ -202,24 +203,24 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: schema::objects::query::Person<'a, Self>,
+        cx: query::fields::Person<'a, Self>,
     ) -> gqlift::Result<Option<Person>> {
         let person = self.person.lock().unwrap();
         Ok((person.id == cx.args.id).then(|| person.clone()))
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl mutation::Resolvers for Api {
     async fn resolve_patch_person<'a>(
         &'a self,
-        cx: schema::objects::mutation::PatchPerson<'a, Self>,
+        cx: mutation::fields::PatchPerson<'a, Self>,
     ) -> gqlift::Result<Option<Person>> {
         let mut person = self.person.lock().unwrap();
         if person.id != cx.args.id {
@@ -233,10 +234,10 @@ impl schema::objects::Mutation for Api {
     }
 }
 
-impl schema::objects::Subscription for Api {
+impl subscription::Resolvers for Api {
     async fn subscribe_person_updated<'a>(
         &'a self,
-        cx: schema::objects::subscription::PersonUpdated<'a, Self>,
+        cx: subscription::fields::PersonUpdated<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Person>> {
         let receiver = self.updates.subscribe();

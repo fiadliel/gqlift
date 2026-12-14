@@ -25,10 +25,13 @@ Cargo runs your `build.rs`. The Gqlift compiler reads `schema.graphql` and
 generates Rust traits. Each field has a method that supplies its value.
 That method is called a *resolver*.
 
-For example, the generated `Query` trait asks you to implement
-`resolve_people`. Your implementation on `Api` decides how to fetch the
-people. Rust checks that the method takes the right arguments and returns
-the type the schema calls for.
+For example, the compiler puts the fields of `Query` in the
+`schema::objects::query` module. You implement `query::Resolvers` on your
+`Api` type. Its `resolve_people` method receives a `query::fields::People`
+context with the IDs the client requested.
+
+You decide how to fetch those people. Rust checks that your method takes
+the right arguments and returns the type the schema calls for.
 
 You choose the Rust model for each object. A `Person` can hold a `team_id`
 even though the client sees a `team` object. The resolver for `Person.team`

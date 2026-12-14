@@ -30,14 +30,14 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     #[expect(
         clippy::unused_async_trait_impl,
         reason = "Exercise the generated async resolver."
     )]
     async fn resolve_inspect<'a>(
         &'a self,
-        cx: schema::objects::query::Inspect<'a, Self>,
+        cx: schema::objects::query::fields::Inspect<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let args = cx.args;
         // A string keeps marker-shaped objects opaque to the response parser.

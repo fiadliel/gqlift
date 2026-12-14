@@ -30,7 +30,7 @@ pub(super) fn generate(
         })
         .collect::<Vec<_>>();
     for &(index, definition) in &operation_definitions {
-        let ty = names::object_trait(&definition.name);
+        let ty = names::type_ident(&definition.name);
         let name = definition.name.as_str();
         variants.push(quote!(#[doc = #name] #ty(details::#ty<'a>),));
         definitions.push(quote!(Self::#ty(_) => &DEFINITIONS[#index],));

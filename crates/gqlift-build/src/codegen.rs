@@ -37,9 +37,10 @@ mod subtrees;
 mod types;
 use std::collections::{BTreeMap, BTreeSet};
 
+use analysis::{SchemaAnalysis, schema_fingerprint};
 use apollo_compiler::{ExecutableDocument, Node, Schema, ast::Type};
 pub(crate) use names::is_rust_identifier;
-use names::{method, model, object_trait};
+use names::{method, model, type_ident};
 use output::{Output, ParentCardinality};
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
@@ -54,7 +55,6 @@ use crate::{
     generation::{ModulePaths, Options},
     unsupported,
 };
-use analysis::{SchemaAnalysis, schema_fingerprint};
 
 fn object_fields<'a>(
     schema: &'a Schema,
@@ -247,7 +247,7 @@ fn execution<'a>(
 fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
     let mut definitions = BTreeMap::<_, Vec<_>>::new();
     let contracts = reachable.iter().filter(|name| abstract_type(schema, name)).map(|name| {
-        let union = object_trait(name); let module_name = names::abstract_module(schema, name);
+        let union = type_ident(name); let module_name = names::abstract_module(schema, name);
         let module = format_ident!("{module_name}");
         let columns = format_ident!("Columns_{name}"); let layout = format_ident!("Layout_{name}");
         let names = members(schema, name);
@@ -256,7 +256,7 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
         let mut clone_cases = Vec::new(); let mut debug_cases = Vec::new(); let mut object_types = Vec::new();
         for (index, name) in names.iter().enumerate() {
             let id = reachable.iter().position(|candidate| candidate == name).unwrap();
-            let param = &params[index]; let field = format_ident!("type_{id}"); let variant = object_trait(name); let model = model_type(schema, name, &quote!(A));
+            let param = &params[index]; let field = format_ident!("type_{id}"); let variant = type_ident(name); let model = model_type(schema, name, &quote!(A));
             let docs = format!("Concrete application model for GraphQL type `{name}`.");
             variants.push(quote!(#[doc = #docs] #variant(#model),));
             let label = variant.to_string();
@@ -444,7 +444,7 @@ fn shard_tokens(
         #[doc(hidden)]
         pub use #schema_module::{
             Schema,
-            Resolvers,
+            AllResolvers,
             enums,
             scalars,
             inputs,
@@ -562,10 +562,10 @@ fn schema_tokens(
         /// All object resolver contracts required to execute this schema.
         #[diagnostic::on_unimplemented(
             message = "`{Self}` must implement every generated resolver trait in this schema's `objects` module",
-            note = "Implement `Schema` and each `objects` trait; `Resolvers` is implemented automatically."
+            note = "Implement `Schema` and the required object and group traits. Gqlift implements `AllResolvers` automatically."
         )]
-        pub trait Resolvers: Schema #( + objects::#object_traits )* {}
-        impl<A> Resolvers for A where A: Schema #( + objects::#object_traits )* {}
+        pub trait AllResolvers: Schema #( + objects::#object_traits )* {}
+        impl<A> AllResolvers for A where A: Schema #( + objects::#object_traits )* {}
     })
 }
 
@@ -615,7 +615,7 @@ pub(super) fn generate(
         analysis.options.runtime_dispatch,
         &mut directive_generator,
     );
-    names::validate(schema, &analysis.reachable)?;
+    names::validate(&analysis)?;
     names::validate_operations(document)?;
     let prepared_operations =
         plan::prepare(&analysis, document, &mut guards, &mut directive_generator)?;

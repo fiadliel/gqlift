@@ -43,6 +43,7 @@ Replace `src/main.rs` with the following file. Look for three changes.
 use std::borrow::Cow;
 
 use gqlift_server::Resolver;
+use schema::objects::{person, query};
 
 mod schema {
     gqlift::include_schema!();
@@ -64,10 +65,10 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: schema::objects::query::People<'_, Self>,
+        cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         let prefix = cx.args.prefix.into_option().unwrap_or_default();
         let people = [
@@ -78,12 +79,12 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name, city);
+impl person::Resolvers for Api {
+    person::fields!(id, name, city);
 
     async fn resolve_greeting<'a>(
         &'a self,
-        cx: schema::objects::person::Greeting<'a, Self>,
+        cx: person::fields::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Owned(format!("{}, {}!", self.welcome, cx.parent.name)))
     }

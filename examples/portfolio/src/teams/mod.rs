@@ -5,7 +5,7 @@ use portfolio_directory::Team;
 
 use crate::{
     Api, Request,
-    schema::objects::{self, query, team},
+    schema::objects::{query, team},
 };
 
 #[derive(Default)]
@@ -34,11 +34,14 @@ impl Source for Teams {
 }
 
 impl query::groups::Teams for Api {
-    async fn resolve_team(&self, cx: query::Team<'_, Self>) -> gqlift::Result<Self::ModelTeam> {
+    async fn resolve_team(
+        &self,
+        cx: query::fields::Team<'_, Self>,
+    ) -> gqlift::Result<Self::ModelTeam> {
         Ok(cx.loaders.teams.load_ref(cx.args.id).await?)
     }
 }
 
-impl objects::Team for Api {
+impl team::Resolvers for Api {
     team::fields!(id, name);
 }

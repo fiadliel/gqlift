@@ -45,6 +45,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use gqlift::ResolverError;
 use gqlift_server::Resolver;
+use schema::objects::{mutation, person, query};
 
 mod schema {
     gqlift::include_schema!();
@@ -74,19 +75,19 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::People<'_, Self>,
+        _cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(self.people()?.clone())
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl mutation::Resolvers for Api {
     async fn resolve_rename_person(
         &self,
-        cx: schema::objects::mutation::RenamePerson<'_, Self>,
+        cx: mutation::fields::RenamePerson<'_, Self>,
     ) -> gqlift::Result<Person> {
         let input = cx.args.input;
         let name = input.name.trim();
@@ -103,8 +104,8 @@ impl schema::objects::Mutation for Api {
     }
 }
 
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 }
 
 fn app() -> Result<axum::Router, gqlift_server::Error> {

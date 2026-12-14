@@ -5,7 +5,7 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
 use super::{
-    names::{self, model, object_trait},
+    names::{self, model, type_ident},
     scalars,
 };
 
@@ -194,7 +194,7 @@ fn composite_rust(
 ) -> TokenStream {
     if abstract_type(schema, name) {
         let module = format_ident!("{}", names::abstract_module(schema, name));
-        let ty = object_trait(name);
+        let ty = type_ident(name);
         quote!(#prefix #module::#ty<#owner>)
     } else {
         model_type(schema, name, owner)
@@ -229,7 +229,7 @@ pub(super) fn is_leaf(schema: &Schema, name: &str) -> bool {
 }
 fn leaf_type(schema: &Schema, name: &str, prefix: &TokenStream) -> Option<TokenStream> {
     if scalars::custom(schema, name) {
-        let codec = names::object_trait(name);
+        let codec = names::type_ident(name);
         return Some(quote!(<#prefix scalars::#codec as ::gqlift::scalar::Scalar>::Value<'a>));
     }
     scalar(name).or_else(|| {
@@ -237,7 +237,7 @@ fn leaf_type(schema: &Schema, name: &str, prefix: &TokenStream) -> Option<TokenS
             if builtin(name) {
                 return quote!(::gqlift::wiring::introspection::Enum);
             }
-            let ty = names::object_trait(name);
+            let ty = names::type_ident(name);
             quote!(#prefix enums::#ty)
         })
     })
@@ -289,12 +289,12 @@ fn shape_inner(schema: &Schema, ty: &OutputType, response: bool) -> TokenStream 
                 if builtin(name) {
                     quote!(::gqlift::wiring::output::Scalar<::gqlift::wiring::introspection::Enum>)
                 } else {
-                    let ty = names::object_trait(name);
+                    let ty = names::type_ident(name);
                     quote!(::gqlift::wiring::output::Scalar<enums::#ty>)
                 }
             }
             None if scalars::custom(schema, name) => {
-                let codec = names::object_trait(name);
+                let codec = names::type_ident(name);
                 quote!(::gqlift::wiring::output::Scalar<::gqlift::wiring::output::Custom<scalars::#codec>>)
             }
             None if abstract_type(schema, name.as_str()) => {

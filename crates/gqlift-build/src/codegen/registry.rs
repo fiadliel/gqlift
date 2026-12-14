@@ -61,7 +61,7 @@ pub(super) fn generate(
         executions.push(quote!(#(#subscription_ids)|* => ::std::result::Result::Err(::gqlift::operation::Error::SubscriptionRequiresStream)));
     }
     let owned = super::operations::owned_runs(
-        &quote!(super::Resolvers),
+        &quote!(super::AllResolvers),
         super::operations::RunTarget::Registry,
     );
     let dynamic_execution = dynamic_execution(runtime_dispatch);
@@ -79,7 +79,7 @@ pub(super) fn generate(
         { super::dynamic::run_into_with_context(api, plan, variables, options, output, context).await }
     });
     let contextual = operation_directives.then(|| quote! {
-            impl<A: super::Resolvers> ::gqlift::schema::ContextualExecutable<A> for super::Definition {
+            impl<A: super::AllResolvers> ::gqlift::schema::ContextualExecutable<A> for super::Definition {
                 type OperationContext<'a> = super::OperationContext<'a>;
                 async fn run_registered_into_with_context<F>(operation: Self::Operation, api: &A, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, output: &mut Vec<u8>, context: F)
                     -> Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
@@ -115,7 +115,7 @@ pub(super) fn generate(
                 fn kind(self) -> ::gqlift::operation::Kind { match self.0 { #(#kind_cases)* _ => unreachable!("registered operation") } }
             }
 
-            impl<A: super::Resolvers> ::gqlift::schema::Executable<A> for super::Definition {
+            impl<A: super::AllResolvers> ::gqlift::schema::Executable<A> for super::Definition {
                 type Request = A::Request;
                 type Loaders = A::Loaders;
 
@@ -155,7 +155,7 @@ pub(super) fn generate(
                 /// # Errors
                 /// Returns variable-coercion or response-encoding failures.
                 /// Subscriptions require their generated streaming entry points.
-                pub async fn run_into<'a, A: super::Resolvers>(
+                pub async fn run_into<'a, A: super::AllResolvers>(
                     self,
                     api: &A,
                     context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -213,7 +213,7 @@ fn subscription_execution(subscriptions: &[TokenStream], runtime_dispatch: bool)
         }
     });
     quote! {
-        impl<A: super::Resolvers> ::gqlift::subscription::Executable<A> for super::Definition
+        impl<A: super::AllResolvers> ::gqlift::subscription::Executable<A> for super::Definition
         where A::Request: ::std::marker::Send, A::Loaders: ::std::marker::Send {
             #dynamic
             async fn execute_subscription_with_options<F, Fut, S, SendFut>(

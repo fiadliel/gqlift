@@ -1,6 +1,6 @@
 //! Names shared by resolver contracts and both dispatch representations.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use apollo_compiler::{ExecutableDocument, Schema};
 use heck::{ToSnakeCase, ToUpperCamelCase};
@@ -8,7 +8,10 @@ use proc_macro2::Ident;
 use quote::format_ident;
 use snafu::ResultExt;
 
-use super::types::{abstract_type, builtin, members};
+use super::{
+    SchemaAnalysis,
+    types::{abstract_type, builtin, members},
+};
 use crate::{Error, InvalidRustNameSnafu, NameCollisionSnafu};
 
 // Convert the initial digit run separately: heck would otherwise turn
@@ -54,7 +57,7 @@ pub(super) fn type_name(name: &str) -> String {
     escape(name, camel_case(name))
 }
 
-pub(super) fn object_trait(name: &str) -> Ident {
+pub(super) fn type_ident(name: &str) -> Ident {
     format_ident!("{}", type_name(name))
 }
 
@@ -117,8 +120,7 @@ pub(super) fn method(field: &str) -> Ident {
 }
 
 fn object_module_name(name: &str) -> String {
-    // These spellings have identical camel- and snake-case forms. Keep the
-    // object trait and its sibling module under distinct Rust names.
+    // Preserve the established module spelling for numeric and underscore-only names.
     if name.chars().all(|c| c == '_' || c.is_ascii_digit()) {
         return format!("{}_", escape(name, snake_case(name)));
     }
@@ -213,11 +215,13 @@ pub(super) fn register(
     Ok(())
 }
 
-pub(super) fn validate(schema: &Schema, reachable: &BTreeSet<String>) -> Result<(), Error> {
+pub(super) fn validate(analysis: &SchemaAnalysis<'_>) -> Result<(), Error> {
+    let schema = analysis.schema;
+    let mut models = BTreeMap::new();
     let mut objects = BTreeMap::new();
     let mut root_types = BTreeMap::new();
     let mut abstract_types = BTreeMap::new();
-    for owner in reachable {
+    for owner in &analysis.reachable {
         if builtin(owner) {
             continue;
         }
@@ -234,28 +238,33 @@ pub(super) fn validate(schema: &Schema, reachable: &BTreeSet<String>) -> Result<
             register(
                 abstract_types.entry(module).or_default(),
                 module,
-                object_trait(owner).to_string(),
+                type_ident(owner).to_string(),
                 owner.clone(),
             )?;
             let mut variants = BTreeMap::new();
             for member in members(schema, owner) {
                 register(
                     &mut variants,
-                    &format!("{module}::{}", object_trait(owner)),
-                    object_trait(&member).to_string(),
+                    &format!("{module}::{}", type_ident(owner)),
+                    type_ident(&member).to_string(),
                     member,
                 )?;
             }
             continue;
         }
-        register(&mut objects, "objects", type_name(owner), owner.clone())?;
-        register(
-            &mut objects,
-            "objects",
-            object_module_name(owner),
-            owner.clone(),
-        )?;
+        if !analysis.operation_roots.contains(owner) {
+            register(
+                &mut models,
+                "Schema",
+                model(owner).to_string(),
+                owner.clone(),
+            )?;
+        }
+        let module = object_module_name(owner);
+        register(&mut objects, "objects", module.clone(), owner.clone())?;
+        // Each group has its own trait, but all groups share the object's field contexts.
         let mut methods = BTreeMap::new();
+        let fields = format!("objects::{module}::fields");
         let mut contexts = BTreeMap::new();
         for (field, _) in &schema.types[owner.as_str()].as_object().unwrap().fields {
             let declaration = format!("{owner}.{field}");
@@ -264,15 +273,18 @@ pub(super) fn validate(schema: &Schema, reachable: &BTreeSet<String>) -> Result<
             } else {
                 method(field)
             };
-            register(
-                &mut methods,
-                &format!("objects::{}", object_trait(owner)),
-                resolver.to_string(),
-                declaration.clone(),
-            )?;
+            let group = analysis.groups.get(owner, field);
+            let (namespace, names) = methods.entry(group).or_insert_with(|| {
+                let namespace = match group {
+                    Some(group) => format!("objects::{module}::groups::{group}"),
+                    None => format!("objects::{module}::Resolvers"),
+                };
+                (namespace, BTreeMap::new())
+            });
+            register(names, namespace, resolver.to_string(), declaration.clone())?;
             register(
                 &mut contexts,
-                &format!("objects::{}", object_module(owner)),
+                &fields,
                 field_context(field).to_string(),
                 declaration,
             )?;

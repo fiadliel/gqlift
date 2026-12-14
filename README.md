@@ -90,13 +90,13 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Person for Api {
+impl person::Resolvers for Api {
     // Generate the id resolver from the model's id member.
     person::fields!(id);
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: person::Name<'a, Self>,
+        cx: person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.name))
     }

@@ -47,10 +47,10 @@ impl schema::Schema for Api {
     type ModelNode = usize;
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_node<'a>(
         &'a self,
-        cx: schema::objects::query::Node<'a, Self>,
+        cx: schema::objects::query::fields::Node<'a, Self>,
     ) -> gqlift::Result<usize> {
         if cx.request.audit {
             self.roots.fetch_add(1, Ordering::Relaxed);
@@ -60,10 +60,10 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Node for Api {
+impl schema::objects::node::Resolvers for Api {
     async fn resolve_next<'a>(
         &'a self,
-        cx: schema::objects::node::Next<'a, Self>,
+        cx: schema::objects::node::fields::Next<'a, Self>,
     ) -> gqlift::Result<usize> {
         if cx.request.audit {
             self.next.fetch_add(1, Ordering::Relaxed);
@@ -74,7 +74,7 @@ impl schema::objects::Node for Api {
 
     async fn resolve_value<'a>(
         &'a self,
-        cx: schema::objects::node::Value<'a, Self>,
+        cx: schema::objects::node::fields::Value<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         if cx.request.audit {
             self.values[*cx.parent].fetch_add(1, Ordering::Relaxed);

@@ -97,7 +97,7 @@ fn shared_type(schema: &Schema, ty: &OutputType, shape: bool, prefix: &TokenStre
                 quote!(::gqlift::wiring::output::Abstract<#layout<#prefix __GqliftEventSchema<A>>>)
             } else {
                 let module = format_ident!("{}", names::abstract_module(schema, name));
-                let ty = names::object_trait(name);
+                let ty = names::type_ident(name);
                 quote!(#prefix #module::#ty<#prefix __GqliftEventSchema<A>>)
             }
         }
@@ -155,10 +155,10 @@ pub(super) fn prepare_value_at(
         }
         OutputType::Named { name, .. } if types::abstract_type(schema, name) => {
             let module = format_ident!("{}", names::abstract_module(schema, name));
-            let ty = names::object_trait(name);
+            let ty = names::type_ident(name);
             let members = types::members(schema, name);
             let cases = members.iter().map(|name| {
-                let variant = names::object_trait(name);
+                let variant = names::type_ident(name);
                 let value = if types::query_root(schema, name) { quote!(value) } else { quote!(::std::sync::Arc::new(value)) };
                 quote!(#prefix #module::#ty::#variant(value) => #prefix #module::#ty::#variant(#value),)
             }).collect::<Vec<_>>();
@@ -182,7 +182,7 @@ pub(super) fn borrow_scalar_at(ty: &OutputType, prefix: &TokenStream) -> TokenSt
             quote!(|value| value.iter().map(#item).collect::<::std::vec::Vec<_>>())
         }
         OutputType::Named { name, .. } => {
-            let codec = names::object_trait(name);
+            let codec = names::type_ident(name);
             quote!(<#prefix scalars::#codec as ::gqlift::scalar::Scalar>::borrow)
         }
     };
@@ -549,7 +549,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             ) -> ::std::result::Result<::gqlift::subscription::Source<'a, #output>, ::gqlift::subscription::Error> {
                 #introspection_policy
                 #unused_inputs
-                let cx = super::super::objects::#owner::#context::<A> {
+                let cx = super::super::objects::#owner::fields::#context::<A> {
                     parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM,
                 };
                 #guard

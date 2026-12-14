@@ -42,17 +42,17 @@ impl schema::Schema for Api {
         }
     }
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     fn resolve_secret<'a>(
         &'a self,
-        _: schema::objects::query::Secret<'a, Self>,
+        _: schema::objects::query::fields::Secret<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<i32>>> + Send + 'a {
         self.constructed.fetch_add(1, Ordering::Relaxed);
         ready(Ok(Some(42)))
     }
     fn resolve_unused<'a>(
         &'a self,
-        _: schema::objects::query::Unused<'a, Self>,
+        _: schema::objects::query::fields::Unused<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<i32>>> + Send + 'a {
         self.constructed.fetch_add(1, Ordering::Relaxed);
         ready(Err(gqlift::ResolverError::new(

@@ -33,8 +33,8 @@ Normal dev builds retain file and line numbers for backtraces. Use
 
 By default, the compiler splits generated Rust into files for individual
 operations and object contexts. Use `.split_files(false)` when you need a
-compact two-file layout. Both layouts put resolver traits
-in `<output>.parts/objects.rs` so rust-analyzer can generate implementations
+compact two-file layout. Each object module contains its resolver trait and
+field contexts. Both layouts let rust-analyzer generate implementations
 with qualified field contexts.
 
 | Setting | Output | Compilation behavior |
@@ -182,13 +182,13 @@ type Person { id: ID! name: String! }
 
    <!-- snippet: local-fields-application -->
    ```rust
-   use api_dispatch::schema;
+   use api_dispatch::schema::objects::person;
 
    mod local_fields {
        gqlift::include_schema!("local-fields.rs");
    }
 
-   impl schema::objects::Person for Api {
+   impl person::Resolvers for Api {
        local_fields::objects::person::fields!(in crate::local_fields; id, name);
    }
    ```

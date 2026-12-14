@@ -61,8 +61,8 @@ impl schema::Schema for Api {
         Ok(())
     }
 }
-# impl schema::objects::Query for Api {
-#     async fn resolve_secret<'a>(&'a self, _: schema::objects::query::Secret<'a, Self>) -> gqlift::Result<Option<std::borrow::Cow<'a, str>>> { Ok(Some("secret".into())) }
+# impl schema::objects::query::Resolvers for Api {
+#     async fn resolve_secret<'a>(&'a self, _: schema::objects::query::fields::Secret<'a, Self>) -> gqlift::Result<Option<std::borrow::Cow<'a, str>>> { Ok(Some("secret".into())) }
 # }
 ```
 

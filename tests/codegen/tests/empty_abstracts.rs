@@ -19,47 +19,47 @@ impl schema::Schema for Api {
     type ModelContainer = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_node(
         &self,
-        _: schema::objects::query::Node<'_, Self>,
+        _: schema::objects::query::fields::Node<'_, Self>,
     ) -> gqlift::Result<Option<schema::interfaces::EmptyNode<Self>>> {
         Ok(None)
     }
 
     async fn resolve_nodes(
         &self,
-        _: schema::objects::query::Nodes<'_, Self>,
+        _: schema::objects::query::fields::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::interfaces::EmptyNode<Self>>>> {
         Ok(vec![None, None])
     }
 
     async fn resolve_required_nodes(
         &self,
-        _: schema::objects::query::RequiredNodes<'_, Self>,
+        _: schema::objects::query::fields::RequiredNodes<'_, Self>,
     ) -> gqlift::Result<Vec<schema::interfaces::EmptyNode<Self>>> {
         Ok(Vec::new())
     }
 
     async fn resolve_required_node(
         &self,
-        _: schema::objects::query::RequiredNode<'_, Self>,
+        _: schema::objects::query::fields::RequiredNode<'_, Self>,
     ) -> gqlift::Result<schema::interfaces::EmptyNode<Self>> {
         Err(ResolverError::from_code("no_concrete_type"))
     }
 
     async fn resolve_container(
         &self,
-        _: schema::objects::query::Container<'_, Self>,
+        _: schema::objects::query::fields::Container<'_, Self>,
     ) -> gqlift::Result<()> {
         Ok(())
     }
 }
 
-impl schema::objects::Container for Api {
+impl schema::objects::container::Resolvers for Api {
     async fn resolve_node(
         &self,
-        _: schema::objects::container::Node<'_, Self>,
+        _: schema::objects::container::fields::Node<'_, Self>,
     ) -> gqlift::Result<Option<schema::interfaces::EmptyResource<Self>>> {
         Ok(None)
     }

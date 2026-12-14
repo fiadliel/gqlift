@@ -231,16 +231,16 @@ impl schema::Schema for Api {
     type ModelPersonChange = PersonChange;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: query::Person<'a, Self>,
+        cx: query::fields::Person<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         Ok(cx.loaders.load_ref(cx.args.id).await?)
     }
     async fn resolve_directory<'a>(
         &'a self,
-        cx: query::Directory<'a, Self>,
+        cx: query::fields::Directory<'a, Self>,
     ) -> gqlift::Result<PeoplePage> {
         cx.loaders.source.page(
             cx.request.tenant,
@@ -253,16 +253,16 @@ impl schema::objects::Query for Api {
 
     async fn resolve_people<'a>(
         &'a self,
-        cx: query::People<'a, Self>,
+        cx: query::fields::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl mutation::Resolvers for Api {
     async fn resolve_create_person<'a>(
         &'a self,
-        cx: mutation::CreatePerson<'a, Self>,
+        cx: mutation::fields::CreatePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         cx.loaders
             .source
@@ -271,7 +271,7 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_update_person<'a>(
         &'a self,
-        cx: mutation::UpdatePerson<'a, Self>,
+        cx: mutation::fields::UpdatePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         let input = cx.args.input;
         let name = input.name.as_ref().map(AsRef::as_ref).reject_null(|| {
@@ -291,7 +291,7 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_rename_person<'a>(
         &'a self,
-        cx: mutation::RenamePerson<'a, Self>,
+        cx: mutation::fields::RenamePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         cx.loaders
             .source
@@ -300,7 +300,7 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_set_person_status<'a>(
         &'a self,
-        cx: mutation::SetPersonStatus<'a, Self>,
+        cx: mutation::fields::SetPersonStatus<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         cx.loaders
             .source
@@ -309,19 +309,19 @@ impl schema::objects::Mutation for Api {
     }
 }
 
-impl schema::objects::Person for Api {
+impl person::Resolvers for Api {
     person::fields!(id, note);
 
     async fn resolve_status<'a>(
         &'a self,
-        cx: person::Status<'a, Self>,
+        cx: person::fields::Status<'a, Self>,
     ) -> gqlift::Result<PersonStatus> {
         Ok(cx.parent.status.parse()?)
     }
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: person::Name<'a, Self>,
+        cx: person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(match cx.args.prefix {
             Some("") | None => Cow::Borrowed(&cx.parent.name),

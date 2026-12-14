@@ -211,7 +211,7 @@ fn builtin_directive(definition: &Node<DirectiveDefinition>) -> Option<&'static 
 }
 
 fn decoder(schema: &Schema, definition: &Node<DirectiveDefinition>) -> Result<TokenStream, Error> {
-    let variant = names::object_trait(&definition.name);
+    let variant = names::type_ident(&definition.name);
     let function = format_ident!("decode_{}", names::snake_case(&definition.name));
     let decode_values = format_ident!("decode_values_{}", names::snake_case(&definition.name));
     let arguments = format_ident!("ARGUMENTS_{}", definition.name.as_str());
@@ -267,7 +267,7 @@ fn application(
 ) -> Result<TokenStream, Error> {
     let definition = &schema.directive_definitions[&directive.name];
     let function = format_ident!("decode_{}", names::snake_case(&directive.name));
-    let variant = names::object_trait(&directive.name);
+    let variant = names::type_ident(&directive.name);
     let expressions = definition
         .arguments
         .iter()
@@ -363,7 +363,7 @@ fn generate(
         if applied_names.contains(name) || (operation_directives && on_operation(definition)) {
             decoders.push(decoder(schema, definition)?);
         }
-        let ty = names::object_trait(name);
+        let ty = names::type_ident(name);
         let accessor = names::input_field(name)?;
         names::register(
             &mut detail_names,

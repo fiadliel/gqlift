@@ -118,10 +118,10 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_stats(
         &self,
-        cx: schema::objects::query::Stats<'_, Self>,
+        cx: schema::objects::query::fields::Stats<'_, Self>,
     ) -> gqlift::Result<i32> {
         let _guard = DropGuard::new(&cx.request.stats_drops, |count| {
             count.fetch_add(1, Ordering::Relaxed);
@@ -138,14 +138,14 @@ impl schema::objects::Query for Api {
 
     async fn resolve_viewer(
         &self,
-        cx: schema::objects::query::Viewer<'_, Self>,
+        cx: schema::objects::query::fields::Viewer<'_, Self>,
     ) -> gqlift::Result<Option<Person>> {
         Ok((!cx.request.omit_viewer).then(|| self.person(1)))
     }
 
     async fn resolve_required_viewer(
         &self,
-        cx: schema::objects::query::RequiredViewer<'_, Self>,
+        cx: schema::objects::query::fields::RequiredViewer<'_, Self>,
     ) -> gqlift::Result<Person> {
         poll_fn(|_| {
             if cx.request.block_required_viewer.load(Ordering::Relaxed) {
@@ -160,7 +160,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_people(
         &self,
-        cx: schema::objects::query::People<'_, Self>,
+        cx: schema::objects::query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Option<Person>>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         if cx.request.people_calls.fetch_add(1, Ordering::Relaxed) == 1 {
@@ -181,7 +181,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_matrix(
         &self,
-        _cx: schema::objects::query::Matrix<'_, Self>,
+        _cx: schema::objects::query::fields::Matrix<'_, Self>,
     ) -> gqlift::Result<Matrix> {
         Ok(Some(vec![
             Some(vec![Some(self.person(1)), None]),
@@ -192,35 +192,35 @@ impl schema::objects::Query for Api {
 
     async fn resolve_nullable_rows(
         &self,
-        _: schema::objects::query::NullableRows<'_, Self>,
+        _: schema::objects::query::fields::NullableRows<'_, Self>,
     ) -> gqlift::Result<Vec<Option<Vec<Person>>>> {
         Ok(self.grid().into_iter().map(Some).collect())
     }
 
     async fn resolve_nullable_grid(
         &self,
-        _: schema::objects::query::NullableGrid<'_, Self>,
+        _: schema::objects::query::fields::NullableGrid<'_, Self>,
     ) -> gqlift::Result<Option<Vec<Vec<Person>>>> {
         Ok(Some(self.grid()))
     }
 
     async fn resolve_required_grid(
         &self,
-        _: schema::objects::query::RequiredGrid<'_, Self>,
+        _: schema::objects::query::fields::RequiredGrid<'_, Self>,
     ) -> gqlift::Result<Vec<Vec<Person>>> {
         Ok(self.grid())
     }
 
     async fn resolve_numbers(
         &self,
-        _cx: schema::objects::query::Numbers<'_, Self>,
+        _cx: schema::objects::query::fields::Numbers<'_, Self>,
     ) -> gqlift::Result<Option<Vec<Option<f64>>>> {
         Ok(Some(vec![Some(1.0), None, Some(f64::NAN), Some(2.0)]))
     }
 
     async fn resolve_required_numbers(
         &self,
-        cx: schema::objects::query::RequiredNumbers<'_, Self>,
+        cx: schema::objects::query::fields::RequiredNumbers<'_, Self>,
     ) -> gqlift::Result<Vec<f64>> {
         Ok(vec![
             1.0,
@@ -233,10 +233,10 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::Name<'a, Self>,
+        cx: schema::objects::person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.visits.lock().unwrap().push((
             cx.parent.id,
@@ -260,7 +260,7 @@ impl schema::objects::Person for Api {
 
     async fn resolve_note<'a>(
         &'a self,
-        cx: schema::objects::person::Note<'a, Self>,
+        cx: schema::objects::person::fields::Note<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         if cx.request.fail_note == Some(cx.parent.id) {
             Err(ResolverError::from_code("note_unavailable"))
@@ -271,7 +271,7 @@ impl schema::objects::Person for Api {
 
     async fn resolve_friends(
         &self,
-        cx: schema::objects::person::Friends<'_, Self>,
+        cx: schema::objects::person::fields::Friends<'_, Self>,
     ) -> gqlift::Result<Vec<Option<Person>>> {
         let ids: &[u32] = match cx.parent.id {
             1 => &[11, 0, 12],

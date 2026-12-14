@@ -74,40 +74,40 @@ macro_rules! impl_api {
             }
         }
 
-        impl $schema::objects::Root for Api {
+        impl $schema::objects::root::Resolvers for Api {
             async fn resolve_value<'a>(
                 &'a self,
-                cx: $schema::objects::root::Value<'a, Self>,
+                cx: $schema::objects::root::fields::Value<'a, Self>,
             ) -> gqlift::Result<i32> {
                 Ok(*cx.loaders.load(()).await? + cx.args.offset)
             }
             async fn resolve_current<'a>(
                 &'a self,
-                cx: $schema::objects::root::Current<'a, Self>,
+                cx: $schema::objects::root::fields::Current<'a, Self>,
             ) -> gqlift::Result<i32> {
                 Ok(cx.request.value.load(Ordering::Relaxed))
             }
             async fn resolve_again<'a>(
                 &'a self,
-                _: $schema::objects::root::Again<'a, Self>,
+                _: $schema::objects::root::fields::Again<'a, Self>,
             ) -> gqlift::Result<()> {
                 Ok(())
             }
             async fn resolve_payload<'a>(
                 &'a self,
-                _: $schema::objects::root::Payload<'a, Self>,
+                _: $schema::objects::root::fields::Payload<'a, Self>,
             ) -> gqlift::Result<()> {
                 Ok(())
             }
             async fn resolve_only<'a>(
                 &'a self,
-                _: $schema::objects::root::Only<'a, Self>,
+                _: $schema::objects::root::fields::Only<'a, Self>,
             ) -> gqlift::Result<$schema::unions::RootOnly<Self>> {
                 Ok($schema::unions::RootOnly::Root(()))
             }
             async fn resolve_broken<'a>(
                 &'a self,
-                _: $schema::objects::root::Broken<'a, Self>,
+                _: $schema::objects::root::fields::Broken<'a, Self>,
             ) -> gqlift::Result<()> {
                 Err(gqlift::ResolverError::new(
                     "Broken query root.",
@@ -116,22 +116,22 @@ macro_rules! impl_api {
             }
         }
 
-        impl $schema::objects::Payload for Api {
+        impl $schema::objects::payload::Resolvers for Api {
             async fn resolve_query<'a>(
                 &'a self,
-                _: $schema::objects::payload::Query<'a, Self>,
+                _: $schema::objects::payload::fields::Query<'a, Self>,
             ) -> gqlift::Result<()> {
                 Ok(())
             }
             async fn resolve_roots<'a>(
                 &'a self,
-                _: $schema::objects::payload::Roots<'a, Self>,
+                _: $schema::objects::payload::fields::Roots<'a, Self>,
             ) -> gqlift::Result<Option<Vec<Option<()>>>> {
                 Ok(Some(vec![Some(()), None, Some(())]))
             }
             async fn resolve_views<'a>(
                 &'a self,
-                _: $schema::objects::payload::Views<'a, Self>,
+                _: $schema::objects::payload::fields::Views<'a, Self>,
             ) -> gqlift::Result<Vec<$schema::interfaces::RootView<Self>>> {
                 Ok(vec![
                     $schema::interfaces::RootView::Root(()),
@@ -140,7 +140,7 @@ macro_rules! impl_api {
             }
             async fn resolve_mixed<'a>(
                 &'a self,
-                _: $schema::objects::payload::Mixed<'a, Self>,
+                _: $schema::objects::payload::fields::Mixed<'a, Self>,
             ) -> gqlift::Result<Vec<$schema::unions::RootOrPayload<Self>>> {
                 Ok(vec![
                     $schema::unions::RootOrPayload::Root(()),
@@ -149,27 +149,27 @@ macro_rules! impl_api {
             }
         }
 
-        impl $schema::objects::Mutation for Api {
+        impl $schema::objects::mutation::Resolvers for Api {
             async fn resolve_set<'a>(
                 &'a self,
-                cx: $schema::objects::mutation::Set<'a, Self>,
+                cx: $schema::objects::mutation::fields::Set<'a, Self>,
             ) -> gqlift::Result<()> {
                 write(cx.request, cx.loaders, cx.args.value);
                 Ok(())
             }
             async fn resolve_query<'a>(
                 &'a self,
-                cx: $schema::objects::mutation::Query<'a, Self>,
+                cx: $schema::objects::mutation::fields::Query<'a, Self>,
             ) -> gqlift::Result<()> {
                 write(cx.request, cx.loaders, cx.args.value);
                 Ok(())
             }
         }
 
-        impl $schema::objects::Subscription for Api {
+        impl $schema::objects::subscription::Resolvers for Api {
             async fn subscribe_root<'a>(
                 &'a self,
-                cx: $schema::objects::subscription::Root<'a, Self>,
+                cx: $schema::objects::subscription::fields::Root<'a, Self>,
                 _: &Self::Loaders,
             ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
                 cx.request
@@ -183,14 +183,14 @@ macro_rules! impl_api {
             }
             async fn subscribe_roots<'a>(
                 &'a self,
-                _: $schema::objects::subscription::Roots<'a, Self>,
+                _: $schema::objects::subscription::fields::Roots<'a, Self>,
                 _: &Self::Loaders,
             ) -> gqlift::Result<gqlift::subscription::Source<'a, Option<Vec<Option<()>>>>> {
                 Ok(Box::pin(futures::stream::empty()))
             }
             async fn subscribe_abstract_root<'a>(
                 &'a self,
-                _: $schema::objects::subscription::AbstractRoot<'a, Self>,
+                _: $schema::objects::subscription::fields::AbstractRoot<'a, Self>,
                 _: &Self::Loaders,
             ) -> gqlift::Result<gqlift::subscription::Source<'a, $schema::unions::RootOnly<Self>>>
             {
@@ -198,7 +198,7 @@ macro_rules! impl_api {
             }
             async fn subscribe_mixed<'a>(
                 &'a self,
-                _: $schema::objects::subscription::Mixed<'a, Self>,
+                _: $schema::objects::subscription::fields::Mixed<'a, Self>,
                 _: &Self::Loaders,
             ) -> gqlift::Result<
                 gqlift::subscription::Source<'a, $schema::unions::RootOrPayload<Self>>,

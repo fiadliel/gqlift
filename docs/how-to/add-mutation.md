@@ -14,19 +14,19 @@ Add this field inside `type Mutation` in `schema.graphql`.
 renamePerson(id: ID!, name: String!): Person!
 ```
 
-If this is your first mutation, create `type Mutation` around the field
-and add an `impl schema::objects::Mutation for Api` block in Rust.
+If this is your first mutation, create `type Mutation` around the field.
 If you have an explicit `schema` block, add `mutation: Mutation` there.
 
 ## 2. Implement the resolver
 
-Add this method to `impl schema::objects::Mutation for Api`.
+Import the mutation module with `use schema::objects::mutation;`.
+Add this method to `impl mutation::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_rename_person(
     &self,
-    cx: schema::objects::mutation::RenamePerson<'_, Self>,
+    cx: mutation::fields::RenamePerson<'_, Self>,
 ) -> gqlift::Result<Person> {
     let name = cx.args.name.trim();
     if name.is_empty() {

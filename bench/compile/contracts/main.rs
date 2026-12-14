@@ -1,8 +1,9 @@
 //! Standalone application fixture for the contract comparison probe.
+use std::{borrow::Cow, sync::atomic::AtomicUsize};
+
 use futures::executor::block_on;
 use gqlift::{ResolverContext, wiring::serde_json};
 use serde_json::json;
-use std::{borrow::Cow, sync::atomic::AtomicUsize};
 
 #[allow(dead_code)]
 mod schema {
@@ -19,13 +20,13 @@ impl schema::Schema for Api {
     type Loaders = ();
     type ModelPerson = Person;
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id, name, note);
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::People<'_, Self>,
+        _cx: schema::objects::query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(vec![Person {
             id: "1".into(),
@@ -35,13 +36,13 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_count(
         &self,
-        _cx: schema::objects::query::Count<'_, Self>,
+        _cx: schema::objects::query::fields::Count<'_, Self>,
     ) -> gqlift::Result<i32> {
         Ok(7)
     }
     async fn resolve_missing(
         &self,
-        _cx: schema::objects::query::Missing<'_, Self>,
+        _cx: schema::objects::query::fields::Missing<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Ok(None)
     }

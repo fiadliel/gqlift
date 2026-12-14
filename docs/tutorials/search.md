@@ -36,6 +36,7 @@ Rust model so Gqlift knows which fields it can resolve.
 <!-- snippet: http-main -->
 ```rust,no_run
 use gqlift_server::Resolver;
+use schema::objects::{person, query, team};
 
 mod schema {
     gqlift::include_schema!();
@@ -66,17 +67,17 @@ impl schema::Schema for Api {
     type ModelTeam = Team;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::People<'_, Self>,
+        _cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(people())
     }
 
     async fn resolve_search(
         &self,
-        cx: schema::objects::query::Search<'_, Self>,
+        cx: query::fields::Search<'_, Self>,
     ) -> gqlift::Result<Vec<schema::unions::SearchResult<Self>>> {
         use schema::unions::SearchResult;
 
@@ -94,12 +95,12 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 }
 
-impl schema::objects::Team for Api {
-    schema::objects::team::fields!(title);
+impl team::Resolvers for Api {
+    team::fields!(title);
 }
 
 fn app() -> Result<axum::Router, gqlift_server::Error> {

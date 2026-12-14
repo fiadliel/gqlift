@@ -7,7 +7,6 @@ mod operation;
 use std::collections::BTreeSet;
 
 use apollo_compiler::ast::InputValueDefinition;
-
 pub(super) use arguments::{ArgumentBuffers, contracts, view_method};
 pub(super) use descriptors::{default, descriptor};
 pub(super) use operation::operation;
@@ -211,7 +210,7 @@ pub(super) fn reborrow_value(
         }
         Type::Named(name) | Type::NonNullNamed(name) => {
             if scalars::custom(schema, name) {
-                let ident = names::object_trait(name);
+                let ident = names::type_ident(name);
                 quote!(<#prefix scalars::#ident as ::gqlift::scalar::Scalar>::borrow(#value))
             } else if text(ty) {
                 quote!(::std::borrow::Cow::Borrowed((#value).as_ref()))
@@ -291,11 +290,11 @@ fn rust_type(
     let value = match ty {
         Type::Named(name) | Type::NonNullNamed(name) => {
             if scalars::custom(schema, name) {
-                let ident = names::object_trait(name);
+                let ident = names::type_ident(name);
                 quote!(<#prefix scalars::#ident as ::gqlift::scalar::Scalar>::Value<'a>)
             } else {
                 scalar(name.as_str()).unwrap_or_else(|| {
-                    let ident = names::object_trait(name);
+                    let ident = names::type_ident(name);
                     if schema.types[name].as_input_object().is_some() {
                         let lifetime = borrows(schema, ty).then(|| quote!(<'a>));
                         if coerced {

@@ -17,7 +17,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.operations(path)` or `.operation_files(paths)` | Path or iterable of paths | None | Named operations and shared fragments compiled into `schema::operations::*`. |
 | `.operation_snapshot(path)` | `PathBuf` | None | [Check registered operation shapes](#check-registered-operation-shapes) against a version-controlled snapshot. |
 | `.output(path)` | `PathBuf` | `"schema.rs"` | Output filename (relative paths resolve inside `OUT_DIR`). |
-| `.split_files(bool)` | `bool` | `true` | Emit separate object context and operation files under `<output>.parts`. Both modes write resolver traits to `<output>.parts/objects.rs`. |
+| `.split_files(bool)` | `bool` | `true` | Emit separate object context and operation files under `<output>.parts`. With split files, each object file contains its resolver trait. With compact output, traits live in `<output>.parts/objects.rs`. |
 | `.fields_path(path)` | Crate-relative Rust module path | `schema` in scope | Bind the short form of [`fields!`](#fields-macro) to the local module containing the generated output. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
@@ -189,10 +189,10 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | Generated API | Purpose |
 | --- | --- |
 | `schema::Schema` | Application binding trait you implement on your API: associates `Request`, `Loaders`, `Model<Object>` types, optional `authorize_field`, and `allow_introspection`. |
-| `schema::objects::<Object>` | One resolver trait per concrete GraphQL object type. |
-| `schema::objects::<object>::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
+| `schema::objects::<object>::Resolvers` | Resolver trait for the object’s ungrouped fields. |
+| `schema::objects::<object>::fields::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |
-| `schema::Resolvers` | Marker trait automatically implemented when all reachable object traits are implemented. |
+| `schema::AllResolvers` | Marker trait automatically implemented when all reachable object traits are implemented. |
 | `schema::unions` and `schema::interfaces` | [Generated enums](type-mappings.md#unions-and-interfaces) that hold the concrete model for each result. |
 | `schema::enums` | `Copy` Rust enums with `ALL`, `as_str`, `Display`, `FromStr`, and `TryFrom<&str>`. |
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
@@ -243,7 +243,7 @@ the projects module can implement its own trait on the application's API type.
 use crate::{Api, schema::objects::query};
 
 impl query::groups::Projects for Api {
-    async fn resolve_project_count(&self, _: query::ProjectCount<'_, Self>) -> gqlift::Result<i32> {
+    async fn resolve_project_count(&self, _: query::fields::ProjectCount<'_, Self>) -> gqlift::Result<i32> {
         self.projects.count().await
     }
 }
@@ -256,7 +256,7 @@ For example, mutations from the same file use `mutation::groups::Projects`.
 Repeat a name across files to combine their fields. Use an uppercase ASCII
 letter followed by ASCII letters or digits. `Self` is reserved.
 
-Base fields stay on the usual root trait, such as `objects::Query`. When
+Base fields stay on the usual root trait, such as `objects::query::Resolvers`. When
 every field is grouped, that root needs no central implementation. Non-root
 objects keep their existing traits. Registered operations require only the
 traits they use. Dynamic execution requires all resolvers. Use the same
@@ -264,12 +264,22 @@ group assignments in the shared schema and its operation shards.
 
 ## Resolver contracts
 
+Import the object module once with `use schema::objects::person;`. Implement
+`person::Resolvers` on your API. The method for `Person.name` takes
+`person::fields::Name`, and its argument view is `person::args::Name` if
+the field has arguments. The `person::fields!` macro still implements
+argument-free fields from model members.
+
+Gqlift implements `schema::AllResolvers` automatically when your API implements
+all required object and group traits. A compiled operation only requires the
+traits for the fields it uses.
+
 For the types on each side of a resolver, see [GraphQL types in Rust](type-mappings.md).
 
 - **Method names:** GraphQL `camelCase` field names become `resolve_snake_case`
   methods (for example, `uppercaseName` → `resolve_uppercase_name`).
 - **Lifetimes:** For owned results, use `&self` and a context such as
-  `person::Team<'_, Self>`. When the result borrows from `cx`, give the context
+  `person::fields::Team<'_, Self>`. When the result borrows from `cx`, give the context
   and result the same named lifetime. Generated examples keep this lifetime for
   text, IDs, custom scalars, and subscription sources.
 - **Direct member macro:** Non-root object modules provide `fields!` for
@@ -362,7 +372,7 @@ write an explicit conversion in the resolver.
 ### `fields!` macro
 
 Invoke `schema::objects::person::fields!(...)` inside
-`impl schema::objects::Person for Api`. Entries use snake-case GraphQL field
+`impl schema::objects::person::Resolvers for Api`. Entries use snake-case GraphQL field
 names. The macro is available within the crate that includes the schema.
 By default, the short form looks up `schema` in the caller's scope.
 

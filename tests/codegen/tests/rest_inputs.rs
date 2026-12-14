@@ -40,26 +40,26 @@ impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_books<'a>(
         &'a self,
-        _cx: schema::objects::query::Books<'a, Self>,
+        _cx: schema::objects::query::fields::Books<'a, Self>,
     ) -> gqlift::Result<Vec<Cow<'a, str>>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Ok(vec![])
     }
     async fn resolve_book<'a>(
         &'a self,
-        _cx: schema::objects::query::Book<'a, Self>,
+        _cx: schema::objects::query::fields::Book<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Ok("book".into())
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_add_book<'a>(
         &'a self,
-        _cx: schema::objects::mutation::AddBook<'a, Self>,
+        _cx: schema::objects::mutation::fields::AddBook<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Ok("created".into())

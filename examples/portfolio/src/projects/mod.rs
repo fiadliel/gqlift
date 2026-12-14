@@ -5,13 +5,13 @@ use portfolio_projects::RenameError;
 
 use crate::{
     Api,
-    schema::objects::{self, mutation, project, query},
+    schema::objects::{mutation, project, query},
 };
 
 impl query::groups::Projects for Api {
     async fn resolve_projects(
         &self,
-        _: query::Projects<'_, Self>,
+        _: query::fields::Projects<'_, Self>,
     ) -> gqlift::Result<Vec<Self::ModelProject>> {
         Ok(self.projects.list())
     }
@@ -20,7 +20,7 @@ impl query::groups::Projects for Api {
 impl mutation::groups::Projects for Api {
     async fn resolve_rename_project(
         &self,
-        cx: mutation::RenameProject<'_, Self>,
+        cx: mutation::fields::RenameProject<'_, Self>,
     ) -> gqlift::Result<Self::ModelProject> {
         self.projects
             .rename(&cx.request.viewer, cx.args.id, cx.args.title)
@@ -36,10 +36,13 @@ impl mutation::groups::Projects for Api {
     }
 }
 
-impl objects::Project for Api {
+impl project::Resolvers for Api {
     project::fields!(id, title);
 
-    async fn resolve_lead(&self, cx: project::Lead<'_, Self>) -> gqlift::Result<Self::ModelPerson> {
+    async fn resolve_lead(
+        &self,
+        cx: project::fields::Lead<'_, Self>,
+    ) -> gqlift::Result<Self::ModelPerson> {
         Ok(cx.loaders.people.load_ref(cx.parent.lead_id).await?)
     }
 }

@@ -64,7 +64,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
         /// and storage alive through response encoding.
         pub mod dynamic {
             use super::{
-                Schema, Resolvers, inputs, objects, enums, scalars, __gqlift_scalar_inputs,
+                Schema, AllResolvers, inputs, objects, enums, scalars, __gqlift_scalar_inputs,
                 #introspection_import
                 #(#abstract_imports,)*
             };
@@ -435,7 +435,7 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
         impl<A: Schema> Copy for Api<'_, A> {}
         impl<A: Schema> Clone for Api<'_, A> { fn clone(&self) -> Self { *self } }
         struct DynamicSchema<A: Schema>(::std::marker::PhantomData<fn() -> A>);
-        impl<A: Resolvers> ::gqlift::dynamic::Dispatch for DynamicSchema<A> {
+        impl<A: AllResolvers> ::gqlift::dynamic::Dispatch for DynamicSchema<A> {
             #lookahead_context
             fn on_error(adapter: Self::Context<'_>) -> ::gqlift::execution::ErrorBehavior { adapter.context.on_error }
             fn budget<'a>(adapter: Self::Context<'a>) -> ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget> where Self: 'a { adapter.budget }
@@ -483,7 +483,7 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
             if plan.kind() != ::gqlift::operation::Kind::Subscription { return Err(::gqlift::subscription::Error::NotSubscription); }
             let inputs = decode(plan, variables)?;
     };
-    let default_stream = codegen::subscriptions::default_stream(&quote!(Resolvers), true);
+    let default_stream = codegen::subscriptions::default_stream(&quote!(AllResolvers), true);
     let stream_body = if operation_directives {
         quote!(stream_with_context(api, plan, variables, options, move |_| resources(), send).await)
     } else {
@@ -495,7 +495,7 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
         pub async fn stream_with_context<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> Result<(), ::gqlift::subscription::Error>
-        where A: Resolvers, A::Request: Send, A::Loaders: Send,
+        where A: AllResolvers, A::Request: Send, A::Loaders: Send,
             F: for<'input> FnMut(super::OperationContext<'input>) -> Fut + Send,
             Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
@@ -512,7 +512,7 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
         pub fn stream_with_options<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> impl Future<Output = Result<(), ::gqlift::subscription::Error>> + Send
-        where A: Resolvers, A::Request: Send, A::Loaders: Send,
+        where A: AllResolvers, A::Request: Send, A::Loaders: Send,
             F: FnMut() -> Fut + Send,
             Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,

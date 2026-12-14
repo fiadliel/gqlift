@@ -78,10 +78,10 @@ fn patch_ids(input: &schema::inputs::values::Patch<'_>) -> Vec<String> {
     }
     ids
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_inspect<'a>(
         &'a self,
-        cx: schema::objects::query::Inspect<'a, Self>,
+        cx: schema::objects::query::fields::Inspect<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         let input = cx.args.input;
@@ -106,16 +106,16 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_postcode<'a>(
         &'a self,
-        cx: schema::objects::query::Postcode<'a, Self>,
+        cx: schema::objects::query::fields::Postcode<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(Cow::Borrowed(cx.args.input.postcode.as_ref()))
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_update_person<'a>(
         &'a self,
-        cx: schema::objects::mutation::UpdatePerson<'a, Self>,
+        cx: schema::objects::mutation::fields::UpdatePerson<'a, Self>,
     ) -> gqlift::Result<Person> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         let input = cx.args.input;
@@ -130,7 +130,7 @@ impl schema::objects::Mutation for Api {
         Ok(person.clone())
     }
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id, name, status);
 }
 async fn run(
@@ -315,13 +315,13 @@ fn input_object_argument_errors_are_field_errors_and_borrowed_text_survives_enco
 
 #[test]
 fn input_object_views_allow_direct_resolver_tests_and_borrow_text() {
-    use schema::objects::{Query as _, query};
+    use schema::objects::query::{self, Resolvers as _};
     let state = State::default();
     let address = schema::inputs::values::Address {
         postcode: Cow::Owned("N1".to_owned()),
         country: Some("UK".into()),
     };
-    let value = block_on(Api.resolve_postcode(query::Postcode {
+    let value = block_on(Api.resolve_postcode(query::fields::Postcode {
         parent: (),
         args: query::args::Postcode::new(&address),
         request: &state,

@@ -529,8 +529,14 @@ fn output_modes_share_ownership_and_preserve_unknown_files() {
                     .unwrap()
                     .contains(r#"#[path = "schema.rs.parts/objects.rs"]"#)
             );
-            let objects = fs::read_to_string(parts.join("objects.rs")).unwrap();
-            assert!(objects.contains("pub trait Person"));
+            let path = if split {
+                filename("objects", "person")
+            } else {
+                "objects.rs".into()
+            };
+            let objects = fs::read_to_string(parts.join(path)).unwrap();
+            assert!(objects.contains("pub trait Resolvers"));
+            assert!(objects.contains("pub mod fields"));
             assert!(objects.contains("fn resolve_name"));
             assert!(!objects.contains("include!("));
         }

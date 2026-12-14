@@ -71,6 +71,7 @@ when a client selects them.
 <!-- snippet: http-main -->
 ```rust,no_run
 use gqlift_server::Resolver;
+use schema::objects::{person, query};
 
 mod schema {
     gqlift::include_schema!();
@@ -89,10 +90,10 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        _cx: schema::objects::query::People<'_, Self>,
+        _cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(vec![
             Person { id: "1".into(), name: "Ada".into() },
@@ -101,8 +102,8 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 }
 
 fn app() -> Result<axum::Router, gqlift_server::Error> {
@@ -121,6 +122,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
+
+The `query` and `person` modules each have a `Resolvers` trait.
+The `fields` module holds the context for each field. For example,
+`query::fields::People` is the input to `resolve_people`.
+The `fields!` macro writes methods for fields that read model members.
 
 The server accepts client query text because `app()` opts in with
 `.runtime_documents(true)`. By default the resolver accepts only registered

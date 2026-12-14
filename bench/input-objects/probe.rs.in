@@ -30,19 +30,19 @@ mod codecs {
 
 struct Api;
 impl schema::Schema for Api { type Request = (); type Loaders = (); }
-impl schema::objects::Query for Api {
-    async fn resolve_numeric<'a>(&'a self, cx: schema::objects::query::Numeric<'a, Self>) -> gqlift::Result<i32> {
+impl schema::objects::query::Resolvers for Api {
+    async fn resolve_numeric<'a>(&'a self, cx: schema::objects::query::fields::Numeric<'a, Self>) -> gqlift::Result<i32> {
         Ok(@@NUMERIC_SUM@@)
     }
-    async fn resolve_flat<'a>(&'a self, cx: schema::objects::query::Flat<'a, Self>) -> gqlift::Result<i32> {
+    async fn resolve_flat<'a>(&'a self, cx: schema::objects::query::fields::Flat<'a, Self>) -> gqlift::Result<i32> {
         Ok(flat_sum(cx.args.input))
     }
-    async fn resolve_branch<'a>(&'a self, cx: schema::objects::query::Branch<'a, Self>) -> gqlift::Result<i32> {
+    async fn resolve_branch<'a>(&'a self, cx: schema::objects::query::fields::Branch<'a, Self>) -> gqlift::Result<i32> {
         let input = cx.args.input;
         std::assert_matches!(input.optional, Input::Null);
         Ok(flat_sum(&input.head) + input.children.iter().map(flat_sum).sum::<i32>())
     }
-    async fn resolve_recursive<'a>(&'a self, cx: schema::objects::query::Recursive<'a, Self>) -> gqlift::Result<i32> {
+    async fn resolve_recursive<'a>(&'a self, cx: schema::objects::query::fields::Recursive<'a, Self>) -> gqlift::Result<i32> {
         let mut input = cx.args.input;
         let mut sum = 0;
         loop {

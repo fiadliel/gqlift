@@ -83,15 +83,15 @@ impl schema::Schema for Api {
 
 ## 4. Route reads through the named loaders
 
-Replace the `schema::objects::Query` implementation to access the people loader
+Replace the `query::Resolvers` implementation to access the people loader
 through its new name, `cx.loaders.people`:
 
 <!-- snippet: two-query -->
 ```rust
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: schema::objects::query::People<'_, Self>,
+        cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(
             cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)),
@@ -100,16 +100,16 @@ impl schema::objects::Query for Api {
 }
 ```
 
-Replace the `schema::objects::Person` implementation to use the teams loader:
+Replace the `person::Resolvers` implementation to use the teams loader:
 
 <!-- snippet: loaded-person -->
 ```rust
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 
     async fn resolve_team(
         &self,
-        cx: schema::objects::person::Team<'_, Self>,
+        cx: person::fields::Team<'_, Self>,
     ) -> gqlift::Result<Loaded<Team>> {
         Ok(cx.loaders.teams.load_ref(&cx.parent.team_id).await?)
     }

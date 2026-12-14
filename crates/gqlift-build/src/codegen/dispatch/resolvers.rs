@@ -74,7 +74,7 @@ fn resolver_selector(
     let field_type = &selector.ty;
     let definition = |name: &proc_macro2::Ident, body: TokenStream| {
         quote! {
-            fn #name<'a, A: Resolvers + 'a>(
+            fn #name<'a, A: AllResolvers + 'a>(
                 field: #field_type,
             ) -> fn(Api<'a, A>, Parents<'a, A>, usize, &'a Arguments<'a>) -> #result {
                 #body

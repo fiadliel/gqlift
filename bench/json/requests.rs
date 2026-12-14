@@ -23,14 +23,14 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     #[expect(
         clippy::unused_async_trait_impl,
         reason = "Exercise the generated async resolver path."
     )]
     async fn resolve_count(
         &self,
-        cx: schema::objects::query::Count<'_, Self>,
+        cx: schema::objects::query::fields::Count<'_, Self>,
     ) -> gqlift::Result<i32> {
         let args = black_box(cx.args);
         let count = args.ids.len() + args.rows.len() + args.labels.len() + args.numbers.len();

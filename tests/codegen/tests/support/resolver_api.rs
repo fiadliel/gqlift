@@ -29,11 +29,11 @@ models!(ReadApi, RootOnlyApi, BareApi, WriteApi, ListenApi);
 
 macro_rules! person {
     ($($api:ty),*) => {$(
-        impl schema::objects::Person for $api {
-            async fn resolve_name<'a>(&'a self, cx: schema::objects::person::Name<'a, Self>) -> gqlift::Result<Cow<'a, str>> {
+        impl schema::objects::person::Resolvers for $api {
+            async fn resolve_name<'a>(&'a self, cx: schema::objects::person::fields::Name<'a, Self>) -> gqlift::Result<Cow<'a, str>> {
                 Ok(Cow::Borrowed(cx.parent))
             }
-            async fn resolve_next<'a>(&'a self, cx: schema::objects::person::Next<'a, Self>) -> gqlift::Result<String> {
+            async fn resolve_next<'a>(&'a self, cx: schema::objects::person::fields::Next<'a, Self>) -> gqlift::Result<String> {
                 Ok(cx.parent.clone())
             }
         }
@@ -43,14 +43,14 @@ person!(ReadApi, WriteApi, ListenApi);
 
 macro_rules! query {
     ($($api:ty),*) => {$(
-        impl schema::objects::RootQuery for $api {
-            async fn resolve_person<'a>(&'a self, _: schema::objects::root_query::Person<'a, Self>) -> gqlift::Result<String> {
+        impl schema::objects::root_query::Resolvers for $api {
+            async fn resolve_person<'a>(&'a self, _: schema::objects::root_query::fields::Person<'a, Self>) -> gqlift::Result<String> {
                 Ok("reader".into())
             }
-            async fn resolve_page<'a>(&'a self, _: schema::objects::root_query::Page<'a, Self>) -> gqlift::Result<()> {
+            async fn resolve_page<'a>(&'a self, _: schema::objects::root_query::fields::Page<'a, Self>) -> gqlift::Result<()> {
                 Ok(())
             }
-            async fn resolve_node<'a>(&'a self, _: schema::objects::root_query::Node<'a, Self>) -> gqlift::Result<schema::interfaces::Node<Self>> {
+            async fn resolve_node<'a>(&'a self, _: schema::objects::root_query::fields::Node<'a, Self>) -> gqlift::Result<schema::interfaces::Node<Self>> {
                 Ok(schema::interfaces::Node::Person("node".into()))
             }
         }
@@ -58,10 +58,10 @@ macro_rules! query {
 }
 query!(ReadApi, RootOnlyApi);
 
-impl schema::objects::RootMutation for WriteApi {
+impl schema::objects::root_mutation::Resolvers for WriteApi {
     async fn resolve_rename<'a>(
         &'a self,
-        cx: schema::objects::root_mutation::Rename<'a, Self>,
+        cx: schema::objects::root_mutation::fields::Rename<'a, Self>,
     ) -> gqlift::Result<String> {
         let name = cx.args.name.to_owned();
         *self.0.lock().unwrap() = name.clone();
@@ -69,10 +69,10 @@ impl schema::objects::RootMutation for WriteApi {
     }
 }
 
-impl schema::objects::RootSubscription for ListenApi {
+impl schema::objects::root_subscription::Resolvers for ListenApi {
     async fn subscribe_changed<'a>(
         &'a self,
-        _: schema::objects::root_subscription::Changed<'a, Self>,
+        _: schema::objects::root_subscription::fields::Changed<'a, Self>,
         (): &(),
     ) -> gqlift::Result<gqlift::subscription::Source<'a, String>> {
         Err(gqlift::ResolverError::new(

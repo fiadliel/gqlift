@@ -1,5 +1,25 @@
 use super::*;
 
+fn query_contract(file: &syn::File) -> &syn::ItemTrait {
+    let mut items = &file.items;
+    for name in ["objects", "query"] {
+        items = items
+            .iter()
+            .find_map(|item| match item {
+                syn::Item::Mod(module) if module.ident == name => Some(&module.content.as_ref()?.1),
+                _ => None,
+            })
+            .unwrap();
+    }
+    items
+        .iter()
+        .find_map(|item| match item {
+            syn::Item::Trait(contract) if contract.ident == "Resolvers" => Some(contract),
+            _ => None,
+        })
+        .unwrap()
+}
+
 #[test]
 fn aliases_preserve_response_keys_and_resolver_identity() {
     let code = generate(
@@ -10,7 +30,7 @@ fn aliases_preserve_response_keys_and_resolver_identity() {
     assert!(code.contains("pub mod r#match"));
     let tokens = syn::parse_file(&code).unwrap();
     let compact = quote::quote!(#tokens).to_string();
-    assert!(compact.contains("objects :: Query > :: resolve_type (api , super :: super :: objects :: query :: Type :: < A >"));
+    assert!(compact.contains("objects :: query :: Resolvers > :: resolve_type (api , super :: super :: objects :: query :: fields :: Type :: < A >"));
     assert!(compact.contains("field (\"result\""));
 }
 
@@ -18,19 +38,9 @@ fn aliases_preserve_response_keys_and_resolver_identity() {
 fn adding_an_object_field_preserves_existing_scalar_operation_api() {
     fn existing_api(code: &str) -> (String, String) {
         let file = syn::parse_file(code).unwrap();
-        let (_, objects) = file
+        let resolver = query_contract(&file)
             .items
             .iter()
-            .find_map(|item| match item {
-                syn::Item::Mod(module) if module.ident == "objects" => module.content.as_ref(),
-                _ => None,
-            })
-            .unwrap();
-        let methods = objects.iter().flat_map(|item| match item {
-            syn::Item::Trait(contract) => contract.items.as_slice(),
-            _ => &[],
-        });
-        let resolver = methods
             .filter_map(|item| match item {
                 syn::TraitItem::Fn(method) => Some(method),
                 _ => None,
@@ -78,7 +88,7 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
         ("type Query { IPv4: String i_pv4: String }", "resolve_i_pv4"),
         (
             "type Query { a: PersonName b: person_name } type PersonName { id: ID } type person_name { id: ID }",
-            "PersonName",
+            "ModelPersonName",
         ),
         ("type Query { foo1: String foo_1: String }", "Foo1"),
         (
@@ -107,14 +117,50 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
         assert_ne!(first, second);
     }
     assert_matches!(
-        generate(
-            "type Query { value: Self } type Self { id: ID }",
-            "query Q { __typename }"
-        ),
+        generate("type Query { self: ID }", "query Q { __typename }"),
         Err(Error::Codegen {
             source: CodegenError::InvalidRustName { .. }
         })
     );
+}
+
+#[test]
+fn collision_errors_name_the_generated_namespace() {
+    for (first, second, expected) in [
+        (
+            "type Query { fooBar: Int foo_bar: Int }",
+            "",
+            "objects::query::groups::People::resolve_foo_bar",
+        ),
+        (
+            "type Query { fooBar: Int }",
+            "extend type Query { foo_bar: Int }",
+            "objects::query::fields::FooBar",
+        ),
+        (
+            "type Query { a: PersonName b: person_name } type PersonName { id: ID } type person_name { id: ID }",
+            "",
+            "Schema::ModelPersonName",
+        ),
+    ] {
+        let mut sources = vec![(Path::new("people.graphql"), first.into())];
+        if !second.is_empty() {
+            sources.push((Path::new("teams.graphql"), second.into()));
+        }
+        let error = Options::builder()
+            .schema_groups(&[
+                ("People".into(), "people.graphql".into()),
+                ("Teams".into(), "teams.graphql".into()),
+            ])
+            .build()
+            .generate(sources, vec![], None)
+            .err()
+            .expect("expected a name collision");
+        let Error::Codegen { source } = error else {
+            panic!("unexpected error: {error}")
+        };
+        assert!(source.to_string().contains(expected), "{source}");
+    }
 }
 
 #[test]
@@ -162,12 +208,12 @@ fn argument_contexts_share_across_shapes_but_keep_field_specific_inputs() {
     assert_eq!(compact.matches("pubstruct__GqliftContext<").count(), 1);
     for name in ["ById", "ByName"] {
         assert!(compact.contains(&format!(
-            "pubtype{name}<'a,A>=__GqliftArgsContext<'a,A,args::{name}<'a>>;"
+            "pubtype{name}<'a,A>=__GqliftArgsContext<'a,A,super::args::{name}<'a>>;"
         )));
     }
     for name in ["Marked", "Planned", "Only"] {
         assert!(code.contains(&format!("pub struct {name}<'a, A:")));
-        assert!(code.contains(&format!("pub args: args::{name}<'a>")));
+        assert!(code.contains(&format!("pub args: super::args::{name}<'a>")));
     }
 }
 
@@ -175,22 +221,7 @@ fn argument_contexts_share_across_shapes_but_keep_field_specific_inputs() {
 fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
     fn resolver(code: &str) -> String {
         let file = syn::parse_file(code).unwrap();
-        let objects = file
-            .items
-            .iter()
-            .find_map(|item| match item {
-                syn::Item::Mod(module) if module.ident == "objects" => module.content.as_ref(),
-                _ => None,
-            })
-            .unwrap();
-        let contract = objects
-            .1
-            .iter()
-            .find_map(|item| match item {
-                syn::Item::Trait(contract) if contract.ident == "Query" => Some(contract),
-                _ => None,
-            })
-            .unwrap();
+        let contract = query_contract(&file);
         quote::quote!(#contract).to_string()
     }
     let before = generate("type Query { name: String! }", "query Q { name }").unwrap();
@@ -201,7 +232,7 @@ fn field_contexts_keep_signatures_stable_when_arguments_are_added() {
     .unwrap();
     assert_eq!(resolver(&before), resolver(&after));
     assert!(after.contains("pub struct Name<'a, A:"));
-    assert!(after.contains("pub args: args::Name<'a>"));
+    assert!(after.contains("pub args: super::args::Name<'a>"));
     assert!(!after.contains("Args_Query_name"));
     assert!(!after.contains("execute_Q"));
     assert!(!after.contains("Variables_Q"));
@@ -275,6 +306,6 @@ fn argument_views_are_scoped_by_object_and_separate_from_context_names() {
         ).unwrap();
     assert!(code.contains("pub mod a_b"));
     assert!(code.contains("pub struct BCArgs<'a, A:"));
-    assert!(code.contains("pub args: args::BC<'a>"));
-    assert!(code.contains("pub args: args::C<'a>"));
+    assert!(code.contains("pub args: super::args::BC<'a>"));
+    assert!(code.contains("pub args: super::args::C<'a>"));
 }

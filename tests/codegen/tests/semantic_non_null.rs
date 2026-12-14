@@ -131,11 +131,11 @@ impl schema::Schema for Api {
     }
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     // Narrowed return type: `Cow<'a, str>` instead of `Option<Cow<'a, str>>`.
     async fn resolve_title<'a>(
         &'a self,
-        _: schema::objects::query::Title<'a, Self>,
+        _: schema::objects::query::fields::Title<'a, Self>,
     ) -> Result<Cow<'a, str>, ResolverError> {
         if self.fail_title {
             return Err(ResolverError::new("title failed", "title_failed"));
@@ -145,14 +145,14 @@ impl schema::objects::Query for Api {
 
     async fn resolve_sibling<'a>(
         &'a self,
-        _: schema::objects::query::Sibling<'a, Self>,
+        _: schema::objects::query::fields::Sibling<'a, Self>,
     ) -> Result<Cow<'a, str>, ResolverError> {
         Ok(Cow::Borrowed("ok"))
     }
 
     async fn resolve_item<'a>(
         &'a self,
-        _: schema::objects::query::Item<'a, Self>,
+        _: schema::objects::query::fields::Item<'a, Self>,
     ) -> Result<ItemModel, ResolverError> {
         Ok(ItemModel::new("1", "Primary", self.fail_first_item_id))
     }
@@ -160,7 +160,7 @@ impl schema::objects::Query for Api {
     // Narrowed return type: `Vec<ItemModel>` instead of `Option<Vec<Option<ItemModel>>>`.
     async fn resolve_items<'a>(
         &'a self,
-        _: schema::objects::query::Items<'a, Self>,
+        _: schema::objects::query::fields::Items<'a, Self>,
     ) -> Result<Vec<ItemModel>, ResolverError> {
         Ok(vec![
             ItemModel::new("1", "First", self.fail_first_item_id),
@@ -174,7 +174,7 @@ impl schema::objects::Query for Api {
     // Narrowed return type: `Option<Vec<ItemModel>>` (levels: [1]).
     async fn resolve_nullable_list_non_null_items<'a>(
         &'a self,
-        _: schema::objects::query::NullableListNonNullItems<'a, Self>,
+        _: schema::objects::query::fields::NullableListNonNullItems<'a, Self>,
     ) -> Result<Option<Vec<ItemModel>>, ResolverError> {
         Ok(Some(vec![ItemModel::new("10", "Ten", false)]))
     }
@@ -182,14 +182,14 @@ impl schema::objects::Query for Api {
     // Narrowed return type: `Vec<Option<ItemModel>>` (levels: [0]).
     async fn resolve_non_null_list_nullable_items<'a>(
         &'a self,
-        _: schema::objects::query::NonNullListNullableItems<'a, Self>,
+        _: schema::objects::query::fields::NonNullListNullableItems<'a, Self>,
     ) -> Result<Vec<Option<ItemModel>>, ResolverError> {
         Ok(vec![None, Some(ItemModel::new("20", "Twenty", false))])
     }
 
     async fn resolve_scores<'a>(
         &'a self,
-        _: schema::objects::query::Scores<'a, Self>,
+        _: schema::objects::query::fields::Scores<'a, Self>,
     ) -> Result<Vec<f64>, ResolverError> {
         Ok(vec![
             1.5,
@@ -199,7 +199,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_named<'a>(
         &'a self,
-        _: schema::objects::query::Named<'a, Self>,
+        _: schema::objects::query::fields::Named<'a, Self>,
     ) -> Result<schema::interfaces::Named<Self>, ResolverError> {
         Ok(schema::interfaces::Named::Item(ItemModel::new(
             "9",
@@ -210,7 +210,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_lookup<'a>(
         &'a self,
-        _: schema::objects::query::Lookup<'a, Self>,
+        _: schema::objects::query::fields::Lookup<'a, Self>,
     ) -> Result<schema::unions::LookupResult<Self>, ResolverError> {
         match self.lookup {
             LookupMode::Fail => Err(ResolverError::new("lookup failed", "lookup_failed")),
@@ -226,16 +226,16 @@ impl schema::objects::Query for Api {
 
     async fn resolve_optional_item<'a>(
         &'a self,
-        _: schema::objects::query::OptionalItem<'a, Self>,
+        _: schema::objects::query::fields::OptionalItem<'a, Self>,
     ) -> Result<Option<ItemModel>, ResolverError> {
         Ok(None)
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_update_item<'a>(
         &'a self,
-        cx: schema::objects::mutation::UpdateItem<'a, Self>,
+        cx: schema::objects::mutation::fields::UpdateItem<'a, Self>,
     ) -> Result<ItemModel, ResolverError> {
         if cx.args.fail {
             return Err(ResolverError::new("update failed", "update_failed"));
@@ -245,16 +245,16 @@ impl schema::objects::Mutation for Api {
 
     async fn resolve_second<'a>(
         &'a self,
-        _: schema::objects::mutation::Second<'a, Self>,
+        _: schema::objects::mutation::fields::Second<'a, Self>,
     ) -> Result<Cow<'a, str>, ResolverError> {
         Ok(Cow::Borrowed("after"))
     }
 }
 
-impl schema::objects::Subscription for Api {
+impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_on_item<'a>(
         &'a self,
-        _: schema::objects::subscription::OnItem<'a, Self>,
+        _: schema::objects::subscription::fields::OnItem<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<Source<'a, ItemModel>> {
         Ok(Box::pin(stream::iter([
@@ -266,7 +266,7 @@ impl schema::objects::Subscription for Api {
 
     async fn subscribe_on_items<'a>(
         &'a self,
-        _: schema::objects::subscription::OnItems<'a, Self>,
+        _: schema::objects::subscription::fields::OnItems<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Vec<ItemModel>>> {
         Ok(Box::pin(stream::iter([
@@ -280,7 +280,7 @@ impl schema::objects::Subscription for Api {
 
     async fn subscribe_on_tag<'a>(
         &'a self,
-        _: schema::objects::subscription::OnTag<'a, Self>,
+        _: schema::objects::subscription::fields::OnTag<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Cow<'a, str>>> {
         Ok(Box::pin(stream::iter([
@@ -290,10 +290,10 @@ impl schema::objects::Subscription for Api {
     }
 }
 
-impl schema::objects::Item for Api {
+impl schema::objects::item::Resolvers for Api {
     async fn resolve_id<'a>(
         &'a self,
-        cx: schema::objects::item::Id<'a, Self>,
+        cx: schema::objects::item::fields::Id<'a, Self>,
     ) -> Result<Cow<'a, str>, ResolverError> {
         if cx.parent.fail_id {
             return Err(ResolverError::new("id failed", "id_failed"));
@@ -305,11 +305,11 @@ impl schema::objects::Item for Api {
     schema::objects::item::fields!(label, note, tags, optional_tags, tag);
 }
 
-impl schema::objects::Found for Api {
+impl schema::objects::found::Resolvers for Api {
     schema::objects::found::fields!(id, label);
 }
 
-impl schema::objects::Missing for Api {
+impl schema::objects::missing::Resolvers for Api {
     schema::objects::missing::fields!(reason);
 }
 

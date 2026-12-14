@@ -24,7 +24,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
     let entrypoints = quote! {
             /// Execute an interpreted query or mutation using the context's options.
             /// Subscription plans return a request error and must use a subscription run entry point.
-            pub fn execute<'a, A: Resolvers + 'a>(api: &'a A, context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Inputs<'a>, storage: &'a mut Storage<A>) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, impl ::gqlift::execution::Completed<'a> + Send>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
+            pub fn execute<'a, A: AllResolvers + 'a>(api: &'a A, context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Inputs<'a>, storage: &'a mut Storage<A>) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, impl ::gqlift::execution::Completed<'a> + Send>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
                 let context = context.into_resolver_context();
                 let budget = context.options.budget;
                 let work = async move {
@@ -47,7 +47,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             }
     };
     let owned_runs = codegen::operations::owned_runs(
-        &quote!(Resolvers),
+        &quote!(AllResolvers),
         codegen::operations::RunTarget::Dynamic,
     );
     let runners = quote! {
@@ -57,7 +57,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             ///
             /// # Errors
             /// Returns variable-coercion or encoding failures. Subscriptions require a streaming API.
-            pub async fn run_into<'a, A: Resolvers>(
+            pub async fn run_into<'a, A: AllResolvers>(
                 api: &A,
                 context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
                 plan: &::gqlift::dynamic::Plan,
@@ -80,6 +80,6 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
     };
     let contextual = cx
         .operation_directives
-        .then(|| codegen::contextual::runners(&quote!(Resolvers), true, true));
+        .then(|| codegen::contextual::runners(&quote!(AllResolvers), true, true));
     quote!(#owned_runs #runners #entrypoints #contextual)
 }

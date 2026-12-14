@@ -100,10 +100,10 @@ fn describe(operation: schema::OperationContext<'_>) -> String {
         operation.name().unwrap_or("anonymous")
     )
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_render<'a>(
         &'a self,
-        cx: schema::objects::query::Render<'a, Self>,
+        cx: schema::objects::query::fields::Render<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         let tag = cx
@@ -128,39 +128,39 @@ impl schema::objects::Query for Api {
 
     async fn resolve_row<'a>(
         &'a self,
-        _: schema::objects::query::Row<'a, Self>,
+        _: schema::objects::query::fields::Row<'a, Self>,
     ) -> gqlift::Result<()> {
         Ok(())
     }
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::Echo<'a, Self>,
+        cx: schema::objects::query::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.fetch_add(1, Ordering::SeqCst);
         assert!(cx.directives()?.is_empty());
         Ok(describe(cx.operation).into())
     }
 }
-impl schema::objects::Row for Api {
+impl schema::objects::row::Resolvers for Api {
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::row::Echo<'a, Self>,
+        cx: schema::objects::row::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(describe(cx.operation).into())
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::mutation::Echo<'a, Self>,
+        cx: schema::objects::mutation::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(describe(cx.operation).into())
     }
 }
-impl schema::objects::Subscription for Api {
+impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_rows<'a>(
         &'a self,
-        cx: schema::objects::subscription::Rows<'a, Self>,
+        cx: schema::objects::subscription::fields::Rows<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
         assert_eq!(
@@ -174,7 +174,7 @@ impl schema::objects::Subscription for Api {
     }
     async fn subscribe_echo<'a>(
         &'a self,
-        cx: schema::objects::subscription::Echo<'a, Self>,
+        cx: schema::objects::subscription::fields::Echo<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Cow<'a, str>>> {
         Ok(Box::pin(futures::stream::iter([

@@ -230,51 +230,51 @@ impl schema::Schema for Api {
     type Loaders = ();
     type ModelItem = Item;
 }
-impl schema::objects::Item for Api {
+impl schema::objects::item::Resolvers for Api {
     schema::objects::item::fields!(value, label);
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_object<'a>(
         &'a self,
-        cx: schema::objects::query::Object<'a, Self>,
+        cx: schema::objects::query::fields::Object<'a, Self>,
     ) -> gqlift::Result<scalar::Value<'a>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(JsonObject::borrow(cx.args.value))
     }
     async fn resolve_objects<'a>(
         &'a self,
-        cx: schema::objects::query::Objects<'a, Self>,
+        cx: schema::objects::query::fields::Objects<'a, Self>,
     ) -> gqlift::Result<Vec<scalar::Value<'a>>> {
         Ok(cx.args.values.iter().map(JsonObject::borrow).collect())
     }
     async fn resolve_coordinates<'a>(
         &'a self,
-        cx: schema::objects::query::Coordinates<'a, Self>,
+        cx: schema::objects::query::fields::Coordinates<'a, Self>,
     ) -> gqlift::Result<[i128; 2]> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(*cx.args.value)
     }
     async fn resolve_filtered_object<'a>(
         &'a self,
-        cx: schema::objects::query::FilteredObject<'a, Self>,
+        cx: schema::objects::query::fields::FilteredObject<'a, Self>,
     ) -> gqlift::Result<scalar::Value<'a>> {
         Ok(JsonObject::borrow(&cx.args.input.payload))
     }
     async fn resolve_bad_object<'a>(
         &'a self,
-        _: schema::objects::query::BadObject<'a, Self>,
+        _: schema::objects::query::fields::BadObject<'a, Self>,
     ) -> gqlift::Result<Option<scalar::Value<'a>>> {
         Ok(Some(invalid_object(scalar::Value::Float(f64::NAN))))
     }
     async fn resolve_bad_large_object<'a>(
         &'a self,
-        _: schema::objects::query::BadLargeObject<'a, Self>,
+        _: schema::objects::query::fields::BadLargeObject<'a, Self>,
     ) -> gqlift::Result<Option<scalar::Value<'a>>> {
         Ok(Some(invalid_object(scalar::Value::Integer(i128::MAX))))
     }
     async fn resolve_bad_objects<'a>(
         &'a self,
-        _: schema::objects::query::BadObjects<'a, Self>,
+        _: schema::objects::query::fields::BadObjects<'a, Self>,
     ) -> gqlift::Result<Option<Vec<Option<scalar::Value<'a>>>>> {
         Ok(Some(vec![
             Some(scalar::Value::Object(vec![])),
@@ -283,20 +283,20 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_bad_object_required<'a>(
         &'a self,
-        _: schema::objects::query::BadObjectRequired<'a, Self>,
+        _: schema::objects::query::fields::BadObjectRequired<'a, Self>,
     ) -> gqlift::Result<scalar::Value<'a>> {
         Ok(invalid_object(scalar::Value::Float(f64::NAN)))
     }
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::Echo<'a, Self>,
+        cx: schema::objects::query::fields::Echo<'a, Self>,
     ) -> gqlift::Result<NonZeroU32> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(*cx.args.value)
     }
     async fn resolve_optional<'a>(
         &'a self,
-        cx: schema::objects::query::Optional<'a, Self>,
+        cx: schema::objects::query::fields::Optional<'a, Self>,
     ) -> gqlift::Result<Option<NonZeroU32>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(match cx.args.value {
@@ -307,57 +307,57 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_defaulted<'a>(
         &'a self,
-        cx: schema::objects::query::Defaulted<'a, Self>,
+        cx: schema::objects::query::fields::Defaulted<'a, Self>,
     ) -> gqlift::Result<Option<NonZeroU32>> {
         Ok(cx.args.value.copied())
     }
     async fn resolve_invalid_default<'a>(
         &'a self,
-        cx: schema::objects::query::InvalidDefault<'a, Self>,
+        cx: schema::objects::query::fields::InvalidDefault<'a, Self>,
     ) -> gqlift::Result<Option<NonZeroU32>> {
         cx.request.fetch_add(100, Ordering::Relaxed);
         Ok(cx.args.value.copied())
     }
     async fn resolve_percent<'a>(
         &'a self,
-        cx: schema::objects::query::Percent<'a, Self>,
+        cx: schema::objects::query::fields::Percent<'a, Self>,
     ) -> gqlift::Result<BoundedU32<0, 100>> {
         Ok(*cx.args.value)
     }
     async fn resolve_signed<'a>(
         &'a self,
-        cx: schema::objects::query::Signed<'a, Self>,
+        cx: schema::objects::query::fields::Signed<'a, Self>,
     ) -> gqlift::Result<BoundedI32<-5, 5>> {
         Ok(*cx.args.value)
     }
     async fn resolve_huge<'a>(
         &'a self,
-        cx: schema::objects::query::Huge<'a, Self>,
+        cx: schema::objects::query::fields::Huge<'a, Self>,
     ) -> gqlift::Result<BoundedU64<0, { u64::MAX }>> {
         Ok(*cx.args.value)
     }
     async fn resolve_label<'a>(
         &'a self,
-        cx: schema::objects::query::Label<'a, Self>,
+        cx: schema::objects::query::fields::Label<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Label::borrow(cx.args.value))
     }
     async fn resolve_labels<'a>(
         &'a self,
-        cx: schema::objects::query::Labels<'a, Self>,
+        cx: schema::objects::query::fields::Labels<'a, Self>,
     ) -> gqlift::Result<Vec<Cow<'a, str>>> {
         Ok(cx.args.values.iter().map(Label::borrow).collect())
     }
     async fn resolve_nested<'a>(
         &'a self,
-        cx: schema::objects::query::Nested<'a, Self>,
+        cx: schema::objects::query::fields::Nested<'a, Self>,
     ) -> gqlift::Result<Vec<Option<NonZeroU32>>> {
         cx.request.fetch_add(1, Ordering::Relaxed);
         Ok(cx.args.input.values.clone())
     }
     async fn resolve_item<'a>(
         &'a self,
-        _: schema::objects::query::Item<'a, Self>,
+        _: schema::objects::query::fields::Item<'a, Self>,
     ) -> gqlift::Result<Item> {
         Ok(Item {
             value: NonZeroU32::new(u32::MAX).unwrap(),
@@ -366,19 +366,19 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_bad<'a>(
         &'a self,
-        _: schema::objects::query::Bad<'a, Self>,
+        _: schema::objects::query::fields::Bad<'a, Self>,
     ) -> gqlift::Result<Option<i64>> {
         Ok(Some(-1))
     }
     async fn resolve_bad_list<'a>(
         &'a self,
-        _: schema::objects::query::BadList<'a, Self>,
+        _: schema::objects::query::fields::BadList<'a, Self>,
     ) -> gqlift::Result<Option<Vec<Option<i64>>>> {
         Ok(Some(vec![Some(1), Some(-1)]))
     }
     async fn resolve_bad_required<'a>(
         &'a self,
-        _: schema::objects::query::BadRequired<'a, Self>,
+        _: schema::objects::query::fields::BadRequired<'a, Self>,
     ) -> gqlift::Result<i64> {
         Ok(-1)
     }
@@ -608,7 +608,7 @@ fn literal_and_output_failures_follow_field_nullability() {
 
 #[test]
 fn native_values_and_borrowed_text_use_concrete_rust_types() {
-    use schema::objects::Query as _;
+    use schema::objects::query::Resolvers as _;
     let calls = AtomicUsize::new(0);
     let inputs = schema::operations::echo::bind(
         schema::operations::echo::Variables::builder()
@@ -635,7 +635,7 @@ fn native_values_and_borrowed_text_use_concrete_rust_types() {
         variables["value"].as_str().unwrap(),
     )))
     .unwrap();
-    let result = block_on(Api.resolve_label(schema::objects::query::Label {
+    let result = block_on(Api.resolve_label(schema::objects::query::fields::Label {
         parent: (),
         args: schema::objects::query::args::Label::new(&label),
         request: &calls,

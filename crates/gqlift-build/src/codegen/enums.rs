@@ -3,11 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use apollo_compiler::schema::EnumType;
-
-use super::types::builtin;
-use super::{Error, Schema, TokenStream, names, quote};
-use crate::{ConfigError, EnumMapping, EnumMappingReason as Reason};
 use syn::{ext::IdentExt, parse::Parser};
+
+use super::{Error, Schema, TokenStream, names, quote, types::builtin};
+use crate::{ConfigError, EnumMapping, EnumMappingReason as Reason};
 
 pub(super) fn definitions(schema: &Schema) -> impl Iterator<Item = &EnumType> {
     schema
@@ -32,7 +31,7 @@ pub(super) fn generate(
     for definition in definitions(schema) {
         let name = definition.name.as_str();
         names::register(&mut types, "enums", names::type_name(name), name.to_owned())?;
-        let ty = names::object_trait(name);
+        let ty = names::type_ident(name);
         let mut variants = BTreeMap::new();
         let mut members = Vec::new();
         let mut wire_names = Vec::new();
@@ -163,7 +162,7 @@ fn conversions(definition: &EnumType, mapping: &EnumMapping) -> Result<TokenStre
         }
     }
 
-    let ty = names::object_trait(definition.name.as_str());
+    let ty = names::type_ident(definition.name.as_str());
     let mut targets = BTreeMap::new();
     let mut to_schema = Vec::new();
     let mut to_domain = Vec::new();

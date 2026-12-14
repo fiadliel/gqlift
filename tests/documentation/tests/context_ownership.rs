@@ -89,10 +89,10 @@ impl schema::Schema for Api {
     type Loaders = Loaders;
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_greeting<'a>(
         &'a self,
-        cx: schema::objects::query::Greeting<'a, Self>,
+        cx: schema::objects::query::fields::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let loaded = cx.loaders.labels.load(1).await?;
         assert_eq!(*loaded, cx.request.label);

@@ -30,10 +30,10 @@ impl registered_only::Schema for RegisteredOnlyApi {
     type Loaders = ();
 }
 #[allow(clippy::unused_async_trait_impl)]
-impl registered_only::objects::Query for RegisteredOnlyApi {
+impl registered_only::objects::query::Resolvers for RegisteredOnlyApi {
     async fn resolve_values<'a>(
         &'a self,
-        _: registered_only::objects::query::Values<'a, Self>,
+        _: registered_only::objects::query::fields::Values<'a, Self>,
     ) -> gqlift::Result<Vec<i32>> {
         Ok(vec![1, 2, 3])
     }
@@ -95,17 +95,17 @@ impl schema::Schema for Api {
 }
 
 #[allow(clippy::unused_async_trait_impl)]
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_done<'a>(
         &'a self,
-        _: schema::objects::query::Done<'a, Self>,
+        _: schema::objects::query::fields::Done<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.call("done");
         Ok(Cow::Borrowed("done"))
     }
     fn resolve_pending<'a>(
         &'a self,
-        _: schema::objects::query::Pending<'a, Self>,
+        _: schema::objects::query::fields::Pending<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Option<Cow<'a, str>>>> + Send + 'a {
         self.call("pending");
         async move {
@@ -115,42 +115,42 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_nullable<'a>(
         &'a self,
-        _: schema::objects::query::Nullable<'a, Self>,
+        _: schema::objects::query::fields::Nullable<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("nullable");
         Ok(Some(Cow::Borrowed("value")))
     }
     async fn resolve_node<'a>(
         &'a self,
-        _: schema::objects::query::Node<'a, Self>,
+        _: schema::objects::query::fields::Node<'a, Self>,
     ) -> gqlift::Result<usize> {
         self.call("node");
         Ok(0)
     }
     async fn resolve_maybe_node<'a>(
         &'a self,
-        _: schema::objects::query::MaybeNode<'a, Self>,
+        _: schema::objects::query::fields::MaybeNode<'a, Self>,
     ) -> gqlift::Result<Option<usize>> {
         self.call("maybeNode");
         Ok(Some(0))
     }
     async fn resolve_people<'a>(
         &'a self,
-        _: schema::objects::query::People<'a, Self>,
+        _: schema::objects::query::fields::People<'a, Self>,
     ) -> gqlift::Result<Vec<usize>> {
         self.call("people");
         Ok(vec![0, 1, 2])
     }
     async fn resolve_numbers<'a>(
         &'a self,
-        _: schema::objects::query::Numbers<'a, Self>,
+        _: schema::objects::query::fields::Numbers<'a, Self>,
     ) -> gqlift::Result<Option<Vec<i32>>> {
         self.call("numbers");
         Ok(Some(vec![1, 2, 3]))
     }
     async fn resolve_matrix<'a>(
         &'a self,
-        _: schema::objects::query::Matrix<'a, Self>,
+        _: schema::objects::query::fields::Matrix<'a, Self>,
     ) -> gqlift::Result<Option<Vec<Option<Vec<Option<i32>>>>>> {
         self.call("matrix");
         Ok(Some(vec![
@@ -161,28 +161,28 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_argument<'a>(
         &'a self,
-        _: schema::objects::query::Argument<'a, Self>,
+        _: schema::objects::query::fields::Argument<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("argument");
         Ok(Some(Cow::Borrowed("argument")))
     }
     async fn resolve_empty<'a>(
         &'a self,
-        _: schema::objects::query::Empty<'a, Self>,
+        _: schema::objects::query::fields::Empty<'a, Self>,
     ) -> gqlift::Result<Vec<i32>> {
         self.call("empty");
         Ok(vec![])
     }
     async fn resolve_loaded<'a>(
         &'a self,
-        cx: schema::objects::query::Loaded<'a, Self>,
+        cx: schema::objects::query::fields::Loaded<'a, Self>,
     ) -> gqlift::Result<Option<i32>> {
         self.call("loaded");
         Ok(Some(*cx.loaders.load(0).await?))
     }
     async fn resolve_delayed_numbers<'a>(
         &'a self,
-        _: schema::objects::query::DelayedNumbers<'a, Self>,
+        _: schema::objects::query::fields::DelayedNumbers<'a, Self>,
     ) -> gqlift::Result<Option<Vec<i32>>> {
         self.call("delayedNumbers");
         let mut yielded = false;
@@ -200,24 +200,24 @@ impl schema::objects::Query for Api {
 }
 
 #[allow(clippy::unused_async_trait_impl)]
-impl schema::objects::Node for Api {
+impl schema::objects::node::Resolvers for Api {
     async fn resolve_next<'a>(
         &'a self,
-        cx: schema::objects::node::Next<'a, Self>,
+        cx: schema::objects::node::fields::Next<'a, Self>,
     ) -> gqlift::Result<Option<usize>> {
         self.call("next");
         Ok(Some(cx.parent + 1))
     }
     async fn resolve_name<'a>(
         &'a self,
-        _: schema::objects::node::Name<'a, Self>,
+        _: schema::objects::node::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.call("name");
         Ok(Cow::Borrowed("name"))
     }
     async fn resolve_optional<'a>(
         &'a self,
-        _: schema::objects::node::Optional<'a, Self>,
+        _: schema::objects::node::fields::Optional<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("optional");
         Ok(Some(Cow::Borrowed("optional")))
@@ -225,38 +225,38 @@ impl schema::objects::Node for Api {
 }
 
 #[allow(clippy::unused_async_trait_impl)]
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_node<'a>(
         &'a self,
-        _: schema::objects::mutation::Node<'a, Self>,
+        _: schema::objects::mutation::fields::Node<'a, Self>,
     ) -> gqlift::Result<Option<usize>> {
         self.call("mutationNode");
         Ok(Some(0))
     }
     async fn resolve_required_node<'a>(
         &'a self,
-        _: schema::objects::mutation::RequiredNode<'a, Self>,
+        _: schema::objects::mutation::fields::RequiredNode<'a, Self>,
     ) -> gqlift::Result<usize> {
         self.call("mutationNode");
         Ok(0)
     }
     async fn resolve_people<'a>(
         &'a self,
-        _: schema::objects::mutation::People<'a, Self>,
+        _: schema::objects::mutation::fields::People<'a, Self>,
     ) -> gqlift::Result<Option<Vec<usize>>> {
         self.call("mutationPeople");
         Ok(Some(vec![0, 1, 2]))
     }
     async fn resolve_values<'a>(
         &'a self,
-        _: schema::objects::mutation::Values<'a, Self>,
+        _: schema::objects::mutation::fields::Values<'a, Self>,
     ) -> gqlift::Result<Option<Vec<i32>>> {
         self.call("mutationValues");
         Ok(Some(vec![1, 2, 3]))
     }
     async fn resolve_fails<'a>(
         &'a self,
-        _: schema::objects::mutation::Fails<'a, Self>,
+        _: schema::objects::mutation::fields::Fails<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("fails");
         Err(gqlift::ResolverError::new(
@@ -266,21 +266,21 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_first<'a>(
         &'a self,
-        _: schema::objects::mutation::First<'a, Self>,
+        _: schema::objects::mutation::fields::First<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("first");
         Ok(Some(Cow::Borrowed("first")))
     }
     async fn resolve_second<'a>(
         &'a self,
-        _: schema::objects::mutation::Second<'a, Self>,
+        _: schema::objects::mutation::fields::Second<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         self.call("second");
         Ok(Cow::Borrowed("second"))
     }
     async fn resolve_third<'a>(
         &'a self,
-        _: schema::objects::mutation::Third<'a, Self>,
+        _: schema::objects::mutation::fields::Third<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         self.call("third");
         Ok(Some(Cow::Borrowed("third")))

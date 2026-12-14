@@ -19,13 +19,14 @@ assume a person always exists before deploying this change.
 
 ## 2. Return an optional person
 
-Replace the method in `impl schema::objects::Query for Api`.
+Import the query module with `use schema::objects::query;`.
+Replace the method in `impl query::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_person(
     &self,
-    cx: schema::objects::query::Person<'_, Self>,
+    cx: query::fields::Person<'_, Self>,
 ) -> gqlift::Result<Option<Person>> {
     Ok(people().into_iter().find(|p| p.id == cx.args.id))
 }

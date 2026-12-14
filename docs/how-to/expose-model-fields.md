@@ -94,8 +94,11 @@ Run commands from your application directory. For model setup, follow
 
    ```rust
    # include!(concat!(env!("OUT_DIR"), "/fields-models.rs"));
-   impl schema::objects::Person for Api {
-       schema::objects::person::fields!(
+   use schema::objects::{badge, person, team};
+   # use schema::objects::query;
+
+   impl person::Resolvers for Api {
+       person::fields!(
            id,
            status,
            display_name = name,
@@ -104,16 +107,16 @@ Run commands from your application directory. For model setup, follow
            badge = |person| person.badge,
        );
    }
-   impl schema::objects::Team for Api {
-       schema::objects::team::fields!(name);
+   impl team::Resolvers for Api {
+       team::fields!(name);
    }
-   impl schema::objects::Badge for Api {
-       schema::objects::badge::fields!(rank);
+   impl badge::Resolvers for Api {
+       badge::fields!(rank);
    }
-   # impl schema::objects::Query for Api {
+   # impl query::Resolvers for Api {
    #     async fn resolve_person(
    #         &self,
-   #         _cx: schema::objects::query::Person<'_, Self>,
+   #         _cx: query::fields::Person<'_, Self>,
    #     ) -> gqlift::Result<Arc<Person>> {
    #         Ok(Arc::clone(&self.person))
    #     }
@@ -193,6 +196,7 @@ to implement `Clone`.
 
    ```rust
    use gqlift_loader::{Loaded, Projected};
+   use schema::objects::{address, person};
 
    mod schema {
        gqlift::include_schema!("fields-projection-example.rs");
@@ -208,13 +212,13 @@ to implement `Clone`.
        type ModelPerson = Loaded<Person>;
        type ModelAddress = Projected<Person, Address>;
    }
-   impl schema::objects::Person for Api {
-       schema::objects::person::fields!(
+   impl person::Resolvers for Api {
+       person::fields!(
            address = |person| person.project_opt(|person| person.address.as_ref()),
        );
    }
-   impl schema::objects::Address for Api {
-       schema::objects::address::fields!(city);
+   impl address::Resolvers for Api {
+       address::fields!(city);
    }
    ```
 

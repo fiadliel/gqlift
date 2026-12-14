@@ -43,7 +43,7 @@ fn main() {
 '''
 GUARD = '''
     #[cfg(field_guards)]
-    fn authorize_field(&self, _: &(), field: &'static schema::FieldInfo) -> gqlift::Result<()> {
+    fn authorize_field(&self, _: &(), field: &'static schema::FieldInfo, _: &gqlift::ResponsePolicy) -> gqlift::Result<()> {
         if field.directives()?.scope.is_some_and(|scope| scope.name != "read") {
             return Err(gqlift::ResolverError::new("Access denied", "forbidden"));
         }
@@ -94,13 +94,9 @@ def prepare(args):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     for count in args.fields:
-        schema, operations, source = module.sources(count)
+        schema, operations, source = module.sources(count, schema_methods=GUARD)
         schema = 'directive @scope(name: String!) on FIELD_DEFINITION\n' + schema.replace(
             'String!', 'String! @scope(name: "read")')
-        # Adapt the original schema-width allocation probe to the current context API.
-        source = source.replace("use gqlift::serde_json", "use gqlift::wiring::serde_json")
-        source = source.replace("type Context = ();", "type Request = ();" + GUARD)
-        source = source.replace("application:&()", "request:&()")
         source += COLD
         source = source.replace("fn main() {", "fn main() {\n    let annotations = annotation_setup();", 1)
         source = source.replace('"declared_fields":FIELD_COUNT,', '"declared_fields":FIELD_COUNT,"annotations":annotations,', 1)
@@ -115,6 +111,7 @@ publish = false
 [dependencies]
 gqlift = {{ path = "{ROOT / 'crates/gqlift'}", features = ["interpreter"] }}
 futures = "0.3"
+serde_json = "1"
 stats_alloc = "0.1.10"
 [build-dependencies]
 gqlift-build = {{ path = "{ROOT / 'crates/gqlift-build'}" }}
@@ -146,7 +143,7 @@ def select(args):
         source = (BASE / "inputs" / str(args.fields) / src).read_text()
         if src == "main.rs":
             if args.policy == "allow":
-                replacement = "\n    #[cfg(field_guards)]\n    fn authorize_field(&self, _: &(), _: &'static schema::FieldInfo) -> gqlift::Result<()> { Ok(()) }\n"
+                replacement = "\n    #[cfg(field_guards)]\n    fn authorize_field(&self, _: &(), _: &'static schema::FieldInfo, _: &gqlift::ResponsePolicy) -> gqlift::Result<()> { Ok(()) }\n"
                 assert source.count(GUARD) == 1
                 source = source.replace(GUARD, replacement)
             elif args.policy == "out-of-line":

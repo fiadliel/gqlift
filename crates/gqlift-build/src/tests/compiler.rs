@@ -306,7 +306,7 @@ fn schema_groups_validate_names_and_fingerprint_assignments() {
     }
     let people = generate("People").unwrap();
     assert!(people.contains("impl schema::objects::query::groups::People for YourApi"));
-    assert!(!people.contains("pub trait Query:"));
+    assert!(!people.contains("pub trait Resolvers:"));
     let fingerprint = |code: &str| {
         code.split("__GQLIFT_SCHEMA_FINGERPRINT:")
             .nth(1)

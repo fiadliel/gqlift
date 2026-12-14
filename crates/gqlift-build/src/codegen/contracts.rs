@@ -127,7 +127,7 @@ pub(super) fn fragments(
 
 pub(super) fn scalar_schemas<'a>(names: impl IntoIterator<Item = &'a str>) -> TokenStream {
     let entries = names.into_iter().map(|name| {
-        let codec = super::names::object_trait(name);
+        let codec = super::names::type_ident(name);
         quote!(::gqlift::contract::Scalar {
             name: #name,
             json_input: <super::super::scalars::#codec as ::gqlift::contract::ScalarContract>::json_input,

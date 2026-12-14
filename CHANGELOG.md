@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Generated resolver API (breaking)
+
+Regenerate bindings and update your Rust implementations. Import the object
+module with `use schema::objects::person;` and change these paths.
+
+| Previous path | New path |
+| --- | --- |
+| `schema::objects::Person` | `person::Resolvers` |
+| `schema::objects::person::Name` | `person::fields::Name` |
+| `schema::Resolvers` | `schema::AllResolvers` |
+
+Apply the same changes to query, mutation, and subscription roots. Argument
+views (`person::args::Name`), helper macros (`person::fields!`), and named
+groups (`query::groups::People`) keep their paths. GraphQL documents stay
+the same.
+
 ### REST and Axum
 
 - Endpoint errors now display each layer of context separately. Follow

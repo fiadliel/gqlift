@@ -3,7 +3,7 @@
 use apollo_compiler::Name;
 
 use super::{
-    BTreeSet, Schema, TokenStream, format_ident, names, object_trait, quote, subscriptions,
+    BTreeSet, Schema, TokenStream, format_ident, names, quote, subscriptions, type_ident,
     types::{self, Nullability, OutputType},
 };
 
@@ -375,8 +375,8 @@ impl<'a> Object<'a> {
             (Self::Single(_), Members::Abstract(_)) => {
                 let module =
                     format_ident!("{}", names::abstract_module(schema, output.name.as_str()));
-                let union = object_trait(output.name.as_str());
-                let variant = object_trait(owner);
+                let union = type_ident(output.name.as_str());
+                let variant = type_ident(owner);
                 quote!(match (#store).as_ref() {
                     ::std::option::Option::Some(super::super::#module::#union::#variant(value)) => ::std::option::Option::Some(value),
                     _ => ::std::option::Option::None,

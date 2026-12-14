@@ -152,10 +152,10 @@ fn number(value: i32, state: &State) -> f64 {
         f64::from(value)
     }
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_person<'a>(
         &'a self,
-        cx: schema::objects::query::Person<'a, Self>,
+        cx: schema::objects::query::fields::Person<'a, Self>,
     ) -> gqlift::Result<Option<Loaded<Person>>> {
         cx.loaders
             .records
@@ -165,10 +165,10 @@ impl schema::objects::Query for Api {
             .map_err(ResolverError::from)
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename_person<'a>(
         &'a self,
-        cx: schema::objects::mutation::RenamePerson<'a, Self>,
+        cx: schema::objects::mutation::fields::RenamePerson<'a, Self>,
     ) -> gqlift::Result<Option<Loaded<Person>>> {
         cx.request.calls.lock().unwrap().push("renamePerson");
         rename(cx.args.id, cx.args.name, cx.request, cx.loaders)
@@ -177,14 +177,14 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_rename_required<'a>(
         &'a self,
-        cx: schema::objects::mutation::RenameRequired<'a, Self>,
+        cx: schema::objects::mutation::fields::RenameRequired<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         cx.request.calls.lock().unwrap().push("renameRequired");
         rename(cx.args.id, cx.args.name, cx.request, cx.loaders).await
     }
     async fn resolve_set_numbers<'a>(
         &'a self,
-        cx: schema::objects::mutation::SetNumbers<'a, Self>,
+        cx: schema::objects::mutation::fields::SetNumbers<'a, Self>,
     ) -> gqlift::Result<Option<Vec<i32>>> {
         cx.request.calls.lock().unwrap().push("setNumbers");
         let count = cx.args.count;
@@ -197,24 +197,24 @@ impl schema::objects::Mutation for Api {
     }
     async fn resolve_set_number<'a>(
         &'a self,
-        cx: schema::objects::mutation::SetNumber<'a, Self>,
+        cx: schema::objects::mutation::fields::SetNumber<'a, Self>,
     ) -> gqlift::Result<f64> {
         cx.request.calls.lock().unwrap().push("setNumber");
         Ok(number(cx.args.value, cx.request))
     }
     async fn resolve_set_maybe_number<'a>(
         &'a self,
-        cx: schema::objects::mutation::SetMaybeNumber<'a, Self>,
+        cx: schema::objects::mutation::fields::SetMaybeNumber<'a, Self>,
     ) -> gqlift::Result<Option<f64>> {
         cx.request.calls.lock().unwrap().push("setMaybeNumber");
         Ok(Some(number(cx.args.value, cx.request)))
     }
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id);
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::Name<'a, Self>,
+        cx: schema::objects::person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.lock().unwrap().push("name");
         let _guard = DropGuard::new(&cx.request.name_drops, |count| {
@@ -240,7 +240,7 @@ impl schema::objects::Person for Api {
     }
     async fn resolve_label<'a>(
         &'a self,
-        cx: schema::objects::person::Label<'a, Self>,
+        cx: schema::objects::person::fields::Label<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         cx.request.calls.lock().unwrap().push("label");
         cx.loaders

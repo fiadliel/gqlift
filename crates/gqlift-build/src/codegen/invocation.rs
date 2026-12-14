@@ -56,7 +56,7 @@ impl Target {
             name,
             instrumented,
             quote!(
-                <A as #schema objects::#object>::#method(#api, #schema objects::#module::#field_context::<A> {
+                <A as #schema objects::#object>::#method(#api, #schema objects::#module::fields::#field_context::<A> {
                     #parent, args: #args, request: #context.request, response: #context.response, #operation_context loaders: #context.loaders, #lookahead
                 })
             ),

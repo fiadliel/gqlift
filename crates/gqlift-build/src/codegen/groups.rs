@@ -88,12 +88,11 @@ impl Groups {
 }
 
 pub(super) fn path(owner: &str, group: Option<&str>) -> TokenStream {
+    let module = names::object_module(owner);
     if let Some(group) = group {
-        let module = names::object_module(owner);
         let ident = format_ident!("{group}");
         quote!(#module::groups::#ident)
     } else {
-        let ident = names::object_trait(owner);
-        quote!(#ident)
+        quote!(#module::Resolvers)
     }
 }

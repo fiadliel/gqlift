@@ -170,7 +170,7 @@ pub(super) fn generate(schema: &Schema, emit_reborrow: bool) -> Result<TokenStre
             names::type_name(name),
             name.to_owned(),
         )?;
-        let ty = names::object_trait(name);
+        let ty = names::type_ident(name);
         let module = match names::object_module(name) {
             module if module == "values" => format_ident!("values_"),
             module => module,

@@ -23,10 +23,10 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_greeting<'a>(
         &'a self,
-        _cx: schema::objects::query::Greeting<'a, Self>,
+        _cx: schema::objects::query::fields::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         if self.fail_greeting {
             return Err(ResolverError::from_code("greeting_unavailable"));
@@ -36,14 +36,14 @@ impl schema::objects::Query for Api {
 
     async fn resolve_note<'a>(
         &'a self,
-        _cx: schema::objects::query::Note<'a, Self>,
+        _cx: schema::objects::query::fields::Note<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         Err(ResolverError::from_code("note_unavailable"))
     }
 
     async fn resolve_score(
         &self,
-        _cx: schema::objects::query::Score<'_, Self>,
+        _cx: schema::objects::query::fields::Score<'_, Self>,
     ) -> gqlift::Result<Option<f64>> {
         Ok(Some(42.0))
     }

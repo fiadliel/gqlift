@@ -64,17 +64,17 @@ impl core_schema::Schema for Api {
     }
 }
 
-impl core_schema::objects::Query for Api {
+impl core_schema::objects::query::Resolvers for Api {
     async fn resolve_filter_supplied(
         &self,
-        cx: core_schema::objects::query::FilterSupplied<'_, Self>,
+        cx: core_schema::objects::query::fields::FilterSupplied<'_, Self>,
     ) -> gqlift::Result<bool> {
         Ok(matches!(cx.args.filter, Input::Value(_)))
     }
 
     async fn resolve_items<'a>(
         &'a self,
-        cx: core_schema::objects::query::Items<'a, Self>,
+        cx: core_schema::objects::query::fields::Items<'a, Self>,
     ) -> Result<Vec<Self::ModelItem>, ResolverError> {
         let min = match cx.args.filter {
             Input::Value(filter) => match filter.min {
@@ -102,7 +102,7 @@ impl core_schema::objects::Query for Api {
 
     async fn resolve_pick<'a>(
         &'a self,
-        cx: core_schema::objects::query::Pick<'a, Self>,
+        cx: core_schema::objects::query::fields::Pick<'a, Self>,
     ) -> Result<core_schema::unions::SearchResult<Self>, ResolverError> {
         match cx.args.choice {
             core_schema::inputs::values::Choice::ById(id) => {
@@ -122,25 +122,25 @@ impl core_schema::objects::Query for Api {
     }
 }
 
-impl core_schema::objects::Item for Api {
+impl core_schema::objects::item::Resolvers for Api {
     local_fields::objects::item::fields!(id, title);
 
     async fn resolve_score<'a>(
         &'a self,
-        cx: core_schema::objects::item::Score<'a, Self>,
+        cx: core_schema::objects::item::fields::Score<'a, Self>,
     ) -> Result<BoundedU32<0, 100>, ResolverError> {
         Ok(BoundedU32::new(cx.parent.score).unwrap())
     }
 }
 
-impl core_schema::objects::Note for Api {
+impl core_schema::objects::note::Resolvers for Api {
     dynamic_shard::objects::note::fields!(in crate::dynamic_shard; id, body);
 }
 
-impl core_schema::objects::Mutation for Api {
+impl core_schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename<'a>(
         &'a self,
-        cx: core_schema::objects::mutation::Rename<'a, Self>,
+        cx: core_schema::objects::mutation::fields::Rename<'a, Self>,
     ) -> Result<Self::ModelItem, ResolverError> {
         Ok(ItemModel {
             id: cx.args.id.to_owned(),
@@ -150,10 +150,10 @@ impl core_schema::objects::Mutation for Api {
     }
 }
 
-impl core_schema::objects::Subscription for Api {
+impl core_schema::objects::subscription::Resolvers for Api {
     async fn subscribe_ticks<'a>(
         &'a self,
-        cx: core_schema::objects::subscription::Ticks<'a, Self>,
+        cx: core_schema::objects::subscription::fields::Ticks<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         let base = match cx.args.min {
@@ -440,10 +440,10 @@ fn cross_crate_sharding_compiles_and_rejects_fingerprint_mismatch() {
             ) -> gqlift::Result<()> { Ok(()) }
         }
 
-        impl local_fields::objects::Item for Api {
+        impl local_fields::objects::item::Resolvers for Api {
             local_fields::objects::item::fields!(in crate::local_fields; id, title, score);
         }
-        impl local_fields::objects::Note for Api {
+        impl local_fields::objects::note::Resolvers for Api {
             local_fields::objects::note::fields!(in crate::local_fields; id, body);
         }
     ";
@@ -521,25 +521,34 @@ mod groups {
     }
 
     impl<const FULL: bool> query::groups::People for Service<FULL> {
-        async fn resolve_people(&self, _: query::People<'_, Self>) -> gqlift::Result<i32> {
+        async fn resolve_people(&self, _: query::fields::People<'_, Self>) -> gqlift::Result<i32> {
             Ok(3)
         }
     }
 
     impl query::groups::Projects for Service<true> {
-        async fn resolve_projects(&self, _: query::Projects<'_, Self>) -> gqlift::Result<i32> {
+        async fn resolve_projects(
+            &self,
+            _: query::fields::Projects<'_, Self>,
+        ) -> gqlift::Result<i32> {
             Ok(5)
         }
     }
 
     impl mutation::groups::Projects for Service<true> {
-        async fn resolve_archive(&self, _: mutation::Archive<'_, Self>) -> gqlift::Result<bool> {
+        async fn resolve_archive(
+            &self,
+            _: mutation::fields::Archive<'_, Self>,
+        ) -> gqlift::Result<bool> {
             Ok(true)
         }
     }
 
-    impl shard::objects::Mutation for Service<true> {
-        async fn resolve_reset(&self, _: mutation::Reset<'_, Self>) -> gqlift::Result<bool> {
+    impl shard::objects::mutation::Resolvers for Service<true> {
+        async fn resolve_reset(
+            &self,
+            _: mutation::fields::Reset<'_, Self>,
+        ) -> gqlift::Result<bool> {
             Ok(false)
         }
     }
@@ -547,7 +556,7 @@ mod groups {
     impl subscription::groups::People for Service<true> {
         async fn subscribe_updates<'a>(
             &'a self,
-            _: subscription::Updates<'a, Self>,
+            _: subscription::fields::Updates<'a, Self>,
             _setup_loaders: &Self::Loaders,
         ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
             Ok(Box::pin(futures::stream::iter([

@@ -22,7 +22,7 @@ fn member_rule(schema: &Schema, ty: &OutputType) -> TokenStream {
                 return quote!(::gqlift::wiring::output::Text);
             }
             if super::scalars::custom(schema, name) {
-                let codec = names::object_trait(name);
+                let codec = names::type_ident(name);
                 return quote!(::gqlift::wiring::output::Custom<$($schema)::+::scalars::#codec>);
             }
             let value = rust_type(schema, ty, quote!(Self), &quote!($($schema)::+::));
@@ -96,7 +96,7 @@ pub(super) fn parser() -> TokenStream {
             // missing-method error. Pass cx to @value with its binding's hygiene.
             (@method [$($schema:ident)::+] $module:ident $context:ident $method:ident
                 [$out:ty] $names:tt $mode:tt $policy:tt) => {
-                fn $method<'a>(&'a self, cx: $($schema)::+::objects::$module::$context<'a, Self>)
+                fn $method<'a>(&'a self, cx: $($schema)::+::objects::$module::fields::$context<'a, Self>)
                     -> impl ::std::future::Future<Output = ::std::result::Result<$out, ::gqlift::ResolverError>> + ::std::marker::Send + 'a
                 {
                     let value: $out = $($schema)::+::objects::__gqlift_parse_fields!(

@@ -22,13 +22,14 @@ status: Status!
 
 ## 2. Implement the resolver
 
-Add this method to `impl schema::objects::Person for Api`.
+Import the person module with `use schema::objects::person;`.
+Add this method to `impl person::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_status(
     &self,
-    cx: schema::objects::person::Status<'_, Self>,
+    cx: person::fields::Status<'_, Self>,
 ) -> gqlift::Result<schema::enums::Status> {
     use schema::enums::Status;
 

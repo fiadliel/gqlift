@@ -27,9 +27,10 @@ src/
    `use models::Person;` for the `ModelPerson` binding. Keep `Api`, `mod schema`,
    `impl schema::Schema for Api`, and the server setup in this file.
 3. Create `src/resolvers/mod.rs` with the declaration `mod people;`.
-4. Move the `Query` and `Person` trait implementations into
+4. Move the `query::Resolvers` and `person::Resolvers` implementations into
    `src/resolvers/people.rs`. Import `use crate::{Api, models::Person, schema};`
-   there. Move `use std::borrow::Cow;` there too if you use it for greetings.
+   there. Move `use std::borrow::Cow;` and `use schema::objects::{person, query};`
+   there too.
 
 Run `cargo check`. If Rust reports a private field, check its visibility in
 `models.rs`. If it reports a duplicate implementation, remove the original
@@ -58,8 +59,8 @@ to create fresh resources for each request. The quickstart's
 Run `cargo run` and leave the server running. In another terminal, send your
 saved query. You should get the same response as before the move.
 
-When you add teams, put the `Team` implementation in `resolvers/teams.rs`
-and declare `mod teams;` in `resolvers/mod.rs`. Keep a single `Query`
+When you add teams, put the `team::Resolvers` implementation in `resolvers/teams.rs`
+and declare `mod teams;` in `resolvers/mod.rs`. Keep a single `query::Resolvers`
 implementation and call functions in the relevant modules from it.
 For a larger application, see how the [portfolio example](../../examples/portfolio/README.md)
 splits work across crates.

@@ -336,12 +336,12 @@ impl api_dispatch::schema::Schema for Api {
 fn main() {
     let api = Api;
     let person = Person { id: "1".into(), name: "Ada".into() };
-    let cx = local_fields::objects::person::Name {
+    let cx = local_fields::objects::person::fields::Name {
         parent: &person, args: (), request: &(), loaders: &(),
         response: &gqlift::ResponsePolicy::STREAM,
     };
     let name = futures::executor::block_on(
-        schema::objects::Person::resolve_name(&api, cx)
+        person::Resolvers::resolve_name(&api, cx)
     ).unwrap();
     assert_eq!(name, "Ada");
     assert_eq!(name.as_ptr(), person.name.as_ptr());

@@ -300,7 +300,7 @@ impl Source<'_> {
                 /// Returns input, request policy, or source setup failures.
                 pub async fn run<'a, A, F, Fut>(api: &'a A, request: &'a A::Request, inputs: &'a Inputs<'a>, setup_loaders: &A::Loaders, resources: F)
                     -> Result<::gqlift::wiring::subscription::Runner<'a, #module_output, #module_prepared, Execution<'a, A>, F>, ::gqlift::subscription::Error>
-                where A: Resolvers, A::Request: Send, A::Loaders: Send,
+                where A: AllResolvers, A::Request: Send, A::Loaders: Send,
                     F: FnMut() -> Fut + Send,
                     Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send {
                     if inputs.plan.kind() != ::gqlift::operation::Kind::Subscription || inputs.plan.roots().len() != 1 || inputs.plan.selections()[inputs.plan.roots()[0]].field != #index {
@@ -310,7 +310,7 @@ impl Source<'_> {
                         return Err(::gqlift::subscription::Error::Request { source: ::gqlift::wiring::introspection_disabled_error() });
                     }
                     let arguments = inputs.arguments[inputs.plan.roots()[0]].as_ref().map_err(|source| ::gqlift::subscription::Error::Input { source: source.clone() })?;
-                    let cx = objects::#owner_module::#context::<A> { parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM };
+                    let cx = objects::#owner_module::fields::#context::<A> { parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM };
                     #guard
                     let source = ::gqlift::wiring::drive_with(|| <A as objects::#owner_trait>::#method(api, cx, setup_loaders), setup_loaders, request).await.map_err(|source| ::gqlift::subscription::Error::Source { source })?;
                     Ok(::gqlift::wiring::subscription::Runner::new(source, Execution { api, inputs, storage: Storage::default(), models: Default::default(), event: ::std::marker::PhantomData }, resources))
@@ -391,7 +391,7 @@ impl Event {
                 storage: Storage<A>,
                 models: #models,
             }
-            impl<'a, A: Resolvers> ::gqlift::wiring::subscription::Executor<#output> for #execution<'_, 'a, A>
+            impl<'a, A: AllResolvers> ::gqlift::wiring::subscription::Executor<#output> for #execution<'_, 'a, A>
             where A::Request: Send, A::Loaders: Send {
                 type Request = A::Request;
                 type Loaders = A::Loaders;

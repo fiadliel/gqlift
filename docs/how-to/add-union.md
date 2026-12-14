@@ -22,13 +22,14 @@ featured: Match!
 
 ## 2. Implement the resolver
 
-Add this method to `impl schema::objects::Query for Api`.
+Import the query module with `use schema::objects::query;`.
+Add this method to `impl query::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_featured(
     &self,
-    _cx: schema::objects::query::Featured<'_, Self>,
+    _cx: query::fields::Featured<'_, Self>,
 ) -> gqlift::Result<schema::unions::Match<Self>> {
     use schema::unions::Match;
 

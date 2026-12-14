@@ -23,26 +23,27 @@ the file and line in the diagnostic, then run `cargo check` again.
 
 ## 2. Find the method signature
 
-In your editor, go to the definition of `schema::objects::Person` in
-`impl schema::objects::Person for Api`. Look for `resolve_greeting`.
+The lesson imports `person` from `schema::objects`. In your editor, go to the
+definition of `person::Resolvers` in `impl person::Resolvers for Api`. Look for `resolve_greeting`.
 The method's documentation includes an async implementation you can copy.
 
 | GraphQL name | What to look for in Rust |
 | --- | --- |
-| `Person` | The trait `schema::objects::Person` |
+| `Person` | The trait `person::Resolvers` |
 | `Person.greeting` | The method `resolve_greeting` |
-| Context for `Person.greeting` | `schema::objects::person::Greeting` |
+| Context for `Person.greeting` | `person::fields::Greeting` |
 | Model behind `Person` | `type ModelPerson` in your `impl schema::Schema for Api` |
 
 If you need to open the files directly, look in Cargo's build output
 directory (`OUT_DIR`) for your application. By default, `gqlift::include_schema!()`
-includes `schema.rs` there. The resolver traits are in
-`schema.rs.parts/objects.rs`. Cargo can replace these files on the next build.
+includes `schema.rs` there. Open `schema.rs.parts/objects.rs` and follow the
+path on `mod person` to find its `Resolvers` trait. With `.split_files(false)`,
+the trait is in `objects.rs` itself. Cargo can replace these files on the next build.
 
 ## 3. Implement the method in your application
 
 In the extended server, edit `src/main.rs`. Copy the async method into the
-existing `impl schema::objects::Person for Api` block and replace `todo!()`
+existing `impl person::Resolvers for Api` block and replace `todo!()`
 with the value you want to return.
 
 If you use rust-analyzer, you can have it insert the method for you.

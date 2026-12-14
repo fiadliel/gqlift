@@ -10,14 +10,14 @@ use std::{
     task::{Context, Poll},
 };
 
-use gqlift::serde_json::{Value, json};
+use serde_json::{Value, json};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
 #[global_allocator]
 static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
 mod schema { include!(concat!(env!("OUT_DIR"), "/schema.rs")); }
-use schema::objects::Wide as _;
+use schema::objects::wide::Resolvers as _;
 
 const FIELD_COUNT: usize = @@COUNT@@;
 const ONE: &str = "query One { row { first: field0 } }";
@@ -53,17 +53,18 @@ impl Api {
     }
 }
 impl schema::Schema for Api {
-    type Context = ();
+    type Request = ();
     type Loaders = ();
     type ModelWide = Arc<Record>;
+@@SCHEMA_METHODS@@
 }
-impl schema::objects::Query for Api {
-    fn resolve_row<'a>(&'a self, _: schema::objects::query::Row<'a, Self>)
+impl schema::objects::query::Resolvers for Api {
+    fn resolve_row<'a>(&'a self, _: schema::objects::query::fields::Row<'a, Self>)
         -> impl Future<Output=Result<Arc<Record>, gqlift::ResolverError>> + Send + 'a {
         ready(Ok(Arc::clone(&self.record)))
     }
 }
-impl schema::objects::Wide for Api {
+impl schema::objects::wide::Resolvers for Api {
 @@METHODS@@
 }
 
@@ -115,7 +116,7 @@ fn steady(samples: &[Sample]) {
 }
 
 #[cfg(runtime_dispatch)]
-fn dynamic(api: &Api, interpreter: &gqlift::interpreter::Schema, query: &str, expected: &[u8], selected: &[usize]) -> Value {
+fn dynamic(api: &Api, interpreter: &gqlift::interpreter::Interpreter, query: &str, expected: &[u8], selected: &[usize]) -> Value {
     let plan_region = Region::new(GLOBAL);
     let plan = interpreter.prepare(query, None).unwrap();
     let prepare = plan_region.change();
@@ -143,10 +144,16 @@ fn main() {
     futures::executor::block_on(ready(()));
     let api = Api::new();
     let model = Arc::clone(&api.record);
-    let small = api.resolve_field0(schema::objects::wide::Field0 { parent:&model, args:(), application:&(), loaders:&() });
+    let small = api.resolve_field0(schema::objects::wide::fields::Field0 {
+        parent: &model, args: (), request: &(), loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    });
     let small_bytes = size_of_val(&small);
     drop(small);
-    let large = api.resolve_field@@BIG@@(schema::objects::wide::Field@@BIG@@ { parent:&model, args:(), application:&(), loaders:&() });
+    let large = api.resolve_field@@BIG@@(schema::objects::wide::fields::Field@@BIG@@ {
+        parent: &model, args: (), request: &(), loaders: &(),
+        response: &gqlift::ResponsePolicy::STREAM,
+    });
     let large_bytes = size_of_val(&large);
     drop(large);
     assert!(large_bytes >= 65_536);
@@ -173,7 +180,7 @@ fn main() {
     #[cfg(runtime_dispatch)]
     let schema_allocations={
         let schema_region=Region::new(GLOBAL);
-        let interpreter=gqlift::interpreter::Schema::new(&schema::dynamic::SCHEMA).unwrap();
+        let interpreter=gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
         let setup=schema_region.change();
         results.push(json!({"path":"interpreted","selected":1,"measurements":dynamic(&api,&interpreter,ONE,ONE_RESPONSE,&[0])}));
         results.push(json!({"path":"interpreted","selected":3,"measurements":dynamic(&api,&interpreter,FEW,FEW_RESPONSE,&[0,@@MIDDLE@@,@@LAST@@])}));

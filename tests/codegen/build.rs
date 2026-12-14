@@ -479,18 +479,18 @@ fn destinations() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR")?);
     let mut schema = String::from("type Mutation { unused: Int }\ntype Query {\n");
     let mut models = String::new();
-    let mut query = String::from("impl schema::objects::Query for Api {\n");
+    let mut query = String::from("impl schema::objects::query::Resolvers for Api {\n");
     let mut objects = String::new();
     for index in 0..70 {
         writeln!(schema, "item{index}: Record{index}!")?;
         writeln!(models, "type ModelRecord{index} = Record;")?;
-        writeln!(query, "async fn resolve_item{index}<'a>(&'a self, _: schema::objects::query::Item{index}<'a, Self>) -> gqlift::Result<Record> {{
+        writeln!(query, "async fn resolve_item{index}<'a>(&'a self, _: schema::objects::query::fields::Item{index}<'a, Self>) -> gqlift::Result<Record> {{
             self.calls.lock().unwrap().push({index});
             Ok(Record {{ value: {index}, drops: Arc::clone(&self.drops) }})
         }}")?;
         writeln!(
             objects,
-            "impl schema::objects::Record{index} for Api {{ schema::objects::record{index}::fields!(value); }}"
+            "impl schema::objects::record{index}::Resolvers for Api {{ schema::objects::record{index}::fields!(value); }}"
         )?;
     }
     schema.push_str("}\n");
@@ -510,8 +510,8 @@ fn destinations() -> Result<(), Box<dyn std::error::Error>> {
         out.join("destination-resolvers.rs"),
         format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
             {query} {objects}
-            impl schema::objects::Mutation for Api {{
-                async fn resolve_unused(&self, _: schema::objects::mutation::Unused<'_, Self>) -> gqlift::Result<Option<i32>> {{ Ok(None) }}
+            impl schema::objects::mutation::Resolvers for Api {{
+                async fn resolve_unused(&self, _: schema::objects::mutation::fields::Unused<'_, Self>) -> gqlift::Result<Option<i32>> {{ Ok(None) }}
             }}"),
     )?;
     Ok(())
@@ -528,8 +528,8 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
         for index in 0..count {
             writeln!(schema, "f{index}: String")?;
             writeln!(models, "type ModelRecord{index} = i32;")?;
-            writeln!(objects, "impl schema::objects::Record{index} for Api {{
-                async fn resolve_value(&self, cx: schema::objects::record{index}::Value<'_, Self>) -> gqlift::Result<i32> {{ Ok(*cx.parent) }}
+            writeln!(objects, "impl schema::objects::record{index}::Resolvers for Api {{
+                async fn resolve_value(&self, cx: schema::objects::record{index}::fields::Value<'_, Self>) -> gqlift::Result<i32> {{ Ok(*cx.parent) }}
             }}")?;
         }
         schema.push_str("}\n");
@@ -551,12 +551,12 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
         gqlift_build::write_if_changed(
             out.join(format!("allocations-{name}-resolvers.rs")),
             format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
-                impl schema::objects::Query for Api {{
-                    async fn resolve_item(&self, cx: schema::objects::query::Item<'_, Self>) -> gqlift::Result<i32> {{
+                impl schema::objects::query::Resolvers for Api {{
+                    async fn resolve_item(&self, cx: schema::objects::query::fields::Item<'_, Self>) -> gqlift::Result<i32> {{
                         assert_eq!(cx.args.label, \"answer\");
                         Ok(42)
                     }}
-                    async fn resolve_unused(&self, _: schema::objects::query::Unused<'_, Self>) -> gqlift::Result<schema::unions::Wide<Self>> {{
+                    async fn resolve_unused(&self, _: schema::objects::query::fields::Unused<'_, Self>) -> gqlift::Result<schema::unions::Wide<Self>> {{
                         unreachable!(\"unselected resolver\")
                     }}
                 }} {objects}"),

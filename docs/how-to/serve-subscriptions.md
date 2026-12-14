@@ -73,6 +73,7 @@ use std::borrow::Cow;
 use futures::stream;
 use gqlift::subscription::{Source, SourceEvent};
 use tokio::sync::broadcast;
+use schema::objects::{query, subscription};
 
 pub mod schema {
     gqlift::include_schema!();
@@ -87,19 +88,19 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_greeting<'a>(
         &'a self,
-        _cx: schema::objects::query::Greeting<'a, Self>,
+        _cx: query::fields::Greeting<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok("Hello!".into())
     }
 }
 
-impl schema::objects::Subscription for Api {
+impl subscription::Resolvers for Api {
     async fn subscribe_greeted<'a>(
         &'a self,
-        _cx: schema::objects::subscription::Greeted<'a, Self>,
+        _cx: subscription::fields::Greeted<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<Source<'a, Cow<'a, str>>> {
         let receiver = self.greetings.subscribe();

@@ -15,6 +15,7 @@ or `cx.request`:
 
 ```rust
 use std::borrow::Cow;
+use schema::objects::person;
 
 # mod schema { gqlift::include_schema!("local-fields-core.rs"); }
 # struct Api;
@@ -24,21 +25,21 @@ use std::borrow::Cow;
 #     type Loaders = ();
 #     type ModelPerson = Person;
 # }
-# impl schema::objects::Person for Api {
-# schema::objects::person::fields!(id);
+# impl person::Resolvers for Api {
+# person::fields!(id);
 async fn resolve_name<'a>(
     &'a self,
-    cx: schema::objects::person::Name<'a, Self>,
+    cx: person::fields::Name<'a, Self>,
 ) -> gqlift::Result<Cow<'a, str>> {
     Ok(Cow::Borrowed(&cx.parent.name))
 }
 # }
 # let person = Person { id: "1".into(), name: "Ada".into() };
-# let cx = schema::objects::person::Name {
+# let cx = person::fields::Name {
 #     parent: &person, args: (), request: &(), loaders: &(),
 #     response: &gqlift::ResponsePolicy::STREAM,
 # };
-# let name = futures::executor::block_on(schema::objects::Person::resolve_name(&Api, cx)).unwrap();
+# let name = futures::executor::block_on(person::Resolvers::resolve_name(&Api, cx)).unwrap();
 # assert!(matches!(name, Cow::Borrowed("Ada")));
 ```
 

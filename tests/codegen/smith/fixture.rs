@@ -34,17 +34,17 @@ impl schema::Schema for Api {
     type ModelGroup = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_node(
         &self,
-        _: schema::objects::query::Node<'_, Self>,
+        _: schema::objects::query::fields::Node<'_, Self>,
     ) -> gqlift::Result<Option<schema::interfaces::Node<Self>>> {
         Ok(Some(schema::interfaces::Node::Person(PERSON)))
     }
 
     async fn resolve_nodes(
         &self,
-        _: schema::objects::query::Nodes<'_, Self>,
+        _: schema::objects::query::fields::Nodes<'_, Self>,
     ) -> gqlift::Result<Option<Vec<Option<schema::interfaces::Node<Self>>>>> {
         use schema::interfaces::Node;
         Ok(Some(vec![
@@ -56,7 +56,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_search(
         &self,
-        _: schema::objects::query::Search<'_, Self>,
+        _: schema::objects::query::fields::Search<'_, Self>,
     ) -> gqlift::Result<Option<Vec<Option<schema::unions::Search<Self>>>>> {
         use schema::unions::Search;
         Ok(Some(vec![
@@ -68,7 +68,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::Echo<'a, Self>,
+        cx: schema::objects::query::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         Ok(match cx.args.value {
             gqlift::input::Input::Value(value) => Some(Cow::Borrowed(value)),
@@ -78,37 +78,37 @@ impl schema::objects::Query for Api {
 
     async fn resolve_numbers(
         &self,
-        _: schema::objects::query::Numbers<'_, Self>,
+        _: schema::objects::query::fields::Numbers<'_, Self>,
     ) -> gqlift::Result<Vec<i32>> {
         Ok(vec![0, -1, 42])
     }
 
     async fn resolve_group(
         &self,
-        _: schema::objects::query::Group<'_, Self>,
+        _: schema::objects::query::fields::Group<'_, Self>,
     ) -> gqlift::Result<Option<()>> {
         Ok(Some(()))
     }
 
     async fn resolve_required_group(
         &self,
-        _: schema::objects::query::RequiredGroup<'_, Self>,
+        _: schema::objects::query::fields::RequiredGroup<'_, Self>,
     ) -> gqlift::Result<()> {
         Ok(())
     }
 }
 
-impl schema::objects::Group for Api {
+impl schema::objects::group::Resolvers for Api {
     async fn resolve_node(
         &self,
-        _: schema::objects::group::Node<'_, Self>,
+        _: schema::objects::group::fields::Node<'_, Self>,
     ) -> gqlift::Result<schema::interfaces::Node<Self>> {
         Ok(schema::interfaces::Node::Person(PERSON))
     }
 
     async fn resolve_nodes(
         &self,
-        _: schema::objects::group::Nodes<'_, Self>,
+        _: schema::objects::group::fields::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<schema::interfaces::Node<Self>>> {
         Ok(vec![
             schema::interfaces::Node::Person(PERSON),
@@ -118,7 +118,7 @@ impl schema::objects::Group for Api {
 
     async fn resolve_maybe_nodes(
         &self,
-        _: schema::objects::group::MaybeNodes<'_, Self>,
+        _: schema::objects::group::fields::MaybeNodes<'_, Self>,
     ) -> gqlift::Result<Option<Vec<schema::interfaces::Node<Self>>>> {
         Ok(Some(vec![
             schema::interfaces::Node::Person(PERSON),
@@ -128,7 +128,7 @@ impl schema::objects::Group for Api {
 
     async fn resolve_search(
         &self,
-        _: schema::objects::group::Search<'_, Self>,
+        _: schema::objects::group::fields::Search<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::unions::Search<Self>>>> {
         Ok(vec![
             Some(schema::unions::Search::Team(TEAM)),
@@ -146,12 +146,12 @@ fn fail(enabled: bool, message: &'static str) -> gqlift::Result<()> {
     }
 }
 
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id);
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::Name<'a, Self>,
+        cx: schema::objects::person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         fail(cx.args.fail, "name failed")?;
         Ok(format!("{}{}", cx.args.prefix.unwrap_or_default(), cx.parent.name).into())
@@ -159,25 +159,28 @@ impl schema::objects::Person for Api {
 
     async fn resolve_scores(
         &self,
-        cx: schema::objects::person::Scores<'_, Self>,
+        cx: schema::objects::person::fields::Scores<'_, Self>,
     ) -> gqlift::Result<Option<Vec<Option<i32>>>> {
         fail(cx.args.fail, "scores failed")?;
         Ok(Some(vec![Some(7), None, Some(-2)]))
     }
 }
 
-impl schema::objects::Team for Api {
+impl schema::objects::team::Resolvers for Api {
     schema::objects::team::fields!(id);
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::team::Name<'a, Self>,
+        cx: schema::objects::team::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         fail(cx.args.fail, "name failed")?;
         Ok(format!("{}{}", cx.args.prefix.unwrap_or_default(), cx.parent.name).into())
     }
 
-    async fn resolve_size(&self, cx: schema::objects::team::Size<'_, Self>) -> gqlift::Result<i32> {
+    async fn resolve_size(
+        &self,
+        cx: schema::objects::team::fields::Size<'_, Self>,
+    ) -> gqlift::Result<i32> {
         fail(cx.args.fail, "size failed")?;
         Ok(3)
     }

@@ -64,7 +64,7 @@ def invoke(command, log, timeout):
             "timeout": timed_out}, stdout
 
 
-def sources(count):
+def sources(count, *, schema_methods=""):
     middle, last, big = count // 2, count - 1, count // 3
     assert big not in (0, middle, last)
     schema = "type Query { row: Wide! }\ntype Wide {\n" + "\n".join(
@@ -79,11 +79,11 @@ def sources(count):
                     f"let value=self.field({index},cx.parent).await;\n"
                     "black_box(&ballast);value")
         methods.append(f'''async fn resolve_field{index}<'a>(&'a self,
-            cx:schema::objects::wide::Field{index}<'a,Self>)
+            cx:schema::objects::wide::fields::Field{index}<'a,Self>)
             ->Result<Cow<'a,str>,gqlift::ResolverError>{{{body}}}''')
     source = (Path(__file__).parent / "probe.rs.in").read_text()
     for key, value in {"COUNT": count, "MIDDLE": middle, "LAST": last, "BIG": big,
-                       "METHODS": "\n".join(methods)}.items():
+                       "SCHEMA_METHODS": schema_methods, "METHODS": "\n".join(methods)}.items():
         source = source.replace("@@" + key + "@@", str(value))
     return schema, operations, source
 
@@ -138,6 +138,7 @@ publish=false
 [dependencies]
 gqlift={{path={json.dumps(str(snapshot / 'crates/gqlift'))},features=["interpreter"]}}
 futures="0.3"
+serde_json="1"
 stats_alloc="0.1.10"
 [build-dependencies]
 gqlift-build={{path={json.dumps(str(snapshot / 'crates/gqlift-build'))}}}

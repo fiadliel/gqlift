@@ -72,7 +72,7 @@ The generated API contains:
 | Item | Purpose |
 | --- | --- |
 | `schema::Schema` | Associate your API with request data, loaders, and model types. |
-| `schema::objects::Query` | Implement the greeting field on your API type. |
+| `schema::objects::query::Resolvers` | Implement the greeting field on your API type. |
 | `schema::operations::greet` | Execute the compiled `Greet` operation. |
 | `schema::Definition` | Connect the schema to `gqlift-server` or `gqlift-axum`. |
 

@@ -47,8 +47,8 @@ fn ordinary_resolver_errors_point_to_result_adapters() {
             r"
         struct Api;
         impl schema::Schema for Api {{ type Request = (); type Loaders = (); }}
-        impl schema::objects::Query for Api {{
-            async fn resolve_echo<'a>(&'a self, cx: schema::objects::query::Echo<'a, Self>)
+        impl schema::objects::query::Resolvers for Api {{
+            async fn resolve_echo<'a>(&'a self, cx: schema::objects::query::fields::Echo<'a, Self>)
                 -> gqlift::Result<std::borrow::Cow<'a, str>>
             {{
                 let count = cx.args.input.id.parse::<u32>(){adapter}?;
@@ -138,10 +138,10 @@ fn missing_schema_implementation_explains_request_and_loaders() {
     let directory = tempfile::tempdir().unwrap();
     let resolver = r#"
         struct Api;
-        impl schema::objects::Query for Api {
+        impl schema::objects::query::Resolvers for Api {
             async fn resolve_echo<'a>(
                 &'a self,
-                _: schema::objects::query::Echo<'a, Self>,
+                _: schema::objects::query::fields::Echo<'a, Self>,
             ) -> gqlift::Result<std::borrow::Cow<'a, str>> {
                 Ok("hello".into())
             }
@@ -352,7 +352,7 @@ fn field_typos_suggest_the_resolver_without_a_missing_method_error() {
         let name = format!("field_typo_{typo}");
         let source = directory.path().join(format!("{name}.rs"));
         fs::write(&source, format!(
-            "#![allow(dead_code, unused_imports)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ value: String }}\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; }}\nimpl schema::objects::Person for Api {{ schema::objects::person::fields!({typo}); }}\nfn main() {{}}\n",
+            "#![allow(dead_code, unused_imports)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ value: String }}\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; }}\nimpl schema::objects::person::Resolvers for Api {{ schema::objects::person::fields!({typo}); }}\nfn main() {{}}\n",
             Path::new(env!("OUT_DIR")).join("parent-construction.rs"),
         )).unwrap();
         let output = compile(&source);
@@ -404,7 +404,7 @@ fn field_evolution_reports_each_invalid_entry_once() {
                 type ModelPerson = ();
                 type ModelBadge = ();
             }}
-            impl schema::objects::Person for Api {{
+            impl schema::objects::person::Resolvers for Api {{
                 schema::objects::person::fields!({entries});
             }}
             fn main() {{}}
@@ -867,42 +867,42 @@ fn missing_resolvers_report_the_selected_graphql_object() {
             "let _ = schema::operations::read::run(&RootOnlyApi, &context, &variables).await;",
             "E0277",
             "GraphQL object `Person`",
-            "objects::Person",
+            "objects::person::Resolvers",
         ),
         (
             "missing_page",
             "let _ = schema::operations::page::run(&ReadApi, &context, &variables).await;",
             "E0277",
             "GraphQL object `PeoplePage`",
-            "objects::PeoplePage",
+            "objects::people_page::Resolvers",
         ),
         (
             "missing_abstract_member",
             "let _ = schema::operations::node::run(&ReadApi, &context, &variables).await;",
             "E0277",
             "GraphQL object `Other`",
-            "objects::Other",
+            "objects::other::Resolvers",
         ),
         (
             "missing_conditional_person",
             "let _ = schema::operations::conditional::run(&RootOnlyApi, &context, &variables).await;",
             "E0277",
             "GraphQL object `Person`",
-            "objects::Person",
+            "objects::person::Resolvers",
         ),
         (
             "missing_query",
             "let api = WriteApi(std::sync::Mutex::new(String::new())); let _ = schema::operations::read::run(&api, &context, &variables).await;",
             "E0277",
             "GraphQL object `RootQuery`",
-            "objects::RootQuery",
+            "objects::root_query::Resolvers",
         ),
         (
             "missing_source",
             "let _ = schema::operations::changed::run(&ReadApi, &(), &(), || std::future::ready(Ok(((), ())))).await;",
             "E0277",
             "GraphQL object `RootSubscription`",
-            "objects::RootSubscription",
+            "objects::root_subscription::Resolvers",
         ),
         (
             "missing_model",
@@ -913,7 +913,7 @@ fn missing_resolvers_report_the_selected_graphql_object() {
         ),
         (
             "missing_method",
-            r"impl schema::objects::PeoplePage for ReadApi {}",
+            r"impl schema::objects::people_page::Resolvers for ReadApi {}",
             "E0046",
             "resolve_count",
             "resolve_count",
@@ -930,7 +930,7 @@ fn missing_resolvers_report_the_selected_graphql_object() {
             r"async fn interpreted(inputs: &schema::dynamic::Inputs<'_>) { let context = gqlift::ResolverContext { request: (), loaders: () ,}; let mut storage = schema::dynamic::Storage::default(); let _ = schema::dynamic::execute(&ReadApi, &context, inputs, &mut storage).await; }",
             "E0277",
             "must implement every generated resolver trait",
-            "objects::Other",
+            "objects::other::Resolvers",
         ),
     ];
     for (name, body, code, message, hint) in cases {
@@ -947,7 +947,7 @@ fn missing_resolvers_report_the_selected_graphql_object() {
         for error in &errors {
             assert_eq!(error["code"]["code"], code, "{name}: {diagnostics}");
         }
-        // Dynamic execution reports the umbrella Resolvers contract in the
+        // Dynamic execution reports the umbrella AllResolvers contract in the
         // primary message and identifies the missing object trait in its help.
         // Registered operations report their selected object traits directly.
         assert!(
@@ -1050,7 +1050,7 @@ fn typed_endpoints_reject_cross_operation_wiring() {
     let valid_body = r"
         fn valid_request(bound: &Variables<'_, token::Op>) { let _ = bound.decode(); }
         fn valid_response(endpoint: &Endpoint<token::Op>, response: &gqlift::Response<token::Data<'_>>) { let _ = endpoint.encode(response, &mut Vec::new()); }
-        fn valid_execute<'a, A: schema::Schema + schema::objects::Query>(endpoint: &Endpoint<token::Op>, api: &'a A, context: gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Decoded<'a, token::Op>, storage: &'a mut token::Storage<A>) where A::Request: 'a, A::Loaders: 'a {
+        fn valid_execute<'a, A: schema::Schema + schema::objects::query::Resolvers>(endpoint: &Endpoint<token::Op>, api: &'a A, context: gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Decoded<'a, token::Op>, storage: &'a mut token::Storage<A>) where A::Request: 'a, A::Loaders: 'a {
             let _ = endpoint.execute(api, &context, inputs, storage);
         }
     ";

@@ -46,9 +46,9 @@ impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_value<'a>(
-        &'a self, _cx: schema::objects::query::Value<'a, Self>,
+        &'a self, _cx: schema::objects::query::fields::Value<'a, Self>,
     ) -> Result<Cow<'a, str>, gqlift::ResolverError> {
         let mut pending = true;
         poll_fn(|cx| {

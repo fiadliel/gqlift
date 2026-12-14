@@ -44,7 +44,7 @@ pub(super) fn validate_bindings<'a>(
         if !registered.insert(name) {
             return Err(error(name, crate::ScalarBindingReason::Duplicate));
         }
-        let ident = names::object_trait(name);
+        let ident = names::type_ident(name);
         names::register(&mut seen, "scalars", ident.to_string(), name.clone())?;
         let codec: syn::TypePath = syn::parse_str(codec)
             .context(InvalidCodecSnafu {
@@ -159,7 +159,7 @@ fn dispatch(discriminant: &TokenStream, arms: &[TokenStream]) -> TokenStream {
 }
 
 pub(super) fn codec_ident(name: &str) -> proc_macro2::Ident {
-    format_ident!("Codec_{}", names::object_trait(name))
+    format_ident!("Codec_{}", names::type_ident(name))
 }
 
 pub(super) fn require(schema: &Schema, name: &str, bindings: &[Binding<'_>]) -> Result<(), Error> {
@@ -212,7 +212,7 @@ pub(super) fn validate_usage(
 }
 
 pub(super) fn descriptor(name: &str, prefix: &TokenStream) -> TokenStream {
-    let ident = names::object_trait(name);
+    let ident = names::type_ident(name);
     quote!(::gqlift::wiring::input::CustomScalar {
         name: #name,
         validate: ::gqlift::wiring::input::validate::<#prefix scalars::#ident>,

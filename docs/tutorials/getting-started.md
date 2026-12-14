@@ -89,7 +89,7 @@ contracts on your `Api` type:
 - `schema::Schema` is the application binding trait. Implement it on `Api` to
   set the Rust types for request data and loaders. Both are `()` because this
   greeting doesn't need them.
-- `schema::objects::Query` requires an async resolver for each query field.
+- `query::Resolvers` requires an async resolver for each query field.
 - `cx.args.name` is the validated name, passed as `&str`.
 - String fields return `Cow<'_, str>`, which holds borrowed or owned text.
   `.into()` converts the `String` from `format!` to an owned `Cow`.
@@ -99,6 +99,7 @@ Replace `src/lib.rs` with the following code:
 <!-- snippet: library -->
 ```rust
 use std::borrow::Cow;
+use schema::objects::query;
 
 pub mod schema {
     gqlift::include_schema!();
@@ -111,10 +112,10 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_greeting(
         &self,
-        cx: schema::objects::query::Greeting<'_, Self>,
+        cx: query::fields::Greeting<'_, Self>,
     ) -> gqlift::Result<Cow<'_, str>> {
         Ok(format!("Hello, {}!", cx.args.name).into())
     }

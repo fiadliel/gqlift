@@ -27,13 +27,14 @@ Keep the existing fields and their resolvers.
 
 ## 2. Implement the resolver
 
-Add this method to `impl schema::objects::Query for Api`.
+Import the query module with `use schema::objects::query;`.
+Add this method to `impl query::Resolvers for Api`.
 
 <!-- snippet: resolver -->
 ```rust
 async fn resolve_directory(
     &self,
-    _cx: schema::objects::query::Directory<'_, Self>,
+    _cx: query::fields::Directory<'_, Self>,
 ) -> gqlift::Result<Vec<schema::interfaces::Named<Self>>> {
     use schema::interfaces::Named;
 

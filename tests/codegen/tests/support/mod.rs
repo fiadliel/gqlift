@@ -19,10 +19,10 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_value<'a>(
         &'a self,
-        _cx: schema::objects::query::Value<'a, Self>,
+        _cx: schema::objects::query::fields::Value<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let mut pending = self.yield_once;
         poll_fn(|cx| {
@@ -38,14 +38,14 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     fn resolve_value<'a>(
         &'a self,
-        cx: schema::objects::mutation::Value<'a, Self>,
+        cx: schema::objects::mutation::fields::Value<'a, Self>,
     ) -> impl Future<Output = gqlift::Result<Cow<'a, str>>> + Send + 'a {
-        <Self as schema::objects::Query>::resolve_value(
+        <Self as schema::objects::query::Resolvers>::resolve_value(
             self,
-            schema::objects::query::Value {
+            schema::objects::query::fields::Value {
                 parent: (),
                 args: (),
                 request: cx.request,

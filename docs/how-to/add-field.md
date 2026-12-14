@@ -23,6 +23,7 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    <!-- snippet: farewell-library -->
    ```rust
    use std::borrow::Cow;
+   use schema::objects::query;
 
    pub mod schema {
        gqlift::include_schema!();
@@ -35,17 +36,17 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
        type Loaders = ();
    }
 
-   impl schema::objects::Query for Api {
+   impl query::Resolvers for Api {
        async fn resolve_greeting(
            &self,
-           cx: schema::objects::query::Greeting<'_, Self>,
+           cx: query::fields::Greeting<'_, Self>,
        ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Hello, {}!", cx.args.name)))
        }
 
        async fn resolve_farewell(
            &self,
-           cx: schema::objects::query::Farewell<'_, Self>,
+           cx: query::fields::Farewell<'_, Self>,
        ) -> gqlift::Result<Cow<'_, str>> {
            Ok(Cow::Owned(format!("Goodbye, {}!", cx.args.name)))
        }
@@ -59,12 +60,12 @@ Cargo commands are relative to that tutorial's `hello-api` directory.
    ```
 
    Cargo reruns `build.rs` when the schema changes. The generator turns the new
-   field into the `resolve_farewell` contract and `query::Farewell` context. If
+   field into the `resolve_farewell` contract and `query::fields::Farewell` context. If
    you omit the method, the Rust compiler reports an incomplete implementation.
    To fill in a missing method, [find the generated signature or use rust-analyzer](work-with-generated-code.md#2-find-the-method-signature).
 
    Once the implementation compiles, run `cargo doc --no-deps --open` from
-   `hello-api` to browse `hello_api::schema::objects::Query`, including each
+   `hello-api` to browse `hello_api::schema::objects::query::Resolvers`, including each
    method's signature and field context.
 
 ## Query the field

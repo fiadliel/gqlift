@@ -1,5 +1,4 @@
 //! Custom parameter capabilities are explicit and reuse the scalar parser.
-use super::openapi;
 use std::{
     borrow::Cow,
     sync::atomic::{AtomicUsize, Ordering},
@@ -11,6 +10,8 @@ use gqlift::{
 };
 use gqlift_openapi::{Binding, Document, Endpoint, Method};
 use serde_json::json;
+
+use super::openapi;
 
 static PARSES: AtomicUsize = AtomicUsize::new(0);
 static EXECUTION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -128,8 +129,10 @@ fn custom_parameter_capabilities_reuse_validation_once() {
 
 #[test]
 fn numeric_parameter_capability_uses_existing_bounds() {
-    use super::openapi;
-    use super::schema::operations::{endpoint_lists, transport as op};
+    use super::{
+        openapi,
+        schema::operations::{endpoint_lists, transport as op},
+    };
     for binding in [
         Binding::Path {
             variable: "score",
@@ -191,22 +194,22 @@ fn endpoint_scalar_failure_retains_diagnostics_and_restores_output() {
         type Request = ();
         type Loaders = ();
     }
-    impl schema::objects::Query for Api {
+    impl schema::objects::query::Resolvers for Api {
         async fn resolve_count(
             &self,
-            _: schema::objects::query::Count<'_, Self>,
+            _: schema::objects::query::fields::Count<'_, Self>,
         ) -> gqlift::Result<i32> {
             Ok(1)
         }
         async fn resolve_token<'a>(
             &'a self,
-            cx: schema::objects::query::Token<'a, Self>,
+            cx: schema::objects::query::fields::Token<'a, Self>,
         ) -> gqlift::Result<Cow<'a, str>> {
             Ok(Cow::Borrowed(cx.args.value.as_ref()))
         }
         async fn resolve_tokens<'a>(
             &'a self,
-            cx: schema::objects::query::Tokens<'a, Self>,
+            cx: schema::objects::query::fields::Tokens<'a, Self>,
         ) -> gqlift::Result<Vec<Cow<'a, str>>> {
             Ok(cx
                 .args

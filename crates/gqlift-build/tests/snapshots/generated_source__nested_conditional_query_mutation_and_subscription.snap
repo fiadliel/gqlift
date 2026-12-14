@@ -770,7 +770,8 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
         }
         fn __gqlift_work<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
             context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
@@ -1023,7 +1024,8 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1055,7 +1057,8 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1083,7 +1086,8 @@ Create reusable [`Storage`](read::Storage), call [`execute`](read::execute), the
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run_into<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1254,7 +1258,8 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
         }
         fn __gqlift_work<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
             context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
@@ -1328,7 +1333,8 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1359,7 +1365,8 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1387,7 +1394,8 @@ Create reusable [`Storage`](plain::Storage), call [`execute`](plain::execute), t
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run_into<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Query,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::query::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1661,7 +1669,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         }
         fn __gqlift_work<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Mutation,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::mutation::Resolvers,
         >(
             api: &'a A,
             context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
@@ -1967,7 +1976,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Mutation,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::mutation::Resolvers,
         >(
             api: &'a A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -1996,7 +2006,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Mutation,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::mutation::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -2024,7 +2035,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run_into<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Mutation,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::mutation::Resolvers,
         >(
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -2199,7 +2211,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         }
         fn __gqlift_work<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
         >(
             api: &'a A,
             context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
@@ -2299,7 +2312,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute_event<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
         >(
             api: &'a A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -2342,8 +2356,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             send: S,
         ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
         where
-            A: Schema + super::super::objects::Item
-                + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
             A::Request: ::std::marker::Send,
             A::Loaders: ::std::marker::Send,
             F: FnMut() -> Fut + ::std::marker::Send,
@@ -2376,8 +2390,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             mut send: S,
         ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
         where
-            A: Schema + super::super::objects::Item
-                + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
             A::Request: ::std::marker::Send,
             A::Loaders: ::std::marker::Send,
             F: FnMut() -> Fut + ::std::marker::Send,
@@ -2433,7 +2447,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         /// Returns request policy denial, invalid root arguments, or the application's setup failure.
         pub async fn subscribe<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
         >(
             api: &'a A,
             request: &'a A::Request,
@@ -2442,14 +2457,14 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             ::gqlift::subscription::Source<'a, ::std::option::Option<A::ModelItem>>,
             ::gqlift::subscription::Error,
         > {
-            let cx = super::super::objects::subscription::Changed::<A> {
+            let cx = super::super::objects::subscription::fields::Changed::<A> {
                 parent: (),
                 args: (),
                 request,
                 response: &::gqlift::ResponsePolicy::STREAM,
             };
             ::gqlift::wiring::drive_with(
-                    || <A as super::super::objects::Subscription>::subscribe_changed(
+                    || <A as super::super::objects::subscription::Resolvers>::subscribe_changed(
                         api,
                         cx,
                         setup_loaders,
@@ -2468,7 +2483,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         }
         impl<
             'a,
-            A: Schema + super::super::objects::Item + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
         > ::gqlift::wiring::subscription::Executor<::std::option::Option<A::ModelItem>>
         for Execution<'a, A>
         where
@@ -2526,8 +2542,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
         );
         impl<A, F, Fut> Subscription<'_, A, F>
         where
-            A: Schema + super::super::objects::Item
-                + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
             A::Request: ::std::marker::Send,
             A::Loaders: ::std::marker::Send,
             F: FnMut() -> Fut + ::std::marker::Send,
@@ -2602,8 +2618,8 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
             event_context: F,
         ) -> ::std::result::Result<Subscription<'a, A, F>, ::gqlift::subscription::Error>
         where
-            A: Schema + super::super::objects::Item
-                + super::super::objects::Subscription,
+            A: Schema + super::super::objects::item::Resolvers
+                + super::super::objects::subscription::Resolvers,
             A::Request: ::std::marker::Send,
             A::Loaders: ::std::marker::Send,
             F: FnMut() -> Fut + ::std::marker::Send,
@@ -2723,7 +2739,7 @@ pub mod registered {
             }
         }
     }
-    impl<A: super::Resolvers> ::gqlift::schema::Executable<A> for super::Definition {
+    impl<A: super::AllResolvers> ::gqlift::schema::Executable<A> for super::Definition {
         type Request = A::Request;
         type Loaders = A::Loaders;
         async fn run_registered_into(
@@ -2739,7 +2755,8 @@ pub mod registered {
             operation.run_into(api, &context, variables, output).await
         }
     }
-    impl<A: super::Resolvers> ::gqlift::subscription::Executable<A> for super::Definition
+    impl<A: super::AllResolvers> ::gqlift::subscription::Executable<A>
+    for super::Definition
     where
         A::Request: ::std::marker::Send,
         A::Loaders: ::std::marker::Send,
@@ -2793,7 +2810,7 @@ pub mod registered {
         ///
         /// # Errors
         /// Returns variable-coercion or response-encoding failures. Subscriptions require streaming entry points.
-        pub async fn run<'a, A: super::Resolvers>(
+        pub async fn run<'a, A: super::AllResolvers>(
             self,
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -2817,7 +2834,7 @@ pub mod registered {
         /// # Errors
         /// Returns variable-coercion or response-encoding failures.
         /// Subscriptions require their generated streaming entry points.
-        pub async fn run_into<'a, A: super::Resolvers>(
+        pub async fn run_into<'a, A: super::AllResolvers>(
             self,
             api: &A,
             context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
@@ -3409,8 +3426,8 @@ pub mod objects {
             @ method[$($schema:ident)::+] $module:ident $context:ident $method:ident
             [$out:ty] $names:tt $mode:tt $policy:tt
         ) => {
-            fn $method < 'a > (& 'a self, cx : $($schema)::+ ::objects:: $module ::
-            $context < 'a, Self >) -> impl ::std::future::Future < Output =
+            fn $method < 'a > (& 'a self, cx : $($schema)::+ ::objects:: $module
+            ::fields:: $context < 'a, Self >) -> impl ::std::future::Future < Output =
             ::std::result::Result < $out, ::gqlift::ResolverError >> +
             ::std::marker::Send + 'a { let value : $out = $($schema)::+
             ::objects::__gqlift_parse_fields!(@ value cx $names $mode $policy);
@@ -3486,84 +3503,84 @@ pub mod objects {
     }
     #[allow(unused_imports)]
     pub(crate) use __gqlift_parse_fields;
-    ///Resolvers for the GraphQL object `Item`.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` does not implement resolvers for GraphQL object `Item`",
-        note = "Implement the generated `objects::Item` trait on your API type using its field contexts."
-    )]
-    pub trait Item: super::Schema {
-        /**Resolves the `Item.id` field.
+    /// Resolver contracts, field contexts and argument views for this object.
+    pub mod item {
+        ///Resolvers for the GraphQL object `Item`.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` does not implement resolvers for GraphQL object `Item`",
+            note = "Implement the generated `objects::item::Resolvers` trait on your API type using its field contexts."
+        )]
+        pub trait Resolvers: super::super::Schema {
+            /**Resolves the `Item.id` field.
 
-Copy this method into `impl schema::objects::Item for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::item::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_id<'a>(
     &'a self,
-    cx: schema::objects::item::Id<'a, Self>,
+    cx: schema::objects::item::fields::Id<'a, Self>,
 ) -> ::gqlift::Result<::std::borrow::Cow<'a, str>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_id<'a>(
-            &'a self,
-            cx: item::Id<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::borrow::Cow<'a, str>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-        /**Resolves the `Item.name` field.
+            fn resolve_id<'a>(
+                &'a self,
+                cx: fields::Id<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::borrow::Cow<'a, str>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+            /**Resolves the `Item.name` field.
 
-Copy this method into `impl schema::objects::Item for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::item::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_name<'a>(
     &'a self,
-    cx: schema::objects::item::Name<'a, Self>,
+    cx: schema::objects::item::fields::Name<'a, Self>,
 ) -> ::gqlift::Result<::std::option::Option<::std::borrow::Cow<'a, str>>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_name<'a>(
-            &'a self,
-            cx: item::Name<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::option::Option<::std::borrow::Cow<'a, str>>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-        /**Resolves the `Item.child` field.
+            fn resolve_name<'a>(
+                &'a self,
+                cx: fields::Name<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::option::Option<::std::borrow::Cow<'a, str>>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+            /**Resolves the `Item.child` field.
 
-Copy this method into `impl schema::objects::Item for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::item::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_child(
     &self,
-    cx: schema::objects::item::Child<'_, Self>,
+    cx: schema::objects::item::fields::Child<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_child<'a>(
-            &'a self,
-            cx: item::Child<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::option::Option<Self::ModelItem>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-    }
-    /// Per-field contexts and borrowed argument views for this object.
-    pub mod item {
+            fn resolve_child<'a>(
+                &'a self,
+                cx: fields::Child<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::option::Option<Self::ModelItem>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+        }
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {
             /// Borrowed, typed field arguments with checked snake-case names.
@@ -3643,99 +3660,108 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 args::Name::new(self.prefix.as_deref())
             }
         }
-        #[doc(hidden)]
-        pub mod __gqlift_tags {
-            pub trait __Field {
-                type Args: ::std::marker::Copy;
+        /// Borrowed contexts passed to field resolvers.
+        pub mod fields {
+            #[doc(hidden)]
+            pub mod __gqlift_tags {
+                pub trait __Field {
+                    type Args: ::std::marker::Copy;
+                }
+                impl<T> __Field for T {
+                    type Args = ();
+                }
+                pub enum Id {}
+                pub enum Child {}
             }
-            impl<T> __Field for T {
-                type Args = ();
-            }
-            pub enum Id {}
-            pub enum Child {}
-        }
-        #[doc(hidden)]
-        pub struct __GqliftContext<
-            'a,
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > {
-            /// Application model for this row; root fields use `()`.
-            pub parent: &'a A::ModelItem,
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: F::Args,
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > ::std::clone::Clone for __GqliftContext<'_, A, F> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > __GqliftContext<'_, A, F> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
+            #[doc(hidden)]
+            pub struct __GqliftContext<
+                'a,
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
             > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+                /// Application model for this row; root fields use `()`.
+                pub parent: &'a A::ModelItem,
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: F::Args,
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
+                /// Application-owned loader set served by the operation driver.
+                pub loaders: &'a A::Loaders,
             }
-        }
-        ///Borrowed inputs for resolving `Item.id`.
-        pub type Id<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Id>;
-        ///Borrowed inputs for resolving `Item.name`.
-        pub struct Name<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: &'a A::ModelItem,
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: args::Name<'a>,
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Name<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Name<'_, A> {
-            fn clone(&self) -> Self {
-                *self
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > ::std::clone::Clone for __GqliftContext<'_, A, F> {
+                fn clone(&self) -> Self {
+                    *self
+                }
             }
-        }
-        impl<A: super::super::Schema + ?Sized> Name<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > __GqliftContext<'_, A, F> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(
+                    self,
+                ) -> ::gqlift::Result<
+                    &'static super::super::super::directives::Applications<'static>,
+                > {
+                    super::super::super::directives::field(
+                        &super::super::super::directives::EMPTY_ELEMENT,
+                    )
+                }
             }
+            ///Borrowed inputs for resolving `Item.id`.
+            pub type Id<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Id>;
+            ///Borrowed inputs for resolving `Item.name`.
+            pub struct Name<'a, A: super::super::super::Schema + ?Sized> {
+                /// Application model for this row; root fields use `()`.
+                pub parent: &'a A::ModelItem,
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: super::args::Name<'a>,
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
+                /// Application-owned loader set served by the operation driver.
+                pub loaders: &'a A::Loaders,
+            }
+            impl<A: super::super::super::Schema + ?Sized> ::std::marker::Copy
+            for Name<'_, A> {}
+            impl<A: super::super::super::Schema + ?Sized> ::std::clone::Clone
+            for Name<'_, A> {
+                fn clone(&self) -> Self {
+                    *self
+                }
+            }
+            impl<A: super::super::super::Schema + ?Sized> Name<'_, A> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(
+                    self,
+                ) -> ::gqlift::Result<
+                    &'static super::super::super::directives::Applications<'static>,
+                > {
+                    super::super::super::directives::field(
+                        &super::super::super::directives::EMPTY_ELEMENT,
+                    )
+                }
+            }
+            ///Borrowed inputs for resolving `Item.child`.
+            pub type Child<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Child>;
         }
-        ///Borrowed inputs for resolving `Item.child`.
-        pub type Child<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Child>;
-        pub(in super::super) fn __gqlift_resolve_id<'a, A: super::Item>(
+        pub(in super::super) fn __gqlift_resolve_id<'a, A: super::item::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -3748,9 +3774,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field_unchecked(
                 budget,
-                move || <A as super::super::objects::Item>::resolve_id(
+                move || <A as super::super::objects::item::Resolvers>::resolve_id(
                     api,
-                    super::super::objects::item::Id::<A> {
+                    super::super::objects::item::fields::Id::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -3760,7 +3786,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ),
             )
         }
-        pub(in super::super) fn __gqlift_resolve_name<'a, A: super::Item>(
+        pub(in super::super) fn __gqlift_resolve_name<'a, A: super::item::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -3780,9 +3806,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                     ::std::result::Result::Ok(values) => {
                         ::gqlift::execution::field_unchecked(
                                 budget,
-                                move || <A as super::super::objects::Item>::resolve_name(
+                                move || <A as super::super::objects::item::Resolvers>::resolve_name(
                                     api,
-                                    super::super::objects::item::Name::<A> {
+                                    super::super::objects::item::fields::Name::<A> {
                                         parent,
                                         args: values.view(),
                                         request: context.request,
@@ -3799,7 +3825,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 }
             }
         }
-        pub(in super::super) fn __gqlift_resolve_child<'a, A: super::Item>(
+        pub(in super::super) fn __gqlift_resolve_child<'a, A: super::item::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -3812,9 +3838,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field_unchecked(
                 budget,
-                move || <A as super::super::objects::Item>::resolve_child(
+                move || <A as super::super::objects::item::Resolvers>::resolve_child(
                     api,
-                    super::super::objects::item::Child::<A> {
+                    super::super::objects::item::fields::Child::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -3885,7 +3911,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
         #[doc(inline)]
         pub(crate) use __gqlift_fields as fields;
-        pub(in super::super) fn __gqlift_scalar_id<'a, A: super::Item>(
+        pub(in super::super) fn __gqlift_scalar_id<'a, A: super::item::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -3907,38 +3933,38 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             )
         }
     }
-    ///Resolvers for the GraphQL object `Mutation`.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` does not implement resolvers for GraphQL object `Mutation`",
-        note = "Implement the generated `objects::Mutation` trait on your API type using its field contexts."
-    )]
-    pub trait Mutation: super::Schema {
-        /**Resolves the `Mutation.set` field.
+    /// Resolver contracts, field contexts and argument views for this object.
+    pub mod mutation {
+        ///Resolvers for the GraphQL object `Mutation`.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` does not implement resolvers for GraphQL object `Mutation`",
+            note = "Implement the generated `objects::mutation::Resolvers` trait on your API type using its field contexts."
+        )]
+        pub trait Resolvers: super::super::Schema {
+            /**Resolves the `Mutation.set` field.
 
-Copy this method into `impl schema::objects::Mutation for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::mutation::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_set(
     &self,
-    cx: schema::objects::mutation::Set<'_, Self>,
+    cx: schema::objects::mutation::fields::Set<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_set<'a>(
-            &'a self,
-            cx: mutation::Set<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::option::Option<Self::ModelItem>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-    }
-    /// Per-field contexts and borrowed argument views for this object.
-    pub mod mutation {
+            fn resolve_set<'a>(
+                &'a self,
+                cx: fields::Set<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::option::Option<Self::ModelItem>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+        }
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {
             /// Borrowed, typed field arguments with checked snake-case names.
@@ -4014,39 +4040,46 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 args::Set::new(self.id.as_ref())
             }
         }
-        ///Borrowed inputs for resolving `Mutation.set`.
-        pub struct Set<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: args::Set<'a>,
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Set<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Set<'_, A> {
-            fn clone(&self) -> Self {
-                *self
+        /// Borrowed contexts passed to field resolvers.
+        pub mod fields {
+            ///Borrowed inputs for resolving `Mutation.set`.
+            pub struct Set<'a, A: super::super::super::Schema + ?Sized> {
+                /// Application model for this row; root fields use `()`.
+                pub parent: (),
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: super::args::Set<'a>,
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
+                /// Application-owned loader set served by the operation driver.
+                pub loaders: &'a A::Loaders,
+            }
+            impl<A: super::super::super::Schema + ?Sized> ::std::marker::Copy
+            for Set<'_, A> {}
+            impl<A: super::super::super::Schema + ?Sized> ::std::clone::Clone
+            for Set<'_, A> {
+                fn clone(&self) -> Self {
+                    *self
+                }
+            }
+            impl<A: super::super::super::Schema + ?Sized> Set<'_, A> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(
+                    self,
+                ) -> ::gqlift::Result<
+                    &'static super::super::super::directives::Applications<'static>,
+                > {
+                    super::super::super::directives::field(
+                        &super::super::super::directives::EMPTY_ELEMENT,
+                    )
+                }
             }
         }
-        impl<A: super::super::Schema + ?Sized> Set<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
-            }
-        }
-        pub(in super::super) fn __gqlift_resolve_set<'a, A: super::Mutation>(
+        pub(in super::super) fn __gqlift_resolve_set<'a, A: super::mutation::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -4066,9 +4099,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                     ::std::result::Result::Ok(values) => {
                         ::gqlift::execution::field_unchecked(
                                 budget,
-                                move || <A as super::super::objects::Mutation>::resolve_set(
+                                move || <A as super::super::objects::mutation::Resolvers>::resolve_set(
                                     api,
-                                    super::super::objects::mutation::Set::<A> {
+                                    super::super::objects::mutation::fields::Set::<A> {
                                         parent,
                                         args: values.view(),
                                         request: context.request,
@@ -4086,147 +4119,152 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             }
         }
     }
-    ///Resolvers for the GraphQL object `Query`.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
-        note = "Implement the generated `objects::Query` trait on your API type using its field contexts."
-    )]
-    pub trait Query: super::Schema {
-        /**Resolves the `Query.value` field.
+    /// Resolver contracts, field contexts and argument views for this object.
+    pub mod query {
+        ///Resolvers for the GraphQL object `Query`.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
+            note = "Implement the generated `objects::query::Resolvers` trait on your API type using its field contexts."
+        )]
+        pub trait Resolvers: super::super::Schema {
+            /**Resolves the `Query.value` field.
 
-Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::query::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_value(
     &self,
-    cx: schema::objects::query::Value<'_, Self>,
+    cx: schema::objects::query::fields::Value<'_, Self>,
 ) -> ::gqlift::Result<i32> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_value<'a>(
-            &'a self,
-            cx: query::Value<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
-        > + ::std::marker::Send + 'a;
-        /**Resolves the `Query.item` field.
+            fn resolve_value<'a>(
+                &'a self,
+                cx: fields::Value<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<i32, ::gqlift::ResolverError>,
+            > + ::std::marker::Send + 'a;
+            /**Resolves the `Query.item` field.
 
-Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::query::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_item(
     &self,
-    cx: schema::objects::query::Item<'_, Self>,
+    cx: schema::objects::query::fields::Item<'_, Self>,
 ) -> ::gqlift::Result<::std::option::Option<Self::ModelItem>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_item<'a>(
-            &'a self,
-            cx: query::Item<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::option::Option<Self::ModelItem>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-        /**Resolves the `Query.items` field.
+            fn resolve_item<'a>(
+                &'a self,
+                cx: fields::Item<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::option::Option<Self::ModelItem>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+            /**Resolves the `Query.items` field.
 
-Copy this method into `impl schema::objects::Query for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::query::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn resolve_items(
     &self,
-    cx: schema::objects::query::Items<'_, Self>,
+    cx: schema::objects::query::fields::Items<'_, Self>,
 ) -> ::gqlift::Result<::std::vec::Vec<Self::ModelItem>> {
     todo!()
 }
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn resolve_items<'a>(
-            &'a self,
-            cx: query::Items<'a, Self>,
-        ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<
-                ::std::vec::Vec<Self::ModelItem>,
-                ::gqlift::ResolverError,
-            >,
-        > + ::std::marker::Send + 'a;
-    }
-    /// Per-field contexts and borrowed argument views for this object.
-    pub mod query {
+            fn resolve_items<'a>(
+                &'a self,
+                cx: fields::Items<'a, Self>,
+            ) -> impl ::std::future::Future<
+                Output = ::std::result::Result<
+                    ::std::vec::Vec<Self::ModelItem>,
+                    ::gqlift::ResolverError,
+                >,
+            > + ::std::marker::Send + 'a;
+        }
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
-        #[doc(hidden)]
-        pub mod __gqlift_tags {
-            pub trait __Field {
-                type Args: ::std::marker::Copy;
+        /// Borrowed contexts passed to field resolvers.
+        pub mod fields {
+            #[doc(hidden)]
+            pub mod __gqlift_tags {
+                pub trait __Field {
+                    type Args: ::std::marker::Copy;
+                }
+                impl<T> __Field for T {
+                    type Args = ();
+                }
+                pub enum Value {}
+                pub enum Item {}
+                pub enum Items {}
             }
-            impl<T> __Field for T {
-                type Args = ();
-            }
-            pub enum Value {}
-            pub enum Item {}
-            pub enum Items {}
-        }
-        #[doc(hidden)]
-        pub struct __GqliftContext<
-            'a,
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: F::Args,
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-            /// Application-owned loader set served by the operation driver.
-            pub loaders: &'a A::Loaders,
-        }
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > ::std::clone::Clone for __GqliftContext<'_, A, F> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<
-            A: super::super::Schema + ?Sized,
-            F: __gqlift_tags::__Field,
-        > __GqliftContext<'_, A, F> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
+            #[doc(hidden)]
+            pub struct __GqliftContext<
+                'a,
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
             > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+                /// Application model for this row; root fields use `()`.
+                pub parent: (),
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: F::Args,
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
+                /// Application-owned loader set served by the operation driver.
+                pub loaders: &'a A::Loaders,
             }
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > ::std::marker::Copy for __GqliftContext<'_, A, F> {}
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > ::std::clone::Clone for __GqliftContext<'_, A, F> {
+                fn clone(&self) -> Self {
+                    *self
+                }
+            }
+            impl<
+                A: super::super::super::Schema + ?Sized,
+                F: __gqlift_tags::__Field,
+            > __GqliftContext<'_, A, F> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(
+                    self,
+                ) -> ::gqlift::Result<
+                    &'static super::super::super::directives::Applications<'static>,
+                > {
+                    super::super::super::directives::field(
+                        &super::super::super::directives::EMPTY_ELEMENT,
+                    )
+                }
+            }
+            ///Borrowed inputs for resolving `Query.value`.
+            pub type Value<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Value>;
+            ///Borrowed inputs for resolving `Query.item`.
+            pub type Item<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Item>;
+            ///Borrowed inputs for resolving `Query.items`.
+            pub type Items<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Items>;
         }
-        ///Borrowed inputs for resolving `Query.value`.
-        pub type Value<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Value>;
-        ///Borrowed inputs for resolving `Query.item`.
-        pub type Item<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Item>;
-        ///Borrowed inputs for resolving `Query.items`.
-        pub type Items<'a, A> = __GqliftContext<'a, A, __gqlift_tags::Items>;
-        pub(in super::super) fn __gqlift_resolve_value<'a, A: super::Query>(
+        pub(in super::super) fn __gqlift_resolve_value<'a, A: super::query::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -4236,9 +4274,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field_unchecked(
                 budget,
-                move || <A as super::super::objects::Query>::resolve_value(
+                move || <A as super::super::objects::query::Resolvers>::resolve_value(
                     api,
-                    super::super::objects::query::Value::<A> {
+                    super::super::objects::query::fields::Value::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4248,7 +4286,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ),
             )
         }
-        pub(in super::super) fn __gqlift_resolve_item<'a, A: super::Query>(
+        pub(in super::super) fn __gqlift_resolve_item<'a, A: super::query::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -4261,9 +4299,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field_unchecked(
                 budget,
-                move || <A as super::super::objects::Query>::resolve_item(
+                move || <A as super::super::objects::query::Resolvers>::resolve_item(
                     api,
-                    super::super::objects::query::Item::<A> {
+                    super::super::objects::query::fields::Item::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4273,7 +4311,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 ),
             )
         }
-        pub(in super::super) fn __gqlift_resolve_items<'a, A: super::Query>(
+        pub(in super::super) fn __gqlift_resolve_items<'a, A: super::query::Resolvers>(
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
@@ -4286,9 +4324,9 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field(
                 budget,
-                move || <A as super::super::objects::Query>::resolve_items(
+                move || <A as super::super::objects::query::Resolvers>::resolve_items(
                     api,
-                    super::super::objects::query::Items::<A> {
+                    super::super::objects::query::fields::Items::<A> {
                         parent,
                         args: (),
                         request: context.request,
@@ -4300,20 +4338,22 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             )
         }
     }
-    ///Resolvers for the GraphQL object `Subscription`.
-    #[diagnostic::on_unimplemented(
-        message = "`{Self}` does not implement resolvers for GraphQL object `Subscription`",
-        note = "Implement the generated `objects::Subscription` trait on your API type using its field contexts."
-    )]
-    pub trait Subscription: super::Schema {
-        /**Resolves the `Subscription.changed` field.
+    /// Resolver contracts, field contexts and argument views for this object.
+    pub mod subscription {
+        ///Resolvers for the GraphQL object `Subscription`.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` does not implement resolvers for GraphQL object `Subscription`",
+            note = "Implement the generated `objects::subscription::Resolvers` trait on your API type using its field contexts."
+        )]
+        pub trait Resolvers: super::super::Schema {
+            /**Resolves the `Subscription.changed` field.
 
-Copy this method into `impl schema::objects::Subscription for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
+Copy this method into `impl schema::objects::subscription::Resolvers for YourApi` and replace `todo!()` with your resolver. The example assumes the generated module is named `schema`.
 
 ```text
 async fn subscribe_changed<'a>(
     &'a self,
-    cx: schema::objects::subscription::Changed<'a, Self>,
+    cx: schema::objects::subscription::fields::Changed<'a, Self>,
     setup_loaders: &Self::Loaders,
 ) -> ::gqlift::Result<
     ::gqlift::subscription::Source<'a, ::std::option::Option<Self::ModelItem>>,
@@ -4323,51 +4363,56 @@ async fn subscribe_changed<'a>(
 ```
 
 See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#resolver-contracts).*/
-        fn subscribe_changed<'a>(
-            &'a self,
-            cx: subscription::Changed<'a, Self>,
-            setup_loaders: &Self::Loaders,
-        ) -> impl ::std::future::Future<
-            Output = ::gqlift::Result<
-                ::gqlift::subscription::Source<
-                    'a,
-                    ::std::option::Option<Self::ModelItem>,
+            fn subscribe_changed<'a>(
+                &'a self,
+                cx: fields::Changed<'a, Self>,
+                setup_loaders: &Self::Loaders,
+            ) -> impl ::std::future::Future<
+                Output = ::gqlift::Result<
+                    ::gqlift::subscription::Source<
+                        'a,
+                        ::std::option::Option<Self::ModelItem>,
+                    >,
                 >,
-            >,
-        > + ::std::marker::Send;
-    }
-    /// Per-field contexts and borrowed argument views for this object.
-    pub mod subscription {
+            > + ::std::marker::Send;
+        }
         /// Typed argument views exposed through each field context's `args`.
         pub mod args {}
-        ///Borrowed inputs for resolving `Subscription.changed`.
-        pub struct Changed<'a, A: super::super::Schema + ?Sized> {
-            /// Application model for this row; root fields use `()`.
-            pub parent: (),
-            /// Typed field arguments; argument-free fields use `()`.
-            pub args: (),
-            /// Application-owned request state.
-            pub request: &'a A::Request,
-            /// Response constraints shared by guards and resolvers.
-            pub response: &'a ::gqlift::ResponsePolicy,
-        }
-        impl<A: super::super::Schema + ?Sized> ::std::marker::Copy for Changed<'_, A> {}
-        impl<A: super::super::Schema + ?Sized> ::std::clone::Clone for Changed<'_, A> {
-            fn clone(&self) -> Self {
-                *self
+        /// Borrowed contexts passed to field resolvers.
+        pub mod fields {
+            ///Borrowed inputs for resolving `Subscription.changed`.
+            pub struct Changed<'a, A: super::super::super::Schema + ?Sized> {
+                /// Application model for this row; root fields use `()`.
+                pub parent: (),
+                /// Typed field arguments; argument-free fields use `()`.
+                pub args: (),
+                /// Application-owned request state.
+                pub request: &'a A::Request,
+                /// Response constraints shared by guards and resolvers.
+                pub response: &'a ::gqlift::ResponsePolicy,
             }
-        }
-        impl<A: super::super::Schema + ?Sized> Changed<'_, A> {
-            /// Schema annotations explicitly applied to this field, in declaration order.
-            ///
-            /// # Errors
-            /// Returns a cached schema annotation coercion error, including custom scalar failures.
-            pub fn directives(
-                self,
-            ) -> ::gqlift::Result<
-                &'static super::super::directives::Applications<'static>,
-            > {
-                super::super::directives::field(&super::super::directives::EMPTY_ELEMENT)
+            impl<A: super::super::super::Schema + ?Sized> ::std::marker::Copy
+            for Changed<'_, A> {}
+            impl<A: super::super::super::Schema + ?Sized> ::std::clone::Clone
+            for Changed<'_, A> {
+                fn clone(&self) -> Self {
+                    *self
+                }
+            }
+            impl<A: super::super::super::Schema + ?Sized> Changed<'_, A> {
+                /// Schema annotations explicitly applied to this field, in declaration order.
+                ///
+                /// # Errors
+                /// Returns a cached schema annotation coercion error, including custom scalar failures.
+                pub fn directives(
+                    self,
+                ) -> ::gqlift::Result<
+                    &'static super::super::super::directives::Applications<'static>,
+                > {
+                    super::super::super::directives::field(
+                        &super::super::super::directives::EMPTY_ELEMENT,
+                    )
+                }
             }
         }
     }
@@ -4375,7 +4420,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
 /// All object resolver contracts required to execute this schema.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` must implement every generated resolver trait in this schema's `objects` module",
-    note = "Implement `Schema` and each `objects` trait; `Resolvers` is implemented automatically."
+    note = "Implement `Schema` and the required object and group traits. Gqlift implements `AllResolvers` automatically."
 )]
 #[allow(
     dead_code,
@@ -4391,7 +4436,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
     clippy::pedantic,
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
-pub trait Resolvers: Schema + objects::Item + objects::Mutation + objects::Query + objects::Subscription {}
+pub trait AllResolvers: Schema + objects::item::Resolvers + objects::mutation::Resolvers + objects::query::Resolvers + objects::subscription::Resolvers {}
 #[allow(
     dead_code,
     non_camel_case_types,
@@ -4406,8 +4451,8 @@ pub trait Resolvers: Schema + objects::Item + objects::Mutation + objects::Query
     clippy::pedantic,
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
-impl<A> Resolvers for A
+impl<A> AllResolvers for A
 where
-    A: Schema + objects::Item + objects::Mutation + objects::Query
-        + objects::Subscription,
+    A: Schema + objects::item::Resolvers + objects::mutation::Resolvers
+        + objects::query::Resolvers + objects::subscription::Resolvers,
 {}

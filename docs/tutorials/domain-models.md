@@ -118,6 +118,7 @@ the loader sources share the store:
 ```rust
 use std::sync::Arc;
 use gqlift::ResolverContext;
+use schema::objects::{person, query, team};
 use store::{Person, Store, Team};
 
 pub mod store;
@@ -146,10 +147,10 @@ impl schema::Schema for Api {
     type ModelTeam = Team;
 }
 
-impl schema::objects::Query for Api {
+impl query::Resolvers for Api {
     async fn resolve_people(
         &self,
-        cx: schema::objects::query::People<'_, Self>,
+        cx: query::fields::People<'_, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         cx.args.ids.iter().map(|id| self.store.person(id)).collect()
     }
@@ -164,12 +165,12 @@ the matching model members. Use it for both object types:
 
 <!-- snippet: direct-person -->
 ```rust
-impl schema::objects::Person for Api {
-    schema::objects::person::fields!(id, name);
+impl person::Resolvers for Api {
+    person::fields!(id, name);
 
     async fn resolve_team(
         &self,
-        cx: schema::objects::person::Team<'_, Self>,
+        cx: person::fields::Team<'_, Self>,
     ) -> gqlift::Result<Team> {
         self.store.team(&cx.parent.team_id)
     }
@@ -178,8 +179,8 @@ impl schema::objects::Person for Api {
 
 <!-- snippet: team-fields -->
 ```rust
-impl schema::objects::Team for Api {
-    schema::objects::team::fields!(id, name);
+impl team::Resolvers for Api {
+    team::fields!(id, name);
 }
 ```
 

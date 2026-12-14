@@ -67,10 +67,10 @@ impl schema::Schema for Api {
     type Loaders = ();
     type ModelPerson = ();
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_secret<'a>(
         &'a self,
-        cx: schema::objects::query::Secret<'a, Self>,
+        cx: schema::objects::query::fields::Secret<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let annotations = cx.directives()?;
         assert!(std::ptr::eq(annotations, cx.directives()?));
@@ -89,7 +89,7 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_public<'a>(
         &'a self,
-        cx: schema::objects::query::Public<'a, Self>,
+        cx: schema::objects::query::fields::Public<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         let annotations = cx.directives().unwrap();
         assert!(annotations.auth.is_none());
@@ -99,7 +99,7 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::Echo<'a, Self>,
+        cx: schema::objects::query::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         assert_eq!(cx.directives().unwrap().auth.unwrap().role, Role::User);
         let Input::Value(value) = cx.args.value else {
@@ -109,35 +109,35 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_person(
         &self,
-        cx: schema::objects::query::Person<'_, Self>,
+        cx: schema::objects::query::fields::Person<'_, Self>,
     ) -> gqlift::Result<()> {
         assert!(cx.directives().unwrap().is_empty());
         Ok(())
     }
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     async fn resolve_id<'a>(
         &'a self,
-        cx: schema::objects::person::Id<'a, Self>,
+        cx: schema::objects::person::fields::Id<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         // Interface annotations remain on the interface; no implicit inheritance.
         assert!(cx.directives().unwrap().auth.is_none());
         Ok("1".into())
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_write<'a>(
         &'a self,
-        cx: schema::objects::mutation::Write<'a, Self>,
+        cx: schema::objects::mutation::fields::Write<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         assert_eq!(cx.directives().unwrap().auth.unwrap().role, Role::Admin);
         Ok("written".into())
     }
 }
-impl schema::objects::Subscription for Api {
+impl schema::objects::subscription::Resolvers for Api {
     async fn subscribe_events<'a>(
         &'a self,
-        cx: schema::objects::subscription::Events<'a, Self>,
+        cx: schema::objects::subscription::fields::Events<'a, Self>,
         _setup_loaders: &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, Cow<'a, str>>> {
         assert_eq!(cx.directives().unwrap().auth.unwrap().role, Role::Admin);
@@ -434,14 +434,14 @@ fn resolver_access_is_shared_by_registered_interpreted_and_subscription_contexts
         );
     }
     let role = Role::Admin;
-    let cx = schema::objects::subscription::Events::<Api> {
+    let cx = schema::objects::subscription::fields::Events::<Api> {
         parent: (),
         args: (),
         request: &role,
         response: &gqlift::ResponsePolicy::STREAM,
     };
     assert!(
-        block_on(schema::objects::Subscription::subscribe_events(
+        block_on(schema::objects::subscription::Resolvers::subscribe_events(
             &Api,
             cx,
             &()

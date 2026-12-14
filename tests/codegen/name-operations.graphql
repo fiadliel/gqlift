@@ -5,6 +5,7 @@ query _1Query($_1Input: _1Input!, $_: Int!, $choice: _1Choice!) {
     scalarValue
   }
   _
+  resolvers
 }
 
 query _ { _ }

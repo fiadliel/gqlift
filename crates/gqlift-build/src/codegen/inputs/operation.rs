@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use apollo_compiler::{Node, ast::VariableDefinition};
 
-use super::super::{
-    Error, Field, Ident, Schema, TokenStream, format_ident, names, native as native_api, quote,
-    unsupported,
-};
 use super::{
+    super::{
+        Error, Field, Ident, Schema, TokenStream, format_ident, names, native as native_api, quote,
+        unsupported,
+    },
     borrows, default, descriptor,
     descriptors::{argument_expression, expression, variable_uses},
     field_name, has_custom, native, native_value, slot, values,
@@ -256,7 +256,7 @@ pub(in super::super) fn operation(
     for directive in &definition.directives {
         let contract = &schema.directive_definitions[&directive.name];
         let decoder = format_ident!("decode_{}", names::snake_case(&directive.name));
-        let variant = names::object_trait(&directive.name);
+        let variant = names::type_ident(&directive.name);
         let expressions = contract
             .arguments
             .iter()

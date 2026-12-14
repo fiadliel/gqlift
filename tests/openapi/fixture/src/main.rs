@@ -53,7 +53,7 @@ struct ScalarResult {
     span: gqlift::scalars::jiff::Span,
     label: Cow<'static, str>,
 }
-impl schema::objects::ScalarResult for Api {
+impl schema::objects::scalar_result::Resolvers for Api {
     schema::objects::scalar_result::fields!(
         uuid, non_nil, date, time, datetime, timestamp, span, label
     );
@@ -67,7 +67,7 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
     type ModelTeam = Team;
 }
-impl schema::objects::Echo for Api {
+impl schema::objects::echo::Resolvers for Api {
     schema::objects::echo::fields!(
         id,
         count,
@@ -78,17 +78,17 @@ impl schema::objects::Echo for Api {
         filter = |echo| echo.filter.clone(),
     );
 }
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id, name);
 }
-impl schema::objects::Team for Api {
+impl schema::objects::team::Resolvers for Api {
     schema::objects::team::fields!(id, title);
 }
-impl schema::objects::FilterResult for Api {
+impl schema::objects::filter_result::Resolvers for Api {
     schema::objects::filter_result::fields!(limit, ids, choice);
     async fn resolve_next(
         &self,
-        cx: schema::objects::filter_result::Next<'_, Self>,
+        cx: schema::objects::filter_result::fields::Next<'_, Self>,
     ) -> gqlift::Result<Option<FilterResult>> {
         Ok(cx.parent.next.as_deref().cloned())
     }
@@ -108,10 +108,10 @@ fn filter(value: &schema::inputs::values::Filter<'_>) -> FilterResult {
         },
     }
 }
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_scalars(
         &self,
-        cx: schema::objects::query::Scalars<'_, Self>,
+        cx: schema::objects::query::fields::Scalars<'_, Self>,
     ) -> gqlift::Result<ScalarResult> {
         Ok(ScalarResult {
             uuid: *cx.args.uuid,
@@ -126,7 +126,7 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_echo(
         &self,
-        cx: schema::objects::query::Echo<'_, Self>,
+        cx: schema::objects::query::fields::Echo<'_, Self>,
     ) -> gqlift::Result<Echo> {
         Ok(Echo {
             id: cx.args.id.to_string(),
@@ -146,7 +146,7 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_nodes(
         &self,
-        _: schema::objects::query::Nodes<'_, Self>,
+        _: schema::objects::query::fields::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<schema::interfaces::Node<Self>>> {
         Ok(vec![
             schema::interfaces::Node::Person(Person {
@@ -161,13 +161,13 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_missing(
         &self,
-        _: schema::objects::query::Missing<'_, Self>,
+        _: schema::objects::query::fields::Missing<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Ok(None)
     }
     async fn resolve_featured(
         &self,
-        _: schema::objects::query::Featured<'_, Self>,
+        _: schema::objects::query::fields::Featured<'_, Self>,
     ) -> gqlift::Result<Option<Person>> {
         Ok(Some(Person {
             id: "1".into(),
@@ -176,13 +176,13 @@ impl schema::objects::Query for Api {
     }
     async fn resolve_missing_person(
         &self,
-        _: schema::objects::query::MissingPerson<'_, Self>,
+        _: schema::objects::query::fields::MissingPerson<'_, Self>,
     ) -> gqlift::Result<Option<Person>> {
         Ok(None)
     }
     async fn resolve_fail(
         &self,
-        _: schema::objects::query::Fail<'_, Self>,
+        _: schema::objects::query::fields::Fail<'_, Self>,
     ) -> gqlift::Result<Option<Cow<'_, str>>> {
         Err(gqlift::ResolverError::new(
             "fixture failure",
@@ -190,10 +190,10 @@ impl schema::objects::Query for Api {
         ))
     }
 }
-impl schema::objects::Mutation for Api {
+impl schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename(
         &self,
-        cx: schema::objects::mutation::Rename<'_, Self>,
+        cx: schema::objects::mutation::fields::Rename<'_, Self>,
     ) -> gqlift::Result<Person> {
         Ok(Person {
             id: cx.args.id.to_string(),

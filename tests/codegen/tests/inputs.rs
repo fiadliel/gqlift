@@ -112,10 +112,10 @@ impl schema::Schema for Api {
     type ModelPerson = Person;
 }
 
-impl schema::objects::Query for Api {
+impl schema::objects::query::Resolvers for Api {
     async fn resolve_defaulted<'a>(
         &'a self,
-        cx: schema::objects::query::Defaulted<'a, Self>,
+        cx: schema::objects::query::fields::Defaulted<'a, Self>,
     ) -> gqlift::Result<bool> {
         cx.request.defaulted.lock().unwrap().push(DefaultedCall {
             ids: cx
@@ -129,7 +129,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_people<'a>(
         &'a self,
-        cx: schema::objects::query::People<'a, Self>,
+        cx: schema::objects::query::fields::People<'a, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         cx.request.people.lock().unwrap().push(PeopleCall {
@@ -152,7 +152,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::query::Echo<'a, Self>,
+        cx: schema::objects::query::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         if cx.args.text == Input::Value("wait") {
@@ -173,7 +173,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_require<'a>(
         &'a self,
-        cx: schema::objects::query::Require<'a, Self>,
+        cx: schema::objects::query::fields::Require<'a, Self>,
     ) -> gqlift::Result<Option<i32>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(Some(cx.args.value))
@@ -181,7 +181,7 @@ impl schema::objects::Query for Api {
 
     async fn resolve_scalars<'a>(
         &'a self,
-        cx: schema::objects::query::Scalars<'a, Self>,
+        cx: schema::objects::query::fields::Scalars<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         cx.request.scalars.lock().unwrap().push(ScalarsCall {
@@ -195,10 +195,10 @@ impl schema::objects::Query for Api {
     }
 }
 
-impl schema::objects::Person for Api {
+impl schema::objects::person::Resolvers for Api {
     async fn resolve_friends<'a>(
         &'a self,
-        cx: schema::objects::person::Friends<'a, Self>,
+        cx: schema::objects::person::fields::Friends<'a, Self>,
     ) -> gqlift::Result<Vec<Person>> {
         Ok(cx
             .args
@@ -210,7 +210,7 @@ impl schema::objects::Person for Api {
 
     async fn resolve_name<'a>(
         &'a self,
-        cx: schema::objects::person::Name<'a, Self>,
+        cx: schema::objects::person::fields::Name<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         cx.loaders.permissions.load(cx.parent.id.clone()).await?;
@@ -228,7 +228,7 @@ impl schema::objects::Person for Api {
 
     async fn resolve_required<'a>(
         &'a self,
-        cx: schema::objects::person::Required<'a, Self>,
+        cx: schema::objects::person::fields::Required<'a, Self>,
     ) -> gqlift::Result<Option<i32>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(Some(cx.args.value))
@@ -236,14 +236,14 @@ impl schema::objects::Person for Api {
 
     async fn resolve_identifier<'a>(
         &'a self,
-        cx: schema::objects::person::Identifier<'a, Self>,
+        cx: schema::objects::person::fields::Identifier<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
         Ok(Cow::Borrowed(&cx.parent.id))
     }
 
     async fn resolve_echo<'a>(
         &'a self,
-        cx: schema::objects::person::Echo<'a, Self>,
+        cx: schema::objects::person::fields::Echo<'a, Self>,
     ) -> gqlift::Result<Option<Cow<'a, str>>> {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(echo(cx.args.text))
@@ -254,14 +254,17 @@ fn assert_send<T: Send>(_: &T) {}
 
 #[test]
 fn argument_constructors_allow_direct_resolver_tests() {
-    use schema::objects::{Person as _, Query, person, query};
+    use schema::objects::{
+        person::{self, Resolvers as _},
+        query::{self, Resolvers as _},
+    };
 
     let state = State::default();
     let loads = Loads::default();
     let text = String::from("borrowed");
-    let output = block_on(Query::resolve_echo(
+    let output = block_on(query::Resolvers::resolve_echo(
         &Api,
-        query::Echo {
+        query::fields::Echo {
             parent: (),
             args: query::args::Echo::new(Input::Value(&text)),
             request: &state,
@@ -274,7 +277,7 @@ fn argument_constructors_allow_direct_resolver_tests() {
     std::assert_matches!(output, Cow::Borrowed(_));
     assert_eq!(output.as_ptr(), text.as_ptr());
 
-    let output = block_on(Api.resolve_require(query::Require {
+    let output = block_on(Api.resolve_require(query::fields::Require {
         parent: (),
         args: query::args::Require::new(42),
         request: &state,
@@ -284,7 +287,7 @@ fn argument_constructors_allow_direct_resolver_tests() {
     .unwrap();
     assert_eq!(output, Some(42));
 
-    let output = block_on(Api.resolve_defaulted(query::Defaulted {
+    let output = block_on(Api.resolve_defaulted(query::fields::Defaulted {
         parent: (),
         args: query::args::Defaulted::new(None, Some(false)),
         request: &state,
@@ -305,7 +308,7 @@ fn argument_constructors_allow_direct_resolver_tests() {
         id: "parent".into(),
     };
     let ids = [Cow::Borrowed("friend")];
-    let output = block_on(Api.resolve_friends(person::Friends {
+    let output = block_on(Api.resolve_friends(person::fields::Friends {
         parent: &parent,
         args: person::args::Friends::new(&ids),
         request: &state,

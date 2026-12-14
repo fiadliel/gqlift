@@ -288,15 +288,19 @@ fn object_traits_normalize_names_and_share_a_separate_schema_contract() {
             "schema { query: root_query } type root_query { schema: Schema resolvers: Resolvers } type Schema { displayName: String! } type Resolvers { type: String! }",
             "query Q { schema { displayName } resolvers { type } }",
         ).unwrap();
-    assert!(code.contains("pub trait RootQuery: super::Schema"));
-    assert!(code.contains("pub trait Schema: super::Schema"));
-    assert!(code.contains("pub trait Resolvers: super::Schema"));
+    assert_eq!(
+        code.matches("pub trait Resolvers: super::super::Schema")
+            .count(),
+        3
+    );
+    assert!(code.contains("pub trait AllResolvers:"));
+    assert!(code.contains("impl schema::objects::root_query::Resolvers for YourApi"));
     assert!(code.contains("fn resolve_display_name"));
     assert!(code.contains("type ModelSchema:"));
     let file = syn::parse_file(&code).unwrap();
     let compact = quote::quote!(#file).to_string();
-    assert!(compact.contains("objects :: Schema > :: resolve_display_name"));
-    assert!(compact.contains("A : super :: Resolvers"));
+    assert!(compact.contains("objects :: schema :: Resolvers > :: resolve_display_name"));
+    assert!(compact.contains("A : super :: AllResolvers"));
 }
 
 #[test]

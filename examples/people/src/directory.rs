@@ -56,12 +56,12 @@ impl Directory {
     }
 }
 
-impl schema::objects::PeoplePage for Api {
+impl schema::objects::people_page::Resolvers for Api {
     people_page::fields!(end_cursor, has_next_page);
 
     async fn resolve_nodes<'a>(
         &'a self,
-        cx: people_page::Nodes<'a, Self>,
+        cx: people_page::fields::Nodes<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         Ok(try_rows(cx.parent.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
     }
