@@ -22,7 +22,7 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
 | `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
-| `.introspection(bool)` | `bool` | `true` | Emit `__schema` and `__type` metadata and resolvers. `__typename` is always enabled. |
+| `.introspection(bool)` | `bool` | `true` | Emit [`__schema` and `__type` metadata and resolvers](schema-metadata.md#introspection-settings). This setting leaves `__typename` available. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
 | `.contract_operations(vec)` | `Vec<String>` | Empty | Emit contracts for specific named operations. |
@@ -196,7 +196,7 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::unions` and `schema::interfaces` | [Generated enums](type-mappings.md#unions-and-interfaces) that hold the concrete model for each result. |
 | `schema::enums` | `Copy` Rust enums with `ALL`, `as_str`, `Display`, `FromStr`, and `TryFrom<&str>`. |
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
-| `schema::directives` | Typed schema directive views (`metadata()?`, `DEFINITIONS`, `Directive`). |
+| `schema::directives` | [Typed schema directive views](schema-metadata.md#directive-metadata-in-rust) (`metadata()?`, `DEFINITIONS`, `Directive`). |
 | `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
 | `schema::operations::<op>` | Per-operation `Storage`, `Data`, and [input APIs when needed](#when-registered-operations-have-inputs). Queries and mutations expose `execute`, `run`, and `run_into`. Subscriptions have [separate entry points](#subscription-entry-points). |
 | `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |

@@ -188,7 +188,7 @@ Some GraphQL clients add `__typename` to queries automatically. This guard
 lets anonymous callers read the type name. Because `__typename` is non-null,
 denying it at the root would make all of `data` null, including `greeting`.
 
-The separate [`allow_introspection` check](authorize-fields.md#5-gate-schema-introspection-per-request-optional)
+The separate [`allow_introspection` check](control-schema-introspection.md)
 requires sign-in for `__schema` and `__type`.
 
 The guard checks each field separately. If a public field returns an object,

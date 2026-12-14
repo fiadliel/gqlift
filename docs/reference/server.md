@@ -200,14 +200,11 @@ followed by nested input-field names and list indices, for example
 `["filter", "limits", 1]`. This location is distinct from an execution error's
 response-field `path`.
 
-Schema introspection is enabled by default in generated runtime dispatch and
-exposes unreachable types too. Applications can set `.introspection(false)` on
-their `gqlift_build::Compiler` to omit the introspection graph and dispatch fields
-and reject runtime schema introspection. `__typename` stays available.
-Both `.introspection(false)` and a `Schema::allow_introspection` hook returning
-`false` reject introspection requests with HTTP 403, code
-`introspection_disabled`, and message
-`"Schema introspection is disabled for this request."`.
+Schema introspection is enabled by default. Gqlift checks
+`Schema::allow_introspection` on each execution that requests `__schema`
+or `__type`, even when the plan comes from the cache. See
+[Schema metadata and introspection](schema-metadata.md) for build settings,
+the order of checks, and denial responses.
 
 See the [JSON comparison probes](../../bench/json/README.md) for implementation
 measurements of variable decoding and response writing.

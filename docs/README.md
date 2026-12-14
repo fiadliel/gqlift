@@ -47,6 +47,7 @@ Common tasks include:
 - [Batch backend reads](how-to/batch-reads.md).
 - [Return useful errors](how-to/handle-errors.md).
 - [Authorize fields](how-to/authorize-fields.md) and [set server limits](how-to/protect-server.md).
+- [Control schema introspection](how-to/control-schema-introspection.md) or [inspect schema metadata in Rust](how-to/inspect-schema-metadata.md).
 - [Serve subscriptions](how-to/serve-subscriptions.md).
 - [Expose REST endpoints](how-to/expose-rest-endpoints.md) or [MCP tools](how-to/expose-mcp-tools.md).
 

@@ -101,6 +101,7 @@ roll back writes that already completed.
 
 ## Related guides
 
+- [Control schema introspection](control-schema-introspection.md).
 - Look up every limit default and HTTP status code in
   [HTTP and SSE transport](../reference/http.md).
 - To eliminate runtime document parsing completely, see

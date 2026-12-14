@@ -10,6 +10,7 @@ If you're starting from scratch, follow the
 
 - [Organize your application](organize-an-application.md).
 - [Find and implement a generated resolver](work-with-generated-code.md).
+- [Inspect schema metadata](inspect-schema-metadata.md).
 - [Troubleshoot build errors and unexpected responses](troubleshooting.md).
 
 ## Define your API
@@ -36,6 +37,7 @@ If you're starting from scratch, follow the
 - [Allow a web app to call your API with CORS](configure-cors.md).
 - [Use an authenticated identity in GraphQL resolvers](authenticate-requests.md).
 - [Authorize fields](authorize-fields.md).
+- [Control schema introspection](control-schema-introspection.md).
 - [Read operation directives](operation-directives.md).
 - [Accept only registered operations](registered-operations.md).
 - [Reuse execution buffers and model storage](reuse-execution-buffers.md).

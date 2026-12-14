@@ -131,6 +131,10 @@ impl schema::Schema for Api {
 }
 ```
 
+This guard denies schema introspection because the built-in fields
+`__schema` and `__type` have no `@permission`. To let selected callers
+browse the schema, [combine the request check with a guard for introspection fields](control-schema-introspection.md#allow-introspection-for-selected-callers).
+
 ## Collect scopes for the whole operation
 
 OpenAPI can't make a scope depend on a GraphQL selection. This example
@@ -146,6 +150,7 @@ The same distinction applies when a parent is null or a list is empty.
 roots that can execute even when you project one field. It returns the
 original coordinate and a flag for conditional selections. This example
 keeps both conditional and unconditional fields.
+See [Inspect schema metadata](inspect-schema-metadata.md) to check which fields are conditional.
 
 Put the distinct scopes together under one OAuth scheme in a single
 [security requirement](https://spec.openapis.org/oas/v3.1.1.html#security-requirement-object).

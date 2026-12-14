@@ -67,6 +67,9 @@ results include `"resultType": "complete"`. `server/discover` and `tools/list`
 advertise `"cacheScope": "public"` and `"ttlMs"` (default `3600000`; configure
 with `McpServer::with_cache_ttl`).
 
+GraphQL introspection settings don't restrict MCP discovery or tool
+listings. See [What can clients discover about your schema?](../explanation/schema-discovery.md).
+
 The dispatcher validates the full JSON-RPC document and borrows tool arguments
 from the request bytes. For direct calls, `McpServer::call_tool` accepts a
 `VariableValues` provider, including `gqlift_server::JsonVariables` and

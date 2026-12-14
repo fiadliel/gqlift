@@ -41,6 +41,22 @@ mod security {
     }
 
     include!(concat!(env!("OUT_DIR"), "/security-guide.rs"));
+    include!(concat!(env!("OUT_DIR"), "/inspect-metadata.rs"));
+
+    #[test]
+    fn inspect_schema_and_operation_metadata() {
+        check_permission().unwrap();
+        let mut fields = permission_fields().unwrap();
+        fields.sort_unstable();
+        assert_eq!(
+            fields,
+            ["Node.id", "Person.email", "Person.id", "Query.people"]
+        );
+        assert_eq!(
+            conditional_fields(&schema::operations::list_people::CONTRACT),
+            ["Person.email"]
+        );
+    }
 
     struct Person {
         id: String,

@@ -121,7 +121,7 @@ async fn scope_and_authentication_context_protect_separate_fields() {
 mod public_fields {
     use super::{Api, Cow, Resolver, Viewer};
 
-    mod schema {
+    pub(super) mod schema {
         gqlift::include_schema!("public.rs");
     }
 
@@ -236,6 +236,80 @@ mod public_fields {
                 assert!(json["data"]["viewerId"].is_null());
                 assert_eq!(json["errors"][0]["path"], serde_json::json!(["viewerId"]));
                 assert_eq!(json["errors"][0]["extensions"]["code"], "unauthenticated");
+            }
+        }
+    }
+}
+
+mod introspection {
+    use super::{
+        Body, Cow, Request, Resolver, ServiceExt, StatusCode, Viewer, header, public_fields::schema,
+    };
+
+    struct Api;
+
+    include!(concat!(env!("OUT_DIR"), "/auth-imports.rs"));
+    include!(concat!(env!("OUT_DIR"), "/optional-handler.rs"));
+    include!(concat!(env!("OUT_DIR"), "/auth-app.rs"));
+    include!(concat!(env!("OUT_DIR"), "/introspection-guard.rs"));
+
+    impl schema::objects::query::Resolvers for Api {
+        async fn resolve_greeting<'a>(
+            &'a self,
+            _: schema::objects::query::context::Greeting<'a, Self>,
+        ) -> gqlift::Result<Cow<'a, str>> {
+            Ok("Hello".into())
+        }
+
+        async fn resolve_viewer_id<'a>(
+            &'a self,
+            cx: schema::objects::query::context::ViewerId<'a, Self>,
+        ) -> gqlift::Result<Option<Cow<'a, str>>> {
+            Ok(cx.request.as_ref().map(|viewer| viewer.id.as_str().into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn only_viewers_with_schema_access_can_run_the_probe() {
+        let router = app().unwrap();
+        let probe = include_str!(concat!(env!("OUT_DIR"), "/introspection-probe.graphql"));
+        for (scope, expected) in [
+            (None, StatusCode::FORBIDDEN),
+            (Some("schema:read"), StatusCode::OK),
+            (Some("people:read"), StatusCode::FORBIDDEN),
+        ] {
+            let mut request = Request::post("/graphql")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::json!({"query":probe}).to_string()))
+                .unwrap();
+            if let Some(scope) = scope {
+                request.extensions_mut().insert(Viewer {
+                    id: "42".into(),
+                    scopes: [scope.to_owned()].into(),
+                    acr: None,
+                });
+            }
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected);
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            if expected == StatusCode::OK {
+                assert_eq!(
+                    json,
+                    serde_json::json!({"data":{
+                        "greeting":"Hello",
+                        "__schema":{"queryType":{"name":"Query"}},
+                        "__type":{"name":"Query"}
+                    }})
+                );
+            } else {
+                assert!(json.get("data").is_none());
+                assert_eq!(
+                    json["errors"][0]["extensions"]["code"],
+                    "introspection_disabled"
+                );
             }
         }
     }

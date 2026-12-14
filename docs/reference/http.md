@@ -24,6 +24,9 @@ runtime documents and, separately, runtime subscriptions. See
 | Runtime dispatch | `Compiler::builder().runtime_dispatch(bool)` | Follows the runtime's `interpreter` feature in Cargo; `false` without dependency metadata | Generated schema |
 | Runtime parser | Cargo `interpreter` feature (`gqlift`, `gqlift-server`, or `gqlift-axum`) | Off | Binary |
 | Runtime documents | `Resolver::builder().runtime_documents(bool)` | `false` | Resolver instance |
+| [Schema introspection](schema-metadata.md#introspection-settings) | `Compiler::builder().introspection(bool)` | `true` | Generated schema |
+| Introspection access | `Schema::allow_introspection` | Allowed | Request |
+| [Validation messages](#validation-error-disclosure) | `Resolver::builder().error_disclosure(...)` | `ErrorDisclosure::Redacted` | Resolver instance |
 | Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | `false` | Resolver instance |
 | Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
 | Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
@@ -124,8 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Detailed mode includes schema names and expected types in short validation
 messages. Both modes omit suggestions, schema excerpts, and terminal formatting.
 Syntax errors retain their request-specific explanations in either mode.
-Disclosure is independent of `.introspection(false)` and
-`Schema::allow_introspection`.
+Disclosure is independent of the [schema introspection settings](schema-metadata.md#introspection-settings).
 
 When using the interpreter directly, call
 `Interpreter::with_error_disclosure(ErrorDisclosure::Detailed)` on the

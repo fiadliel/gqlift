@@ -117,4 +117,8 @@ Continue with [Compile an operation](compiled-operations.md) to validate this
 query at build time and call it through a generated Rust function.
 
 To extend the greeting first, follow [Add a field to your API](../how-to/add-field.md).
+
+GraphQL tools can also ask this server which fields it offers. This is
+called *introspection*. Learn [what clients can discover](../explanation/schema-discovery.md).
+
 For transport settings, see the [HTTP reference](../reference/http.md).

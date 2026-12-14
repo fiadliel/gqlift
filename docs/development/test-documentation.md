@@ -35,12 +35,12 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
-| `authentication` | Verified request identity, field guards, and public errors for missing scopes or authentication requirements. |
+| `authentication` | Verified request identity, field guards, schema introspection access, and public errors for missing scopes or authentication requirements. |
 | `getting_started` | Greeting CLIs, HTTP lessons including search and rename, request limits, and HTTP routing alongside WebSockets. |
 | `types` | Schema fragments, resolver methods and responses from the type and mutation guides. |
 | `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
-| `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, and OpenAPI. |
+| `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, schema metadata lookups, and OpenAPI security requirements. |
 | `subscriptions` | Subscription setup, event delivery, errors, and cancellation. |
 
 Select the affected target, for example:

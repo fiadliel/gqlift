@@ -112,8 +112,12 @@ fn allow_introspection(&self, request: &Request) -> bool {
 ```
 
 Denials reject the entire operation before any resolver runs and return HTTP
-403 with `introspection_disabled`. To remove introspection completely at build
+403 with `introspection_disabled`. To omit `__schema` and `__type` at build
 time, set `.introspection(false)` in `build.rs`.
+
+Field guards also run on introspection fields. If your guard denies fields
+by default, see [Control schema introspection](control-schema-introspection.md)
+to allow schema browsing for selected callers.
 
 ## Check the guard
 

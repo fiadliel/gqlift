@@ -210,6 +210,17 @@ fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 fn security_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let guide = "../../docs/how-to/document-endpoint-security.md";
+    let inspect = "../../docs/how-to/inspect-schema-metadata.md";
+    gqlift_build::write_if_changed(
+        out.join("inspect-metadata.rs"),
+        [
+            "inspect-permissions",
+            "inspect-definition",
+            "inspect-selection",
+        ]
+        .map(|name| snippet(inspect, name))
+        .concat(),
+    )?;
     let schema = out.join("security.graphql");
     let operations = out.join("security-operations.graphql");
     gqlift_build::write_if_changed(&schema, snippet(guide, "security-schema"))?;
@@ -418,6 +429,11 @@ fn curl_payload(command: &str) -> &str {
 fn authentication(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let guards = "../../docs/how-to/authorize-fields.md";
     let auth = "../../docs/how-to/authenticate-requests.md";
+    let introspection = "../../docs/how-to/control-schema-introspection.md";
+    gqlift_build::write_if_changed(
+        out.join("introspection-probe.graphql"),
+        snippet(introspection, "introspection-probe"),
+    )?;
     for (guide, name, output) in [
         (guards, "guard", "guard-example.rs"),
         (guards, "access", "access.rs"),
@@ -440,6 +456,7 @@ fn authentication(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         (auth, "auth-app"),
         (auth, "optional-handler"),
         (auth, "public-guard"),
+        (introspection, "introspection-guard"),
         (guards, "access-guard"),
     ] {
         gqlift_build::write_if_changed(out.join(format!("{block}.rs")), snippet(guide, block))?;
