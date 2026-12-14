@@ -52,6 +52,11 @@ pub struct Variant {
 pub struct Field {
     /// Response key, including any alias.
     pub name: &'static str,
+    /// Concrete object type and original field name, such as `Person.name`
+    /// for `label: name`. Use this key with the generated directive metadata.
+    /// Look up directives on interface fields separately.
+    /// Meta-fields such as `__typename` may have no metadata entry.
+    pub coordinate: &'static str,
     /// Completed wire value.
     pub ty: Type,
     /// Whether selection directives can omit this field.
@@ -64,6 +69,26 @@ pub struct Field {
     pub deprecation_reason: Option<&'static str>,
     /// Concrete value of a selected `__typename`, including aliases.
     pub constant: Option<&'static str>,
+}
+
+impl Field {
+    /// Creates an unconditional field without documentation, deprecation, or a constant value.
+    ///
+    /// For `label: name` on `Person`, pass `"label"` as the response key
+    /// and `"Person.name"` as the coordinate.
+    #[must_use]
+    pub const fn new(name: &'static str, coordinate: &'static str, ty: Type) -> Self {
+        Self {
+            name,
+            coordinate,
+            ty,
+            conditional: false,
+            description: None,
+            deprecated: false,
+            deprecation_reason: None,
+            constant: None,
+        }
+    }
 }
 
 /// Documentation for a variable, input field, or enum member.

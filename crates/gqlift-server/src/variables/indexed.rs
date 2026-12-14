@@ -29,23 +29,20 @@ impl IndexedJson {
     /// Validate a complete document, including ignored and overwritten fields.
     ///
     /// # Errors
-    /// Returns the same syntax, Unicode or nesting errors as [validate_json].
+    /// Returns the same syntax, Unicode or nesting errors as [`validate_json`].
     pub fn parse(bytes: Bytes) -> Result<Self, serde_json::Error> {
-        let fields = match index_object(&bytes) {
-            Some((fields, depth)) => {
-                // A field parsed separately gets one extra level of recursion.
-                // At the boundary, recheck with the root included. Serde can
-                // expose a high-precision number as a map, inflating our count.
-                if depth >= MAX_DEPTH {
-                    validate_json(&bytes)?;
-                }
-                Some(fields)
-            }
-            None => {
-                // Preserve errors and their original line and column numbers.
+        let fields = if let Some((fields, depth)) = index_object(&bytes) {
+            // A field parsed separately gets one extra level of recursion.
+            // At the boundary, recheck with the root included. Serde can
+            // expose a high-precision number as a map, inflating our count.
+            if depth >= MAX_DEPTH {
                 validate_json(&bytes)?;
-                None
             }
+            Some(fields)
+        } else {
+            // Preserve errors and their original line and column numbers.
+            validate_json(&bytes)?;
+            None
         };
         Ok(Self { bytes, fields })
     }

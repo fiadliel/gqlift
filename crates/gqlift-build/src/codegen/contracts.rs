@@ -217,6 +217,7 @@ fn descriptions(
         .map(|index| {
             let field = &fields[index];
             let name = &field.key;
+            let coordinate = format!("{}.{}", field.owner, field.name);
             let ty = output_type(schema, fields, field, &field.output().ty());
             let conditional = conditional(field, fields);
             let definition = schema
@@ -234,7 +235,7 @@ fn descriptions(
                 .any(|directive| directive.name == "deprecated");
             let deprecation_reason = deprecation_reason(schema, &definition.directives);
             let constant = optional(field.resolution.is_typename().then_some(field.owner.as_str()));
-            quote!(::gqlift::contract::Field { name: #name, ty: #ty, conditional: #conditional,
+            quote!(::gqlift::contract::Field { name: #name, coordinate: #coordinate, ty: #ty, conditional: #conditional,
             description: #description, deprecated: #deprecated, deprecation_reason: #deprecation_reason, constant: #constant })
         })
         .collect()

@@ -71,7 +71,7 @@ impl<const N: usize> Execute<Vec<u8>> for Wide<N> {
         _: &'a Vec<u8>,
         _: gqlift::BorrowedResolverContext<'a, (), ()>,
         _: &'a Self::Inputs<'a>,
-        _: &'a mut (),
+        (): &'a mut (),
     ) -> impl Future<Output = gqlift::Response<'a, Self>> + Send + 'a
     where
         Vec<u8>: 'a,

@@ -53,22 +53,12 @@ static GREET_VARS: [Variable; 1] = [Variable {
 
 static GREET_RESULT_FIELDS: [Field; 2] = [
     Field {
-        name: "greeting",
-        ty: Type::Scalar("String"),
-        conditional: false,
         description: Some("Personalized greeting"),
-        deprecated: false,
-        deprecation_reason: None,
-        constant: None,
+        ..Field::new("greeting", "Greeting.greeting", Type::Scalar("String"))
     },
     Field {
-        name: "tenant",
-        ty: Type::Scalar("String"),
-        conditional: false,
         description: Some("Caller tenant from auth context"),
-        deprecated: false,
-        deprecation_reason: None,
-        constant: None,
+        ..Field::new("tenant", "Greeting.tenant", Type::Scalar("String"))
     },
 ];
 
@@ -78,15 +68,11 @@ static GREET_VARIANT: Variant = Variant {
     fields: &GREET_RESULT_FIELDS,
 };
 
-static GREET_ROOT_FIELDS: [Field; 1] = [Field {
-    name: "greet",
-    ty: Type::Object(&GREET_VARIANT),
-    conditional: false,
-    description: None,
-    deprecated: false,
-    deprecation_reason: None,
-    constant: None,
-}];
+static GREET_ROOT_FIELDS: [Field; 1] = [Field::new(
+    "greet",
+    "Query.greet",
+    Type::Object(&GREET_VARIANT),
+)];
 
 static GREET_CONTRACT: Operation = Operation {
     name: "Greet",
@@ -255,15 +241,16 @@ async fn execute_borrowed<A: Sync, C: Sync, L: Sync>(
 }
 
 fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<TestApi>) {
-    let mut mcp = McpServer::new("test-mcp", "0.1.0")
-        .with_instructions("Use greet to say hello.")
-        .with_cache_ttl(Duration::from_secs(60));
     fn register<A: Sync, O: Execute<A>>(
         server: &mut McpServer<A, O::Request, O::Loaders>,
         tool: Tool<O>,
     ) {
         server.register(tool).unwrap();
     }
+
+    let mut mcp = McpServer::new("test-mcp", "0.1.0")
+        .with_instructions("Use greet to say hello.")
+        .with_cache_ttl(Duration::from_secs(60));
     register(
         &mut mcp,
         Tool::<GreetOp>::new()

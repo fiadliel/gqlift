@@ -255,7 +255,7 @@ fn manual_not_modified_requires_get_and_a_200_alternative() {
     );
     let response = manual.respond(output()).status(304).call().unwrap();
     assert_eq!(response.status().as_u16(), 304);
-    assert!(response.body().is_empty());
+    assert_eq!(response.body(), b"");
 }
 
 #[test]
@@ -873,7 +873,7 @@ fn branch_selection_distinguishes_objects_from_single_member_interfaces() {
     assert_eq!(output.typename, Some("Person"));
     let response = interface.respond(output).call().unwrap();
     assert_eq!(response.status(), 204);
-    assert!(response.body().is_empty());
+    assert_eq!(response.body(), b"");
 }
 
 #[test]

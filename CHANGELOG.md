@@ -18,6 +18,15 @@ views (`person::args::Name`), helper macros (`person::fields!`), and named
 groups (`query::groups::People`) keep their paths. GraphQL documents stay
 the same.
 
+### Operation contracts (breaking)
+
+- Regenerate contracts. If you construct `gqlift::contract::Field` by hand,
+  set `coordinate` to the concrete type and original field name, such as
+  `Person.name`. Keep the response key in `name`. Use
+  `Field::new("label", "Person.name", ty)` to fill in the defaults.
+- Use `Endpoint::contract()` to look up selected fields and their schema
+  directives when you document a route.
+
 ### Resolver errors
 
 - Derive `gqlift::ResolverError` on an application error to use `?` in

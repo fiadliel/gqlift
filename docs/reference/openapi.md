@@ -31,6 +31,21 @@ undocumented variable inherits the SDL argument description when it supplies
 one field argument directly. Reusing the variable across arguments or nesting
 it inside an input object or list prevents this fallback.
 
+`Endpoint::contract()` returns the full operation contract, including root
+fields outside the projection. Each field has a response key (`name`) and a
+schema coordinate (`coordinate`). For `label: name` on a `Person` object,
+these are `label` and `Person.name`. Abstract selections use the concrete
+object type in each variant.
+
+Use `schema::directives::metadata()?.get(field.coordinate)` to look up
+directives on the field definition. If you select `id` through the `Node`
+interface, the `Person` variant uses `Person.id`. A directive on `Node.id`
+doesn't appear in that lookup. If your policy uses interface directives,
+look up each relevant interface field separately.
+
+See
+[Document endpoint security from schema directives](../how-to/document-endpoint-security.md).
+
 ## Root-field projection
 
 `Projection::field(&op::CONTRACT, "key")` validates an unconditional root

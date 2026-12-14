@@ -169,6 +169,57 @@ mod endpoint_inputs;
 mod endpoint_status;
 
 #[test]
+fn contracts_keep_schema_coordinates_across_aliases_and_projection() {
+    use gqlift::contract::Type;
+    use schema::operations::{named_branch, people};
+
+    let endpoint = gqlift_openapi::Endpoint::<people::Op>::new("/people", &[])
+        .unwrap()
+        .project("result")
+        .unwrap();
+    let roots = endpoint.contract().fields;
+    assert_eq!(
+        roots
+            .iter()
+            .map(|f| (f.name, f.coordinate, f.conditional))
+            .collect::<Vec<_>>(),
+        [
+            ("result", "Query.people", false),
+            ("count", "Query.count", false),
+            ("maybe", "Query.missing", true),
+        ]
+    );
+
+    let Type::Abstract(variants) = named_branch::CONTRACT.fields[0].ty else {
+        panic!("expected Node variants");
+    };
+    let person = variants.iter().find(|v| v.name == "Person").unwrap();
+    let label = person.fields.iter().find(|f| f.name == "label").unwrap();
+    assert_eq!(label.coordinate, "Person.name");
+}
+
+#[test]
+fn interface_selections_use_concrete_coordinates() {
+    use gqlift::contract::Type;
+    use schema::operations::r#abstract;
+
+    let Type::Abstract(variants) = r#abstract::CONTRACT.fields[0].ty else {
+        panic!("expected Node variants");
+    };
+    let person = variants.iter().find(|v| v.name == "Person").unwrap();
+    let coordinate = |key| {
+        person
+            .fields
+            .iter()
+            .find(|f| f.name == key)
+            .unwrap()
+            .coordinate
+    };
+    assert_eq!(coordinate("id"), "Person.id");
+    assert_eq!(coordinate("kind"), "Person.__typename");
+}
+
+#[test]
 fn projection_encodes_the_same_subtree_with_conditional_children() {
     use schema::operations::people as op;
     for details in [false, true] {
@@ -615,17 +666,6 @@ fn fragment_sharing_does_not_erase_inherited_conditions() {
 #[test]
 fn discriminators_require_a_common_required_key_and_distinct_constants() {
     use gqlift::contract::{Documentation, Field, Operation, Type, Variant};
-    fn tag(name: &'static str, constant: Option<&'static str>, conditional: bool) -> Field {
-        Field {
-            name,
-            ty: Type::Scalar("String"),
-            constant,
-            conditional,
-            description: None,
-            deprecated: false,
-            deprecation_reason: None,
-        }
-    }
     for (name, constant, conditional, exclusive) in [
         ("kind", Some("Team"), false, true),
         ("kind", Some("Team"), true, false),
@@ -637,12 +677,19 @@ fn discriminators_require_a_common_required_key_and_distinct_constants() {
             Variant {
                 name: "Person",
                 fragment: None,
-                fields: Box::leak(Box::new([tag("kind", Some("Person"), false)])),
+                fields: Box::leak(Box::new([Field {
+                    constant: Some("Person"),
+                    ..Field::new("kind", "Person.__typename", Type::Scalar("String"))
+                }])),
             },
             Variant {
                 name: "Team",
                 fragment: None,
-                fields: Box::leak(Box::new([tag(name, constant, conditional)])),
+                fields: Box::leak(Box::new([Field {
+                    constant,
+                    conditional,
+                    ..Field::new(name, "Team.__typename", Type::Scalar("String"))
+                }])),
             },
         ]));
         let operation = Box::leak(Box::new(Operation {
@@ -653,10 +700,11 @@ fn discriminators_require_a_common_required_key_and_distinct_constants() {
             variables: &[],
             scalars: &[],
             documentation: Documentation::EMPTY,
-            fields: Box::leak(Box::new([Field {
-                ty: Type::Abstract(variants),
-                ..tag("node", None, false)
-            }])),
+            fields: Box::leak(Box::new([Field::new(
+                "node",
+                "Query.node",
+                Type::Abstract(variants),
+            )])),
         }));
         let data = OperationSchema::new(operation).unwrap().data;
         let node = &data["properties"]["node"];
@@ -745,15 +793,7 @@ fn scalar_null_exclusion_only_wraps_schemas_that_may_accept_null() {
                 json_output: schema,
                 text: || None,
             }])),
-            fields: &[Field {
-                name: "value",
-                ty: Type::Scalar("Custom"),
-                conditional: false,
-                constant: None,
-                description: None,
-                deprecated: false,
-                deprecation_reason: None,
-            }],
+            fields: const { &[Field::new("value", "Query.value", Type::Scalar("Custom"))] },
         }));
         let data = OperationSchema::new(operation).unwrap().data;
         assert_eq!(data["properties"]["value"]["$ref"], "#/$defs/Custom");
@@ -880,6 +920,12 @@ fn large_integer_float_defaults_match_runtime_coercion() {
     assert_eq!(fields["weights"]["default"][0].as_f64(), Some(1e20));
 }
 
+static CONFLICTING_VARIANT: gqlift::contract::Variant = gqlift::contract::Variant {
+    name: "Person",
+    fragment: Some("PersonCard"),
+    fields: OTHER_PEOPLE.fields,
+};
+
 struct ConflictingCard;
 impl gqlift::contract::OperationType for ConflictingCard {
     const CONTRACT: &'static gqlift::contract::Operation = &gqlift::contract::Operation {
@@ -890,19 +936,11 @@ impl gqlift::contract::OperationType for ConflictingCard {
         variables: &[],
         scalars: &[],
         documentation: gqlift::contract::Documentation::EMPTY,
-        fields: &[gqlift::contract::Field {
-            name: "card",
-            conditional: false,
-            description: None,
-            deprecated: false,
-            deprecation_reason: None,
-            constant: None,
-            ty: gqlift::contract::Type::Object(&gqlift::contract::Variant {
-                name: "Person",
-                fragment: Some("PersonCard"),
-                fields: OTHER_PEOPLE.fields,
-            }),
-        }],
+        fields: &[gqlift::contract::Field::new(
+            "card",
+            "Query.card",
+            gqlift::contract::Type::Object(&CONFLICTING_VARIANT),
+        )],
     };
     type Inputs<'a> = ();
     fn decode(
@@ -972,15 +1010,11 @@ static OTHER_PEOPLE: gqlift::contract::Operation = gqlift::contract::Operation {
     variables: &[],
     scalars: &[],
     documentation: gqlift::contract::Documentation::EMPTY,
-    fields: &[gqlift::contract::Field {
-        name: "version",
-        ty: gqlift::contract::Type::Scalar("String"),
-        conditional: false,
-        description: None,
-        deprecated: false,
-        deprecation_reason: None,
-        constant: None,
-    }],
+    fields: &[gqlift::contract::Field::new(
+        "version",
+        "Query.version",
+        gqlift::contract::Type::Scalar("String"),
+    )],
 };
 
 #[test]
@@ -1518,55 +1552,54 @@ mod fragment_namespace {
     use gqlift_openapi::{Document, Endpoint, Method};
     use serde_json::json;
 
-    const fn field(name: &'static str, ty: Type) -> Field {
-        Field {
-            name,
-            ty,
-            conditional: false,
-            description: None,
-            deprecated: false,
-            deprecation_reason: None,
-            constant: None,
-        }
-    }
-    const fn tag(value: &'static str) -> Field {
-        Field {
-            constant: Some(value),
-            ..field("kind", Type::Scalar("String"))
-        }
-    }
+    const PERSON_TAG: Field = Field {
+        constant: Some("Person"),
+        ..Field::new("kind", "Person.__typename", Type::Scalar("String"))
+    };
+    const TEAM_TAG: Field = Field {
+        constant: Some("Team"),
+        ..Field::new("kind", "Team.__typename", Type::Scalar("String"))
+    };
     const INNER: Type = Type::Abstract(&[
         Variant {
             name: "Person",
             fragment: None,
-            fields: &[tag("Person")],
+            fields: &[PERSON_TAG],
         },
         Variant {
             name: "Team",
             fragment: None,
-            fields: &[tag("Team")],
+            fields: &[TEAM_TAG],
         },
     ]);
-    static NAMED_FIELDS: &[Field] = &[field(
+    static NAMED_FIELDS: &[Field] = &[Field::new(
         "result",
+        "Query.result",
         Type::Object(&Variant {
             name: "Wrapper",
             fragment: Some("Search"),
-            fields: &[field("node", INNER)],
+            fields: &[Field::new("node", "Wrapper.node", INNER)],
         }),
     )];
-    static ANONYMOUS_FIELDS: &[Field] = &[field(
+    static ANONYMOUS_FIELDS: &[Field] = &[Field::new(
         "node",
+        "Query.node",
         Type::Abstract(&[
             Variant {
                 name: "Person",
                 fragment: None,
-                fields: &[tag("Person"), field("id", Type::Scalar("String"))],
+                fields: &[
+                    PERSON_TAG,
+                    Field::new("id", "Person.id", Type::Scalar("String")),
+                ],
             },
             Variant {
                 name: "Team",
                 fragment: None,
-                fields: &[tag("Team"), field("id", Type::Scalar("String"))],
+                fields: &[
+                    TEAM_TAG,
+                    Field::new("id", "Team.id", Type::Scalar("String")),
+                ],
             },
         ]),
     )];

@@ -7,6 +7,10 @@
     reason = "Compile the published tutorial blocks without modifying their API."
 )]
 
+pub mod schema {
+    gqlift::include_schema!("loading-schema.rs");
+}
+
 #[expect(
     clippy::unused_self,
     reason = "Keep the context method call identical across tutorial checkpoints."

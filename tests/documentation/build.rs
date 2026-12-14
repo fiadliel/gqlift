@@ -119,8 +119,8 @@ fn loading_tutorial(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut application = replace_once(
             &snippet(models, "loading-api"),
-            "include_schema!()",
-            "include_schema!(\"loading-schema.rs\")",
+            "pub mod schema {\n    gqlift::include_schema!();\n}",
+            "pub use crate::schema;",
         );
         for (page, block) in blocks {
             application.push_str(&snippet(page, block));
@@ -205,6 +205,26 @@ fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         build = replace_once(&build, from, to);
     }
     gqlift_build::write_if_changed(out.join("subscription-build.rs"), build)?;
+    Ok(())
+}
+
+fn security_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guide = "../../docs/how-to/document-endpoint-security.md";
+    let schema = out.join("security.graphql");
+    let operations = out.join("security-operations.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "security-schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(guide, "security-operation"))?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .operations(&operations)
+        .operation_contracts(true)
+        .output("security.rs")
+        .build()
+        .compile()?;
+    gqlift_build::write_if_changed(
+        out.join("security-guide.rs"),
+        snippet(guide, "security-mapping") + &snippet(guide, "security-document"),
+    )?;
     Ok(())
 }
 
@@ -484,6 +504,8 @@ fn http_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn type_guides(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+
     let mut schema = String::new();
     let mut query = String::from("type Query { people: [Person!]!\n");
     let mut resolvers = include_str!("tests/support/type_resolvers.rs").to_owned();
@@ -503,10 +525,11 @@ fn type_guides(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         }
         let field = block("field");
         match guide {
-            "add-enum" => schema.push_str(&format!(
-                "type Person implements Named {{ id: ID! name: String! {field} }}\n"
-            )),
-            "add-mutation" => schema.push_str(&format!("type Mutation {{ {field} }}\n")),
+            "add-enum" => writeln!(
+                schema,
+                "type Person implements Named {{ id: ID! name: String! {field} }}"
+            )?,
+            "add-mutation" => writeln!(schema, "type Mutation {{ {field} }}")?,
             _ => query.push_str(&field),
         }
         resolvers = replace_once(
@@ -514,11 +537,12 @@ fn type_guides(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             &format!("// snippet: {guide}"),
             &block("resolver"),
         );
-        cases.push_str(&format!(
-            "({guide:?}, {:?}, {:?}),\n",
+        writeln!(
+            cases,
+            "({guide:?}, {:?}, {:?}),",
             block("operation"),
             block("response")
-        ));
+        )?;
     }
     cases.push(']');
     gqlift_build::write_if_changed(out.join("type-resolvers.rs"), resolvers)?;
@@ -538,10 +562,6 @@ fn type_guides(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let tutorial = "../../docs/tutorials/getting-started.md";
-    let http = "../../docs/tutorials/serve-graphql.md";
-    let compiled = "../../docs/tutorials/compiled-operations.md";
-    let guide = "../../docs/how-to/add-field.md";
     let out = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is missing")?;
     let out = Path::new(&out);
     http_quickstart(out)?;
@@ -549,8 +569,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;
+    security_guide(out)?;
     rest_guide(out)?;
     local_field_helpers(out)?;
+    getting_started(out)?;
+    model_fields(out)
+}
+
+fn getting_started(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let tutorial = "../../docs/tutorials/getting-started.md";
+    let http = "../../docs/tutorials/serve-graphql.md";
+    let compiled = "../../docs/tutorials/compiled-operations.md";
+    let guide = "../../docs/how-to/add-field.md";
     let schema = out.join("schema.graphql");
     let operations = out.join("operations.graphql");
     // Compiler::compile tracks these generated inputs. Preserve their mtimes
@@ -632,6 +662,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
     )?;
 
+    Ok(())
+}
+
+fn model_fields(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let fields_guide = "../../docs/how-to/expose-model-fields.md";
     let fields_schema = out.join("fields-example.graphql");
     let fields_operations = out.join("fields-example-operations.graphql");

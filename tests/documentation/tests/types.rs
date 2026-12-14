@@ -42,6 +42,10 @@ fn people() -> Vec<Person> {
 struct Api;
 
 impl Api {
+    #[expect(
+        clippy::unused_async,
+        reason = "The mutation guide awaits this in-memory stand-in for a database call."
+    )]
     async fn rename(&self, id: &str, name: &str) -> gqlift::Result<Person> {
         Ok(Person::new(id, name))
     }

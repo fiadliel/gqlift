@@ -126,11 +126,14 @@ pub fn gqlift::contract::EndpointEncodingBuilder<'a, S>::projection(self, &'a gq
 pub struct gqlift::contract::Field
 pub gqlift::contract::Field::conditional: bool
 pub gqlift::contract::Field::constant: core::option::Option<&'static str>
+pub gqlift::contract::Field::coordinate: &'static str
 pub gqlift::contract::Field::deprecated: bool
 pub gqlift::contract::Field::deprecation_reason: core::option::Option<&'static str>
 pub gqlift::contract::Field::description: core::option::Option<&'static str>
 pub gqlift::contract::Field::name: &'static str
 pub gqlift::contract::Field::ty: gqlift::contract::Type
+impl gqlift::contract::Field
+pub const fn gqlift::contract::Field::new(&'static str, &'static str, gqlift::contract::Type) -> Self
 impl core::fmt::Debug for gqlift::contract::Field
 pub fn gqlift::contract::Field::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift::contract::MemberDocumentation

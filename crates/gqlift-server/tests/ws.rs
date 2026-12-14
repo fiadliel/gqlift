@@ -8,11 +8,11 @@ fn control_payloads_preserve_nested_marker_keys() {
     let raw = r#"{"meta":[{"$serde_json::private::Number":"42"},{"$serde_json::private::RawValue":"false"}]}"#;
     for kind in ["connection_init", "ping", "pong"] {
         let text = format!(r#"{{"type":"{kind}","payload":{raw}}}"#);
-        let payload = match ClientMessage::decode(&text).unwrap() {
-            ClientMessage::ConnectionInit { payload }
-            | ClientMessage::Ping { payload }
-            | ClientMessage::Pong { payload } => payload,
-            _ => panic!(),
+        let (ClientMessage::ConnectionInit { payload }
+        | ClientMessage::Ping { payload }
+        | ClientMessage::Pong { payload }) = ClientMessage::decode(&text).unwrap()
+        else {
+            panic!("expected a control message for {kind}");
         };
         let echoed = ServerMessage::Pong {
             payload: payload.as_ref(),

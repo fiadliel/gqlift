@@ -332,7 +332,7 @@ proptest! {
         query in pairs(),
         body in prop::sample::select(vec![
             json!({}), json!({"id": 7}), json!({"id": null}),
-            json!({"id": false}), json!({"id": 2147483648_i64}),
+            json!({"id": false}), json!({"id": 2_147_483_648_i64}),
         ]),
     ) {
         let path = [("id", id)];

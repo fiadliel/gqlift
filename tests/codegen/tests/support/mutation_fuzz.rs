@@ -33,6 +33,10 @@ enum Failure {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each flag is an independent input to the generated mutation test."
+)]
 struct Case {
     lead: bool,
     invalid_number: bool,
@@ -255,7 +259,7 @@ fn run(
             state.name_drops.load(std::sync::atomic::Ordering::Relaxed),
             1
         );
-        assert!(bytes.is_empty());
+        assert_eq!(bytes, b"");
     } else if overflow {
         drop(release);
         assert_eq!(
@@ -284,12 +288,12 @@ fn run(
             .collect::<Vec<_>>();
         assert_eq!(errors, expected.errors, "{body}");
     }
-    let stats = budget.stats();
-    assert_eq!(stats.resolver_calls, expected.calls.len());
+    let usage = budget.stats();
+    assert_eq!(usage.resolver_calls, expected.calls.len());
     assert_eq!(*state.calls.lock().unwrap(), expected.calls);
-    assert_eq!(stats.list_items, expected.items);
-    assert_eq!(stats.stopped, expected.stopped || overflow);
-    assert_eq!(stats.response_bytes, if overflow { 0 } else { bytes.len() });
+    assert_eq!(usage.list_items, expected.items);
+    assert_eq!(usage.stopped, expected.stopped || overflow);
+    assert_eq!(usage.response_bytes, if overflow { 0 } else { bytes.len() });
     assert_eq!(*state.writes.lock().unwrap(), expected.writes);
     let last = expected
         .writes
@@ -318,11 +322,11 @@ fn check(
         lead,
         invalid_number,
         batch,
+        count,
         required,
         label,
         commit,
         tail,
-        count,
         failure,
         calls,
         items,

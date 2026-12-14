@@ -52,6 +52,7 @@ If you're starting from scratch, follow the
 - [Serve subscriptions over SSE](serve-subscriptions.md).
 - [Serve GraphQL over WebSockets](serve-websockets.md).
 - [Expose compiled operations as REST endpoints](expose-rest-endpoints.md).
+- [Document endpoint security from schema directives](document-endpoint-security.md).
 - [Expose compiled operations as MCP tools](expose-mcp-tools.md).
 
 For defaults and exact behavior, use the [reference](../reference/README.md).

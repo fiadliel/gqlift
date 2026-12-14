@@ -35,6 +35,23 @@ mod published_build {
     }
 }
 
+mod security {
+    mod schema {
+        gqlift::include_schema!("security.rs");
+    }
+
+    include!(concat!(env!("OUT_DIR"), "/security-guide.rs"));
+
+    #[test]
+    fn aliased_field_permission_sets_the_route_scope() {
+        let doc = document().unwrap().into_json().unwrap();
+        assert_eq!(
+            doc["paths"]["/people"]["get"]["security"],
+            json!([{"oauth": ["people:read"]}])
+        );
+    }
+}
+
 mod reference {
     include!(concat!(env!("OUT_DIR"), "/openapi-registration.rs"));
 }

@@ -59,10 +59,10 @@ pub(super) fn measure(c: &mut Criterion) {
                 let input = black_box(&bytes);
                 validate_json(input).unwrap();
                 serde_json::from_slice::<JsonVariables>(input).unwrap()
-            })
+            });
         });
         group.bench_function("index", |b| {
-            b.iter(|| IndexedJson::parse(black_box(bytes.clone())).unwrap())
+            b.iter(|| IndexedJson::parse(black_box(bytes.clone())).unwrap());
         });
         group.bench_function("request", |b| {
             b.iter_batched(
@@ -72,7 +72,7 @@ pub(super) fn measure(c: &mut Criterion) {
                 },
                 |request| runtime.block_on(send(&router, request)),
                 BatchSize::PerIteration,
-            )
+            );
         });
         group.finish();
     }

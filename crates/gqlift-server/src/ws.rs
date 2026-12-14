@@ -164,7 +164,7 @@ impl ClientMessage {
                     Yoke::<Request<'static>, _>::try_attach_to_cart(payload.to_owned(), |raw| {
                         Request::decode_subscription(raw)
                     })
-                    .map_err(|_| Close::INVALID)?;
+                    .map_err(|()| Close::INVALID)?;
                 Self::Subscribe(Operation {
                     id: envelope.id.ok_or(Close::INVALID)?,
                     request,

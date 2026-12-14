@@ -570,21 +570,26 @@ fn cached_dynamic_plans_accept_a_fresh_budget_for_each_request() {
     }
 }
 
+struct WakeCounter(AtomicUsize);
+impl std::task::Wake for WakeCounter {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 #[test]
 fn dropping_a_pending_mutation_root_releases_the_budget_waker() {
     use std::{
         future::{Future, pending},
         pin::pin,
-        task::{Context, Wake, Waker},
+        task::{Context, Waker},
     };
 
-    struct Task;
-    impl Wake for Task {
-        fn wake(self: Arc<Self>) {}
-    }
-
     let budget = ExecutionBudget::new(ExecutionLimits::default());
-    let task = Arc::new(Task);
+    let task = Arc::new(WakeCounter(AtomicUsize::new(0)));
     let weak = Arc::downgrade(&task);
     {
         let mut root = pin!(gqlift::execution::root(
@@ -611,15 +616,6 @@ fn boundary_wakes_and_drops_every_pending_foreign_row_future() {
         task::{Context, Poll},
     };
 
-    struct Wake(AtomicUsize);
-    impl std::task::Wake for Wake {
-        fn wake(self: Arc<Self>) {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-        fn wake_by_ref(self: &Arc<Self>) {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_list_items(0).build());
     let dropped = AtomicUsize::new(0);
     let calls = (0..50).map(|_| {
@@ -638,7 +634,7 @@ fn boundary_wakes_and_drops_every_pending_foreign_row_future() {
         futures::future::join_all(calls),
         |error| vec![Err(error)],
     ));
-    let wake = Arc::new(Wake(AtomicUsize::new(0)));
+    let wake = Arc::new(WakeCounter(AtomicUsize::new(0)));
     let waker = std::task::Waker::from(Arc::clone(&wake));
     let mut cx = Context::from_waker(&waker);
     assert!(boundary.as_mut().poll(&mut cx).is_pending());

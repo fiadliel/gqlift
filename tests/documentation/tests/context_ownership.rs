@@ -181,9 +181,12 @@ fn borrowed_views_share_loader_identity_and_compose_options_in_either_order() {
         reversed,
         owner.as_borrowed().with_options(configured.options),
     ] {
-        assert!(std::ptr::eq(context.request, &owner.request));
-        assert!(std::ptr::eq(context.loaders, &owner.loaders));
-        assert!(std::ptr::eq(context.options.budget.unwrap(), &budget));
+        assert!(std::ptr::eq(context.request, &raw const owner.request));
+        assert!(std::ptr::eq(context.loaders, &raw const owner.loaders));
+        assert!(std::ptr::eq(
+            context.options.budget.unwrap(),
+            &raw const budget
+        ));
         assert_eq!(context.options.on_error, ErrorBehavior::Null);
     }
     for context in [view, configured.with_options(ExecutionOptions::default())] {

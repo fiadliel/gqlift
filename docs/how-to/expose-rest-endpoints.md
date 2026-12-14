@@ -431,6 +431,8 @@ For browser clients, this `GET` route works with `EventSource`. Close the
 
 ## Related guides
 
+- [Document endpoint security from schema directives](document-endpoint-security.md)
+  shows how to map a permission to an OAuth scope.
 - [Serving GraphQL and REST from one schema](../explanation/graphql-and-rest.md)
   explains HTTP coercion and streaming semantics.
 - [Fixed-operation contracts and OpenAPI](../reference/openapi.md) describes

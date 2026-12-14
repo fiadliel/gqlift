@@ -639,7 +639,7 @@ async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
                 head.starts_with(&format!("HTTP/1.1 {status} ")),
                 "{response}"
             );
-            assert!(body.is_empty());
+            assert_eq!(body, "");
             let headers = head.to_ascii_lowercase();
             assert!(!headers.contains("\r\ncontent-length:"), "{method} {head}");
             assert!(
@@ -1751,7 +1751,7 @@ async fn invalid_allow_header_values_assert_in_debug_and_are_omitted_in_release(
         assert!(!response.headers().contains_key("x-injected"));
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         if format == EndpointErrorFormat::StatusOnly {
-            assert!(body.is_empty());
+            assert_eq!(body, "");
         } else {
             assert_eq!(
                 serde_json::from_slice::<Value>(&body).unwrap()["status"],

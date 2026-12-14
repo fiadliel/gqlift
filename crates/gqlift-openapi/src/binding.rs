@@ -124,6 +124,12 @@ impl<O: OperationType> Endpoint<O> {
         })
     }
 
+    /// The full operation contract, including root fields outside the response projection.
+    #[must_use]
+    pub fn contract(&self) -> &'static gqlift::contract::Operation {
+        O::CONTRACT
+    }
+
     /// Validated route template, shared by HTTP routing and document registration.
     #[must_use]
     pub fn path(&self) -> &str {

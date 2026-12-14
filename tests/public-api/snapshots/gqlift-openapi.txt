@@ -148,6 +148,7 @@ pub fn gqlift_openapi::Endpoint<O>::bind<'a>(&'a self, impl core::convert::Into<
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::branch(self, impl core::convert::Into<alloc::string::String>, gqlift_http_contract::response::Response) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::Endpoint<O>::branches(&self) -> &[gqlift_http_contract::branch::Branch]
+pub fn gqlift_openapi::Endpoint<O>::contract(&self) -> &'static gqlift::contract::Operation
 pub fn gqlift_openapi::Endpoint<O>::encode<'a, D: gqlift::contract::ResponseFields<Op = O> + gqlift::wiring::Completed<'a>>(&self, &gqlift::Response<'_, D>, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), gqlift::contract::ProjectionError>
 pub fn gqlift_openapi::Endpoint<O>::execute<'a, A>(&self, &'a A, impl gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute<A>>::Request, <O as gqlift::contract::Execute<A>>::Loaders>, &'a gqlift_openapi::Decoded<'a, O>, &'a mut <O as gqlift::contract::Execute<A>>::Storage) -> impl core::future::future::Future<Output = gqlift::Response<'a, <O as gqlift::contract::Execute<A>>::Data>> + core::marker::Send + 'a where O: gqlift::contract::Execute<A>, A: 'a, <O as gqlift::contract::Execute<A>>::Request: 'a, <O as gqlift::contract::Execute<A>>::Loaders: 'a, <O as gqlift::contract::Execute<A>>::Storage: 'a
 pub fn gqlift_openapi::Endpoint<O>::has_body(&self) -> bool
