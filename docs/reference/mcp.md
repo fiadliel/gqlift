@@ -50,6 +50,10 @@ Each input property uses the operation variable's description. If the variable
 has no description and directly supplies exactly one field argument, it
 inherits that argument's schema description.
 
+In `tools/call`, omitting `params.arguments` supplies `{}`. If present, it must
+be an object. An explicit `"arguments": null` returns JSON-RPC error `-32602`.
+Fields inside the object can be null when the operation allows it.
+
 For an operation with a single input-object variable, `.input_root("input")?`
 binds the whole arguments object to `$input`. Clients pass `{"title":"Dune"}`
 instead of `{"input":{"title":"Dune"}}`. Discovery, error messages and `inputPath`
@@ -64,8 +68,12 @@ A null result then returns `CallError::NotFound` to direct callers and
 
 All successful `server/discover`, `ping`, `tools/list`, and `tools/call`
 results include `"resultType": "complete"`. `server/discover` and `tools/list`
-advertise `"cacheScope": "public"` and `"ttlMs"` (default `3600000`; configure
-with `McpServer::with_cache_ttl`).
+default to public caching for one hour (`"cacheScope": "public"`, `"ttlMs": 3600000`).
+Use `McpServer::with_cache_ttl` to change the lifetime. If different callers see
+different registries or instructions, set
+`.with_cache_scope(gqlift_mcp::CacheScope::Private)` on those servers to limit
+client cache reuse to the caller. The scope is a hint to MCP clients. It does
+not enforce tool permissions or change Axum’s `Cache-Control: no-store` header.
 
 GraphQL introspection settings don't restrict MCP discovery or tool
 listings. See [What can clients discover about your schema?](../explanation/schema-discovery.md).
@@ -74,6 +82,25 @@ The dispatcher validates the full JSON-RPC document and borrows tool arguments
 from the request bytes. For direct calls, `McpServer::call_tool` accepts a
 `VariableValues` provider, including `gqlift_server::JsonVariables` and
 `serde_json::Value`. Both paths apply the same endpoint input rules.
+
+## Tool visibility
+
+By default, every registered tool is visible. Set
+`McpServer::with_tool_visibility(|request, tool| ...)` to select tools using
+the base request data and the registered `ToolDefinition`. The predicate is
+synchronous. Load permissions when constructing the request context. Setting
+a second predicate replaces the first.
+
+- `tools/list` and `McpServer::tools_for(&request)` return visible definitions
+  in name order. `McpServer::tools()` still returns the complete registry.
+- `tools/call` and `McpServer::call_tool` recheck visibility before binding
+  operation inputs or invoking a context factory. Hidden names behave like
+  unknown names (`-32602` over JSON-RPC, `CallError::UnknownTool` in Rust).
+- With a predicate, both discovery and listing advertise private caching
+  regardless of builder order. The TTL stays unchanged. Server instructions
+  remain shared across callers.
+
+See [Limit tools by caller](../how-to/expose-mcp-tools.md#limit-tools-by-caller).
 
 ## Required headers and `_meta`
 

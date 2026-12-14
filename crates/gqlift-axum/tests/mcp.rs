@@ -31,6 +31,7 @@ use gqlift_mcp::{McpServer, Tool};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+#[derive(Default)]
 struct TestApi {
     delay: Duration,
     calls: AtomicUsize,
@@ -240,7 +241,7 @@ async fn execute_borrowed<A: Sync, C: Sync, L: Sync>(
     }
 }
 
-fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<TestApi>) {
+fn test_server() -> McpServer<TestApi, TestRequest, ()> {
     fn register<A: Sync, O: Execute<A>>(
         server: &mut McpServer<A, O::Request, O::Loaders>,
         tool: Tool<O>,
@@ -265,6 +266,18 @@ fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<Te
             .project("greet")
             .unwrap(),
     );
+    mcp
+}
+
+fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<TestApi>) {
+    build_app_with_server(test_server(), delay, options)
+}
+
+fn build_app_with_server(
+    mcp: McpServer<TestApi, TestRequest, ()>,
+    delay: Duration,
+    options: RouteOptions,
+) -> (Router, Arc<TestApi>) {
     let api = Arc::new(TestApi {
         delay,
         calls: AtomicUsize::new(0),
@@ -321,6 +334,73 @@ async fn post_mcp(app: Router, body: Value) -> (StatusCode, Value) {
         serde_json::from_slice(&bytes).unwrap()
     };
     (status, json)
+}
+
+#[tokio::test]
+async fn visibility_filters_listings_and_blocks_calls_before_input_binding() {
+    let mcp = test_server()
+        .with_instructions("Say hello.")
+        .with_tool_visibility(|request, tool| match request.tenant.as_str() {
+            "acme" => tool.name == "café",
+            "staff" => true,
+            _ => false,
+        })
+        .with_cache_scope(gqlift_mcp::CacheScope::Public);
+    assert_eq!(mcp.tools().count(), 2);
+    let context = |tenant: &str| {
+        ResolverContext::new(
+            TestRequest {
+                tenant: tenant.to_owned(),
+            },
+            (),
+        )
+    };
+    let staff = context("staff");
+    let guest = context("guest");
+    assert_eq!(mcp.tools_for(&staff.request).count(), 2);
+    assert_eq!(mcp.tools_for(&guest.request).count(), 0);
+
+    let api = TestApi::default();
+    let args = json!({"name":"Ada"});
+    mcp.call_tool("greet", &args, &api, &staff).await.unwrap();
+    assert!(matches!(
+        mcp.call_tool("greet", &args, &api, &guest).await,
+        Err(gqlift_mcp::CallError::UnknownTool { .. })
+    ));
+    assert_eq!(api.calls.load(Ordering::Relaxed), 1);
+
+    let (app, api) = build_app_with_server(mcp, Duration::ZERO, RouteOptions::default());
+    for method in ["server/discover", "tools/list"] {
+        let (status, reply) = post_mcp(
+            app.clone(),
+            json!({"jsonrpc":"2.0","id":1,"method":method,"params":{"_meta":meta_2026()}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let result = &reply["result"];
+        assert_eq!(result["cacheScope"], "private");
+        assert_eq!(result["ttlMs"], 60_000);
+        if method == "tools/list" {
+            let tools = result["tools"].as_array().unwrap();
+            assert_eq!(tools.len(), 1);
+            assert_eq!(tools[0]["name"], "café");
+        }
+    }
+
+    for name in ["greet", "absent"] {
+        let (status, reply) = post_mcp(
+            app.clone(),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+                "params":{"_meta":meta_2026(),"name":name,"arguments":{}}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            reply["error"],
+            json!({"code":-32602,"message":format!("Unknown tool: {name}")})
+        );
+    }
+    assert_eq!(api.calls.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]
@@ -882,6 +962,12 @@ async fn raw_calls_preserve_duplicate_keys_and_error_precedence() {
         ),
         (
             format!(r#"{prefix}{{"name":"greet","arguments":[],"_meta":{meta}}}}}"#),
+            StatusCode::OK,
+            -32602,
+            json!(7),
+        ),
+        (
+            format!(r#"{prefix}{{"name":"greet","arguments":null,"_meta":{meta}}}}}"#),
             StatusCode::OK,
             -32602,
             json!(7),

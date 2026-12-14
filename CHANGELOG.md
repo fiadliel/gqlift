@@ -89,6 +89,15 @@ the same.
 
 ### MCP
 
+- [Limit MCP tools by caller](docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
+  with `McpServer::with_tool_visibility`. Hidden tools behave like unknown
+  names, and discovery and listing automatically use private caching.
+
+- Set `.with_cache_scope(gqlift_mcp::CacheScope::Private)` for caller-specific
+  discovery and tool listings. The default remains public for one hour.
+- `tools/call` now rejects explicit `"arguments": null` with `-32602`. Omit
+  `arguments` or send `{}` when calling a tool without arguments.
+
 - MCP tools with one input-object variable can use `.input_root("input")?`
   to accept flat arguments.
 - MCP input errors name tool arguments and list allowed enum values. Use

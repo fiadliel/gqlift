@@ -47,7 +47,7 @@ struct RegisteredTool<A, C, L> {
 #[derive(Debug, Snafu)]
 #[non_exhaustive]
 pub enum CallError {
-    /// No tool with the requested name is registered.
+    /// No tool with the requested name is visible to this caller.
     #[snafu(display("Unknown MCP tool: {name:?}"))]
     UnknownTool {
         /// Requested tool name.
@@ -72,6 +72,19 @@ pub enum CallError {
 
 const DEFAULT_CACHE_TTL_MS: u64 = 3_600_000;
 
+/// Which callers can share cached discovery and tool listings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CacheScope {
+    /// Clients may reuse the response across callers.
+    #[default]
+    Public,
+    /// Clients should restrict reuse to the current caller.
+    Private,
+}
+
+type ToolVisibility<C> = Box<dyn Fn(&C, &ToolDefinition) -> bool + Send + Sync>;
+
 /// Register compiled operations and dispatch MCP tool calls.
 ///
 /// Build one server at startup and share it across handlers. To store it in
@@ -82,7 +95,9 @@ pub struct McpServer<A, C, L> {
     name: String,
     version: String,
     instructions: Option<String>,
+    cache_scope: CacheScope,
     cache_ttl_ms: u64,
+    visibility: Option<ToolVisibility<C>>,
     tools: BTreeMap<String, RegisteredTool<A, C, L>>,
 }
 
@@ -94,7 +109,9 @@ impl<A, C, L> McpServer<A, C, L> {
             name: name.into(),
             version: version.into(),
             instructions: None,
+            cache_scope: CacheScope::default(),
             cache_ttl_ms: DEFAULT_CACHE_TTL_MS,
+            visibility: None,
             tools: BTreeMap::new(),
         }
     }
@@ -103,6 +120,33 @@ impl<A, C, L> McpServer<A, C, L> {
     #[must_use]
     pub fn with_instructions(mut self, instructions: impl Into<String>) -> Self {
         self.instructions = Some(instructions.into());
+        self
+    }
+
+    /// Set which tools a caller can list and call. By default all tools are visible.
+    ///
+    /// The predicate receives the base request data and the registered definition.
+    /// It runs once per tool when listing and again for each attempted call to a
+    /// registered tool, before input binding or context factories. A hidden tool
+    /// behaves like an unknown name, including for [`Self::call_tool`].
+    ///
+    /// Installing a predicate forces private caching regardless of builder order.
+    /// Calling this method again replaces the previous predicate.
+    #[must_use]
+    pub fn with_tool_visibility(
+        mut self,
+        visible: impl Fn(&C, &ToolDefinition) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.visibility = Some(Box::new(visible));
+        self
+    }
+
+    /// Set the cache scope of both `server/discover` and `tools/list`.
+    /// Use [`CacheScope::Private`] when the registry varies by caller.
+    /// [`Self::with_tool_visibility`] always takes precedence.
+    #[must_use]
+    pub fn with_cache_scope(mut self, scope: CacheScope) -> Self {
+        self.cache_scope = scope;
         self
     }
 
@@ -280,15 +324,38 @@ impl<A, C, L> McpServer<A, C, L> {
         self.instructions.as_deref()
     }
 
+    /// Effective `cacheScope` for `server/discover` and `tools/list`.
+    #[must_use]
+    pub fn cache_scope(&self) -> CacheScope {
+        if self.visibility.is_some() {
+            CacheScope::Private
+        } else {
+            self.cache_scope
+        }
+    }
+
     /// Configured `ttlMs` caching hint for `server/discover` and `tools/list`.
     #[must_use]
     pub fn cache_ttl_ms(&self) -> u64 {
         self.cache_ttl_ms
     }
 
-    /// Registered tool definitions in deterministic name order.
+    /// All registered definitions in name order, including hidden tools.
+    /// Use [`Self::tools_for`] for caller-facing listings.
     pub fn tools(&self) -> impl Iterator<Item = &ToolDefinition> {
         self.tools.values().map(|tool| &tool.definition)
+    }
+
+    /// Tool definitions visible to this request in name order, as in `tools/list`.
+    pub fn tools_for(&self, request: &C) -> impl Iterator<Item = &ToolDefinition> {
+        self.tools()
+            .filter(move |tool| self.is_visible(request, tool))
+    }
+
+    fn is_visible(&self, request: &C, tool: &ToolDefinition) -> bool {
+        self.visibility
+            .as_ref()
+            .is_none_or(|visible| visible(request, tool))
     }
 }
 
@@ -331,7 +398,11 @@ impl<A, C: Sync, L: Sync> McpServer<A, C, L> {
         api: &A,
         context: BorrowedResolverContext<'_, C, L>,
     ) -> Result<(ToolOutput, Option<&str>), CallError> {
-        let Some(tool) = self.tools.get(name) else {
+        let Some(tool) = self
+            .tools
+            .get(name)
+            .filter(|tool| self.is_visible(context.request, &tool.definition))
+        else {
             return Err(CallError::UnknownTool {
                 name: name.to_owned(),
             });

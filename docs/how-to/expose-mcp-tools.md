@@ -73,7 +73,8 @@ Store the server in `AppState` as `mcp: Arc<PeopleMcp>`. The three type
 parameters are your API type and its `Schema::Request` and `Schema::Loaders`
 types. The example shortens the public cache lifetime for discovery and
 tool listing from one hour to five minutes. Use `.with_cache_ttl(Duration::ZERO)`
-while editing tool definitions.
+while editing tool definitions. If the registry varies by caller, also set
+`.with_cache_scope(gqlift_mcp::CacheScope::Private)`.
 
 - Use `.project("field")` to unwrap an unconditional root field into
   `structuredContent` without a top-level wrapper object.
@@ -86,6 +87,27 @@ while editing tool definitions.
   result succeeds.
 - Subscriptions cannot be registered as finite MCP tools; the compiler rejects
   them because subscriptions do not implement `Execute`.
+
+### Limit tools by caller
+
+To give one tenant write access, add a predicate before wrapping the server in
+`Arc`. This example uses the verified tenant from the application's request data.
+New tools stay hidden until you add them to the match.
+
+```rust,ignore
+let mcp = mcp.with_tool_visibility(|request, tool| match tool.name.as_str() {
+    "list_people" => true,
+    "update_person" => request.tenant == "demo",
+    _ => false,
+});
+let mcp = Arc::new(mcp);
+```
+
+The same predicate filters `tools/list` and runs again on each call, even if
+the client cached an earlier listing. Discovery and listings automatically
+use private caching. Keep server instructions suitable for every caller.
+For example, replace the instructions above with `"Browse the people directory."`
+if some callers cannot update it.
 
 ## 3. Mount `McpRequest` in Axum
 
@@ -138,6 +160,7 @@ usual credentials to both curl commands. For bearer tokens, include
 
 ```sh
 curl --silent --show-error http://127.0.0.1:3000/mcp \
+  -H 'Accept: application/json, text/event-stream' \
   -H 'Content-Type: application/json' \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -H 'Mcp-Method: server/discover' \
@@ -181,6 +204,7 @@ Then invoke a registered tool with `Mcp-Method: tools/call` and `Mcp-Name`:
 
 ```sh
 curl --silent --show-error http://127.0.0.1:3000/mcp \
+  -H 'Accept: application/json, text/event-stream' \
   -H 'Content-Type: application/json' \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -H 'Mcp-Method: tools/call' \

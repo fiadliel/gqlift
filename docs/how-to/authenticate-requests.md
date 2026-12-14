@@ -146,7 +146,9 @@ factory, read it from `parts.extensions`. In an MCP handler, extract
 
 Field guards still run when a REST endpoint or MCP tool executes a
 compiled operation. MCP discovery and tool listings don't execute
-resolvers, so field guards can't protect those methods.
+resolvers, so field guards can't protect those methods. To filter the tool
+list and enforce the same rule on calls, [limit tools by caller](expose-mcp-tools.md#limit-tools-by-caller)
+using the verified identity.
 
 Try each request with valid credentials, then repeat it without them.
 

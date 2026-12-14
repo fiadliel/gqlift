@@ -97,6 +97,11 @@ run = "cargo clippy --workspace --all-targets"
 description = "Format Rust source"
 run = "cargo +nightly fmt --all -- --config-path rustfmt.nightly.toml"
 
+[tasks."test:mcp"]
+description = "Exercise compiled MCP tools over HTTP with the Python SDK"
+tools = { uv = "0.13.6" }
+run = "cargo test --locked -p gqlift-example-people --features mcp-sdk-tests --test mcp python_sdk -- --ignored --nocapture"
+
 [tasks."test:openapi"]
 description = "Run external OpenAPI conformance and generated-client tests"
 run = "mise -C tests/openapi run conformance"

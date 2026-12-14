@@ -24,7 +24,7 @@ pub use protocol::{
     HEADER_MISMATCH_ERROR, PROTOCOL_VERSION, RequestMetadata, SUPPORTED_PROTOCOL_VERSIONS,
     UNSUPPORTED_PROTOCOL_VERSION_ERROR, unsupported_version_error_body,
 };
-pub use registry::{CallError, McpServer};
+pub use registry::{CacheScope, CallError, McpServer};
 use snafu::Snafu;
 pub use tool::{Tool, ToolAnnotations, ToolDefinition, ToolOutput};
 

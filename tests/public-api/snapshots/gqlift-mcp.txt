@@ -2,6 +2,22 @@ pub mod gqlift_mcp
 pub use gqlift_mcp::ExecutionError
 pub use gqlift_mcp::Projection
 pub use gqlift_mcp::ProjectionError
+pub enum gqlift_mcp::CacheScope
+pub gqlift_mcp::CacheScope::Private
+pub gqlift_mcp::CacheScope::Public
+impl core::clone::Clone for gqlift_mcp::CacheScope
+pub fn gqlift_mcp::CacheScope::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_mcp::CacheScope
+impl core::cmp::PartialEq for gqlift_mcp::CacheScope
+pub fn gqlift_mcp::CacheScope::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_mcp::CacheScope
+pub fn gqlift_mcp::CacheScope::default() -> Self
+impl core::fmt::Debug for gqlift_mcp::CacheScope
+pub fn gqlift_mcp::CacheScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_mcp::CacheScope
+impl core::marker::StructuralPartialEq for gqlift_mcp::CacheScope
+impl serde_core::ser::Serialize for gqlift_mcp::CacheScope
+pub fn gqlift_mcp::CacheScope::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 #[non_exhaustive] pub enum gqlift_mcp::CallError
 pub gqlift_mcp::CallError::Execution
 pub gqlift_mcp::CallError::Execution::source: gqlift::contract::ExecutionError
@@ -52,6 +68,7 @@ impl<T: core::fmt::Debug> core::fmt::Debug for gqlift_mcp::JsonRpcOutcome<T>
 pub fn gqlift_mcp::JsonRpcOutcome<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift_mcp::McpServer<A, C, L>
 impl<A, C, L> gqlift_mcp::McpServer<A, C, L>
+pub fn gqlift_mcp::McpServer<A, C, L>::cache_scope(&self) -> gqlift_mcp::CacheScope
 pub fn gqlift_mcp::McpServer<A, C, L>::cache_ttl_ms(&self) -> u64
 pub fn gqlift_mcp::McpServer<A, C, L>::instructions(&self) -> core::option::Option<&str>
 pub fn gqlift_mcp::McpServer<A, C, L>::name(&self) -> &str
@@ -59,9 +76,12 @@ pub fn gqlift_mcp::McpServer<A, C, L>::new(impl core::convert::Into<alloc::strin
 pub fn gqlift_mcp::McpServer<A, C, L>::register<O>(&mut self, gqlift_mcp::Tool<O>) -> core::result::Result<&mut Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Sync, L: core::marker::Sync, O: gqlift::contract::Execute<A, Request = C, Loaders = L>
 pub fn gqlift_mcp::McpServer<A, C, L>::register_with_context<O, F>(&mut self, gqlift_mcp::Tool<O>, F) -> core::result::Result<&mut Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Send + core::marker::Sync, L: core::marker::Send + core::marker::Sync, O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>, F: for<'a> core::ops::function::Fn(gqlift::context::BorrowedResolverContext<'_, C, L>, <O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<C, L>> + core::marker::Send + core::marker::Sync + 'static
 pub fn gqlift_mcp::McpServer<A, C, L>::tools(&self) -> impl core::iter::traits::iterator::Iterator<Item = &gqlift_mcp::ToolDefinition>
+pub fn gqlift_mcp::McpServer<A, C, L>::tools_for(&self, &C) -> impl core::iter::traits::iterator::Iterator<Item = &gqlift_mcp::ToolDefinition>
 pub fn gqlift_mcp::McpServer<A, C, L>::version(&self) -> &str
+pub fn gqlift_mcp::McpServer<A, C, L>::with_cache_scope(self, gqlift_mcp::CacheScope) -> Self
 pub fn gqlift_mcp::McpServer<A, C, L>::with_cache_ttl(self, core::time::Duration) -> Self
 pub fn gqlift_mcp::McpServer<A, C, L>::with_instructions(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_mcp::McpServer<A, C, L>::with_tool_visibility(self, impl core::ops::function::Fn(&C, &gqlift_mcp::ToolDefinition) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self
 impl<A, C: core::marker::Sync, L: core::marker::Sync> gqlift_mcp::McpServer<A, C, L>
 pub async fn gqlift_mcp::McpServer<A, C, L>::call_tool<'a>(&self, &str, &dyn gqlift::input::value::VariableValues, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> core::result::Result<gqlift_mcp::ToolOutput, gqlift_mcp::CallError> where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::encode_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome<alloc::vec::Vec<u8>> where C: 'a, L: 'a

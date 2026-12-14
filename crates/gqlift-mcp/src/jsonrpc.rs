@@ -127,9 +127,9 @@ pub(crate) struct Params<'a> {
     // Keep explicit null distinct from a missing name for tool error messages.
     #[serde(default, borrow, deserialize_with = "present")]
     pub name: Option<&'a RawValue>,
-    // Missing and null both mean empty arguments. Only the general parser
-    // produces None, for an invalid shape reported after routing checks.
-    #[serde(default = "empty_arguments", borrow, deserialize_with = "arguments")]
+    // Omission supplies an empty object. Explicit null and other invalid
+    // shapes become None so routing errors still take precedence.
+    #[serde(default = "empty_arguments", borrow)]
     pub arguments: Option<JsonVariables<'a>>,
 }
 
@@ -145,12 +145,6 @@ fn empty_arguments<'a>() -> Option<JsonVariables<'a>> {
     Some(JsonVariables::default())
 }
 
-fn arguments<'de, D: Deserializer<'de>>(de: D) -> Result<Option<JsonVariables<'de>>, D::Error> {
-    Ok(Some(
-        Option::<JsonVariables>::deserialize(de)?.unwrap_or_default(),
-    ))
-}
-
 impl<'a> From<JsonVariables<'a>> for Params<'a> {
     fn from(map: JsonVariables<'a>) -> Self {
         Self {
@@ -161,7 +155,7 @@ impl<'a> From<JsonVariables<'a>> for Params<'a> {
                 None => empty_arguments(),
                 Some(raw) => serde_json::from_str::<Option<JsonVariables>>(raw.get())
                     .ok()
-                    .map(Option::unwrap_or_default),
+                    .flatten(),
             },
         }
     }
@@ -316,11 +310,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn omitted_and_null_arguments_are_empty_even_with_duplicate_fields() {
-        for fields in [
-            "",
-            r#""arguments":null,"#,
-            r#""arguments":[],"arguments":null,"#,
+    fn arguments_must_be_objects_when_present() {
+        for (fields, valid) in [
+            ("", true),
+            (r#""arguments":{},"#, true),
+            (r#""arguments":null,"#, false),
+            (r#""arguments":{},"arguments":null,"#, false),
+            (r#""arguments":null,"arguments":{"note":null},"#, true),
         ] {
             let body = format!(
                 r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{{fields}"name":null}}}}"#
@@ -333,7 +329,7 @@ mod tests {
                 panic!("expected request for {fields}");
             };
             assert_eq!(params.name.unwrap().get(), "null");
-            assert!(params.arguments.is_some());
+            assert_eq!(params.arguments.is_some(), valid, "{fields}");
         }
     }
 

@@ -9,7 +9,12 @@ Clients that use the legacy `initialize` handshake receive error `-32022`.
 
 `server/discover` and `tools/list` advertise a public one-hour cache lifetime.
 Use `.with_cache_ttl(std::time::Duration::ZERO)` during development so clients
-can pick up changes immediately.
+can pick up changes immediately. When different callers see different tools
+or instructions, use `.with_cache_scope(gqlift_mcp::CacheScope::Private)`.
+
+Use [`with_tool_visibility`](../../docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
+to filter listings and calls by request. This automatically selects private
+caching. Use `tools_for(&request)` for caller-facing listings in custom transports.
 
 This crate provides a registry, direct calls, and JSON-RPC dispatch. Add [gqlift-axum](../gqlift-axum/README.md)'s `mcp` feature
 for HTTP routing.

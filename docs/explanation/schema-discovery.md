@@ -62,7 +62,8 @@ caller may read.
   operation if the schema policy allows it. Restricting which documents
   the server accepts also limits which questions clients can ask.
 - **OpenAPI and MCP.** An OpenAPI document describes the routes you
-  register. MCP tool listings describe the tools you register. Both can
+  register. MCP tool listings describe the registered tools
+  [visible to the caller](../how-to/expose-mcp-tools.md#limit-tools-by-caller). Both can
   reveal names, descriptions, and data shapes independently of GraphQL
   introspection.
 

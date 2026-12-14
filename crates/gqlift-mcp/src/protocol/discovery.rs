@@ -27,7 +27,7 @@ pub(super) fn discover<A, C, L>(server: &McpServer<A, C, L>) -> Value {
             META_SERVER_INFO: server_info(server),
         },
         "ttlMs": server.cache_ttl_ms(),
-        "cacheScope": "public",
+        "cacheScope": server.cache_scope(),
     });
     if let Some(instructions) = server.instructions() {
         result["instructions"] = Value::String(instructions.to_owned());
@@ -35,12 +35,12 @@ pub(super) fn discover<A, C, L>(server: &McpServer<A, C, L>) -> Value {
     result
 }
 
-pub(super) fn list_tools<A, C, L>(server: &McpServer<A, C, L>) -> Value {
-    let tools: Vec<&ToolDefinition> = server.tools().collect();
+pub(super) fn list_tools<A, C, L>(server: &McpServer<A, C, L>, request: &C) -> Value {
+    let tools: Vec<&ToolDefinition> = server.tools_for(request).collect();
     json!({
         "resultType": "complete",
         "tools": tools,
         "ttlMs": server.cache_ttl_ms(),
-        "cacheScope": "public",
+        "cacheScope": server.cache_scope(),
     })
 }

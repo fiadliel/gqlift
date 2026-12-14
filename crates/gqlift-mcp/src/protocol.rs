@@ -209,7 +209,7 @@ where
     Dispatch::Ready(match method.as_ref() {
         "server/discover" => ok_response(&id, discovery::discover(server)),
         "ping" => ok_response(&id, json!({ "resultType": "complete" })),
-        "tools/list" => ok_response(&id, discovery::list_tools(server)),
+        "tools/list" => ok_response(&id, discovery::list_tools(server, context.request)),
         "tools/call" => match handle_call_tool(server, &id, params, metadata, api, context).await {
             Ok(output) => return Dispatch::Tool { id, output },
             Err(outcome) => outcome,

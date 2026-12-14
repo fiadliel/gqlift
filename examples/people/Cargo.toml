@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
+mcp-sdk-tests = ["server", "gqlift-axum/mcp"]
 server = ["dep:axum", "dep:tokio", "dep:gqlift-server", "dep:gqlift-axum", "gqlift-axum/interpreter", "gqlift-axum/sse", "gqlift-axum/ws", "gqlift-axum/openapi"]
 
 [[example]]

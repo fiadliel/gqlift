@@ -191,3 +191,68 @@ async fn compiled_people_operations_work_as_mcp_tools() {
     assert_eq!(updated["name"], "Ada Lovelace");
     assert_eq!(updated.get("note"), Some(&Value::Null));
 }
+
+#[tokio::test]
+async fn private_discovery_and_tool_list_share_the_configured_ttl() {
+    let mcp = build_server()
+        .with_cache_scope(gqlift_mcp::CacheScope::Private)
+        .with_cache_ttl(std::time::Duration::from_secs(30));
+    let api = Api {
+        directory: Directory::demo(),
+    };
+    let context = ResolverContext::new(
+        Request { tenant: "demo" },
+        Loader::new(api.directory.clone()),
+    );
+    for method in ["server/discover", "tools/list"] {
+        let reply = rpc(
+            &mcp,
+            &api,
+            &context,
+            json!({"jsonrpc":"2.0","id":1,"method":method}),
+        )
+        .await;
+        assert_eq!(reply["result"]["cacheScope"], "private");
+        assert_eq!(reply["result"]["ttlMs"], 30_000);
+    }
+}
+
+#[cfg(feature = "mcp-sdk-tests")]
+#[tokio::test]
+#[ignore = "requires uv and a loopback listener"]
+async fn python_sdk() {
+    use std::sync::Arc;
+
+    let mcp = Arc::new(build_server());
+    let api = Arc::new(Api {
+        directory: Directory::demo(),
+    });
+    let app = axum::Router::new().route(
+        "/mcp",
+        axum::routing::post(move |request: gqlift_axum::McpRequest| {
+            let mcp = mcp.clone();
+            let api = api.clone();
+            async move {
+                let context = ResolverContext::new(
+                    Request { tenant: "demo" },
+                    Loader::new(api.directory.clone()),
+                );
+                request.execute(&mcp, &api, &context).await
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let status = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("uv")
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/mcp"))
+            .args(["run", "--locked", "--script", "client.py", &url])
+            .status()
+    })
+    .await
+    .unwrap()
+    .expect("start uv for the Python MCP SDK test");
+    server.abort();
+    assert!(status.success(), "MCP client exited with {status}");
+}
