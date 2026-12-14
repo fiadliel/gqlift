@@ -6,7 +6,7 @@
 //!
 //! - [`Method`]: Supported fixed-endpoint HTTP methods (`GET`, `POST`, `PUT`,
 //!   `PATCH`, `DELETE`), their `OpenAPI` keys, and query/mutation allowance.
-//! - [`binding::resolve`] infers and validates [`Source`] bindings for path, query and body inputs.
+//! - [`binding::resolve`] infers and validates [`Source`] bindings for path, query, header and body inputs.
 //! - [`placeholders`]: Absolute route path-template grammar and `{name}`
 //!   extraction.
 //! - [`Response`] and [`ResponseBody`]: Declared HTTP status/body outcomes,
@@ -26,7 +26,7 @@ mod response;
 
 pub use branch::{Branch, validate_branches};
 pub use error::{Error, ErrorDetail};
-pub use headers::{HeaderLocation, validate_headers, vary_fields};
+pub use headers::{HeaderLocation, validate_bound_headers, validate_headers, vary_fields};
 pub use method::{
     Method, OperationKind, check_declared_method, validate_method, validate_subscription_method,
 };

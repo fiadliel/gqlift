@@ -113,6 +113,7 @@ fn subject(location: &str, name: &str, tail: &[PathSegment]) -> String {
     let kind = match location {
         "path" => "Path parameter",
         "query" => "Query parameter",
+        "header" => "Request header",
         "argument" => "Argument",
         _ => "Body field",
     };

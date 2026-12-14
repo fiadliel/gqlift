@@ -11,6 +11,8 @@ pub enum Source {
     Query,
     /// One query parameter containing a JSON value.
     QueryJson,
+    /// One scalar or enum request header.
+    Header,
     /// A JSON request body property.
     Body,
     /// The entire JSON request object, bound to one input object variable.
@@ -23,6 +25,7 @@ impl Source {
     pub const fn location(self) -> &'static str {
         match self {
             Self::Path => "path",
+            Self::Header => "header",
             Self::Query | Self::QueryJson => "query",
             Self::Body | Self::BodyRoot => "body",
         }
@@ -33,6 +36,7 @@ impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Path => "path",
+            Self::Header => "header",
             Self::Query => "query",
             Self::QueryJson => "query JSON",
             Self::Body => "body",

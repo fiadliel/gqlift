@@ -27,6 +27,7 @@ impl Shape {
         match source {
             Source::Body | Source::QueryJson => true,
             Source::BodyRoot => self == Self::Object,
+            Source::Header => matches!(self, Self::Leaf | Self::NullableLeaf),
             Source::Path => self == Self::Leaf,
             Source::Query => matches!(self, Self::Leaf | Self::NullableLeaf | Self::LeafList),
         }
@@ -117,6 +118,7 @@ pub fn resolve<'a>(
             return Err(Error::DuplicateDeclaration(name.into()));
         }
     }
+    let mut headers = BTreeSet::new();
     let mut claimed = BTreeSet::new();
     for mut binding in bindings {
         let variable = binding.variable;
@@ -135,11 +137,19 @@ pub fn resolve<'a>(
         if !shape.accepts(binding.source) {
             return Err(Error::InvalidType(index, binding.source));
         }
-        claimed.insert(binding.name);
+        if binding.source == Source::Header {
+            let name = crate::headers::binding_name(binding.name).map_err(Error::Contract)?;
+            if !headers.insert(name.as_str().to_owned()) {
+                return Err(Error::DuplicateName("header", binding.name.into()));
+            }
+        } else {
+            // Header names are case-insensitive and independent of URL placeholders.
+            claimed.insert(binding.name);
+        }
         *slot = Some(binding);
     }
 
-    // Only infer a path after every explicit binding has claimed its external name.
+    // Only infer a path after collecting the case-sensitive external names.
     let mut resolved = Vec::with_capacity(variables.len());
     for (index, (variable, shape, explicit)) in variables.into_iter().enumerate() {
         if let Some(binding) = explicit {

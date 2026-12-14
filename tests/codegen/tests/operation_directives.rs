@@ -629,3 +629,31 @@ fn nested_resolvers_and_subscription_events_retain_operation_directives() {
         assert_eq!(*responses.lock().unwrap(), [expected.clone(), expected]);
     }
 }
+
+#[test]
+fn header_binding_reaches_context_factory_and_output_vary() {
+    let endpoint = gqlift_openapi::Endpoint::<schema::operations::read::Op>::new(
+        "/read",
+        &[gqlift_openapi::Binding::Header {
+            variable: "level",
+            name: "X-Level",
+        }],
+    )
+    .unwrap();
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert("x-level", "EVENTUAL".parse().unwrap());
+    let output = block_on(
+        endpoint
+            .run_with_context(&Api, |operation| {
+                assert_eq!(
+                    operation.directives().consistency.unwrap().level,
+                    schema::enums::Consistency::Eventual
+                );
+                Ok(ResolverContext::new(AtomicUsize::new(0), ()))
+            })
+            .headers(&headers)
+            .call(),
+    )
+    .unwrap();
+    assert_eq!(output.vary.iter().collect::<Vec<_>>(), ["x-level"]);
+}

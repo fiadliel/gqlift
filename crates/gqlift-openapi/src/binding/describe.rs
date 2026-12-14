@@ -110,11 +110,13 @@ impl<O: OperationType> Endpoint<O> {
                         entry["schema"]["minLength"] = json!(minimum);
                     }
                 }
-                entry["style"] = json!(if parameter.source == Source::Path {
-                    "simple"
-                } else {
-                    "form"
-                });
+                entry["style"] = json!(
+                    if matches!(parameter.source, Source::Path | Source::Header) {
+                        "simple"
+                    } else {
+                        "form"
+                    }
+                );
                 entry["explode"] = json!(parameter.source == Source::Query);
             }
             parameters.push(entry);

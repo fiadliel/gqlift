@@ -1,5 +1,5 @@
 import type { EchoData, EchoRequestBody, EchoResponseBody, FilterView, FilterLeaf, PersonResult, TeamResult } from './.generated/sdk/types.gen.js';
-import { echo, project, transport, search, rename, mixed, standardScalars } from './.generated/sdk/sdk.gen.js';
+import { byHeader, echo, project, transport, search, rename, mixed, standardScalars } from './.generated/sdk/sdk.gen.js';
 
 import { client } from './.generated/sdk/client.gen.js';
 client.setConfig({ fetch: request => fetch(request, { signal: AbortSignal.timeout(5000) }) });
@@ -24,6 +24,13 @@ check(projected.data.ids.length === 0, 'projection returns the selected root val
 const http = await transport({ baseUrl, path: { id: '007' }, query: { tag: ['a,b', 'c'], count: 3 }, throwOnError: true });
 check(http.data.result.ids.join('|') === 'a,b|c', 'repeated query arrays preserve commas');
 check(http.data.result.count === 3, 'numeric query conversion');
+const bound = await byHeader({
+  baseUrl, path: { id: '007' }, query: { count: 3 }, body: { ids: ['abc'] },
+  headers: { 'X-Role': 'USER', 'X-Score': 42 }, throwOnError: true,
+});
+check(bound.data.result.role === 'USER' && bound.data.result.score === 42, 'typed request headers');
+check(bound.data.result.id === '007' && bound.data.result.count === 3 && bound.data.result.ids[0] === 'abc',
+  'header bindings preserve path, query and body');
 const renamedBody = await mixed({ baseUrl, path: { id: '3' }, body: { amount: 17 }, throwOnError: true });
 check(renamedBody.data.result.count === 17, 'explicit body binding uses the external property name');
 const results = await search({ baseUrl, query: { show: false }, throwOnError: true });

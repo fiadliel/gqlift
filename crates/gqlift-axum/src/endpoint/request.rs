@@ -11,7 +11,7 @@ use gqlift_server::IndexedJson;
 use super::{EndpointError, EndpointErrorKind, routing::permits_method};
 use crate::{BufferError, RouteOptions, buffer_limited};
 
-/// URL-decoded path/query pairs and an optional validated JSON body.
+/// Request headers, URL-decoded path/query pairs and an optional validated JSON body.
 ///
 /// Put this body-consuming extractor last in a handler. It preserves repeated
 /// query keys and honors Axum's `DefaultBodyLimit`. Empty bodies are absent;

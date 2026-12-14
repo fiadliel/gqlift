@@ -34,9 +34,11 @@ impl<O: OperationType> Endpoint<O> {
     /// # Errors
     /// Rejects invalid header names. An empty list adds no fields. Repeated calls merge names.
     pub fn with_vary(mut self, names: &[&str]) -> Result<Self, Error> {
-        let mut vary = gqlift_http_contract::vary_fields(names.iter().copied())?;
-        vary.extend(self.vary);
-        self.vary = vary.into_iter().collect();
+        for name in gqlift_http_contract::vary_fields(names.iter().copied())? {
+            self.vary
+                .insert(&name)
+                .expect("validated endpoint Vary field");
+        }
         Ok(self)
     }
 
@@ -217,19 +219,25 @@ impl<O: OperationType> Endpoint<O> {
         }
     }
 
+    /// Combine execution dependencies with bound headers, [`Self::with_vary`]
+    /// and stream negotiation. Custom adapters should merge this result with
+    /// their own response headers. [`Self::respond`] does this automatically.
+    #[must_use]
+    pub fn representation_vary(&self, execution: &gqlift::Vary) -> gqlift::Vary {
+        let mut vary = execution.clone();
+        vary.merge(&self.vary);
+        if self.stream_format().is_some() {
+            vary.insert("accept").expect("valid header name");
+        }
+        vary
+    }
+
     pub(crate) fn representation_headers(
         &self,
         headers: &mut HeaderMap,
         execution: &gqlift::Vary,
     ) -> Result<(), Error> {
-        let mut vary = execution.clone();
-        for name in &self.vary {
-            vary.insert(name).expect("validated endpoint Vary field");
-        }
-        if self.stream_format().is_some() {
-            vary.insert("accept").expect("valid header name");
-        }
-        gqlift_server::http::merge_vary(headers, &vary)
+        gqlift_server::http::merge_vary(headers, &self.representation_vary(execution))
             .map_err(|error| Error::message(error.to_string()))
     }
 }

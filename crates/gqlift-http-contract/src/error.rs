@@ -223,7 +223,7 @@ impl fmt::Display for ErrorDetail<'_> {
                 write!(f, "{method} cannot execute {kind}")
             }
             Error::BodyRootConflict => f.write_str("body_root must be the only body binding, including implicit body properties"),
-            Error::GetBody => f.write_str("GET requires path/query bindings"),
+            Error::GetBody => f.write_str("GET requires path, query or header bindings"),
             Error::InvalidPathTemplate { path } => {
                 write!(f, "endpoint path {path:?} must be an absolute path template")
             }

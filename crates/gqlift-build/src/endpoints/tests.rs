@@ -24,6 +24,7 @@ fn binding(variable: &str, name: &str, source: Source) -> Binding {
 fn binding_constructors_use_http_names_and_allow_variable_renames() {
     for (binding, source) in [
         (Binding::path("id"), Source::Path),
+        (Binding::header("id"), Source::Header),
         (Binding::query("id"), Source::Query),
         (Binding::query_json("id"), Source::QueryJson),
         (Binding::body("id"), Source::Body),
@@ -85,9 +86,21 @@ fn inferred_path_bindings_respect_explicit_bindings_and_method_policy() {
     assert!(
         snafu::Report::from_error(error)
             .to_string()
-            .contains("GET requires path/query bindings")
+            .contains("GET requires path, query or header bindings")
     );
-    // An explicit source or external name suppresses inference.
+    // A header for another variable never claims the URL placeholder.
+    for name in ["id", "ID"] {
+        check(
+            "/{id}",
+            vec![
+                Binding::header(name).variable("bookId"),
+                Binding::query("first"),
+            ],
+            Method::Get,
+        )
+        .unwrap();
+    }
+    // An explicit variable binding or a same-named query suppresses inference.
     for bindings in [
         vec![Binding::query("id")],
         vec![Binding::query("id").variable("first")],
@@ -533,6 +546,16 @@ fn body_root_requires_one_input_object_and_no_other_body_fields() {
             }
         })
     );
+}
+
+#[test]
+fn header_bindings_accept_only_text_leaves() {
+    for ty in ["String", "Int!", "Choice", "Token!"] {
+        validate_type_binding(ty, Source::Header).unwrap();
+    }
+    for ty in ["Filter", "[ID!]!", "[String]"] {
+        assert!(validate_type_binding(ty, Source::Header).is_err());
+    }
 }
 
 #[test]

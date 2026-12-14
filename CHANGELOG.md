@@ -38,6 +38,11 @@ the same.
 
 ### REST and Axum
 
+- Bind scalar or enum inputs with `Binding::header("X-Locale").variable("locale")`.
+  Axum extracts the value and OpenAPI describes the header. Bound names
+  contribute to `Vary` even when omitted. Custom adapters can use
+  [`Endpoint::representation_vary`](docs/reference/openapi.md#request-header-bindings).
+  Exhaustive matches on `Source` or `gqlift_openapi::Binding` need a `Header` arm.
 - GraphQL and fixed REST endpoints now restrict responses to private caches
   when a request includes any `Cookie` header, even for preference cookies.
   Use `RouteOptions::builder().private_cache_when(...)` to check verified

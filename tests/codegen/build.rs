@@ -375,6 +375,14 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .projection("chosen")
             .bindings(vec![Binding::body_root("input"), Binding::query("limit")])
             .build(),
+        Endpoint::builder()
+            .operation("SkipParent")
+            .name("by_header")
+            .path("/by-header")
+            .method(Method::Get)
+            .bindings(vec![Binding::header("X-Skip").variable("skip")])
+            .conditional_get(true)
+            .build(),
         wide_metadata_endpoint(),
     ]
 }

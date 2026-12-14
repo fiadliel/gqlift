@@ -276,7 +276,7 @@ pub enum EndpointErrorKind {
     },
     /// Two bindings (including implicit body properties) collide in the same external location.
     DuplicateExternalBinding {
-        /// Parameter location (`path`, `query`, or `body`).
+        /// Parameter location (`path`, `query`, `header`, or `body`).
         location: &'static str,
         /// Colliding external parameter or property name.
         name: String,

@@ -31,7 +31,7 @@ impl Index {
                 Source::Path => &mut index.path,
                 Source::Query | Source::QueryJson => &mut index.query,
                 Source::Body => &mut index.body,
-                Source::BodyRoot => continue,
+                Source::BodyRoot | Source::Header => continue,
             };
             names.insert(parameter.name.clone(), i);
         }
@@ -46,7 +46,7 @@ enum Slot<'a> {
     One(&'a str),
     List(Vec<&'a str>),
     Duplicate,
-    EmptyPath,
+    InvalidText,
 }
 
 impl<'a> Slot<'a> {
@@ -61,7 +61,7 @@ impl<'a> Slot<'a> {
             }
             Self::One(_) => *self = Self::Duplicate,
             Self::List(items) => items.push(value),
-            Self::Duplicate | Self::EmptyPath => {}
+            Self::Duplicate | Self::InvalidText => {}
         }
     }
 }
@@ -69,6 +69,7 @@ impl<'a> Slot<'a> {
 impl<O: OperationType> Endpoint<O> {
     /// Bind HTTP inputs to operation variables without copying the request body.
     ///
+    /// Use [`Self::bind_with_headers`] to supply bound headers. Otherwise they are absent.
     /// URL-decode the path and query values first. Keep repeated query keys
     /// as separate pairs. [`ParameterPairs`] accepts borrowed strings and pairs
     /// owned by an extractor. For the body, pass [`gqlift_server::JsonVariables`]
@@ -89,18 +90,50 @@ impl<O: OperationType> Endpoint<O> {
         query: impl Into<ParameterPairs<'a>>,
         body: Option<&'a dyn VariableValues>,
     ) -> Result<Variables<'a, O>, InputError> {
+        self.bind_with_headers(path, query, None, body)
+    }
+
+    /// Bind path, query, declared request headers and JSON body inputs.
+    /// Omitted headers follow the same defaults as omitted query parameters.
+    ///
+    /// # Errors
+    /// In addition to [`Self::bind`] errors, rejects repeated bound headers and
+    /// values containing bytes other than printable ASCII or horizontal tabs.
+    pub fn bind_with_headers<'a>(
+        &'a self,
+        path: impl Into<ParameterPairs<'a>>,
+        query: impl Into<ParameterPairs<'a>>,
+        headers: Option<&'a http::HeaderMap>,
+        body: Option<&'a dyn VariableValues>,
+    ) -> Result<Variables<'a, O>, InputError> {
         if let Some(body) = body {
             body.validate()
                 .map_err(|error| error.under(PathSegment::OwnedField("body".into())))?;
         }
         let (path, query) = (path.into(), query.into());
-        let values = if path.is_empty() && query.is_empty() {
+        let values = if path.is_empty()
+            && query.is_empty()
+            && (headers.is_none() || self.bound_headers.is_empty())
+        {
             Vec::new()
         } else {
             let mut values = Vec::with_capacity(self.parameters.len());
             values.resize_with(self.parameters.len(), Slot::default);
             self.collect_pairs(Source::Path, path, &mut values)?;
             self.collect_pairs(Source::Query, query, &mut values)?;
+            if let Some(headers) = headers {
+                for (i, name) in &self.bound_headers {
+                    let mut entries = headers.get_all(name).iter();
+                    if let Some(first) = entries.next() {
+                        values[*i] = if entries.next().is_some() {
+                            Slot::Duplicate
+                        } else {
+                            // Report malformed text in declaration order after unknown fields.
+                            first.to_str().map_or(Slot::InvalidText, Slot::One)
+                        };
+                    }
+                }
+            }
             values
         };
         // Whole-body fields are checked by the generated input object decoder.
@@ -129,7 +162,7 @@ impl<O: OperationType> Endpoint<O> {
                 None | Some(Slot::Missing) if parameter.source == Source::Path => {
                     return Err(error(InputErrorKind::Required, name));
                 }
-                Some(Slot::EmptyPath) => return Err(error(InputErrorKind::Type, name)),
+                Some(Slot::InvalidText) => return Err(error(InputErrorKind::Type, name)),
                 Some(Slot::Duplicate) => {
                     return Err(error(
                         InputError::invalid("input_duplicate_parameter"),
@@ -159,7 +192,7 @@ impl<O: OperationType> Endpoint<O> {
                 Source::Path => &index.path,
                 Source::Query | Source::QueryJson => &index.query,
                 Source::Body => &index.body,
-                Source::BodyRoot => return None,
+                Source::BodyRoot | Source::Header => return None,
             }
             .get(name)
             .copied();
@@ -183,7 +216,7 @@ impl<O: OperationType> Endpoint<O> {
                 // names. An empty path segment wins even after a duplicate.
                 let slot = &mut values[i];
                 if source == Source::Path && value.is_empty() {
-                    *slot = Slot::EmptyPath;
+                    *slot = Slot::InvalidText;
                 } else if matches!(slot, Slot::Missing) {
                     *slot = Slot::One(value);
                 } else {
@@ -372,7 +405,7 @@ impl<O: OperationType> Provider<'_, O> {
             Some(Slot::One(value)) => std::slice::from_ref(value),
             Some(Slot::List(items)) => items.as_slice(),
             None | Some(Slot::Missing) => return Ok(Input::Missing),
-            Some(Slot::Duplicate | Slot::EmptyPath) => unreachable!("checked during binding"),
+            Some(Slot::Duplicate | Slot::InvalidText) => unreachable!("checked during binding"),
         };
         let first = values[0];
         let result = if parameter.source == Source::QueryJson {

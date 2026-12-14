@@ -30,6 +30,13 @@ pub enum Binding<'a> {
         /// External HTTP parameter or body property name.
         name: &'a str,
     },
+    /// One text scalar or enum from a case-insensitive request header.
+    Header {
+        /// GraphQL variable name, without `$`.
+        variable: &'a str,
+        /// External request header name.
+        name: &'a str,
+    },
     /// A scalar or repeated flat array, using query `form`/`explode` serialization.
     Query {
         /// GraphQL variable name, without `$`.
@@ -48,7 +55,7 @@ pub enum Binding<'a> {
     ///
     /// For `$input: UpdatePersonInput!`, send `{"name":"Ada"}`. If clients
     /// send `{"input":{"name":"Ada"}}`, use [`Self::Body`] instead. All other
-    /// variables must come from the path or query string.
+    /// variables must come from the path, query string or headers.
     BodyRoot {
         /// GraphQL input object variable name, without `$`.
         variable: &'a str,
@@ -87,7 +94,10 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) on_null: Option<crate::Response>,
     pub(crate) request_headers: Map<String, Json>,
     pub(crate) conditional_get: bool,
-    pub(crate) vary: Vec<String>,
+    pub(crate) vary: gqlift::Vary,
+    pub(crate) bound_vary: gqlift::Vary,
+    binds_if_none_match: bool,
+    bound_headers: Vec<(usize, http::HeaderName)>,
     body_root: bool,
     index: Option<Box<decode::Index>>,
     parameters: Vec<Parameter>,
@@ -95,9 +105,10 @@ pub struct Endpoint<O: OperationType> {
 
 impl<O: OperationType> Endpoint<O> {
     /// Validate bindings and path placeholders once, at endpoint registration.
-    /// Matching unbound variables are inferred as path parameters.
+    /// Matching unbound variables are inferred as path parameters. A header
+    /// bound to another variable never claims a path placeholder.
     ///
-    /// Plain path/query parameters support built-ins, enums, and custom scalars
+    /// Plain path/query/header parameters support built-ins, enums, and custom scalars
     /// advertising a primitive text representation. Query arrays must have
     /// non-null scalar/enum items. Use `QueryJson` or body fields for
     /// unsupported custom scalars, objects, nested arrays, and explicit null.
@@ -107,6 +118,23 @@ impl<O: OperationType> Endpoint<O> {
     /// location, incompatible input types, and missing/extra path placeholders.
     pub fn new(path: &str, bindings: &[Binding<'_>]) -> Result<Self, Error> {
         let parameters = register::parameters(O::CONTRACT, path, bindings)?;
+        let bound_headers: Vec<_> = parameters
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.source == Source::Header)
+            .map(|(i, p)| {
+                (
+                    i,
+                    http::HeaderName::from_bytes(p.name.as_bytes()).expect("validated header name"),
+                )
+            })
+            .collect();
+        let mut bound_vary = gqlift::Vary::new();
+        for (_, name) in &bound_headers {
+            bound_vary
+                .insert(name.as_str())
+                .expect("validated header name");
+        }
         Ok(Self {
             marker: std::marker::PhantomData,
             projection: None,
@@ -117,7 +145,12 @@ impl<O: OperationType> Endpoint<O> {
             on_null: None,
             request_headers: Map::new(),
             conditional_get: false,
-            vary: Vec::new(),
+            binds_if_none_match: bound_headers
+                .iter()
+                .any(|(_, name)| name == http::header::IF_NONE_MATCH),
+            vary: bound_vary.clone(),
+            bound_vary,
+            bound_headers,
             body_root: parameters.iter().any(|p| p.source == Source::BodyRoot),
             index: decode::Index::new(&parameters),
             parameters,
@@ -254,7 +287,8 @@ impl<O: OperationType> Endpoint<O> {
     }
 
     /// Declare headers consumed by an application handler or HTTP policy.
-    /// These are `OpenAPI` Header Objects; extraction remains application-owned.
+    /// Extraction of these additional headers remains application-owned. Use
+    /// [`Binding::Header`] to supply an operation variable instead.
     ///
     /// # Errors
     /// Rejects invalid or case-insensitively duplicated names and headers that
@@ -263,6 +297,11 @@ impl<O: OperationType> Endpoint<O> {
         gqlift_http_contract::validate_headers(
             &headers,
             gqlift_http_contract::HeaderLocation::Request,
+        )?;
+        gqlift_http_contract::validate_bound_headers(
+            self.bound_headers.iter().map(|(_, name)| name.as_str()),
+            &headers,
+            false,
         )?;
         self.request_headers = headers;
         Ok(self)
@@ -275,6 +314,9 @@ impl<O: OperationType> Endpoint<O> {
     /// # Errors
     /// Rejects incompatible methods or conditional retrieval declarations.
     pub fn validate_http(&self) -> Result<(), Error> {
+        if self.conditional_get && self.binds_if_none_match {
+            return Err(gqlift_http_contract::Error::ConditionalGetPolicy.into());
+        }
         self.validate_locations()?;
         gqlift_http_contract::validate_streaming(
             crate::operation_kind(O::CONTRACT.kind),

@@ -27,6 +27,7 @@ const LIMIT: Variable = Variable {
     default: Expr::Int("10"),
     ..variable("limit", INT)
 };
+const OFFSET: Variable = variable("offset", Type::Nullable(&INT));
 const TAGS: Variable = variable("tags", LIST);
 const SCORE: Variable = variable("score", Type::Nullable(&INT));
 const ITEMS: Variable = variable("items", LIST);
@@ -40,7 +41,7 @@ impl<const WIDE: bool> OperationType for Route<WIDE> {
         kind: Kind::Query,
         request_policy: false,
         variables: if WIDE {
-            &[ID, LIMIT, TAGS, SCORE, ITEMS, FLAG]
+            &[ID, LIMIT, OFFSET, TAGS, SCORE, ITEMS, FLAG]
         } else {
             &[ID, LIMIT, TAGS, SCORE]
         },
@@ -70,7 +71,12 @@ fn failure(error: &InputError) -> Failure {
     (error.code(), json!(error.path()))
 }
 
-fn reference<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Json) -> Outcome {
+fn reference<const WIDE: bool>(
+    path: &[Pair<'_>],
+    query: &[Pair<'_>],
+    headers: &[Pair<'_>],
+    body: &Json,
+) -> Outcome {
     let Some(fields) = body.as_object() else {
         return Err(("variables_object", json!(["body"])));
     };
@@ -115,7 +121,20 @@ fn reference<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Jso
         return Err(("input_duplicate_parameter", json!(["id"])));
     }
     let all = |key| query.iter().filter(move |p| p.0 == key).map(|p| p.1);
-    for (key, var) in [("id", "limit"), ("json", "items"), ("on", "flag")] {
+    if all("id").count() > 1 {
+        return Err(("input_duplicate_parameter", json!(["limit"])));
+    }
+    let mut offsets = headers
+        .iter()
+        .filter(|(k, _)| WIDE && k.eq_ignore_ascii_case("id"));
+    let offset = offsets.next().map(|(_, v)| *v);
+    if offsets.next().is_some() {
+        return Err(("input_duplicate_parameter", json!(["offset"])));
+    }
+    if offset.is_some_and(|s| !s.bytes().all(|b| matches!(b, b' '..=b'~' | b'\t'))) {
+        return Err(("input_type", json!(["offset"])));
+    }
+    for (key, var) in [("json", "items"), ("on", "flag")] {
         if all(key).count() > 1 {
             return Err(("input_duplicate_parameter", json!([var])));
         }
@@ -136,6 +155,7 @@ fn reference<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Jso
                 .next()
                 .map(|v| number(v, json!(["limit"])))
                 .transpose()?,
+            "offset" => offset.map(|v| number(v, json!(["offset"]))).transpose()?,
             "tags" => {
                 let tags = all("tag")
                     .enumerate()
@@ -170,7 +190,12 @@ fn reference<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Jso
     Ok(result)
 }
 
-fn check<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Json) {
+fn check<const WIDE: bool>(
+    path: &[Pair<'_>],
+    query: &[Pair<'_>],
+    headers: &[Pair<'_>],
+    body: &Json,
+) {
     // Reuse "id" across namespaces and register bindings out of declaration order.
     let mut bindings = vec![
         Binding::Body {
@@ -191,6 +216,10 @@ fn check<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Json) {
         },
     ];
     if WIDE {
+        bindings.push(Binding::Header {
+            variable: "offset",
+            name: "Id",
+        });
         bindings.push(Binding::Query {
             variable: "flag",
             name: "on",
@@ -201,7 +230,14 @@ fn check<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Json) {
         });
     }
     let endpoint = Endpoint::<Route<WIDE>>::new("/items/{id}", &bindings).unwrap();
-    let expected = reference::<WIDE>(path, query, body);
+    let expected = reference::<WIDE>(path, query, headers, body);
+    let mut map = http::HeaderMap::new();
+    for &(key, value) in headers {
+        map.append(
+            http::HeaderName::from_bytes(key.as_bytes()).unwrap(),
+            http::HeaderValue::from_bytes(value.as_bytes()).unwrap(),
+        );
+    }
     let compact = |pairs: &[Pair<'_>]| {
         pairs
             .iter()
@@ -223,7 +259,7 @@ fn check<const WIDE: bool>(path: &[Pair<'_>], query: &[Pair<'_>], body: &Json) {
         ),
     ] {
         let actual = endpoint
-            .bind(path, query, Some(body))
+            .bind_with_headers(path, query, Some(&map), Some(body))
             .and_then(|bound| bound.decode().map(|d| d.inputs));
         if let (Err(error), Err(expected_error)) = (&actual, &expected) {
             let diagnostic = endpoint.input_diagnostic(error);
@@ -246,6 +282,7 @@ fn http_failure((code, mut path): Failure) -> Failure {
         let (location, key) = match path[0].as_str().unwrap() {
             "id" => ("path", "id"),
             "limit" => ("query", "id"),
+            "offset" => ("header", "Id"),
             "tags" => ("query", "tag"),
             "score" => ("body", "id"),
             "items" => ("query", "json"),
@@ -300,6 +337,16 @@ fn pairs() -> impl Strategy<Value = Vec<Pair<'static>>> {
     )
 }
 
+fn header_pairs() -> impl Strategy<Value = Vec<Pair<'static>>> {
+    prop::collection::vec(
+        (
+            prop::sample::select(vec!["ID", "id", "X-Unbound"]),
+            scalar(),
+        ),
+        0..4,
+    )
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("proptest-regressions"))),
@@ -320,25 +367,27 @@ proptest! {
         query.insert(tags.len() / 2, ("id", &limit));
         let path = [("id", id.as_str())];
         let body = json!({"id": score});
-        check::<false>(&path, &query, &body);
+        let headers = [("ID", limit.as_str())];
+        check::<false>(&path, &query, &headers, &body);
         query.insert(0, ("on", if flag { "true" } else { "false" }));
         query.insert(query.len() / 2, ("json", &items));
-        check::<true>(&path, &query, &body);
+        check::<true>(&path, &query, &headers, &body);
     }
 
     #[test]
     fn values(
         id in scalar(),
         query in pairs(),
+        headers in header_pairs(),
         body in prop::sample::select(vec![
             json!({}), json!({"id": 7}), json!({"id": null}),
             json!({"id": false}), json!({"id": 2_147_483_648_i64}),
         ]),
     ) {
         let path = [("id", id)];
-        check::<true>(&path, &query, &body);
+        check::<true>(&path, &query, &headers, &body);
         let narrow = query.into_iter().filter(|(k, _)| matches!(*k, "tag" | "id")).collect::<Vec<_>>();
-        check::<false>(&path, &narrow, &body);
+        check::<false>(&path, &narrow, &headers, &body);
     }
 
     #[test]
@@ -347,13 +396,14 @@ proptest! {
             (prop::sample::select(vec!["id", "id", "id", "aaa", "zzz"]), scalar()), 0..5,
         ),
         mut query in pairs(),
+        headers in header_pairs(),
         extras in prop::collection::vec(
             prop::sample::select(vec!["aaa", "zzz", "id", "tag", "limit", ""]), 0..4,
         ),
         body in prop::sample::select(vec![json!({}), json!({"extra": 1, "aaa": 2}), json!([]), json!(null)]),
     ) {
         query.extend(extras.into_iter().map(|k| (k, "")));
-        check::<true>(&path, &query, &body);
-        check::<false>(&path, &query, &body);
+        check::<true>(&path, &query, &headers, &body);
+        check::<false>(&path, &query, &headers, &body);
     }
 }

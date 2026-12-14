@@ -378,6 +378,31 @@ fn service() -> Result<Router, Box<dyn std::error::Error>> {
         metadata("bindings", "Return path and query parameter values", vec![])
     );
     route!(
+        "/by-header/{id}",
+        Post,
+        "ByHeader",
+        echo::Op,
+        &[
+            Binding::Header {
+                variable: "role",
+                name: "X-Role"
+            },
+            Binding::Header {
+                variable: "score",
+                name: "X-Score"
+            },
+            Binding::Query {
+                variable: "count",
+                name: "count"
+            },
+        ],
+        metadata(
+            "bindings",
+            "Return header, path, query and body inputs",
+            vec![]
+        )
+    );
+    route!(
         "/mixed/{id}",
         Post,
         "Mixed",

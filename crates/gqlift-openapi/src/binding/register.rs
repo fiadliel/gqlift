@@ -21,6 +21,7 @@ pub(super) fn parameters(
 ) -> Result<Vec<Parameter>, Error> {
     let explicit = bindings.iter().map(|binding| {
         let (variable, name, source) = match *binding {
+            Binding::Header { variable, name } => (variable, name, Source::Header),
             Binding::Path { variable, name } => (variable, name, Source::Path),
             Binding::Query { variable, name } => (variable, name, Source::Query),
             Binding::QueryJson { variable, name } => (variable, name, Source::QueryJson),

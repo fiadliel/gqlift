@@ -92,6 +92,12 @@ impl Binding {
         Self::named(name, Source::Path)
     }
 
+    /// Bind a scalar or enum to a request header. Use `.variable("locale")` for `X-Locale`.
+    #[must_use]
+    pub fn header(name: impl Into<String>) -> Self {
+        Self::named(name, Source::Header)
+    }
+
     /// Bind a variable to a same-named query parameter.
     #[must_use]
     pub fn query(name: impl Into<String>) -> Self {
@@ -365,6 +371,15 @@ fn validate_inputs(
         OperationType::Mutation => OperationKind::Mutation,
         OperationType::Subscription => OperationKind::Subscription,
     };
+    gqlift_http_contract::validate_bound_headers(
+        bindings
+            .iter()
+            .filter(|b| b.source == Source::Header)
+            .map(|b| b.name),
+        &endpoint.request_headers,
+        endpoint.conditional_get,
+    )
+    .map_err(|source| EndpointErrorKind::Contract { source })?;
     let has_body = bindings
         .iter()
         .any(|b| matches!(b.source, Source::Body | Source::BodyRoot));

@@ -90,6 +90,7 @@ impl EndpointRequest {
                     .run_with_context(api, context)
                     .path(path)
                     .query(query)
+                    .headers(&self.parts.headers)
                     .maybe_body(body)
                     .options(
                         gqlift::execution::ExecutionOptions::builder()
@@ -228,6 +229,7 @@ where
                 .run(api, &context)
                 .path(path)
                 .query(query)
+                .headers(&request.parts.headers)
                 .maybe_body(body)
                 .call(),
         )

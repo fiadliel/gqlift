@@ -99,6 +99,7 @@ kept alongside it.
 | POST `/echo` | Required/defaulted variables, numeric and string IDs, enum, bounded scalar, nested lists, recursive input, `@oneOf` |
 | POST `/project` | Same compiled operation and inputs, projected response |
 | GET `/transport/{id}` | Path binding, repeated query arrays, primitive query conversion, JSON query objects/lists |
+| POST `/by-header/{id}` | Enum and bounded scalar request headers with path, query and optional body inputs in Hey API and Python |
 | POST `/mixed/{id}` | Path plus renamed body property, optional/absent body |
 | GET `/search` | Named concrete interface branches, aliased typename, conditional field, nullable fragment references |
 | GET `/null` | Successful projected null |

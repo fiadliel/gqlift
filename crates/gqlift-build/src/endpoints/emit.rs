@@ -70,6 +70,7 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
         let name = &binding.name;
         let source = match binding.source {
             Source::Path => quote!(Path),
+            Source::Header => quote!(Header),
             Source::Query => quote!(Query),
             Source::QueryJson => quote!(QueryJson),
             Source::Body => quote!(Body),

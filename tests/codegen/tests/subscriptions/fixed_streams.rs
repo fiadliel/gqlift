@@ -885,3 +885,60 @@ async fn fixed_sse_manual_put_route_reports_subscription_configuration_error() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
+
+#[tokio::test]
+async fn header_binding_validates_get_and_head_before_stream_setup() {
+    use gqlift_openapi::Binding;
+    let endpoint = Endpoint::<schema::operations::events::Op>::new(
+        "/by-header",
+        &[
+            Binding::Header {
+                variable: "id",
+                name: "X-Id",
+            },
+            Binding::Query {
+                variable: "prefix",
+                name: "prefix",
+            },
+            Binding::Query {
+                variable: "show",
+                name: "show",
+            },
+        ],
+    )
+    .unwrap()
+    .with_method(Method::Get)
+    .unwrap()
+    .with_responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+    .unwrap();
+    let api = Arc::new(Api::default());
+    let app = Router::new()
+        .route("/by-header", axum::routing::get(events))
+        .layer(Extension(Arc::new(endpoint)))
+        .layer(Extension(api.clone()));
+    for method in ["HEAD", "GET"] {
+        for (value, status) in [("bad", 422), ("1", 200)] {
+            let response = app
+                .clone()
+                .oneshot(
+                    HttpRequest::builder()
+                        .method(method)
+                        .uri("/by-header")
+                        .header("Accept", "text/event-stream")
+                        .header("x-id", value)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status);
+            if status == 200 {
+                assert_eq!(response.headers()["vary"], "accept, x-id");
+            }
+        }
+        assert_eq!(
+            api.source_drops.load(Ordering::SeqCst),
+            usize::from(method == "GET")
+        );
+    }
+}

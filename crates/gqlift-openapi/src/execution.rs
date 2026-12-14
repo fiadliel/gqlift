@@ -38,7 +38,8 @@ pub struct EndpointOutput {
     pub body: Vec<u8>,
     /// Final execution cache constraints. Mutations always use no-store.
     pub cache_policy: CachePolicy,
-    /// Request header dependencies captured from the completed execution.
+    /// Execution dependencies, including bound headers even when omitted.
+    /// Use [`Endpoint::representation_vary`] to include response policy as well.
     pub vary: gqlift::Vary,
     /// Concrete GraphQL type name of the projected abstract root field, if any.
     pub typename: Option<&'static str>,
@@ -96,6 +97,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] send: S,
         #[builder(default, into)] path: ParameterPairs<'_>,
         #[builder(default, into)] query: ParameterPairs<'_>,
+        headers: Option<&http::HeaderMap>,
         body: Option<&dyn VariableValues>,
         limits: Option<gqlift::execution::ExecutionLimits>,
         timeout: Option<gqlift::subscription::Timeout>,
@@ -114,7 +116,7 @@ impl<O: OperationType> Endpoint<O> {
             });
         }
         let operation = async {
-            let variables = self.bind(path, query, body)?;
+            let variables = self.bind_with_headers(path, query, headers, body)?;
             let options = gqlift::subscription::Options::builder()
                 .maybe_limits(limits)
                 .maybe_timeout(timeout)
@@ -134,7 +136,7 @@ impl<O: OperationType> Endpoint<O> {
     /// Bind HTTP inputs, execute with temporary storage, and return owned JSON.
     ///
     /// Pass `context.with_budget(&budget)` for a caller-owned budget. Configure
-    /// URL-decoded `path` and `query` pairs and optional JSON `body`, then `.call().await`. Preserve repeated
+    /// URL-decoded `path` and `query` pairs, request `headers` and optional JSON `body`, then `.call().await`. Preserve repeated
     /// query keys. Missing sources are empty, so operation defaults still apply.
     /// The endpoint owns projection selection and rejects errors anywhere in the
     /// operation, including outside the projected field.
@@ -152,6 +154,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
+        headers: Option<&'a http::HeaderMap>,
         body: Option<&'a dyn VariableValues>,
     ) -> impl Future<Output = Result<EndpointOutput, ExecutionError>> + Send + 'a
     where
@@ -167,6 +170,7 @@ impl<O: OperationType> Endpoint<O> {
                 .run_into(api, &context, &mut body_bytes)
                 .path(path)
                 .query(query)
+                .maybe_headers(headers)
                 .maybe_body(body)
                 .fields(&mut fields)
                 .call()
@@ -194,6 +198,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] context: F,
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
+        headers: Option<&'a http::HeaderMap>,
         body: Option<&'a dyn VariableValues>,
         #[builder(default)] options: gqlift::execution::ExecutionOptions<'a>,
     ) -> Result<EndpointOutput, ExecutionError>
@@ -208,10 +213,10 @@ impl<O: OperationType> Endpoint<O> {
             + Send
             + 'a,
     {
-        let variables = self.bind(path, query, body)?;
+        let variables = self.bind_with_headers(path, query, headers, body)?;
         let mut body = Vec::new();
         let mut fields = self.location_fields();
-        let encoded = O::run_into_with_context(
+        let mut encoded = O::run_into_with_context(
             api,
             &variables.provider,
             options,
@@ -222,6 +227,7 @@ impl<O: OperationType> Endpoint<O> {
             context,
         )
         .await?;
+        encoded.vary.merge(&self.bound_vary);
         Ok(EndpointOutput {
             fields,
             body,
@@ -250,6 +256,7 @@ impl<O: OperationType> Endpoint<O> {
         #[builder(start_fn)] output: &'a mut Vec<u8>,
         #[builder(default, into)] path: ParameterPairs<'a>,
         #[builder(default, into)] query: ParameterPairs<'a>,
+        headers: Option<&'a http::HeaderMap>,
         body: Option<&'a dyn VariableValues>,
         fields: Option<&'a mut gqlift::contract::ResponseFieldValues>,
     ) -> impl Future<Output = Result<EncodedEndpoint, ExecutionError>> + Send + 'a
@@ -261,7 +268,7 @@ impl<O: OperationType> Endpoint<O> {
         let context = context.into_resolver_context();
         async move {
             gqlift::__gqlift_operation!(O::CONTRACT.kind, Some(O::CONTRACT.name), {
-                let variables = self.bind(path, query, body)?;
+                let variables = self.bind_with_headers(path, query, headers, body)?;
                 let original_len = output.len();
                 let result = O::run_into(
                     api,
@@ -273,10 +280,16 @@ impl<O: OperationType> Endpoint<O> {
                         .build(),
                 )
                 .await;
-                if result.is_err() {
-                    output.truncate(original_len);
+                match result {
+                    Ok(mut encoded) => {
+                        encoded.vary.merge(&self.bound_vary);
+                        Ok(encoded)
+                    }
+                    Err(error) => {
+                        output.truncate(original_len);
+                        Err(error)
+                    }
                 }
-                result
             })
         }
     }

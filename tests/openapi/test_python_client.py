@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent / ".generated/python"))
 
 from gqlift_client import Client
-from gqlift_client.api.bindings import echo
+from gqlift_client.api.bindings import by_header, echo
 from gqlift_client.api.responses import failure, null, rename, search
 from gqlift_client.api.scalars import standard_scalars
 from gqlift_client.models.echo_request_body import EchoRequestBody
@@ -84,10 +84,19 @@ def test_primitive_scalar_allof_compatibility(client):
     assert response.parsed.result.filter_.limit == 3
 
 
+def test_typed_header_bindings(client):
+    response = by_header.sync_detailed("007", client=client, x_role=Role.USER, x_score=42)
+    assert response.status_code == 200
+    assert response.parsed.result.role == Role.USER
+    assert response.parsed.result.score == 42
+    assert response.headers["vary"] == "x-role, x-score"
+
+
 def test_all_fixture_endpoints_are_generated():
     # The generator can report warnings and exit successfully while omitting an
     # endpoint. Do not let compilation of the remaining files hide that loss.
     for tag, name in [
+        ("bindings", "by_header"),
         ("bindings", "echo"),
         ("bindings", "project"),
         ("bindings", "mixed"),

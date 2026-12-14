@@ -26,7 +26,7 @@ Operation descriptions authored in `operations.graphql` are preserved verbatim
 in `CONTRACT.description` and exported as OpenAPI operation descriptions.
 Descriptions are excluded from registered-document matching.
 
-Path and query parameters use the operation variable's description. An
+Path, query and header parameters use the operation variable's description. An
 undocumented variable inherits the SDL argument description when it supplies
 one field argument directly. Reusing the variable across arguments or nesting
 it inside an input object or list prevents this fallback.
@@ -83,7 +83,7 @@ Method policy for finite responses (`gqlift-http-contract`):
   and the string output format. Defaults defined in schemas or operations
   retain GraphQL coercion rules.
 - **Bindings:** Variables bind from path parameters (`{id}`), query parameters
-  (plain values, repeated query arrays, or JSON query values), or JSON request
+  (plain values, repeated query arrays, or JSON query values), request headers, or JSON request
   body properties. One input object variable can also receive the whole body.
 
 ### Fixed-operation input providers
@@ -103,8 +103,11 @@ reuses the name check for the same declaration sequence and returns
 ### Path binding inference
 
 For each `{name}` placeholder, the endpoint binds the same-named GraphQL
-variable from the path if the variable has no explicit binding and no explicit
-binding uses that external name. This rule applies to build-time declarations
+variable from the path if it has no explicit binding and no explicit path,
+query or body binding uses that external name. A header bound to another
+variable never claims a placeholder, regardless of casing. For example,
+`Binding::header("id").variable("other")` leaves `{id}` available for `$id`.
+This rule applies to build-time declarations
 and `gqlift_openapi::Endpoint::new`. For example, `/books/{id}` binds `$id`
 without a `.bindings(...)` call. The inferred variable must be a non-null scalar
 or enum, just like an explicit path binding.
@@ -130,12 +133,67 @@ let path = Binding::path("id");
 let query = vec![Binding::query("first"), Binding::query("genre")];
 let cursor = Binding::query("cursor").variable("after");
 let filter = Binding::query_json("filter");
+let locale = Binding::header("X-Locale").variable("locale");
 let body = Binding::body("metadata").variable("input");
 ```
 
 `Binding::builder()` remains available to set `variable`, `name`, and `source`
 explicitly. These constructors set the external HTTP name first; for example,
 `cursor` in the preceding snippet reads `?cursor=...` into `$after`.
+
+### Request header bindings
+
+`Binding::header("X-Locale").variable("locale")` reads one text value into
+`$locale`. Headers support scalars with a text representation and enums.
+Omission preserves GraphQL defaults. Names are case-insensitive. Axum ignores
+unrelated headers and returns 422 for repeated bound fields, invalid scalar
+values or missing required inputs. If a proxy combines repeated fields
+into `a, b`, a String binding receives that single value including the comma.
+The endpoint cannot detect the original duplicates. Lists and objects are
+unsupported.
+
+Values must pass `http::HeaderValue::to_str()`, which accepts printable ASCII
+and horizontal tabs. Even if the OpenAPI string schema allows Unicode, a raw
+non-ASCII header value such as UTF-8 `café` returns 422. Header values are not URL-decoded. Use a
+query parameter or JSON body for arbitrary Unicode.
+
+OpenAPI uses `in: header`, `style: simple` and `explode: false`. Bound names
+automatically contribute to `Vary`. Don't also declare them in `request_headers`.
+Transport headers such as `Content-Length`, plus `Accept`, `Content-Type`,
+`Authorization` and `Cookie`, are reserved. Conditional GET owns `If-None-Match`.
+
+**Custom credentials.** `Vary` selects a representation and still permits
+shared storage. A custom header such as `X-Api-Key` does not automatically make
+a response private. Authenticate credentials in middleware. To restrict shared
+caching for that header while retaining the default cookie check, configure
+[Axum cache policy](http.md#cache-control-finalization) on the routes.
+
+```rust
+use gqlift_axum::RouteOptions;
+
+let options = RouteOptions::builder()
+    .private_cache_when(|parts| {
+        parts.headers.contains_key("cookie") || parts.headers.contains_key("x-api-key")
+    })
+    .build();
+```
+
+The predicate replaces the default cookie check. `Authorization` always
+restricts shared caching independently of the predicate.
+
+Axum supplies headers automatically. For manual execution, pass an HTTP
+`HeaderMap` with `.headers(&headers)` on the execution builder or call
+`endpoint.bind_with_headers(path, query, Some(&headers), body)`.
+`endpoint.bind(path, query, body)` treats headers as absent.
+
+`Endpoint::run`, `run_into` and `run_with_context` include all bound header
+names in the result's `vary`, even when the request omitted them. This keeps
+a default response separate from a response selected by a supplied value.
+`Endpoint::respond` also merges configured `with_vary` names and any `Vary`
+headers supplied by the application. For a custom response writer, call
+`endpoint.representation_vary(&output.vary)` and merge the returned fields
+with your existing response headers using `gqlift_server::http::merge_vary`.
+For a stream, the helper includes `Accept` for content negotiation.
 
 ### Whole request body
 
@@ -147,7 +205,7 @@ the request schema. Runtime registrations use
 `gqlift_openapi::Binding::BodyRoot { variable: "input" }`.
 
 Only an input object can receive the whole body. Bind all other variables
-to path or query parameters, including variables with defaults. The compiler
+to path, header or query parameters, including variables with defaults. The compiler
 rejects additional body bindings and GET endpoints with a body.
 
 An omitted body uses the variable default, if present. A non-null variable
@@ -276,7 +334,7 @@ The response owns execution, applies backpressure, and cancels the source on
 disconnect. Event resources and execution budgets are fresh for each event.
 `RouteOptions::timeout` bounds setup; use `.with_shutdown(signal)` for shutdown or
 a maximum lifetime and `.keep_alive(...)` for comment heartbeats. HEAD validates
-path/query inputs and returns headers without opening the source. There are no replay IDs or `Last-Event-ID`
+path/query/header inputs and returns headers without opening the source. There are no replay IDs or `Last-Event-ID`
 semantics; reconnection establishes a new subscription.
 
 `StreamFormat` is extensible, with SSE as the only implemented format. JSON Lines,

@@ -130,6 +130,37 @@ projections. `compile_or_exit()` prints a readable report and exits on failure.
 `.projection("person")` makes the selected root field the JSON body, without a
 `{"data": ...}` wrapper. For subscriptions, projection applies to each event.
 
+### Read a request header
+
+To let clients omit the person's name, replace the `GetPerson` operation with
+this version. The default keeps the original response when the header is absent.
+
+```graphql
+query GetPerson($id: ID!, $includeName: Boolean! = true) {
+  person(id: $id) { id name @include(if: $includeName) }
+}
+```
+
+Import `gqlift_build::endpoints::Binding` and add this call before `.build()`
+on the `GetPerson` endpoint.
+
+```rust
+# use gqlift_build::endpoints::{Binding, Endpoint, Method};
+# let endpoint = Endpoint::builder()
+# .operation("GetPerson").name("by_id").method(Method::Get).path("/people/{id}")
+.bindings(vec![Binding::header("X-Include-Name").variable("includeName")])
+# .build();
+# assert_eq!(endpoint.bindings[0].variable, "includeName");
+```
+
+A request to `GET /people/1` with `X-Include-Name: false` now returns only
+the person's ID. Axum reads the header, OpenAPI describes it as an optional
+boolean, and the response includes `X-Include-Name` in `Vary` whether or not
+the client sent it. See [request header bindings](../reference/openapi.md#request-header-bindings)
+for supported values and direct execution.
+
+### Bind an entire body or return an empty response
+
 If a mutation takes `$id: ID!` and `$input: PatchPersonInput!`, use
 `.path("/people/{id}").bindings(vec![Binding::body_root("input")])`
 to accept `{"name":"Ada"}` directly. See

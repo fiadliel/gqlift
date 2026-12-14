@@ -7,7 +7,7 @@ use crate::Error;
 /// selected method. Streaming subscriptions use GET or POST with an explicit stream response.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Method {
-    /// Read-only operation with all inputs in path/query parameters.
+    /// Read-only operation with all inputs in path, query or header parameters.
     Get,
     /// Query or mutation with optional JSON body fields.
     Post,

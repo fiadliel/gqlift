@@ -120,6 +120,7 @@ impl EndpointRequest {
                 .stream(&*api, resources, send)
                 .path(self.path())
                 .query(self.query())
+                .headers(&self.parts.headers)
                 .maybe_body(body)
                 .maybe_limits(options.limits)
                 .maybe_timeout(options.subscription_timeout())
@@ -204,7 +205,12 @@ impl EndpointRequest {
         policy: &gqlift_openapi::EndpointErrorPolicy,
     ) -> Result<(), EndpointError> {
         endpoint
-            .bind(self.path(), self.query(), self.variables())
+            .bind_with_headers(
+                self.path(),
+                self.query(),
+                Some(&self.parts.headers),
+                self.variables(),
+            )
             .and_then(|variables| variables.decode().map(|_| ()))
             .map_err(|source| {
                 EndpointError::from_endpoint(

@@ -28,6 +28,56 @@ pub fn vary_fields<'a>(
         .collect()
 }
 
+fn reserved_request(name: &header::HeaderName) -> bool {
+    matches!(
+        *name,
+        header::ACCEPT | header::AUTHORIZATION | header::COOKIE | header::CONTENT_TYPE
+    )
+}
+
+pub(crate) fn binding_name(name: &str) -> Result<header::HeaderName, Error> {
+    let parsed = header::HeaderName::from_bytes(name.as_bytes())
+        .map_err(|_| Error::InvalidHeaderName { name: name.into() })?;
+    if name == "*"
+        || reserved_request(&parsed)
+        || matches!(
+            parsed,
+            header::CONTENT_LENGTH
+                | header::TRANSFER_ENCODING
+                | header::CONNECTION
+                | header::HOST
+                | header::UPGRADE
+                | header::TRAILER
+                | header::TE
+                | header::PROXY_AUTHORIZATION
+                | header::EXPECT
+        )
+    {
+        return Err(Error::ReservedHeader { name: name.into() });
+    }
+    Ok(parsed)
+}
+
+/// Validate bound header names against other request parameter declarations.
+///
+/// # Errors
+/// A bound header cannot also be declared manually or owned by conditional GET.
+pub fn validate_bound_headers<'a>(
+    names: impl IntoIterator<Item = &'a str>,
+    declared: &Map<String, Value>,
+    conditional_get: bool,
+) -> Result<(), Error> {
+    for name in names {
+        if declared.keys().any(|key| key.eq_ignore_ascii_case(name)) {
+            return Err(Error::DuplicateHeader { name: name.into() });
+        }
+        if conditional_get && name.eq_ignore_ascii_case("if-none-match") {
+            return Err(Error::ConditionalGetPolicy);
+        }
+    }
+    Ok(())
+}
+
 /// Validate header names and the supported schema-based `OpenAPI` Header Objects.
 ///
 /// # Errors
@@ -44,13 +94,12 @@ pub fn validate_headers(
         if !names.insert(parsed.as_str().to_owned()) {
             return Err(Error::DuplicateHeader { name: name.clone() });
         }
-        if parsed == header::CONTENT_TYPE
-            || !request && matches!(parsed, header::CONTENT_LENGTH | header::TRANSFER_ENCODING)
-            || request
-                && matches!(
-                    parsed,
-                    header::ACCEPT | header::AUTHORIZATION | header::COOKIE
-                )
+        if !request
+            && matches!(
+                parsed,
+                header::CONTENT_TYPE | header::CONTENT_LENGTH | header::TRANSFER_ENCODING
+            )
+            || request && reserved_request(&parsed)
         {
             return Err(Error::ReservedHeader { name: name.clone() });
         }
