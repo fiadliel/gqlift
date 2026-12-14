@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .schema("rest/schema.graphql")
         .operations("rest/operations.graphql")
         .output("rest_schema.rs")
-        .endpoints(if std::env::var_os("CARGO_FEATURE_SERVER").is_some() {
+        .endpoints(if cfg!(feature = "server") {
             rest_endpoints()
         } else {
             vec![]

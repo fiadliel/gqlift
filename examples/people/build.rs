@@ -1,7 +1,7 @@
 //! Generate the schema's resolver contracts and registered operation API.
 
 fn main() {
-    let server = std::env::var_os("CARGO_FEATURE_SERVER").is_some();
+    let server = cfg!(feature = "server");
     gqlift_build::Compiler::builder()
         .runtime_dispatch(true)
         .schema("schema.graphql")
