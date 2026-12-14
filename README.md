@@ -14,11 +14,21 @@ Gqlift is under development and requires Rust 1.100 or later.
 
 ## Why Gqlift?
 
-- **Run a GraphQL server with Axum.** Start with an
-  [HTTP endpoint](docs/tutorials/http-quickstart.md), then add
-  [field-level authorization](docs/how-to/authorize-fields.md) and
-  [trace operations and resolvers](docs/how-to/add-telemetry.md) with
-  OpenTelemetry or Fastrace.
+- **[Run a GraphQL server with Axum](docs/tutorials/http-quickstart.md).** Serve
+  [`application/graphql-response+json`](docs/reference/http.md#graphql-json-requests)
+  and [trace operations and resolvers](docs/how-to/add-telemetry.md) with
+  OpenTelemetry or Fastrace. By default, Gqlift keeps query responses out of
+  [shared caches](docs/reference/http.md#cache-control-finalization) when
+  requests carry an `Authorization` or `Cookie` header.
+- **Use the same field guards for GraphQL, REST and MCP.** You can
+  [require sign-in by default](docs/how-to/authenticate-requests.md#allow-anonymous-access-to-selected-fields)
+  and mark public fields in your schema. [Check permissions on the request](docs/how-to/authorize-fields.md)
+  or [batch permission lookups with a loader](docs/how-to/authorize-with-loaders.md).
+  Gqlift generates async checks only for fields you mark.
+- **Describe inputs and errors in your schema.** Use `@oneOf` to require
+  exactly one input field and [`@semanticNonNull`](docs/reference/errors.md#semantic-non-nullability-semanticnonnull)
+  for fields that only return null on error. Clients can control error
+  propagation with the experimental [`onError` option](docs/reference/errors.md#client-selected-error-behavior-onerror).
 - **[Compile queries ahead of time](docs/tutorials/compiled-operations.md).**
   Gqlift checks operations during the build and generates Rust functions you
   can call directly. If you only serve compiled operations, you can leave out
@@ -37,6 +47,10 @@ Gqlift is under development and requires Rust 1.100 or later.
   and HTTP status mappings. Gqlift generates OpenAPI 3.1 for JSON endpoints
   and 3.2 when you add SSE streams. You can also expose queries and mutations
   as [MCP tools](docs/how-to/expose-mcp-tools.md) with generated JSON Schemas.
+
+Gqlift validates schemas and operations with `apollo-compiler`. We also
+[run generated queries against Gqlift and Apollo](tests/codegen/README.md#property-checks-against-apollo)
+and compare the results, including error paths and null propagation.
 
 ## One operation, three interfaces
 
