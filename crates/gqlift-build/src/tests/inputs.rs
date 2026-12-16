@@ -22,6 +22,43 @@ fn enum_literals_require_symbols_and_normalized_names_must_be_unique() {
 }
 
 #[test]
+fn self_names_escape_in_field_enum_and_directive_types() {
+    let source = generate(
+        "directive @self on FIELD_DEFINITION enum Kind { SELF } type Query { self: Kind @self }",
+        "query Read { self }",
+    )
+    .unwrap();
+    assert!(source.contains("Self_"));
+    assert!(source.contains("Self::Self_"));
+}
+
+#[test]
+fn operation_directive_codecs_are_required_in_the_schema_crate() {
+    let schema = "scalar Date directive @at(day: Date!) on QUERY type Query { value: Int }";
+    assert_matches!(
+        Options::builder().operation_directives(true).build().generate_text(schema, ""),
+        Err(Error::Config { source: ConfigError::ScalarBinding {
+            scalar, reason: ScalarBindingReason::Missing,
+        } }) if scalar == "Date"
+    );
+    let decoder = "__gqlift_decode_directive_at";
+    let core = Options::builder()
+        .operation_directives(true)
+        .scalars(&[("Date".into(), "crate::Date".into())])
+        .build()
+        .generate_text(schema, "")
+        .unwrap();
+    let shard = Options::builder()
+        .operation_directives(true)
+        .schema_module("crate::core_schema")
+        .build()
+        .generate_text(schema, r#"query Read @at(day: "today") { value }"#)
+        .unwrap();
+    assert!(core.contains(decoder));
+    assert!(shard.contains(decoder));
+}
+
+#[test]
 fn unbound_scalars_are_rejected_even_when_unselected() {
     for schema in [
         "scalar Date type Query { value: String filtered(date: Date): String }",
@@ -162,16 +199,20 @@ fn input_object_defaults_cannot_expand_cyclically() {
     for input in [
         "input Recursive { next: Recursive = {} }",
         "input Recursive { children: [Recursive!] = [{}] }",
+        "input Recursive { children: [Recursive!] = {} }",
         "input A { next: B = {} } input B { next: A = {} }",
     ] {
         let schema = format!("{input} type Query {{ value: String }}");
-        let Error::Codegen {
-            source: CodegenError::Unsupported { feature },
-        } = generate(&schema, "query Q { value }").unwrap_err()
+        let Error::Validation { source } = generate(&schema, "query Q { value }").unwrap_err()
         else {
             panic!("expected cyclic default diagnostic")
         };
-        assert!(feature.starts_with("cyclic_input_default:"));
+        assert!(
+            source
+                .to_string()
+                .contains("default values that form a cycle"),
+            "{source}"
+        );
     }
     for input in [
         "input Recursive { next: Recursive = {next: null} }",
@@ -183,6 +224,17 @@ fn input_object_defaults_cannot_expand_cyclically() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn schema_defaults_reject_duplicate_input_fields() {
+    assert_matches!(
+        generate(
+            "input Filter { n: Int } type Query { value(f: Filter = { n: 1, n: 2 }): Int }",
+            "query Q { value }"
+        ),
+        Err(Error::Validation { .. })
+    );
 }
 
 #[test]
@@ -218,20 +270,21 @@ fn one_of_schema_literals_defaults_and_variable_usages_are_validated() {
             .is_err()
         );
     }
-    for input in [
-        "input Choice @oneOf { userId: ID user_id: ID }",
-        "input Choice @oneOf { self: ID }",
-    ] {
-        assert_matches!(
-            generate(
-                &format!("{input} type Query {{ value: String }}"),
-                "{ value }"
-            ),
-            Err(Error::Codegen {
-                source: CodegenError::NameCollision { .. } | CodegenError::InvalidRustName { .. }
-            })
-        );
-    }
+    assert_matches!(
+        generate(
+            "input Choice @oneOf { userId: ID user_id: ID } type Query { value: String }",
+            "query Q { value }"
+        ),
+        Err(Error::Codegen {
+            source: CodegenError::NameCollision { .. }
+        })
+    );
+    let escaped = generate(
+        "input Choice @oneOf { self: ID } type Query { value(choice: Choice): String }",
+        "query Q { value(choice: {self: \"1\"}) }",
+    )
+    .unwrap();
+    assert!(escaped.contains("Self_("));
     generate(
         "input Choice @oneOf { _: ID } type Query { value(choice: Choice): String }",
         "query Q { value(choice: {_: \"1\"}) }",

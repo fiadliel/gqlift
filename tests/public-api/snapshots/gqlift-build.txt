@@ -106,6 +106,8 @@ pub fn gqlift_build::CodegenError::fmt(&self, &mut core::fmt::Formatter<'_>) -> 
 impl snafu::ErrorCompat for gqlift_build::CodegenError
 pub fn gqlift_build::CodegenError::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
 #[non_exhaustive] pub enum gqlift_build::ConfigError
+pub gqlift_build::ConfigError::DuplicateSchemaGroupPath
+pub gqlift_build::ConfigError::DuplicateSchemaGroupPath::path: std::path::PathBuf
 pub gqlift_build::ConfigError::EnumMapping
 pub gqlift_build::ConfigError::EnumMapping::name: alloc::string::String
 pub gqlift_build::ConfigError::EnumMapping::reason: gqlift_build::EnumMappingReason

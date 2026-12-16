@@ -41,7 +41,8 @@ pub const UNSUPPORTED_PROTOCOL_VERSION_ERROR: i64 = -32022;
 ///
 /// Set `require_routing_headers` to `true` for HTTP transports so `Mcp-Method`
 /// (on every request and notification) and `Mcp-Name` (on `tools/call`) are
-/// required and checked against the JSON-RPC payload.
+/// required and checked against the JSON-RPC payload. Client responses carry
+/// only the protocol version and have no method or name to mirror.
 #[derive(Clone, Debug, Default)]
 pub struct RequestMetadata<'a> {
     /// Require SEP-2243 HTTP routing headers (`Mcp-Method`, and `Mcp-Name` for `tools/call`).
@@ -169,39 +170,33 @@ where
     C: Sync,
     L: Sync,
 {
-    let (id, method, params) = match parse_envelope(body) {
-        Ok(ParsedEnvelope::ClientResponse) => return Dispatch::Ready(JsonRpcOutcome::Accepted),
-        Ok(ParsedEnvelope::Notification { method }) => {
-            if let Err(outcome) = validate_routing_headers(&Value::Null, &method, metadata) {
-                return Dispatch::Ready(outcome);
-            }
-            if metadata.name.is_some() {
-                return Dispatch::Ready(protocol_error(
-                    &Value::Null,
-                    HEADER_MISMATCH_ERROR,
-                    "Mcp-Name header is not valid on notifications",
-                ));
-            }
-            return Dispatch::Ready(JsonRpcOutcome::Accepted);
-        }
-        Ok(ParsedEnvelope::Request { id, method, params }) => (id, method, params),
+    let envelope = match parse_envelope(body) {
+        Ok(envelope) => envelope,
         Err(outcome) => return Dispatch::Ready(outcome),
     };
 
     // Give pre-2026 clients opening with `initialize` (which never send
     // `MCP-Protocol-Version`) an explicit `-32022` version error so they can
     // detect `2026-07-28` support automatically.
-    if method == "initialize" {
+    if let ParsedEnvelope::Request { id, method, params } = &envelope
+        && method == "initialize"
+    {
         let requested = params
             .as_ref()
             .and_then(|params| params.protocol_version.as_deref())
             .unwrap_or("pre-2026");
         return Dispatch::Ready(JsonRpcOutcome::ProtocolError(
-            unsupported_version_error_body(&id, requested),
+            unsupported_version_error_body(id, requested),
         ));
     }
 
-    let params = match validate_request_metadata(&id, &method, params, metadata) {
+    if let Err(outcome) = validate_routing_headers(&envelope, metadata) {
+        return Dispatch::Ready(outcome);
+    }
+    let ParsedEnvelope::Request { id, method, params } = envelope else {
+        return Dispatch::Ready(JsonRpcOutcome::Accepted);
+    };
+    let params = match validate_request_metadata(&id, params, metadata) {
         Ok(params) => params,
         Err(outcome) => return Dispatch::Ready(outcome),
     };
@@ -244,13 +239,12 @@ mod tests {
                 let body = format!(
                     r#"{{"jsonrpc":"2.0",{shadow}"id":7,"method":"ping","params":{{"_meta":{{{fields}}}}}}}"#
                 );
-                let ParsedEnvelope::Request { id, method, params } =
+                let ParsedEnvelope::Request { id, params, .. } =
                     parse_envelope(body.as_bytes()).unwrap()
                 else {
                     panic!()
                 };
-                let result =
-                    validate_request_metadata(&id, &method, params, &RequestMetadata::default());
+                let result = validate_request_metadata(&id, params, &RequestMetadata::default());
                 assert_eq!(result.is_ok(), valid, "{body}");
                 if !valid {
                     let Err(JsonRpcOutcome::ProtocolError(response)) = result else {

@@ -63,6 +63,38 @@ fn selection(field: usize, children: Vec<usize>) -> Selection {
     }
 }
 #[test]
+fn checked_plans_bound_adapter_depth_before_execution() {
+    static RECURSIVE: Metadata = Metadata {
+        fields: &[Field {
+            owner: 0,
+            name: "child",
+            arguments: &[],
+            output: Some(0),
+            objects: &[0],
+        }],
+        ..SCHEMA
+    };
+    for depth in [128, 129] {
+        let fields = (0..depth)
+            .map(|index| selection(0, ((index + 1)..depth).take(1).collect()))
+            .collect();
+        let result = Plan::new(&RECURSIVE, Kind::Query, vec![], fields, vec![0], false);
+        if depth == 128 {
+            let plan = result.unwrap();
+            assert_eq!(plan.select(&[]).execution_fields().len(), depth);
+        } else {
+            assert_eq!(result.unwrap_err().code, "field_depth");
+        }
+    }
+    let mut field = selection(3, vec![]);
+    field
+        .arguments
+        .push((0..129).fold(Expr::Null, |v, _| Expr::List(vec![v])));
+    let result = Plan::new(&SCHEMA, Kind::Query, vec![], vec![field], vec![0], false);
+    assert_eq!(result.unwrap_err().code, "expression_depth");
+}
+
+#[test]
 fn checked_plans_validate_mutation_root_presence_and_ownership() {
     static MUTATION_SCHEMA: Metadata = Metadata {
         sdl: "",

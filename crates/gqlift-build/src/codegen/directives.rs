@@ -210,10 +210,17 @@ fn builtin_directive(definition: &Node<DirectiveDefinition>) -> Option<&'static 
     }
 }
 
+pub(super) fn decoder_ident(name: &str) -> Ident {
+    format_ident!("__gqlift_decode_directive_{}", names::snake_case(name))
+}
+
 fn decoder(schema: &Schema, definition: &Node<DirectiveDefinition>) -> Result<TokenStream, Error> {
     let variant = names::type_ident(&definition.name);
-    let function = format_ident!("__gqlift_decode_directive_{}", names::snake_case(&definition.name));
-    let decode_values = format_ident!("__gqlift_decode_values_{}", names::snake_case(&definition.name));
+    let function = decoder_ident(&definition.name);
+    let decode_values = format_ident!(
+        "__gqlift_decode_values_{}",
+        names::snake_case(&definition.name)
+    );
     let arguments = format_ident!("ARGUMENTS_{}", definition.name.as_str());
     let mut descriptors = Vec::new();
     let mut values = Vec::new();
@@ -266,7 +273,7 @@ fn application(
     directive: &Node<Directive>,
 ) -> Result<TokenStream, Error> {
     let definition = &schema.directive_definitions[&directive.name];
-    let function = format_ident!("__gqlift_decode_directive_{}", names::snake_case(&directive.name));
+    let function = decoder_ident(&directive.name);
     let variant = names::type_ident(&directive.name);
     let expressions = definition
         .arguments
@@ -391,13 +398,17 @@ fn generate(
                         .iter()
                         .any(|registered| registered.name == *scalar)
             });
+        // The schema crate must emit decoders even for operations registered
+        // only in downstream shards, which inherit its scalar bindings.
+        let needs_decoder =
+            applied_names.contains(name) || (operation_directives && on_operation(definition));
         if let Some(scalar) = missing_codec {
-            if applied_names.contains(name) {
+            if needs_decoder {
                 scalars::require(schema, scalar, scalar_bindings)?;
             }
             continue;
         }
-        if applied_names.contains(name) || (operation_directives && on_operation(definition)) {
+        if needs_decoder {
             decoders.push(decoder(schema, definition)?);
         }
         let ty = names::type_ident(name);
@@ -509,7 +520,7 @@ fn generate(
     let builtin_reexports = (!builtin_details.is_empty())
         .then(|| quote!(pub use ::gqlift::wiring::directives::builtins::{#(#builtin_details,)*};));
     let operation_contracts = operation_directives
-        .then(|| operation::generate(schema, scalar_bindings))
+        .then(|| operation::generate(schema))
         .transpose()?;
     let interface_index = interface_index(schema);
     let operation_docs = operation_directives
@@ -851,7 +862,11 @@ mod tests {
             .iter()
             .filter_map(|item| match item {
                 syn::Item::Fn(function)
-                    if function.sig.ident.to_string().starts_with("__gqlift_decode_") =>
+                    if function
+                        .sig
+                        .ident
+                        .to_string()
+                        .starts_with("__gqlift_decode_") =>
                 {
                     Some(function.sig.ident.to_string())
                 }

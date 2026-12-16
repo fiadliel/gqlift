@@ -115,6 +115,36 @@ async fn extractor_preserves_decoded_pairs_and_optional_body() {
 }
 
 #[tokio::test]
+async fn endpoint_preflight_preserves_empty_bodies_and_checks_headers_before_buffering() {
+    let app = Router::new()
+        .route("/items/{id}", any(inspect))
+        .layer(DefaultBodyLimit::max(1));
+    let post = || Request::post("/items/1").header(header::CONTENT_TYPE, "text/plain");
+    let duplicate = post()
+        .header(header::HOST, "example.test")
+        .header(header::HOST, "example.test")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        response(app.clone(), duplicate).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        response(app.clone(), post().body(Body::empty()).unwrap())
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let stream = futures_util::stream::iter([Ok::<_, std::io::Error>(""), Ok("abc")]);
+    for body in [Body::from("abc"), Body::from_stream(stream)] {
+        assert_eq!(
+            response(app.clone(), post().body(body).unwrap()).await.0,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE
+        );
+    }
+}
+
+#[tokio::test]
 async fn extraction_errors_are_safe_json_and_can_be_overridden() {
     let app = Router::new()
         .route("/items/{id}", any(inspect))

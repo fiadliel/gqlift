@@ -41,6 +41,10 @@ use crate::{RouteOptions, streaming::execute_single};
 #[derive(Clone, Debug, bon::Builder)]
 #[non_exhaustive]
 pub struct WebSocketOptions {
+    /// Browser origins allowed before upgrade. Defaults to allowing any origin
+    /// for compatibility. Configure an explicit allowlist for cookie-based auth.
+    #[builder(default = crate::OriginPolicy::AllowAny)]
+    pub origins: crate::OriginPolicy,
     /// Maximum concurrently active operations; defaults to 32.
     #[builder(default = NonZeroUsize::new(32).unwrap())]
     pub max_operations: NonZeroUsize,
@@ -72,8 +76,8 @@ impl Default for WebSocketOptions {
 ///
 /// Authenticate HTTP metadata with ordinary extractors or [`Self::parts`].
 /// [`Self::execute`] also authenticates the `connection_init` payload before any
-/// operation runs. Applications enforce their own allowed-origin policy before
-/// upgrading, especially when HTTP authentication uses cookies.
+/// operation runs. Configure [WebSocketOptions::origins] via [Self::with_options]
+/// to restrict browser origins before upgrading, especially with cookie authentication.
 pub struct GraphqlWebSocket {
     upgrade: WebSocketUpgrade,
     parts: Parts,
@@ -164,6 +168,9 @@ impl GraphqlWebSocket {
         F: Fn(C, Arc<Operation>) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = gqlift::Result<(R::Request, R::Loaders)>> + Send + 'static,
     {
+        if !self.options.origins.permits(&self.parts.headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
         let route = RouteOptions::from_extensions(&self.parts.extensions);
         let options = self.options;
         self.upgrade
@@ -359,7 +366,9 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
             tokio::select! {
                 () = &mut shutdown => break Some(Close::SHUTDOWN),
                 () = &mut init_deadline, if identity.is_none() => break Some(Close::INIT_TIMEOUT),
-                () = &mut writer => break None,
+                // A failed writer cannot flush a close frame. Drop the socket
+                // and all in-flight work without starting another write deadline.
+                () = &mut writer => return,
                 Some(()) = operations.next(), if !operations.is_empty() => {},
                 Some((id, token)) = finished_rx.recv() => {
                     if active.get(&id).is_some_and(|operation| Arc::ptr_eq(&operation.state, &token)) {

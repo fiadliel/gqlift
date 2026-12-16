@@ -26,13 +26,13 @@ dependencies = [
 
 [[package]]
 name = "apollo-compiler"
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29c770fa043a08a4db8b676929e6715c618d1d35bcba7caf36cee2274526cc08"
+checksum = "f264c4469ba69f45f34dfff6be6974ee41ea353a83f5b50df0beb828cd0b1688"
 dependencies = [
- "ahash",
  "apollo-parser",
  "ariadne",
+ "foldhash",
  "futures",
  "indexmap",
  "rowan",
@@ -45,9 +45,9 @@ dependencies = [
 
 [[package]]
 name = "apollo-parser"
-version = "0.9.0-beta.2"
+version = "0.9.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7dc28af62cc545b679f3e02c44edd48d4f256053f7df66e5c69c172daab2d88"
+checksum = "9d4b6a78d139d0d40bccb7ab98f5152016c9d3c4c97fe549016de3ad648c8da9"
 dependencies = [
  "memchr",
  "rowan",
@@ -73,6 +73,12 @@ dependencies = [
  "unicode-width",
  "yansi",
 ]
+
+[[package]]
+name = "autocfg"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bitflags"
@@ -326,6 +332,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -457,6 +469,7 @@ dependencies = [
  "futures-util",
  "gqlift-frontend",
  "gqlift-loader",
+ "gqlift-macros",
  "itoa",
  "json-escape-simd",
  "opentelemetry",
@@ -527,6 +540,15 @@ dependencies = [
 name = "gqlift-loader-derive"
 version = "0.1.0"
 dependencies = [
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "gqlift-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
  "quote",
  "syn 2.0.119",
 ]
@@ -657,6 +679,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
 
 [[package]]
 name = "object"
@@ -905,12 +936,13 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "rowan"
-version = "0.16.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "417a3a9f582e349834051b8a10c8d71ca88da4211e4093528e36b9845f6b5f21"
+checksum = "14b574c58582fa59fa43a2feb6608b8744184659f08a2e0117e4b8224d95ed61"
 dependencies = [
  "countme",
  "hashbrown 0.14.5",
+ "memoffset",
  "rustc-hash",
  "text-size",
 ]

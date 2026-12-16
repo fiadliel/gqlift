@@ -97,7 +97,21 @@ supports them.
 If your API requires sign-in, authenticate the HTTP handshake through your
 existing middleware or extractors before upgrading. Use `request.parts()` to
 access the headers and extensions. If you use cookies or other browser-supplied
-credentials, validate allowed origins before upgrading.
+credentials, configure an explicit allowlist before calling `execute`.
+
+```rust
+let options = gqlift_axum::WebSocketOptions::builder()
+    .origins(gqlift_axum::OriginPolicy::AllowList(vec![
+        "https://app.example.com".into(),
+    ]))
+    .build();
+let request = request.with_options(options);
+```
+
+The WebSocket default allows any origin for compatibility. The allowlist compares
+scheme, host, and effective port. A rejected origin receives HTTP 403 before
+upgrade. Clients without an Origin header can still connect and must authenticate
+through the usual application checks.
 
 In `graphql_ws`, adapt the two callbacks passed to `request.execute` to your application.
 

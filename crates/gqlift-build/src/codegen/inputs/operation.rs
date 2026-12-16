@@ -255,7 +255,7 @@ pub(in super::super) fn operation(
     let mut operation_directives = Vec::new();
     for directive in &definition.directives {
         let contract = &schema.directive_definitions[&directive.name];
-        let decoder = format_ident!("__gqlift_decode_directive_{}", names::snake_case(&directive.name));
+        let decoder = super::super::directives::decoder_ident(&directive.name);
         let variant = names::type_ident(&directive.name);
         let expressions = contract
             .arguments

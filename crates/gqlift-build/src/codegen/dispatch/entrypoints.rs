@@ -51,9 +51,6 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
                     let context = context.with_response(response_policy) #attach_operation;
                     #prepare
                     let operation = ::gqlift::dynamic::execute::<DynamicSchema<A>>(Api { resolver: api, context, budget, #lookahead_initial }, inputs.plan, &inputs.selected, &inputs.arguments, destinations);
-                    // Serial mutations admit and cancel each root independently.
-                    let query_budget = if inputs.plan.kind() == ::gqlift::operation::Kind::Mutation { None } else { budget };
-                    let operation = ::gqlift::execution::optional_query(query_budget, operation);
                     let response = ::gqlift::execution::drive(operation, context.loaders, context.request).await;
                     ::gqlift::wiring::with_response_policy(response, response_policy, inputs.plan.kind())
                 };

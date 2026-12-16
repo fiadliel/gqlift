@@ -350,6 +350,38 @@ async fn wait_live(api: &Api, expected: usize) {
 }
 
 #[tokio::test]
+async fn websocket_origins_are_checked_before_upgrade() {
+    let options = WebSocketOptions::builder()
+        .origins(gqlift_axum::OriginPolicy::AllowList(vec![
+            "https://app.test".into(),
+        ]))
+        .build();
+    let server = server(options).await;
+    for (origin, allowed) in [
+        ("https://app.test:443", true),
+        ("https://other.test", false),
+    ] {
+        let mut request = server.url.clone().into_client_request().unwrap();
+        request.headers_mut().insert(
+            "Sec-WebSocket-Protocol",
+            "graphql-transport-ws".parse().unwrap(),
+        );
+        request
+            .headers_mut()
+            .insert("Origin", origin.parse().unwrap());
+        match connect_async(request).await {
+            Ok(_) => assert!(allowed),
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+                assert!(!allowed);
+                assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+            }
+            Err(error) => panic!("{error}"),
+        }
+    }
+    drop(connect(&server).await);
+}
+
+#[tokio::test]
 async fn replies_to_peer_close_before_initialization_and_during_operations() {
     let server = server(WebSocketOptions::default()).await;
     for initialized in [false, true] {

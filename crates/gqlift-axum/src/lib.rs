@@ -30,6 +30,8 @@ mod endpoint;
 #[cfg(feature = "mcp")]
 mod mcp;
 mod options;
+#[cfg(any(feature = "mcp", feature = "ws"))]
+mod origin;
 #[cfg(feature = "sse")]
 mod sse;
 #[cfg(any(feature = "sse", feature = "ws"))]
@@ -61,7 +63,11 @@ use gqlift_server::{
     http::{MediaType, Request as HttpRequest, Response as HttpResponse},
 };
 #[cfg(feature = "mcp")]
-pub use mcp::{McpHostPolicy, McpOriginPolicy, McpRequest, McpResponse};
+pub use mcp::{McpHostPolicy, McpRequest, McpResponse};
+#[cfg(feature = "mcp")]
+pub use origin::OriginPolicy as McpOriginPolicy;
+#[cfg(any(feature = "mcp", feature = "ws"))]
+pub use origin::OriginPolicy;
 pub use options::RouteOptions;
 #[cfg(feature = "sse")]
 pub use sse::{GraphqlSseRequest, GraphqlSseResponse};

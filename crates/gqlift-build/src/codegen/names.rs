@@ -54,7 +54,12 @@ fn escape(name: &str, converted: String) -> String {
 }
 
 pub(super) fn type_name(name: &str) -> String {
-    escape(name, camel_case(name))
+    let ident = escape(name, camel_case(name));
+    if ident == "Self" {
+        "Self_".to_owned()
+    } else {
+        ident
+    }
 }
 
 pub(super) fn type_ident(name: &str) -> Ident {

@@ -1,12 +1,14 @@
 //! HTTP input extraction and request metadata for fixed endpoints.
 
 use axum::{
+    body::HttpBody,
     extract::{FromRequest, FromRequestParts, Path, Request},
     http::request::Parts,
 };
 use compact_str::CompactString;
 use gqlift::input::VariableValues;
 use gqlift_server::IndexedJson;
+use http_body_util::BodyExt;
 
 use super::{EndpointError, EndpointErrorKind, routing::permits_method};
 use crate::{BufferError, RouteOptions, buffer_limited};
@@ -49,6 +51,8 @@ impl EndpointRequest {
         request: Request,
         state: &S,
     ) -> Result<Self, EndpointErrorKind> {
+        gqlift_server::http::validate_host(request.headers())
+            .map_err(|_| EndpointErrorKind::DuplicateHost)?;
         if !permits_method(request.method(), request.extensions()) {
             let (parts, _body) = request.into_parts();
             return Ok(Self {
@@ -66,19 +70,32 @@ impl EndpointRequest {
             Path::<Vec<(CompactString, CompactString)>>::from_request_parts(&mut parts, state)
                 .await
                 .map_err(EndpointErrorKind::Path)?;
-        let (parts, bytes) = buffer_limited(Request::from_parts(parts, body))
-            .await
-            .map_err(|error| match error {
-                BufferError::TooLarge => EndpointErrorKind::BodyTooLarge,
-                BufferError::Read(source) => EndpointErrorKind::BodyRead(source),
-            })?;
-        let body = if bytes.is_empty() {
-            None
+        let (parts, body) = if gqlift_server::http::is_json_content_type(&parts.headers) {
+            let (parts, bytes) = buffer_limited(Request::from_parts(parts, body))
+                .await
+                .map_err(|error| match error {
+                    BufferError::TooLarge => EndpointErrorKind::BodyTooLarge,
+                    BufferError::Read(source) => EndpointErrorKind::BodyRead(source),
+                })?;
+            let body = (!bytes.is_empty())
+                .then(|| IndexedJson::parse(bytes))
+                .transpose()
+                .map_err(EndpointErrorKind::Json)?;
+            (parts, body)
         } else {
-            if !gqlift_server::http::is_json_content_type(&parts.headers) {
+            // Empty bodies are absent regardless of media type. For streams of
+            // unknown length, stop at the first nonempty frame without collecting.
+            if body.size_hint().lower() > 0 {
                 return Err(EndpointErrorKind::UnsupportedMediaType);
             }
-            Some(IndexedJson::parse(bytes).map_err(EndpointErrorKind::Json)?)
+            let mut body = body;
+            while let Some(frame) = body.frame().await {
+                let frame = frame.map_err(EndpointErrorKind::BodyRead)?;
+                if frame.data_ref().is_some_and(|bytes| !bytes.is_empty()) {
+                    return Err(EndpointErrorKind::UnsupportedMediaType);
+                }
+            }
+            (parts, None)
         };
         let query = decode_query(parts.uri.query().unwrap_or(""))?;
         Ok(Self {

@@ -56,8 +56,7 @@ pub(super) fn operations(
     schema: &Valid<Schema>,
     files: Sources<'_>,
 ) -> Result<Valid<ExecutableDocument>, Error> {
-    // Build errors can reference the field definition in a different SDL file.
-    let mut errors = DiagnosticList::new(schema.sources.clone());
+    let mut errors = DiagnosticList::new(SourceMap::default());
     let mut builder = ExecutableDocument::builder(Some(schema), &mut errors);
     for (path, text) in files {
         // Apollo requires a definition per document, but registration files
@@ -105,6 +104,22 @@ mod tests {
             "{report}"
         );
         assert!(report.contains("schema.graphql:1:26"), "{report}");
+    }
+
+    #[test]
+    fn directive_arguments_can_reuse_input_types_through_deeper_paths() {
+        use std::fmt::Write as _;
+
+        // The short path validates the tail first. Following the long path
+        // through that same tail again would exceed Apollo's recursion limit.
+        let mut sdl = String::from(
+            "directive @d(short: Level20, long: Level0) on FIELD\n\
+             type Query { value: Int }\ninput Level40 { n: Int }\n",
+        );
+        for i in 0..40 {
+            writeln!(sdl, "input Level{i} {{ next: Level{} }}", i + 1).unwrap();
+        }
+        schema(vec![(Path::new("schema.graphql"), sdl)]).unwrap();
     }
 
     #[test]

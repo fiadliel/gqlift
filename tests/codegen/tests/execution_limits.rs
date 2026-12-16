@@ -948,6 +948,26 @@ fn wide_mutations_preserve_completed_roots_without_spamming_cancellation_errors(
 }
 
 #[test]
+fn exhausted_mutations_report_the_first_selected_root_once() {
+    for dynamic in [false, true] {
+        let api = Api::default();
+        let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
+        execute("Empty", dynamic, &api, &budget, &json!({}));
+        for (name, path, data) in [
+            ("NullableSerial", "a", json!({"a":null,"b":null,"c":null})),
+            ("Serial", "first", Value::Null),
+        ] {
+            let output = execute(name, dynamic, &api, &budget, &json!({}));
+            assert_eq!(output["data"], data);
+            assert_eq!(output["errors"].as_array().unwrap().len(), 1);
+            assert_eq!(output["errors"][0]["path"], json!([path]));
+            assert_eq!(output["errors"][0]["extensions"]["code"], "execution_limit");
+            assert!(api.calls.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
 fn reusing_an_exhausted_budget_reports_its_original_cause() {
     for dynamic in [false, true] {
         let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());

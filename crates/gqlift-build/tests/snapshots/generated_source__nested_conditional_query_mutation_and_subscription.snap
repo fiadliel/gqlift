@@ -1707,8 +1707,11 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                     .on_error(on_error)
                     .build();
                 let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                let mut mutation_roots = ::gqlift::execution::MutationRoots::default();
                 if !status.propagates_null() {
-                    if ::gqlift::execution::stopped(budget) {
+                    if let ::std::option::Option::Some(skipped) = mutation_roots
+                        .skipped_status(budget, on_error, false)
+                    {
                         let (column_0, (column_1, (column_2, column_3))) = {
                             let column_0 = ::gqlift::wiring::output::Column::aborted(
                                 ::std::option::Option::None,
@@ -1730,7 +1733,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                             >(::std::option::Option::None);
                             (column_0, (column_1, (column_2, column_3)))
                         };
-                        status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                        status = skipped;
                         data.column_0 = ::std::option::Option::Some(column_0);
                         data.column_1 = ::std::option::Option::Some(column_1);
                         data.column_2 = ::std::option::Option::Some(column_2);
@@ -1866,7 +1869,9 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                     }
                 }
                 if !status.propagates_null() {
-                    if ::gqlift::execution::stopped(budget) {
+                    if let ::std::option::Option::Some(skipped) = mutation_roots
+                        .skipped_status(budget, on_error, false)
+                    {
                         let (column_4, column_5) = {
                             let column_4 = ::gqlift::wiring::output::Column::aborted(
                                 ::std::option::Option::None,
@@ -1879,7 +1884,7 @@ Create reusable [`Storage`](update::Storage), call [`execute`](update::execute),
                             >(::std::option::Option::None);
                             (column_4, column_5)
                         };
-                        status = ::gqlift::wiring::output::CompletionStatus::Complete;
+                        status = skipped;
                         data.column_4 = ::std::option::Option::Some(column_4);
                         data.column_5 = ::std::option::Option::Some(column_5);
                     } else {

@@ -887,6 +887,14 @@ async fn requires_meta_and_sep2243_routing_headers() {
             .header("mcp-name", "wrong")
             .body(Body::from(call_body))
             .unwrap(),
+        // A notification has no named call, even if its method is tools/call.
+        Request::post("/mcp")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("mcp-protocol-version", "2026-07-28")
+            .header("mcp-method", "tools/call")
+            .header("mcp-name", "greet")
+            .body(Body::from(r#"{"jsonrpc":"2.0","method":"tools/call"}"#))
+            .unwrap(),
         // Mismatched Mcp-Method on a notification
         Request::builder()
             .method("POST")
@@ -999,6 +1007,35 @@ async fn raw_calls_preserve_duplicate_keys_and_error_precedence() {
         assert_eq!(reply["error"]["code"], code);
     }
     assert_eq!(api.calls.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
+async fn client_responses_require_a_version_and_have_no_routing_fields() {
+    let (app, api) = build_app_with_api(Duration::ZERO, RouteOptions::default());
+    let version = "mcp-protocol-version";
+    for (headers, code) in [
+        (vec![], -32020),
+        (vec![(version, "2025-11-25")], -32022),
+        (
+            vec![(version, "2026-07-28"), ("mcp-method", "ping")],
+            -32020,
+        ),
+        (vec![(version, "2026-07-28"), ("mcp-name", "greet")], -32020),
+    ] {
+        let mut request = Request::post("/mcp").header(header::CONTENT_TYPE, "application/json");
+        for (key, value) in headers {
+            request = request.header(key, value);
+        }
+        let request = request
+            .body(Body::from(r#"{"jsonrpc":"2.0","id":7,"result":{}}"#))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"]["code"], code);
+    }
+    assert_eq!(api.calls.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]

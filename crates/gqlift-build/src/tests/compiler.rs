@@ -216,6 +216,16 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
         })
     );
 
+    assert_matches!(
+        Options::builder()
+            .schema_module("crate::schema<T>")
+            .build()
+            .generate_text(schema, operations),
+        Err(Error::Config {
+            source: ConfigError::InvalidSchemaModule { .. }
+        })
+    );
+
     for operations in ["", "# comment only\n"] {
         let local_helpers = Options::builder()
             .schema_module("::api_core::schema")
@@ -275,6 +285,23 @@ fn schema_module_validates_configuration_and_emits_shard_reexports() {
         .unwrap();
     assert!(output_path.exists());
     assert!(directory.path().join("shard.rs.parts").is_dir());
+}
+
+#[test]
+fn duplicate_schema_group_paths_are_configuration_errors() {
+    let groups = [
+        ("First".into(), "domain.graphql".into()),
+        ("Second".into(), "domain.graphql".into()),
+    ];
+    assert_matches!(
+        Options::builder()
+            .schema_groups(&groups)
+            .build()
+            .generate_text("type Query { value: Int }", ""),
+        Err(Error::Config {
+            source: ConfigError::DuplicateSchemaGroupPath { .. }
+        })
+    );
 }
 
 #[test]

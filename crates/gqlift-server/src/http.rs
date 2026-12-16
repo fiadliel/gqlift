@@ -475,7 +475,7 @@ pub(crate) fn accepted<const N: usize>(
             )
         })?
         .join(",");
-    if accept.is_empty() {
+    if accept.split(',').all(|range| range.trim().is_empty()) {
         return Ok([1000; N]);
     }
     let mut candidates = [None; N];
@@ -515,6 +515,17 @@ pub(crate) fn accepted<const N: usize>(
         }
     }
     Ok(candidates.map(|candidate| candidate.map_or(0, |(_, _, quality)| quality)))
+}
+
+#[test]
+fn empty_accept_ranges_match_an_absent_header() {
+    let mut headers = HeaderMap::new();
+    for value in ["  ", "", ", "] {
+        headers.append(ACCEPT, value.parse().unwrap());
+        assert_eq!(accepted(&headers, ["application/json"]).unwrap(), [1000]);
+    }
+    headers.append(ACCEPT, "text/plain".parse().unwrap());
+    assert_eq!(accepted(&headers, ["application/json"]).unwrap(), [0]);
 }
 
 /// Reject ambiguous GraphQL requests before reading the body or upgrading.

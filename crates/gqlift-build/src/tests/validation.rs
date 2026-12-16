@@ -160,8 +160,36 @@ fn validates_before_emission() {
 }
 
 #[test]
+fn invalid_registered_arguments_fail_during_document_validation() {
+    let schema = "
+        scalar Json
+        input Filter { n: Int }
+        type Query { f(x: Int!, list: [Int!], filter: Filter, data: Json): Int }
+    ";
+    for operation in [
+        "query Q { f(x: 1, filter: { n: 1, n: 2 }) }",
+        "query Q($v: Int = null) { f(x: $v) }",
+        "query Q($v: Int) { f(x: 1, list: [$v]) }",
+        "query Q($v: [Int]) { f(x: 1, filter: { n: $v }) }",
+        "query Q { f(x: 1, list: [1]) f(x: 1, list: [1, 2]) }",
+        "query Q { f(x: 1, data: { nested: $undefined }) }",
+    ] {
+        assert_matches!(
+            generate(schema, operation),
+            Err(Error::Validation { .. }),
+            "{operation}"
+        );
+    }
+}
+
+#[test]
 fn subscriptions_validate_root_selection_before_emission() {
     let schema = "type Query { ping: String } type Subscription { first: Int second: Int }";
+    generate(
+        schema,
+        "subscription S { first ... on Subscription { first } }",
+    )
+    .unwrap();
     for operation in [
         "subscription S { first second }",
         "subscription S { __typename }",

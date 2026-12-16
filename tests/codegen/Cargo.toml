@@ -69,7 +69,6 @@ gqlift-mcp = { path = "../../crates/gqlift-mcp" }
 gqlift-server = { path = "../../crates/gqlift-server", features = ["interpreter", "operation-directives"] }
 stats_alloc = "0.1.10"
 apollo-compiler.workspace = true
-apollo-parser.workspace = true
 apollo-smith.workspace = true
 arbitrary.workspace = true
 proptest.workspace = true
@@ -80,7 +79,6 @@ serde_json = { version = "1", features = ["raw_value"] }
 
 [build-dependencies]
 apollo-compiler.workspace = true
-apollo-parser.workspace = true
 apollo-smith.workspace = true
 arbitrary.workspace = true
 proptest.workspace = true

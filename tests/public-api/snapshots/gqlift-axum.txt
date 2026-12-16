@@ -31,6 +31,7 @@ pub gqlift_axum::EndpointErrorKind::BodyRead(axum_core::error::Error)
 pub gqlift_axum::EndpointErrorKind::BodyTooLarge
 pub gqlift_axum::EndpointErrorKind::Configuration
 pub gqlift_axum::EndpointErrorKind::Configuration::source: gqlift_axum::EndpointConfigurationError
+pub gqlift_axum::EndpointErrorKind::DuplicateHost
 pub gqlift_axum::EndpointErrorKind::Execution(gqlift::contract::ExecutionError)
 pub gqlift_axum::EndpointErrorKind::Json(serde_json::error::Error)
 pub gqlift_axum::EndpointErrorKind::MethodNotAllowed
@@ -94,6 +95,20 @@ impl core::marker::StructuralPartialEq for gqlift_axum::McpHostPolicy
 pub gqlift_axum::McpOriginPolicy::AllowAny
 pub gqlift_axum::McpOriginPolicy::AllowList(alloc::vec::Vec<alloc::string::String>)
 pub gqlift_axum::McpOriginPolicy::DenyAll
+impl core::clone::Clone for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_axum::McpOriginPolicy
+impl core::cmp::PartialEq for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::default() -> Self
+impl core::fmt::Debug for gqlift_axum::McpOriginPolicy
+pub fn gqlift_axum::McpOriginPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for gqlift_axum::McpOriginPolicy
+#[non_exhaustive] pub enum gqlift_axum::OriginPolicy
+pub gqlift_axum::OriginPolicy::AllowAny
+pub gqlift_axum::OriginPolicy::AllowList(alloc::vec::Vec<alloc::string::String>)
+pub gqlift_axum::OriginPolicy::DenyAll
 impl core::clone::Clone for gqlift_axum::McpOriginPolicy
 pub fn gqlift_axum::McpOriginPolicy::clone(&self) -> Self
 impl core::cmp::Eq for gqlift_axum::McpOriginPolicy
@@ -267,6 +282,7 @@ pub gqlift_axum::WebSocketOptions::heartbeat: core::option::Option<core::time::D
 pub gqlift_axum::WebSocketOptions::init_timeout: core::time::Duration
 pub gqlift_axum::WebSocketOptions::max_message_bytes: core::num::nonzero::NonZeroUsize
 pub gqlift_axum::WebSocketOptions::max_operations: core::num::nonzero::NonZeroUsize
+pub gqlift_axum::WebSocketOptions::origins: gqlift_axum::McpOriginPolicy
 pub gqlift_axum::WebSocketOptions::pong_timeout: core::time::Duration
 pub gqlift_axum::WebSocketOptions::write_timeout: core::time::Duration
 impl core::clone::Clone for gqlift_axum::WebSocketOptions

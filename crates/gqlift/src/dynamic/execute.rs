@@ -593,14 +593,11 @@ impl<'a, C: Column<'a>> crate::execution::Completed<'a> for Data<C> {
 /// Execute dependency subtrees using the cached bound traversal schedule.
 /// Destinations must follow `Selected::execution_fields`.
 /// Callers drive this future with the application's shared loader driver.
+/// This function owns budget cancellation for the query or each serial mutation root.
 ///
 /// # Panics
 /// Panics when polled if arguments do not match the plan's selections or
 /// destinations do not match its bound traversal schedule.
-#[allow(
-    clippy::manual_async_fn,
-    reason = "Keep the Send guarantee explicit at the dynamic dispatch boundary."
-)]
 pub fn execute<'a, D: Dispatch + 'a>(
     dispatch: D::Context<'a>,
     plan: &'a Plan,
@@ -608,7 +605,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
     arguments: &'a [Result<D::Arguments<'a>, InputError>],
     mut destinations: Vec<Option<D::Destination<'a>>>,
 ) -> impl Future<Output = Response<'a, Data<D::Column<'a>>>> + Send + 'a {
-    async move {
+    let work = async move {
         assert!(
             std::ptr::eq(plan, selected_fields.plan),
             "selection state belongs to another plan"
@@ -622,6 +619,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
         );
         let on_error = D::on_error(dispatch);
         if plan.kind() == Kind::Mutation {
+            let mut mutation_roots = crate::execution::MutationRoots::default();
             let mut completed = Vec::with_capacity(roots.len());
             let mut errors = Vec::new();
             let mut status = CompletionStatus::Complete;
@@ -637,14 +635,12 @@ pub fn execute<'a, D: Dispatch + 'a>(
                         children: Vec::new(),
                     }
                 };
-                let root = if crate::execution::stopped(D::budget(dispatch)) {
-                    status = if on_error == crate::execution::ErrorBehavior::Propagate
-                        && D::root_required(selected.field)
-                    {
-                        CompletionStatus::PropagateNull
-                    } else {
-                        CompletionStatus::Complete
-                    };
+                let root = if let Some(skipped) = mutation_roots.skipped_status(
+                    D::budget(dispatch),
+                    on_error,
+                    D::root_required(selected.field),
+                ) {
+                    status = skipped;
                     empty(None)
                 } else {
                     let mut root = crate::execution::root(
@@ -695,18 +691,21 @@ pub fn execute<'a, D: Dispatch + 'a>(
             .await;
             wiring::complete(Data { roots }, on_error)
         }
-    }
+    };
+    // Each mutation root owns its cancellation boundary.
+    let query_budget = match plan.kind() {
+        Kind::Mutation => None,
+        _ => D::budget(dispatch),
+    };
+    crate::execution::optional_query(query_budget, work)
 }
 /// Execute a subscription event from an already published root value.
+/// Each event owns its budget cancellation boundary.
 /// The generated adapter owns root publication and source-specific storage.
 /// Destinations must follow `Selected::event_fields`, including the unused root
 /// slot. The bound traversal spans are reused; all destination borrows and
 /// descendant futures remain local to this execution attempt.
 #[doc(hidden)]
-#[allow(
-    clippy::manual_async_fn,
-    reason = "Keep the Send guarantee explicit at the dynamic dispatch boundary."
-)]
 pub fn execute_event<'a, D: Dispatch + 'a>(
     dispatch: D::Context<'a>,
     plan: &'a Plan,
@@ -715,7 +714,7 @@ pub fn execute_event<'a, D: Dispatch + 'a>(
     mut destinations: Vec<Option<D::Destination<'a>>>,
     publication: Publication<D::Column<'a>, D::Parents<'a>>,
 ) -> impl Future<Output = Response<'a, Data<D::Column<'a>>>> + Send + 'a {
-    async move {
+    let work = async move {
         assert_eq!(plan.kind(), Kind::Subscription);
         assert!(std::ptr::eq(plan, selected.plan));
         assert_eq!(arguments.len(), plan.selections().len());
@@ -734,5 +733,6 @@ pub fn execute_event<'a, D: Dispatch + 'a>(
         )
         .await;
         wiring::complete(Data { roots: vec![root] }, D::on_error(dispatch))
-    }
+    };
+    crate::execution::optional_query(D::budget(dispatch), work)
 }

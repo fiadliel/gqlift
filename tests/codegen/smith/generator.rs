@@ -10,13 +10,10 @@ use proptest::prelude::*;
 pub const REGISTERED_CASES: usize = 32;
 pub const CASES: &str = include_str!("cases.graphql");
 pub const SDL: &str = include_str!("../smith.graphql");
+static DOCUMENT: LazyLock<ast::Document> =
+    LazyLock::new(|| ast::Document::parse(SDL, "smith.graphql").unwrap());
 pub static APOLLO: LazyLock<Valid<Schema>> =
-    LazyLock::new(|| Schema::parse_and_validate(SDL, "smith.graphql").unwrap());
-static SMITH: LazyLock<apollo_smith::Document> = LazyLock::new(|| {
-    let tree = apollo_parser::Parser::new(SDL).parse();
-    assert!(tree.errors().next().is_none());
-    tree.document().try_into().unwrap()
-});
+    LazyLock::new(|| DOCUMENT.to_schema_validate().unwrap());
 
 pub fn operations() -> impl Strategy<Value = Result<String, TestCaseError>> {
     // Smith consumes bytes directly. Proptest shrinks and persists their seed;
@@ -24,24 +21,17 @@ pub fn operations() -> impl Strategy<Value = Result<String, TestCaseError>> {
     prop::collection::vec(any::<u8>(), 128..=2048).prop_map(|bytes| {
         let mut input = Unstructured::new(&bytes);
         let mut builder =
-            DocumentBuilder::with_document(&mut input, SMITH.clone()).map_err(|error| {
+            DocumentBuilder::with_document(&mut input, DOCUMENT.clone()).map_err(|error| {
                 TestCaseError::fail(format!("Smith initialization failed: {error}"))
             })?;
-        let operation = builder
+        let mut operation = builder
             .operation_definition()
             .map_err(|error| TestCaseError::reject(format!("Smith generation failed: {error}")))?
             .ok_or_else(|| TestCaseError::reject("Smith generated no operation"))?;
         // Alternate typed fragments in postorder so both inline and named forms
         // survive. The choice is deterministic as Proptest shrinks the input.
-        let ast::Definition::OperationDefinition(mut operation) = operation.into() else {
-            return Err(TestCaseError::fail("Smith generated a non-operation"));
-        };
         let mut fragments = Vec::new();
-        lift_fragments(
-            &mut operation.make_mut().selection_set,
-            &mut fragments,
-            &mut true,
-        );
+        lift_fragments(&mut operation.selection_set, &mut fragments, &mut true);
         let mut document = ast::Document::new();
         document.definitions.push(operation.into());
         document.definitions.extend(fragments);

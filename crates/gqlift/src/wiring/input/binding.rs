@@ -94,7 +94,8 @@ fn decode_variables_with_policy<'a, const GRAPHQL: bool>(
         .iter()
         .enumerate()
         .map(|(index, definition)| {
-            let value = get(index, definition.name)?;
+            let value =
+                crate::input::bounded_variable(definition.name, get(index, definition.name)?)?;
             super::coercion::coerce_input_with_policy::<GRAPHQL>(
                 definition.name,
                 &definition.ty,

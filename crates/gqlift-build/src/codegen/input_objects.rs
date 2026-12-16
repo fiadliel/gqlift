@@ -2,16 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use apollo_compiler::{
-    ast::{Type, Value},
-    schema::InputObjectType,
-};
+use apollo_compiler::{ast::Type, schema::InputObjectType};
 use quote::quote;
 
 use super::{
     Error, Ident, Schema, TokenStream, format_ident, inputs, names,
     types::{named, nullable},
-    unsupported,
 };
 
 mod one_of;
@@ -109,49 +105,6 @@ fn field_type(
     }
 }
 
-// Apollo validates default literals but does not yet reject defaults whose
-// omitted fields expand back into the same default. Detect those before emitting
-// descriptors, so a request cannot recurse indefinitely while applying defaults.
-fn validate_default(
-    schema: &Schema,
-    ty: &Type,
-    value: &Value,
-    active: &mut BTreeSet<(String, String)>,
-) -> Result<(), Error> {
-    if matches!(value, Value::Null) {
-        return Ok(());
-    }
-    if let Type::List(inner) | Type::NonNullList(inner) = ty {
-        if let Value::List(items) = value {
-            for item in items {
-                validate_default(schema, inner, item, active)?;
-            }
-        } else {
-            validate_default(schema, inner, value, active)?;
-        }
-    } else if let Some(object) = schema.types[named(ty)].as_input_object() {
-        let Value::Object(provided) = value else {
-            return Ok(());
-        };
-        for field in object.fields.values() {
-            if let Some((_, value)) = provided.iter().find(|(name, _)| *name == field.name) {
-                validate_default(schema, &field.ty, value, active)?;
-            } else if let Some(default) = &field.default_value {
-                let key = (object.name.to_string(), field.name.to_string());
-                if !active.insert(key.clone()) {
-                    return Err(unsupported(format!(
-                        "cyclic_input_default:{}.{}",
-                        object.name, field.name
-                    )));
-                }
-                validate_default(schema, &field.ty, default, active)?;
-                active.remove(&key);
-            }
-        }
-    }
-    Ok(())
-}
-
 #[allow(
     clippy::too_many_lines,
     reason = "Keep the native, validated, and descriptor representations together."
@@ -213,10 +166,6 @@ pub(super) fn generate(schema: &Schema, emit_reborrow: bool) -> Result<TokenStre
                 .any(|field| inputs::has_custom(schema, &field.ty));
         for field in definition.fields.values() {
             let name = field.name.as_str();
-            if let Some(default) = &field.default_value {
-                let mut active = BTreeSet::from([(definition.name.to_string(), name.to_owned())]);
-                validate_default(schema, &field.ty, default, &mut active)?;
-            }
             let ident = names::input_field(name)?;
             names::register(
                 &mut names_seen,

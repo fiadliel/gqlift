@@ -42,11 +42,7 @@ pub(super) fn register_setters(
     )?;
     let raw = setter.strip_prefix("r#").unwrap_or(&setter);
     // For normalized snake-case setters this is also bon's PascalCase rule.
-    // bon additionally escapes the reserved associated type name `Self`.
-    let state = match names::type_name(raw) {
-        name if name == "Self" => "Self_".to_owned(),
-        name => name,
-    };
+    let state = names::type_name(raw);
     names::register(
         &mut seen.states,
         &format!("{namespace}::State"),

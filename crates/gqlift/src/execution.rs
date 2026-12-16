@@ -581,6 +581,36 @@ pub async fn ready_async<T, F: Future<Output = crate::Result<T>>>(
     Ok(value)
 }
 
+/// Admission state shared by registered and interpreted serial mutations.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct MutationRoots {
+    started: bool,
+}
+
+impl MutationRoots {
+    /// Call once per selected root. The first root always enters the cancellation
+    /// boundary so even a previously exhausted budget reports a single field error.
+    /// Later roots only contribute their nullability after cancellation.
+    #[inline]
+    pub fn skipped_status(
+        &mut self,
+        budget: Option<&ExecutionBudget>,
+        on_error: ErrorBehavior,
+        required: bool,
+    ) -> Option<CompletionStatus> {
+        if !self.started {
+            self.started = true;
+            return None;
+        }
+        stopped(budget).then_some(if required && on_error == ErrorBehavior::Propagate {
+            CompletionStatus::PropagateNull
+        } else {
+            CompletionStatus::Complete
+        })
+    }
+}
+
 /// Enclose a serial mutation root in a cancellation boundary when a budget is active.
 #[doc(hidden)]
 #[inline]

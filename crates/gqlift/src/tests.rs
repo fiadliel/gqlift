@@ -9,6 +9,60 @@ use crate::wiring::{
 };
 
 #[test]
+fn programmatic_nesting_limits_apply_before_binding_and_encoding() {
+    use std::result::Result;
+
+    use crate::input::{Input, InputError, VariableValues};
+    struct Provider;
+    impl VariableValues for Provider {
+        fn validate(&self) -> Result<(), InputError> {
+            Ok(())
+        }
+        fn visit_names(
+            &self,
+            visit: &mut dyn FnMut(&str) -> Result<(), InputError>,
+        ) -> Result<(), InputError> {
+            visit("value")
+        }
+        fn get(&self, _: &str) -> Result<Input<input::Value<'_>>, InputError> {
+            Ok(Input::Value((0..129).fold(input::Value::Null, |v, _| {
+                input::Value::List(vec![v])
+            })))
+        }
+    }
+    let variable = input::Variable {
+        name: "value",
+        ty: input::Type::Scalar(input::Scalar::Int),
+        default: input::Expr::Missing,
+    };
+    let error = input::decode_variables(&[variable], &Provider).unwrap_err();
+    assert_eq!(error.code(), "input_depth");
+    assert_eq!(error.path(), &[PathSegment::OwnedField("value".into())]);
+    let mut json = serde_json::Value::Null;
+    let mut extension = ExtensionValue::Null;
+    for _ in 0..128 {
+        json = serde_json::Value::Array(vec![json]);
+        extension = ExtensionValue::List(vec![extension]);
+    }
+    assert!(matches!(input::from_json(&json), input::Value::List(_)));
+    let too_deep = serde_json::Value::Array(vec![json]);
+    assert!(matches!(input::from_json(&too_deep), input::Value::Invalid));
+    let variables = serde_json::Value::Object([("value".into(), too_deep)].into_iter().collect());
+    assert_eq!(
+        VariableValues::get(&variables, "value").unwrap_err().code(),
+        "input_depth"
+    );
+    let error = ResolverError::builder()
+        .message("test")
+        .extension("ok", extension.clone())
+        .extension("deep", ExtensionValue::List(vec![extension]))
+        .build();
+    assert!(matches!(error.extensions()["ok"], ExtensionValue::List(_)));
+    assert_eq!(error.extensions()["deep"], ExtensionValue::Null);
+    error.encode_into(&mut Vec::new());
+}
+
+#[test]
 fn encoded_response_body_str_borrows_unicode_and_checks_modified_bytes() {
     let mut response = operation::EncodedResponse {
         body: "{\"data\":\"こんにちは\"}".as_bytes().to_vec(),

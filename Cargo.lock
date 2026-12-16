@@ -97,13 +97,13 @@ checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
 
 [[package]]
 name = "apollo-compiler"
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29c770fa043a08a4db8b676929e6715c618d1d35bcba7caf36cee2274526cc08"
+checksum = "f264c4469ba69f45f34dfff6be6974ee41ea353a83f5b50df0beb828cd0b1688"
 dependencies = [
- "ahash",
  "apollo-parser",
  "ariadne",
+ "foldhash 0.2.0",
  "futures",
  "indexmap",
  "rowan",
@@ -116,9 +116,9 @@ dependencies = [
 
 [[package]]
 name = "apollo-parser"
-version = "0.9.0-beta.2"
+version = "0.9.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7dc28af62cc545b679f3e02c44edd48d4f256053f7df66e5c69c172daab2d88"
+checksum = "9d4b6a78d139d0d40bccb7ab98f5152016c9d3c4c97fe549016de3ad648c8da9"
 dependencies = [
  "memchr",
  "rowan",
@@ -127,12 +127,11 @@ dependencies = [
 
 [[package]]
 name = "apollo-smith"
-version = "0.17.0-beta.2"
+version = "0.17.0-beta.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67d7828bfd9abe046016484d7f0c99a203b683774ddb35d49d096aff3b352601"
+checksum = "60486b5f33c8d5ecaa9bafd7b3626cc6a1cbf55ec2c96f5acfadbac8a666fade"
 dependencies = [
  "apollo-compiler",
- "apollo-parser",
  "arbitrary",
  "indexmap",
  "itertools 0.13.0",
@@ -157,9 +156,6 @@ name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
-dependencies = [
- "derive_arbitrary",
-]
 
 [[package]]
 name = "arc-swap"
@@ -1069,17 +1065,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "derive_arbitrary"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "derive_more"
 version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1735,7 +1720,6 @@ name = "gqlift-codegen-tests"
 version = "0.1.0"
 dependencies = [
  "apollo-compiler",
- "apollo-parser",
  "apollo-smith",
  "arbitrary",
  "axum",
@@ -2759,6 +2743,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3694,12 +3687,13 @@ dependencies = [
 
 [[package]]
 name = "rowan"
-version = "0.16.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "417a3a9f582e349834051b8a10c8d71ca88da4211e4093528e36b9845f6b5f21"
+checksum = "14b574c58582fa59fa43a2feb6608b8744184659f08a2e0117e4b8224d95ed61"
 dependencies = [
  "countme",
  "hashbrown 0.14.5",
+ "memoffset",
  "rustc-hash 1.1.0",
  "text-size",
 ]

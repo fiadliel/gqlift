@@ -1,15 +1,12 @@
 //! Request-bound views and dispatch for directives on operation definitions.
 
-use super::super::{Error, Schema, TokenStream, format_ident, inputs, names, quote, scalars};
+use super::super::{Error, Schema, TokenStream, format_ident, inputs, names, quote};
 
 #[allow(
     clippy::too_many_lines,
     reason = "Emit the operation directive view and its shared storage contract together."
 )]
-pub(super) fn generate(
-    schema: &Schema,
-    bindings: &[scalars::Binding<'_>],
-) -> Result<TokenStream, Error> {
+pub(super) fn generate(schema: &Schema) -> Result<TokenStream, Error> {
     let mut accessors = Vec::new();
     let mut initializers = Vec::new();
     let mut decoders = Vec::new();
@@ -20,14 +17,7 @@ pub(super) fn generate(
         .directive_definitions
         .values()
         .enumerate()
-        .filter(|(_, definition)| {
-            super::on_operation(definition)
-                && !definition.arguments.iter().any(|argument| {
-                    let name = super::super::types::named(&argument.ty);
-                    scalars::custom(schema, name)
-                        && !bindings.iter().any(|binding| binding.name == name)
-                })
-        })
+        .filter(|(_, definition)| super::on_operation(definition))
         .collect::<Vec<_>>();
     for &(index, definition) in &operation_definitions {
         let ty = names::type_ident(&definition.name);
@@ -74,7 +64,9 @@ pub(super) fn generate(
                 quote!(#field: ::gqlift::wiring::directives::Repeated::new(values, #select),),
             );
         } else {
-            accessors.push(quote!(#[doc = #name] pub #field: ::std::option::Option<&'a details::#ty<'a>>,));
+            accessors.push(
+                quote!(#[doc = #name] pub #field: ::std::option::Option<&'a details::#ty<'a>>,),
+            );
             initializers.push(quote!(#field: values.iter().find_map(#select),));
         }
     }

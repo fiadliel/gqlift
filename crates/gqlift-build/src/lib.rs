@@ -126,6 +126,8 @@ pub struct Compiler {
     /// Emit typed operation directives and context factories (default: false).
     /// Enable `operation-directives` on the runtime or outermost transport crate;
     /// transport features forward to their dependencies.
+    /// Register scalar codecs for all operation directive arguments in the schema
+    /// crate, including directives used only by downstream shards.
     /// Disabled schemas reject custom operation directives and retain smaller contexts.
     #[builder(default)]
     operation_directives: bool,

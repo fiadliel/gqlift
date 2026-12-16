@@ -411,18 +411,10 @@ impl Interpreter {
         // Apollo reports the first token beyond its limit. The token-boundary
         // regression guards this contract across dependency upgrades.
         Limits::check("tokens", self.limits.max_tokens, parser.tokens_reached())?;
-        let mut parsed_document = parsed.map_err(|error| Error::Parse {
+        let parsed_document = parsed.map_err(|error| Error::Parse {
             source: Diagnostics::syntax(error.errors),
         })?;
         self.limits.document(&parsed_document)?;
-        // Validation diagnostics can refer to schema definitions as well as
-        // query text, so each document needs the schema's source locations.
-        Arc::make_mut(&mut parsed_document.sources).extend(
-            self.validated
-                .sources
-                .iter()
-                .map(|(id, source)| (*id, source.clone())),
-        );
         let document = crate::__gqlift_phase!(
             "validate",
             parsed_document

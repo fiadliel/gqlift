@@ -148,6 +148,12 @@ pub enum ConfigError {
         "Provide at least one GraphQL schema file with .schema(path) or .schemas(paths)."
     ))]
     MissingSchema,
+    /// A single SDL file cannot belong to multiple group registrations.
+    #[snafu(display("Duplicate schema group path {path:?}."))]
+    DuplicateSchemaGroupPath {
+        /// Repeated SDL path.
+        path: PathBuf,
+    },
     /// The group must be usable as a Rust trait name.
     #[snafu(display(
         "Invalid schema group {name:?}. Use an uppercase ASCII letter followed by ASCII letters or digits, excluding Self."
@@ -535,6 +541,7 @@ impl ConfigError {
             Self::MissingAsyncGuardDirective { .. } => "missing_async_guard_directive",
             Self::Lookahead { .. } => "invalid_lookahead_coordinate",
             Self::Instrumentation { .. } => "invalid_instrumentation_coordinate",
+            Self::DuplicateSchemaGroupPath { .. } => "duplicate_schema_group_path",
             Self::InvalidSchemaGroup { .. } => "invalid_schema_group",
             Self::MissingSchema => "missing_schema",
             Self::MissingOutDir => "missing_out_dir",

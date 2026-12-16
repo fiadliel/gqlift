@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::{
+    nesting::{MAX_DEPTH, Nested},
     operation::Kind,
     wiring::input::{self, Input, InputError, TypeKind, TypeShape},
 };
@@ -146,7 +147,16 @@ impl Expr {
         &'a self,
         variables: &[Input<input::Value<'a>>],
     ) -> Input<input::Value<'a>> {
+        self.evaluate_at(variables, MAX_DEPTH)
+    }
+
+    fn evaluate_at<'a>(
+        &'a self,
+        variables: &[Input<input::Value<'a>>],
+        remaining: usize,
+    ) -> Input<input::Value<'a>> {
         Input::Value(match self {
+            Self::List(_) | Self::Object(_) if remaining == 0 => input::Value::Invalid,
             Self::Missing => return Input::Missing,
             Self::Null => return Input::Null,
             Self::Text(value) => input::Value::StringLiteral(value.as_str().into()),
@@ -155,13 +165,20 @@ impl Expr {
             Self::Float(value) => input::Value::FloatLiteral(*value),
             Self::Boolean(value) => input::Value::Boolean(*value),
             Self::Variable(index) => return variables[*index].clone(),
-            Self::List(items) => {
-                input::list_value(items.iter().map(|item| item.evaluate(variables)))
-            }
+            Self::List(items) => input::list_value(
+                items
+                    .iter()
+                    .map(|item| item.evaluate_at(variables, remaining - 1)),
+            ),
             Self::Object(fields) => input::Value::Object(
                 fields
                     .iter()
-                    .map(|(name, value)| (name.as_str().into(), value.evaluate(variables)))
+                    .map(|(name, value)| {
+                        (
+                            name.as_str().into(),
+                            value.evaluate_at(variables, remaining - 1),
+                        )
+                    })
                     .collect(),
             ),
         })
@@ -332,6 +349,21 @@ fn check_conditions(selected: &Selection, variables: &mut [Variable]) -> Result<
     }
     Ok(())
 }
+// Inspect all owned expressions before any early return. Even dropping an
+// unchecked adapter tree recursively can exceed the thread stack.
+fn bound_expressions<'a>(expressions: impl Iterator<Item = &'a mut Expr>) -> Result<(), PlanError> {
+    let mut valid = true;
+    for expr in expressions {
+        if !expr.fits(MAX_DEPTH) {
+            std::mem::replace(expr, Expr::Missing).discard();
+            valid = false;
+        }
+    }
+    valid.then_some(()).ok_or(PlanError {
+        code: "expression_depth",
+    })
+}
+
 fn check_expr(expr: &Expr, count: usize) -> bool {
     match expr {
         Expr::Variable(index) => *index < count,
@@ -353,16 +385,35 @@ impl Plan {
     ///
     /// # Errors
     /// Rejects bad IDs, owners, child shapes, argument slots, variable references,
-    /// duplicate occurrences, cycles, and unreachable selections.
+    /// duplicate occurrences, cycles, and unreachable selections. Selection paths
+    /// and nested expression containers are limited to 128 levels each.
     pub fn new(
         schema: &'static Metadata,
         kind: Kind,
         mut variables: Vec<Variable>,
-        selections: Vec<Selection>,
+        mut selections: Vec<Selection>,
         roots: Vec<usize>,
         introspection: bool,
     ) -> Result<Self, PlanError> {
         let bad = |code| PlanError { code };
+        let expressions = bound_expressions(
+            variables
+                .iter_mut()
+                .map(|v| &mut v.default)
+                .chain(selections.iter_mut().flat_map(|s| &mut s.arguments)),
+        );
+        let mut valid_types = true;
+        for variable in &mut variables {
+            if !variable.ty.fits(MAX_DEPTH) {
+                std::mem::replace(&mut variable.ty, InputType::Scalar(input::Scalar::Int))
+                    .discard();
+                valid_types = false;
+            }
+        }
+        expressions?;
+        if !valid_types {
+            return Err(bad("variable_type_depth"));
+        }
         let root = schema.validated_root(kind)?;
         if kind == Kind::Subscription && roots.len() != 1 {
             return Err(bad("subscription_root_count"));
@@ -378,8 +429,11 @@ impl Plan {
         }
         let mut seen = vec![false; selections.len()];
         let root_types = [root];
-        let mut pending = vec![(roots.as_slice(), root_types.as_slice())];
-        while let Some((siblings, owners)) = pending.pop() {
+        let mut pending = vec![(roots.as_slice(), root_types.as_slice(), 1)];
+        while let Some((siblings, owners, depth)) = pending.pop() {
+            if depth > MAX_DEPTH && !siblings.is_empty() {
+                return Err(bad("field_depth"));
+            }
             let mut keys = std::collections::HashSet::new();
             for &index in siblings {
                 let selected = selections.get(index).ok_or_else(|| bad("selection_id"))?;
@@ -425,7 +479,7 @@ impl Plan {
                     return Err(bad("variable_id"));
                 }
                 if field.output.is_some() {
-                    pending.push((&selected.children, field.objects));
+                    pending.push((&selected.children, field.objects, depth + 1));
                 } else if !selected.children.is_empty() {
                     return Err(bad("scalar_children"));
                 }
@@ -479,8 +533,9 @@ impl Plan {
     #[cfg(feature = "operation-directives")]
     pub fn with_operation_directives(
         mut self,
-        directives: Vec<OperationDirective>,
+        mut directives: Vec<OperationDirective>,
     ) -> Result<Self, PlanError> {
+        bound_expressions(directives.iter_mut().flat_map(|d| &mut d.arguments))?;
         if !directives.iter().all(|directive| {
             directive
                 .arguments
@@ -538,7 +593,8 @@ impl Plan {
         self.variables
             .iter()
             .map(|variable| {
-                let value = variables.get(&variable.name)?;
+                let value =
+                    crate::input::bounded_variable(&variable.name, variables.get(&variable.name)?)?;
                 input::coerce_input_cached(
                     &variable.name,
                     &variable.ty,

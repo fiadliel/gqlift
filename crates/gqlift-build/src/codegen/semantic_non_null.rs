@@ -88,19 +88,19 @@ fn validate_definition(schema: &Schema) -> Result<bool, Error> {
 
 fn parse_levels(
     schema: &Schema,
-    owner: &str,
-    field_name: &str,
     field: &FieldDefinition,
+    coordinate: impl Fn() -> String,
 ) -> Result<BTreeSet<usize>, Error> {
     let Some(directive) = field.directives.get(DIRECTIVE_NAME) else {
         return Ok(BTreeSet::new());
     };
-    let coordinate = || format!("{owner}.{field_name}");
     let value = directive
         .argument_by_name("levels", schema)
         .map_err(|_| reject(coordinate(), SemanticNonNullReason::InvalidLevels))?;
-    let Value::List(items) = value.as_ref() else {
-        return Err(reject(coordinate(), SemanticNonNullReason::InvalidLevels));
+    let items = match value.as_ref() {
+        Value::List(items) => items.as_slice(),
+        Value::Int(_) => std::slice::from_ref(value),
+        _ => return Err(reject(coordinate(), SemanticNonNullReason::InvalidLevels)),
     };
     if items.is_empty() {
         return Err(reject(coordinate(), SemanticNonNullReason::EmptyLevels));
@@ -172,7 +172,7 @@ pub(super) fn validate(schema: &Schema) -> Result<(), Error> {
             _ => continue,
         };
         for (field_name, field) in fields {
-            parse_levels(schema, type_name, field_name, field)?;
+            parse_levels(schema, field, || format!("{type_name}.{field_name}"))?;
         }
     }
     // Validate interface covariance: if an interface field is semantically non-null
@@ -225,41 +225,9 @@ pub(super) fn validate(schema: &Schema) -> Result<(), Error> {
 }
 
 /// Semantically non-null depths for a validated field definition.
-///
-/// Assumes [`validate`] has already run on `schema`; invalid directive arguments
-/// trigger a `debug_assert!` in debug builds.
-pub(super) fn levels(schema: &Schema, field: &FieldDefinition) -> BTreeSet<usize> {
-    let Some(directive) = field.directives.get(DIRECTIVE_NAME) else {
-        return BTreeSet::new();
-    };
-    let value = directive.argument_by_name("levels", schema);
-    debug_assert!(
-        value.is_ok(),
-        "@semanticNonNull must be validated before lowering"
-    );
-    let Ok(value) = value else {
-        return BTreeSet::new();
-    };
-    let Value::List(items) = value.as_ref() else {
-        debug_assert!(false, "@semanticNonNull levels must be a list");
-        return BTreeSet::new();
-    };
-    items
-        .iter()
-        .filter_map(|item| {
-            if let Value::Int(int) = item.as_ref() {
-                let parsed = int.try_to_i32().ok().and_then(|v| usize::try_from(v).ok());
-                debug_assert!(
-                    parsed.is_some(),
-                    "@semanticNonNull level must be a non-negative i32"
-                );
-                parsed
-            } else {
-                debug_assert!(false, "@semanticNonNull level must be an integer");
-                None
-            }
-        })
-        .collect()
+fn levels(schema: &Schema, field: &FieldDefinition) -> BTreeSet<usize> {
+    parse_levels(schema, field, || field.name.to_string())
+        .expect("@semanticNonNull must be validated before lowering")
 }
 
 fn lower_type(ty: &Type, levels: &BTreeSet<usize>, depth: usize) -> OutputType {
@@ -310,6 +278,12 @@ mod tests {
 
     #[test]
     fn accepts_valid_directive_signatures_and_levels() {
+        for level in [0, 1] {
+            check(&format!(
+                "{DIRECTIVE} type Query {{ value: [String] @semanticNonNull(levels: {level}) }}"
+            ))
+            .unwrap();
+        }
         check(&format!(
             "{DIRECTIVE}
             interface Node {{ id: ID @semanticNonNull items: [String] @semanticNonNull(levels: [0, 1]) }}
@@ -442,7 +416,7 @@ mod tests {
     fn enforces_interface_covariance() {
         let error = check(&format!(
             "{DIRECTIVE}
-            interface Node {{ name: String @semanticNonNull }}
+            interface Node {{ name: String @semanticNonNull(levels: 0) }}
             type Item implements Node {{ name: String }}
             type Query {{ value: String item: Item }}"
         ))

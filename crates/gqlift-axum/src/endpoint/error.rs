@@ -92,6 +92,8 @@ pub enum EndpointErrorKind {
         /// Allowed methods for the `Allow` header.
         allow: Cow<'static, str>,
     },
+    /// The request contained multiple Host headers.
+    DuplicateHost,
     /// Path parameters could not be decoded.
     Path(PathRejection),
     /// The path contains a malformed percent escape.
@@ -124,7 +126,8 @@ impl EndpointErrorKind {
             Self::Execution(ExecutionError::Input { source }) => {
                 gqlift_openapi::input_error_status(source.code())
             }
-            Self::Path(_)
+            Self::DuplicateHost
+            | Self::Path(_)
             | Self::PathEncoding
             | Self::QueryEncoding
             | Self::BodyRead(_)
@@ -145,6 +148,7 @@ impl std::fmt::Display for EndpointErrorKind {
             Self::MethodNotAllowed { allow } => {
                 write!(f, "Endpoint method not allowed; use {allow}")
             }
+            Self::DuplicateHost => f.write_str("Multiple Host headers are not allowed"),
             Self::Path(_) => f.write_str("Invalid endpoint path parameters"),
             Self::PathEncoding => {
                 f.write_str("Invalid percent encoding in endpoint path parameters")

@@ -4,9 +4,8 @@ default-members = ["crates/gqlift"]
 resolver = "3"
 
 [workspace.dependencies]
-apollo-compiler = "=2.0.0-beta.2"
-apollo-parser = "=0.9.0-beta.2"
-apollo-smith = "=0.17.0-beta.2"
+apollo-compiler = "=2.0.0-beta.5"
+apollo-smith = "=0.17.0-beta.4"
 arbitrary = "1.4"
 proptest = { version = "1.11", default-features = false, features = ["std"] }
 bon = "3.10"

@@ -10,163 +10,18 @@ use gqlift::IntoResolverContext;
 use gqlift_mcp::{JsonRpcOutcome, McpServer, RequestMetadata};
 use serde_json::{Value, json};
 
-use crate::{BufferError, RouteOptions, buffer_limited};
+use crate::{
+    BufferError, RouteOptions, buffer_limited,
+    origin::{Port, default_port, split_host_port},
+};
 
-/// `Origin` header policy for stateless MCP HTTP requests.
-///
-/// MCP Streamable HTTP servers must validate the `Origin` header on incoming
-/// requests and reject untrusted origins with HTTP `403 Forbidden` to prevent
-/// DNS rebinding attacks. Requests without an `Origin` header (such as
-/// non-browser CLI or server-to-server MCP clients) are permitted under all
-/// variants.
-///
-/// [`Self::AllowList`] compares origins per RFC 6454 (scheme, host, and
-/// effective port, normalizing default `http` `:80` and `https` `:443`),
-/// supports `"null"`, and permits `:*` port wildcards (for example,
-/// `"http://localhost:*"`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum McpOriginPolicy {
-    /// Reject any request that includes an `Origin` header with `403 Forbidden`.
-    ///
-    /// This is the safe default for non-browser MCP clients.
-    #[default]
-    DenyAll,
-    /// Permit `Origin` headers matching one of the configured RFC 6454 origins
-    /// (supports default port normalization, `"null"`, and `:*` port wildcards).
-    AllowList(Vec<String>),
-    /// Permit any `Origin` header. Use only when an upstream middleware already
-    /// enforces origin validation.
-    AllowAny,
-}
-
-impl McpOriginPolicy {
-    fn permits(&self, headers: &HeaderMap) -> bool {
-        let mut origins = headers.get_all(header::ORIGIN).iter();
-        let Some(origin) = origins.next() else {
-            return true;
-        };
-        if origins.next().is_some() {
-            return false;
-        }
-        let Ok(origin) = origin.to_str() else {
-            return false;
-        };
-        let origin = origin.trim();
-        match self {
-            Self::DenyAll => false,
-            Self::AllowList(allowed) => {
-                let Some(parsed) = ParsedOrigin::parse(origin, false) else {
-                    return false;
-                };
-                allowed
-                    .iter()
-                    .filter_map(|pattern| ParsedOrigin::parse(pattern.trim(), true))
-                    .any(|pattern| pattern.matches(&parsed))
-            }
-            Self::AllowAny => true,
-        }
+fn request_authority(raw: &str, default: Option<u16>) -> Option<(&str, Option<u16>)> {
+    let (host, port) = split_host_port(raw)?;
+    match port {
+        Port::Implicit => Some((host, default)),
+        Port::Number(port) => Some((host, Some(port))),
+        Port::Any => None,
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ParsedOrigin {
-    Null,
-    Tuple {
-        scheme: String,
-        host: String,
-        port: Option<u16>,
-        wildcard_port: bool,
-    },
-}
-
-impl ParsedOrigin {
-    fn parse(input: &str, allow_wildcard_port: bool) -> Option<Self> {
-        if input == "null" {
-            return Some(Self::Null);
-        }
-        let (scheme, rest) = input.split_once("://")?;
-        if scheme.is_empty() || rest.is_empty() || rest.contains(['/', '?', '#']) {
-            return None;
-        }
-        let scheme = scheme.to_ascii_lowercase();
-        let default_port = match scheme.as_str() {
-            "http" => Some(80),
-            "https" => Some(443),
-            _ => None,
-        };
-        let (host_part, port_part) = split_host_port(rest)?;
-        if host_part.is_empty() {
-            return None;
-        }
-        let (port, wildcard_port) = match port_part {
-            None => (default_port, false),
-            Some("*") if allow_wildcard_port => (None, true),
-            Some(digits) => (Some(digits.parse::<u16>().ok()?), false),
-        };
-        Some(Self::Tuple {
-            scheme,
-            host: host_part.to_ascii_lowercase(),
-            port,
-            wildcard_port,
-        })
-    }
-
-    fn matches(&self, incoming: &Self) -> bool {
-        match (self, incoming) {
-            (Self::Null, Self::Null) => true,
-            (
-                Self::Tuple {
-                    scheme: a_scheme,
-                    host: a_host,
-                    port: a_port,
-                    wildcard_port,
-                },
-                Self::Tuple {
-                    scheme: b_scheme,
-                    host: b_host,
-                    port: b_port,
-                    ..
-                },
-            ) => a_scheme == b_scheme && a_host == b_host && (*wildcard_port || a_port == b_port),
-            _ => false,
-        }
-    }
-}
-
-fn split_host_port(authority: &str) -> Option<(&str, Option<&str>)> {
-    if authority.contains('@') {
-        return None;
-    }
-    if authority.starts_with('[') {
-        let end = authority.find(']')?;
-        let host = &authority[..=end];
-        let rest = &authority[end + 1..];
-        if rest.is_empty() {
-            Some((host, None))
-        } else if let Some(port) = rest.strip_prefix(':') {
-            Some((host, Some(port)))
-        } else {
-            None
-        }
-    } else if let Some((host, port)) = authority.rsplit_once(':') {
-        if host.contains(':') {
-            return None;
-        }
-        Some((host, Some(port)))
-    } else {
-        Some((authority, None))
-    }
-}
-
-fn same_authority(left: &str, right: &str, default_port: Option<u16>) -> bool {
-    let (Some((a, port_a)), Some((b, port_b))) = (split_host_port(left), split_host_port(right))
-    else {
-        return false;
-    };
-    let port = |raw: Option<&str>| raw.map(str::parse::<u16>).transpose();
-    matches!((port(port_a), port(port_b)), (Ok(x), Ok(y))
-        if a.eq_ignore_ascii_case(b) && x.or(default_port) == y.or(default_port))
 }
 
 /// Host policy for stateless MCP HTTP requests.
@@ -187,7 +42,8 @@ pub enum McpHostPolicy {
     /// Permit only loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) with any port.
     LoopbackOnly,
     /// Permit only `Host` values matching one of the configured hosts.
-    /// Entries without a port match any port; entries with `:port` require that port.
+    /// Entries without a port match any port. Explicit ports match numerically,
+    /// using the URI scheme's default when the request omits the port.
     AllowList(Vec<String>),
 }
 
@@ -202,44 +58,35 @@ impl McpHostPolicy {
             Ok(value) => value.map(str::trim),
             Err(_) => return false,
         };
-        let raw = match (uri.authority(), host) {
-            (Some(authority), host) => {
-                if let Some(host) = host {
-                    let default_port = match uri.scheme_str() {
-                        Some("https") => Some(443),
-                        Some("http") => Some(80),
-                        _ => None,
-                    };
-                    if !same_authority(host, authority.as_str(), default_port) {
-                        return false;
-                    }
-                }
-                authority.as_str()
+        let default = uri.scheme_str().and_then(default_port);
+        let authority = uri.authority().map(|value| value.as_str());
+        let Some(raw) = authority.or(host) else {
+            return matches!(self, Self::AllowAny);
+        };
+        let Some((name, port)) = request_authority(raw, default) else {
+            return false;
+        };
+        if let (Some(_), Some(header)) = (authority, host) {
+            let Some((other, other_port)) = request_authority(header, default) else {
+                return false;
+            };
+            if !name.eq_ignore_ascii_case(other) || port != other_port {
+                return false;
             }
-            (None, Some(host)) => host,
-            (None, None) => return matches!(self, Self::AllowAny),
-        };
-        let Some((host, port)) = split_host_port(raw.trim()) else {
-            return false;
-        };
-        if let Some(port) = port
-            && port.parse::<u16>().is_err()
-        {
-            return false;
         }
         match self {
             Self::AllowAny => true,
             Self::LoopbackOnly => {
-                host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
+                name.eq_ignore_ascii_case("localhost") || name == "127.0.0.1" || name == "[::1]"
             }
             Self::AllowList(allowed) => allowed.iter().any(|entry| {
                 let Some((allowed_host, allowed_port)) = split_host_port(entry.trim()) else {
                     return false;
                 };
-                host.eq_ignore_ascii_case(allowed_host)
+                name.eq_ignore_ascii_case(allowed_host)
                     && match allowed_port {
-                        None | Some("*") => true,
-                        Some(expected_port) => port == Some(expected_port),
+                        Port::Implicit | Port::Any => true,
+                        Port::Number(expected) => port == Some(expected),
                     }
             }),
         }
@@ -251,7 +98,7 @@ impl McpHostPolicy {
 /// Put this body-consuming extractor last in an ordinary Axum handler alongside
 /// `State`, `Extension`, or auth extractors such as `huskarl_axum`'s
 /// `ValidatedToken<Claims>`. Enforces `POST`, `Origin` validation via
-/// [`RouteOptions::mcp_origins`] (defaulting to [`McpOriginPolicy::DenyAll`]),
+/// [`RouteOptions::mcp_origins`] (defaulting to [`crate::McpOriginPolicy::DenyAll`]),
 /// `Host` validation via [`RouteOptions::mcp_hosts`], `MCP-Protocol-Version`,
 /// `application/json`, and Axum's `DefaultBodyLimit`.
 #[derive(Debug)]
@@ -527,6 +374,7 @@ mod tests {
     use axum::http::{HeaderValue, Uri};
 
     use super::*;
+    use crate::McpOriginPolicy;
 
     #[test]
     fn duplicate_origin_headers_are_rejected() {
@@ -569,6 +417,22 @@ mod tests {
             assert!(!policy.permits(&headers, &Uri::default()));
             assert!(!policy.permits(&headers, &uri));
         }
+    }
+
+    #[test]
+    fn host_policy_checks_nonempty_hosts_and_numeric_ports() {
+        let mut headers = HeaderMap::new();
+        for host in ["", " ", ":8080"] {
+            headers.insert(header::HOST, HeaderValue::from_static(host));
+            assert!(!McpHostPolicy::AllowAny.permits(&headers, &Uri::default()));
+        }
+        let policy = McpHostPolicy::AllowList(vec!["localhost:443".into()]);
+        headers.insert(header::HOST, HeaderValue::from_static("localhost:0443"));
+        assert!(policy.permits(&headers, &Uri::default()));
+        headers.insert(header::HOST, HeaderValue::from_static("localhost"));
+        assert!(policy.permits(&headers, &"https://localhost/".parse().unwrap()));
+        assert!(!policy.permits(&headers, &"http://localhost/".parse().unwrap()));
+        assert!(!policy.permits(&headers, &Uri::default()));
     }
 
     #[test]

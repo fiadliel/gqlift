@@ -8,6 +8,7 @@
 mod error;
 mod presence;
 mod value;
+pub(crate) use value::bounded_variable;
 mod wire;
 
 pub use error::{EnumParseError, InputError, InputErrorKind, InputTypeMismatch};

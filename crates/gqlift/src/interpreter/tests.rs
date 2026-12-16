@@ -111,6 +111,44 @@ fn validation_reports_field_errors_before_follow_on_unused_variables() {
 }
 
 #[test]
+fn validation_keeps_schema_labels_in_reports_and_query_locations_in_responses() {
+    let Error::Validation { source } = interpreter(Limits::default())
+        .prepare("{ missing }", None)
+        .unwrap_err()
+    else {
+        panic!("expected an unknown field to fail validation");
+    };
+    let report = source.to_string();
+    assert!(report.contains("<schema>:"), "{report}");
+    assert!(report.contains("<query>:"), "{report}");
+    let diagnostic = source.errors().next().unwrap();
+    assert_eq!(
+        diagnostic.locations,
+        [crate::Location { line: 1, column: 3 }]
+    );
+}
+
+#[test]
+fn variable_usage_locations_point_to_the_variable_token() {
+    static WITH_ARGUMENT: dynamic::Metadata = dynamic::Metadata {
+        sdl: "type Query { a(x: Int!): String }",
+        ..METADATA
+    };
+    let schema = Interpreter::new(&WITH_ARGUMENT).unwrap();
+    let Error::Validation { source } = schema
+        .prepare("query Q($v: Int) {\n  a(x: $v)\n}", None)
+        .unwrap_err()
+    else {
+        panic!("expected invalid variable usage");
+    };
+    let diagnostic = source.errors().next().unwrap();
+    assert_eq!(
+        diagnostic.locations,
+        [crate::Location { line: 2, column: 8 }]
+    );
+}
+
+#[test]
 fn preparation_errors_describe_the_stage_and_retain_diagnostics() {
     let schema = interpreter(Limits::default());
     for (document, operation, code, message) in [

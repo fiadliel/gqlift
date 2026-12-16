@@ -444,7 +444,7 @@ impl Event {
                     let operation = ::gqlift::dynamic::execute_event::<DynamicSchema<A>>(
                         Api { resolver: api, context, budget, #lookahead }, self.inputs.plan, &self.inputs.selected, #arguments, destinations, publication);
                     let response = ::gqlift::execution::drive(
-                        ::gqlift::execution::optional_query(budget, operation),
+                        operation,
                         context.loaders,
                         context.request,
                     ).await;

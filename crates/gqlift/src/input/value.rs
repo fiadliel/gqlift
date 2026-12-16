@@ -8,6 +8,8 @@ use super::{Input, InputError, InputErrorKind};
 /// Implementations validate the outer object and materialize only requested values.
 /// Text and object keys may borrow from the provider for the returned value's lifetime.
 /// Values are uncoerced: generated binding applies schema types and defaults.
+/// Each supplied variable can contain up to 128 nested lists or objects.
+/// Providers must also bound any recursive work they do before returning.
 ///
 /// A provider can read directly from an application-owned map:
 ///
@@ -97,7 +99,7 @@ impl VariableValues for serde_json::Value {
         Ok(match self.as_object().and_then(|object| object.get(name)) {
             None => Input::Missing,
             Some(serde_json::Value::Null) => Input::Null,
-            Some(value) => Input::Value(from_json(value)),
+            Some(value) => Input::Value(from_json_at(value, 0).ok_or_else(|| depth_error(name))?),
         })
     }
 }
@@ -196,19 +198,55 @@ impl Value<'_> {
     }
 }
 
-/// Borrow text and object keys from a JSON value without applying schema coercion.
-pub fn from_json(value: &serde_json::Value) -> Value<'_> {
+fn depth_error(name: &str) -> InputError {
+    InputError::invalid("input_depth").under(crate::PathSegment::OwnedField(name.to_owned()))
+}
+
+pub(crate) fn bounded_variable<'a>(
+    name: &str,
+    value: Input<Value<'a>>,
+) -> Result<Input<Value<'a>>, InputError> {
+    use crate::nesting::Nested;
     match value {
-        serde_json::Value::Null => Value::Null,
-        serde_json::Value::String(value) => Value::Text(Cow::Borrowed(value)),
-        serde_json::Value::Bool(value) => Value::Boolean(*value),
-        serde_json::Value::Number(value) => Value::JsonNumber(Cow::Borrowed(value.as_str())),
-        serde_json::Value::Array(values) => Value::List(values.iter().map(from_json).collect()),
-        serde_json::Value::Object(fields) => Value::Object(
+        Input::Value(v) => v
+            .bounded()
+            .map(Input::Value)
+            .ok_or_else(|| depth_error(name)),
+        other => Ok(other),
+    }
+}
+
+/// Borrow text and object keys from a JSON value without applying schema coercion.
+/// Returns [Value::Invalid] for more than 128 nested containers.
+pub fn from_json(value: &serde_json::Value) -> Value<'_> {
+    from_json_at(value, 0).unwrap_or(Value::Invalid)
+}
+
+fn from_json_at(value: &serde_json::Value, depth: usize) -> Option<Value<'_>> {
+    use serde_json::Value as Json;
+
+    Some(match value {
+        Json::Array(_) | Json::Object(_) if depth == crate::nesting::MAX_DEPTH => return None,
+        Json::Null => Value::Null,
+        Json::String(value) => Value::Text(Cow::Borrowed(value)),
+        Json::Bool(value) => Value::Boolean(*value),
+        Json::Number(value) => Value::JsonNumber(Cow::Borrowed(value.as_str())),
+        Json::Array(values) => Value::List(
+            values
+                .iter()
+                .map(|value| from_json_at(value, depth + 1))
+                .collect::<Option<_>>()?,
+        ),
+        Json::Object(fields) => Value::Object(
             fields
                 .iter()
-                .map(|(name, value)| (Cow::Borrowed(name.as_str()), Input::Value(from_json(value))))
-                .collect(),
+                .map(|(name, value)| {
+                    Some((
+                        Cow::Borrowed(name.as_str()),
+                        Input::Value(from_json_at(value, depth + 1)?),
+                    ))
+                })
+                .collect::<Option<_>>()?,
         ),
-    }
+    })
 }

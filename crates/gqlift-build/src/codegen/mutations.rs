@@ -76,17 +76,7 @@ pub(super) fn execution(
             };
             let interrupted = fallback(quote!(::std::option::Option::Some(error)));
             let unstarted = fallback(quote!(::std::option::Option::None));
-            let required = if fields[root].output().ty().propagates_error() {
-                quote! {
-                    if on_error == ::gqlift::execution::ErrorBehavior::Propagate {
-                        ::gqlift::wiring::output::CompletionStatus::PropagateNull
-                    } else {
-                        ::gqlift::wiring::output::CompletionStatus::Complete
-                    }
-                }
-            } else {
-                quote!(::gqlift::wiring::output::CompletionStatus::Complete)
-            };
+            let required = fields[root].output().ty().propagates_error();
             let model_indices = run
                 .columns
                 .fields()
@@ -117,9 +107,9 @@ pub(super) fn execution(
             let call = &run.call;
             quote! {
                 if #ready {
-                    if ::gqlift::execution::stopped(budget) {
+                    if let ::std::option::Option::Some(skipped) = mutation_roots.skipped_status(budget, on_error, #required) {
                         let #pattern = #unstarted;
-                        status = #required;
+                        status = skipped;
                         #(#assignments)*
                     } else {
                         #stores
@@ -157,6 +147,7 @@ pub(super) fn execution(
             let mut completion = ::gqlift::wiring::output::Completion::builder()
                 .errors(&mut errors).on_error(on_error).build();
             let mut status = ::gqlift::wiring::output::CompletionStatus::Complete;
+            let mut mutation_roots = ::gqlift::execution::MutationRoots::default();
             #steps
             ::gqlift::wiring::completed(data, errors, status)
         }

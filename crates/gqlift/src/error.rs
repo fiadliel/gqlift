@@ -407,8 +407,12 @@ impl<S: resolver_error_builder::State> ResolverErrorBuilder<S> {
     }
 
     /// Insert or replace a public extension before building the failure.
+    /// Values exceeding 128 nested lists or maps become null, preserving the
+    /// original error and its other extensions.
     pub fn extension(mut self, name: impl Into<String>, value: impl Into<ExtensionValue>) -> Self {
-        self.extensions.insert(name.into(), value.into());
+        use crate::nesting::Nested;
+        let value = value.into().bounded().unwrap_or(ExtensionValue::Null);
+        self.extensions.insert(name.into(), value);
         self
     }
 }

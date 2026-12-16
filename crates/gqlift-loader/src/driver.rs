@@ -15,7 +15,29 @@ use crate::{Serve, waiters::WakerKey};
 
 /// Opaque identity of one active [`drive`] or [`drive_with`] operation driver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DriverId(usize);
+pub struct DriverId(u64);
+
+#[cfg(target_has_atomic = "64")]
+fn next_driver() -> DriverId {
+    use std::sync::atomic::AtomicU64;
+
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .expect("driver identifiers exhausted");
+    DriverId(id)
+}
+
+#[cfg(not(target_has_atomic = "64"))]
+fn next_driver() -> DriverId {
+    static NEXT: std::sync::Mutex<u64> = std::sync::Mutex::new(1);
+    let mut next = NEXT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let id = *next;
+    *next = id.checked_add(1).expect("driver identifiers exhausted");
+    DriverId(id)
+}
 
 thread_local! {
     // A cached driver waker can be stale when a serving child is idle.
@@ -54,9 +76,8 @@ pub struct Progress {
 
 impl Default for Progress {
     fn default() -> Self {
-        static NEXT_DRIVER: AtomicUsize = AtomicUsize::new(1);
         Self {
-            id: DriverId(NEXT_DRIVER.fetch_add(1, Ordering::Relaxed)),
+            id: next_driver(),
             revision: AtomicUsize::new(0),
             polling: AtomicBool::new(false),
             waker: WakerSlot::new(None),

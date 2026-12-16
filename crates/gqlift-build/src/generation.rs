@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use snafu::ResultExt;
+use syn::parse::Parser;
 
 use crate::{
     Compiler, ConfigError, EnumMapping, Error, codegen, endpoints,
@@ -110,6 +111,12 @@ impl Options<'_> {
         operations: Sources<'_>,
         snapshot: Option<&mut String>,
     ) -> Result<syn::File, Error> {
+        let mut group_paths = std::collections::BTreeSet::new();
+        for (_, path) in self.schema_groups {
+            if !group_paths.insert(path) {
+                return Err(ConfigError::DuplicateSchemaGroupPath { path: path.clone() }.into());
+            }
+        }
         let paths = ModulePaths {
             fields: self
                 .fields_path
@@ -119,7 +126,9 @@ impl Options<'_> {
             schema_module: self
                 .schema_module
                 .map(|path| {
-                    syn::parse_str::<syn::Path>(path).context(InvalidSchemaModuleSnafu { path })
+                    syn::Path::parse_mod_style
+                        .parse_str(path)
+                        .context(InvalidSchemaModuleSnafu { path })
                 })
                 .transpose()?,
         };
@@ -130,8 +139,6 @@ impl Options<'_> {
 }
 
 pub(super) fn helpers_path(path: &str) -> Result<syn::Path, Error> {
-    use syn::parse::Parser;
-
     // A configured path must resolve identically in every resolver module.
     syn::Path::parse_mod_style
         .parse_str(path)

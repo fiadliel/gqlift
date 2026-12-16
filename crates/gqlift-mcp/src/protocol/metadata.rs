@@ -7,7 +7,7 @@ use super::{
     HEADER_MISMATCH_ERROR, RequestMetadata, SUPPORTED_PROTOCOL_VERSIONS,
     unsupported_version_error_body,
 };
-use crate::jsonrpc::{INVALID_PARAMS, JsonRpcOutcome, Params, protocol_error};
+use crate::jsonrpc::{INVALID_PARAMS, JsonRpcOutcome, Params, ParsedEnvelope, protocol_error};
 
 // Inline RFC 4648 base64 decoder for SEP-2243 `=?base64?...?=` sentinels to
 // avoid pulling an extra dependency into `gqlift-mcp`. Unclosed sentinels are
@@ -66,48 +66,54 @@ fn b64_val(byte: u8) -> Result<u8, ()> {
 }
 
 pub(super) fn validate_routing_headers(
-    id: &Value,
-    method: &str,
+    envelope: &ParsedEnvelope<'_>,
     metadata: &RequestMetadata<'_>,
 ) -> Result<(), JsonRpcOutcome> {
-    if metadata.require_routing_headers && metadata.protocol_version.is_none() {
-        return Err(protocol_error(
-            id,
-            HEADER_MISMATCH_ERROR,
-            "Missing required MCP-Protocol-Version header",
-        ));
+    let (id, method, named_call) = match envelope {
+        ParsedEnvelope::Request { id, method, .. } => {
+            (id, Some(method.as_ref()), method == "tools/call")
+        }
+        ParsedEnvelope::Notification { method } => (&Value::Null, Some(method.as_str()), false),
+        ParsedEnvelope::ClientResponse => (&Value::Null, None, false),
+    };
+    match metadata.protocol_version {
+        None if metadata.require_routing_headers => {
+            return Err(protocol_error(
+                id,
+                HEADER_MISMATCH_ERROR,
+                "Missing required MCP-Protocol-Version header",
+            ));
+        }
+        Some(version) if !SUPPORTED_PROTOCOL_VERSIONS.contains(&version) => {
+            return Err(JsonRpcOutcome::ProtocolError(
+                unsupported_version_error_body(id, version),
+            ));
+        }
+        _ => {}
     }
-    match metadata.method {
-        Some(header_method) if header_method != method => Err(protocol_error(
-            id,
-            HEADER_MISMATCH_ERROR,
-            "Mcp-Method header does not match JSON-RPC method",
-        )),
-        None if metadata.require_routing_headers => Err(protocol_error(
-            id,
-            HEADER_MISMATCH_ERROR,
-            "Missing required Mcp-Method header",
-        )),
-        _ => Ok(()),
+    let mismatch = match metadata.method {
+        Some(header) if Some(header) != method => {
+            Some("Mcp-Method header does not match JSON-RPC method")
+        }
+        None if metadata.require_routing_headers && method.is_some() => {
+            Some("Missing required Mcp-Method header")
+        }
+        _ if metadata.name.is_some() && !named_call => {
+            Some("Mcp-Name header is only valid for named calls")
+        }
+        _ => None,
+    };
+    if let Some(message) = mismatch {
+        return Err(protocol_error(id, HEADER_MISMATCH_ERROR, message));
     }
+    Ok(())
 }
 
 pub(super) fn validate_request_metadata<'a>(
     id: &Value,
-    method: &str,
     params: Option<Params<'a>>,
     metadata: &RequestMetadata<'_>,
 ) -> Result<Params<'a>, JsonRpcOutcome> {
-    validate_routing_headers(id, method, metadata)?;
-
-    if method != "tools/call" && metadata.name.is_some() {
-        return Err(protocol_error(
-            id,
-            HEADER_MISMATCH_ERROR,
-            "Mcp-Name header is only valid for named calls",
-        ));
-    }
-
     // Require `_meta` with `protocolVersion` and `clientCapabilities` on every
     // MCP `2026-07-28` request (including `server/discover`).
     let Some(params) = params else {
