@@ -1,0 +1,20 @@
+query Check($blocked: Boolean! @classified) {
+  ok: value @audit
+  merged: value
+  merged: value @deny @include(if: $blocked)
+  skipped: value @deny @skip(if: true)
+  kind: __typename @audit
+}
+mutation Denied @deny { first: write second: write }
+query Rejected @deny { value }
+subscription Listen { event @audit }
+query Flat {
+  items {
+    ok: value @audit
+    denied: value @deny
+    a1: value a2: value a3: value a4: value a5: value a6: value a7: value a8: value
+    b1: value b2: value b3: value b4: value b5: value b6: value b7: value b8: value
+    c1: value c2: value c3: value c4: value c5: value c6: value c7: value c8: value
+    d1: value d2: value d3: value d4: value d5: value d6: value d7: value d8: value
+  }
+}

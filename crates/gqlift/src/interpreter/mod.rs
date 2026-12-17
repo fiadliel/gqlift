@@ -8,7 +8,8 @@
 //! roots, schema introspection, and subscriptions with all supported output shapes.
 //! With `operation-directives` and schema opt-in, custom operation directives are
 //! exposed through the generated operation context.
-//! Custom directives on fields, fragments, and variables remain unsupported.
+//! The same opt-in exposes variable annotations and active field occurrences.
+//! Custom fragment directives remain unsupported.
 
 mod limits;
 mod operation;
@@ -469,9 +470,16 @@ impl Interpreter {
             .metadata
             .root(kind)
             .map_err(|error| unsupported(error.code))?;
-        if !operation.directives.is_empty()
-            && (!cfg!(feature = "operation-directives") || !self.metadata.operation_directives)
+        let enabled = cfg!(feature = "operation-directives") && self.metadata.operation_directives;
+        if !enabled
+            && operation
+                .variables
+                .iter()
+                .any(|variable| !variable.directives.is_empty())
         {
+            return Err(unsupported("variable_directives"));
+        }
+        if !enabled && !operation.directives.is_empty() {
             return Err(unsupported("operation_directives_disabled"));
         }
         let names = operation
@@ -481,6 +489,8 @@ impl Interpreter {
             .collect::<Vec<_>>();
         let variables = operation_variables(&self.index, document, operation, &names)?;
         let mut output = CollectedPlan {
+            #[cfg(feature = "operation-directives")]
+            executable: dynamic::ExecutableDirectives::default(),
             offsets: Vec::new(),
             selections: Vec::new(),
             shared: Vec::new(),
@@ -519,36 +529,53 @@ impl Interpreter {
         let plan = plan.with_operation_name(operation.name.as_ref().map(ToString::to_string));
         #[cfg(feature = "operation-directives")]
         let plan = {
-            let directives = operation
-                .directives
-                .iter()
-                .map(|directive| {
-                    let definition = &self.validated.directive_definitions[&directive.name];
-                    let arguments = definition
-                        .arguments
-                        .iter()
-                        .map(|argument| {
-                            directive
-                                .arguments
-                                .iter()
-                                .find(|value| value.name == argument.name)
-                                .map_or(Ok(Expr::Missing), |argument| {
-                                    expression(&argument.value, &names)
-                                })
-                        })
-                        .collect::<Result<Vec<_>, Error>>()?;
-                    Ok(dynamic::OperationDirective {
-                        name: directive.name.to_string(),
-                        arguments,
-                    })
-                })
-                .collect::<Result<Vec<_>, Error>>()?;
+            for (index, variable) in operation.variables.iter().enumerate() {
+                if !variable.directives.is_empty() {
+                    let directives =
+                        executable_directives(&self.validated, &names, variable.directives.iter())?;
+                    output.executable.variables.push((index, directives));
+                }
+            }
+            let directives =
+                executable_directives(&self.validated, &names, operation.directives.iter())?;
             plan.with_operation_directives(directives)
+                .and_then(|plan| plan.with_executable_directives(output.executable))
                 .context(PlanSnafu)?
         };
         Ok(plan)
     }
 }
+
+#[cfg(feature = "operation-directives")]
+fn executable_directives<'a>(
+    schema: &ApolloSchema,
+    names: &[String],
+    directives: impl Iterator<Item = &'a apollo_compiler::Node<apollo_compiler::ast::Directive>>,
+) -> Result<Vec<dynamic::OperationDirective>, Error> {
+    directives
+        .map(|directive| {
+            let definition = &schema.directive_definitions[&directive.name];
+            let arguments = definition
+                .arguments
+                .iter()
+                .map(|argument| {
+                    directive
+                        .arguments
+                        .iter()
+                        .find(|value| value.name == argument.name)
+                        .map_or(Ok(Expr::Missing), |argument| {
+                            expression(&argument.value, names)
+                        })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            Ok(dynamic::OperationDirective {
+                name: directive.name.to_string(),
+                arguments,
+            })
+        })
+        .collect()
+}
+
 fn operation_variables(
     index: &MetadataIndex,
     document: &Valid<ExecutableDocument>,
@@ -560,9 +587,6 @@ fn operation_variables(
         .variables
         .iter()
         .map(|variable| {
-            if !variable.directives.is_empty() {
-                return Err(unsupported("variable_directives"));
-            }
             Ok(Variable {
                 name: variable.name.to_string(),
                 // Defaults still apply, but directive argument usage rules
@@ -674,6 +698,8 @@ struct CollectionContext<'a> {
 }
 
 struct CollectedPlan {
+    #[cfg(feature = "operation-directives")]
+    executable: dynamic::ExecutableDirectives,
     offsets: Vec<u32>,
     selections: Vec<Selection>,
     // Each pair links sibling resolver variants with identical child syntax.
@@ -682,6 +708,27 @@ struct CollectedPlan {
 }
 
 impl CollectedPlan {
+    #[cfg(feature = "operation-directives")]
+    fn collect_directives(
+        &mut self,
+        schema: &ApolloSchema,
+        variables: &[String],
+        fields: &[collect::Occurrence],
+    ) -> Result<(), Error> {
+        if fields.iter().any(|o| o.directives().next().is_some()) {
+            let occurrences = fields
+                .iter()
+                .map(|o| executable_directives(schema, variables, o.directives()))
+                .collect::<Result<_, _>>()?;
+            self.executable.fields.push(dynamic::FieldDirectives {
+                index: self.selections.len(),
+                first: self.offsets.len(),
+                occurrences,
+            });
+        }
+        Ok(())
+    }
+
     fn occurrence(
         &mut self,
         occurrence: collect::Occurrence,
@@ -732,9 +779,14 @@ fn collect(
     // named fragment, retain their own selection and lookahead identities.
     let mut groups = std::collections::HashMap::new();
     for &owner in owners {
-        for collected in
-            collect::fields_without_locations(schema, document, sets, metadata.objects[owner])?
-        {
+        for collected in collect::fields_for_execution(
+            schema,
+            document,
+            sets,
+            metadata.objects[owner],
+            None,
+            cfg!(feature = "operation-directives") && metadata.operation_directives,
+        )? {
             if depth > MAX_DEPTH {
                 return Err(invalid_plan("field_depth"));
             }
@@ -769,6 +821,10 @@ fn collect(
                 None
             };
             let index = output.selections.len();
+            #[cfg(feature = "operation-directives")]
+            if metadata.operation_directives {
+                output.collect_directives(schema, variables, &collected.occurrences)?;
+            }
             let occurrences = collected
                 .occurrences
                 .into_iter()

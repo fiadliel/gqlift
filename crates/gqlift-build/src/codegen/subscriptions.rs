@@ -37,6 +37,11 @@ pub(super) fn event_schema(
             match self { Self::__Uninhabited(never, _) => match *never {} }
         }
     });
+    let operation_guard = options.authorize_operation.then(|| quote! {
+        fn authorize_operation(&self, _: OperationAuthorizationContext<'_, Self>) -> ::gqlift::Result<()> {
+            match self { Self::__Uninhabited(never, _) => match *never {} }
+        }
+    });
     let guard = options.authorize_field.then(|| quote! {
         fn authorize_field(&self, _: &Self::Request, _: &'static FieldInfo, _: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
@@ -51,6 +56,7 @@ pub(super) fn event_schema(
             type Request = A::Request;
             type Loaders = A::Loaders;
             #guard
+            #operation_guard
             #asynchronous
             #visibility
             #(#models)*
@@ -224,6 +230,7 @@ fn arguments(root: &Field) -> TokenStream {
 pub(super) struct Subscription<'a> {
     pub contracts: bool,
     pub operation_directives: bool,
+    pub authorize_operation: bool,
     pub schema: &'a Schema,
     pub name: &'a str,
     pub root: &'a Field,
@@ -275,6 +282,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
     let Subscription {
         contracts,
         operation_directives,
+        authorize_operation,
         schema,
         name,
         root,
@@ -293,6 +301,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             }
         }
     });
+    let operation_guard = super::guards::subscription_operation(authorize_operation);
     let guard = root
         .authorization
         .descriptor()
@@ -329,7 +338,9 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
     } else {
         quote!(inputs.operation())
     };
-    let operation_field = operation_directives.then(|| quote!(operation: #operation,));
+    let selection = root.occurrence_view();
+    let operation_field =
+        operation_directives.then(|| quote!(operation: #operation, __selection: #selection,));
     let unused_inputs = (root.argument_definitions.is_empty() && !input_parameter.is_empty())
         .then(|| quote!(let _ = inputs;));
     let has_inputs = !input_parameter.is_empty();
@@ -562,6 +573,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 let cx = super::super::objects::#owner::context::#context::<A> {
                     parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM,
                 };
+                #operation_guard
                 #guard
                 ::gqlift::wiring::drive_with(
                     || <A as super::super::objects::#object>::#method(api, cx, setup_loaders),

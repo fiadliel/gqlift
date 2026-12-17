@@ -66,6 +66,7 @@ struct DispatchContext<'a> {
     operation_roots: &'a BTreeSet<String>,
     names: &'a [&'a str],
     authorize_field: bool,
+    authorize_operation: bool,
     emit_introspection: bool,
     introspection_visibility: bool,
     groups: &'a super::groups::Groups,
@@ -78,6 +79,7 @@ struct DispatchContext<'a> {
     subscription_fields: &'a [(&'a str, super::Node<apollo_compiler::ast::FieldDefinition>)],
     has_custom_arguments: bool,
     operation_directives: bool,
+    operation_context: bool,
 }
 
 struct ArgumentGroup {
@@ -198,6 +200,7 @@ pub(super) fn generate(
         operation_roots: &analysis.operation_roots,
         names: &names,
         authorize_field,
+        authorize_operation: analysis.options.authorize_operation,
         emit_introspection,
         introspection_visibility: analysis.options.introspection_visibility,
         groups: &analysis.groups,
@@ -210,12 +213,13 @@ pub(super) fn generate(
         subscription_fields: &subscription_fields,
         has_custom_arguments: analysis.has_custom_arguments,
         operation_directives: analysis.options.operation_directives,
+        operation_context: analysis.options.operation_context(),
     };
     let parents = parents::generate(&cx);
     let mut field_table = FieldTable::default();
     let fields = fields::generate(&cx, &mut field_table);
     let subscriptions = subscriptions::generate(&cx, &mut field_table);
-    let resolvers = resolvers::generate(&fields.resolver_groups);
+    let resolvers = resolvers::generate(&fields.resolver_groups, cx.operation_context);
     emit::generate(
         &cx,
         &DispatchParts {

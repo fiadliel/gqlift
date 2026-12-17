@@ -111,6 +111,7 @@ struct Field {
     selection: Selection,
     fragments: BTreeMap<String, String>,
     conditional: bool,
+    track_occurrences: bool,
     resolution: Resolution,
     occurrences: Vec<gqlift_frontend::collect::Occurrence>,
     argument_values: Vec<Node<apollo_compiler::ast::Argument>>,
@@ -118,6 +119,40 @@ struct Field {
 }
 
 impl Field {
+    fn has_field_directives(&self) -> bool {
+        self.track_occurrences
+            && self
+                .occurrences
+                .iter()
+                .any(|o| o.directives().next().is_some())
+    }
+
+    fn needs_occurrences(&self) -> bool {
+        self.track_occurrences && (self.occurrences.len() > 1 || self.has_field_directives())
+    }
+
+    fn occurrence_count_slot(&self) -> Option<Ident> {
+        (self.needs_occurrences()
+            && self.occurrences.len() > 1
+            && self.occurrences.iter().any(|o| !o.guard.tests.is_empty()))
+        .then(|| format_ident!("__gqlift_occurrences_{}", self.index))
+    }
+
+    fn occurrence_view(&self) -> TokenStream {
+        if !self.needs_occurrences() {
+            return quote!(::gqlift::wiring::directives::Occurrences::SINGLE);
+        }
+        let index = self.index;
+        let count = self.occurrence_count_slot().map_or_else(
+            || {
+                let count = self.occurrences.len();
+                quote!(#count)
+            },
+            |slot| quote!(inputs.#slot),
+        );
+        quote!(::gqlift::wiring::directives::Occurrences::new(#index, #count))
+    }
+
     fn output(&self) -> Output<'_> {
         self.selection.output()
     }
@@ -432,9 +467,13 @@ fn shard_tokens(
         .is_some()
         .then(|| quote!(__GqliftEventSchema,));
     let guard_definitions = guards.shard_definitions();
+    let operation_guard = analysis
+        .options
+        .authorize_operation
+        .then(|| quote!(OperationAuthorizationContext,));
     let operation_reexport = analysis
         .options
-        .operation_directives
+        .operation_context()
         .then(|| quote!(OperationContext,));
     quote! {
         const _: () = {
@@ -464,6 +503,7 @@ fn shard_tokens(
             __gqlift_scalar_inputs,
             #(#abstract_reexports,)*
             #field_info_reexport
+            #operation_guard
             #type_info_reexport
             #event_schema_reexport
         };
@@ -500,16 +540,16 @@ fn schema_tokens(
     let guard_contracts = guards.definitions();
     let guard_method = guards::method(analysis.options.authorize_field);
     let asynchronous = !analysis.options.async_guard_directives.is_empty();
-    let async_context = asynchronous.then(guards::async_context);
+    let async_context =
+        asynchronous.then(|| guards::async_context(analysis.options.operation_context()));
+    let (policy_contexts, policy_methods) =
+        guards::operation_policy(analysis.options.authorize_operation);
     let async_method = asynchronous.then(guards::async_method);
     // Context emission registers its own directive entries. Validate and finish
     // directive generation after those registrations are complete.
-    let directive_contracts = directive_generator.generate(
-        schema,
-        &analysis.scalar_bindings,
-        analysis.options.operation_directives,
-    )?;
-    let operation_context = analysis.options.operation_directives.then(|| {
+    let directive_contracts =
+        directive_generator.generate(schema, &analysis.scalar_bindings, analysis.options)?;
+    let operation_context = analysis.options.operation_context().then(|| {
         quote!(
             pub use directives::OperationContext;
         )
@@ -517,8 +557,10 @@ fn schema_tokens(
     let visibility = analysis.options.introspection_visibility;
     let type_info = visibility.then(|| introspection::visibility::descriptors(schema));
     let visibility_method = visibility.then(introspection::visibility::method);
-    let operation_type = match (analysis.options.operation_directives, visibility) {
-        (true, _) => quote!(, OperationContext<'a>),
+    let operation_type = match (analysis.options.operation_context(), visibility) {
+        (true, _) => {
+            quote!(, ::gqlift::wiring::directives::ResolverDirectives<OperationContext<'a>>)
+        }
         (false, true) => quote!(, ()),
         (false, false) => TokenStream::new(),
     };
@@ -549,6 +591,7 @@ fn schema_tokens(
         #type_info
         #guard_contracts
         #async_context
+        #policy_contexts
         /// Application binding trait shared by every object's resolver contract.
         ///
         /// Implement this trait on your API type to associate request data,
@@ -575,6 +618,7 @@ fn schema_tokens(
             fn allow_introspection(&self, request: &Self::Request) -> bool { true }
             #visibility_method
             #guard_method
+            #policy_methods
             #async_method
             #(#model_contracts)*
         }
@@ -680,7 +724,7 @@ pub(super) fn generate(
         document,
         &registered,
         analysis.options.runtime_dispatch,
-        analysis.options.operation_directives,
+        analysis.options.operation_context(),
     )?;
     let dispatch = if analysis.options.runtime_dispatch {
         dispatch::generate(&analysis, &guards)
@@ -702,7 +746,7 @@ pub(super) fn generate(
     };
     let feature_check = analysis
         .options
-        .operation_directives
+        .operation_context()
         .then(|| quote!(::gqlift::__gqlift_require_operation_directives!();));
     // Keep execution code ahead of variable-length schema metadata. Moving
     // unchanged operations to new lines can invalidate rustc's incremental cache.

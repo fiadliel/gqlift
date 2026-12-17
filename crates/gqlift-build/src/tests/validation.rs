@@ -200,8 +200,12 @@ fn subscriptions_validate_root_selection_before_emission() {
 }
 
 #[test]
-fn rejects_features_without_silent_semantic_changes() {
+fn rejects_unsupported_directives_without_silent_semantic_changes() {
     for (schema, query) in [
+        (
+            "directive @custom on VARIABLE_DEFINITION type Query { hello: String! }",
+            "query Q($yes: Boolean! @custom) { hello @include(if: $yes) }",
+        ),
         (
             "directive @custom(if: Boolean!) on FIELD type Query { hello: String! }",
             "query Q($yes: Boolean!) { hello @custom(if: $yes) }",
@@ -245,6 +249,29 @@ fn operation_directives_preserve_validation_before_emission() {
     ] {
         assert_matches!(generate(schema, operation), Err(Error::Validation { .. }));
     }
+}
+
+#[test]
+fn operation_guard_preserves_directive_opt_in() {
+    let options = Options::builder()
+        .authorize_operation(true)
+        .runtime_dispatch(true)
+        .build();
+    let schema = "directive @tag on QUERY | FIELD | VARIABLE_DEFINITION type Query { value: Int }";
+    for query in [
+        "query Read @tag { value }",
+        "query Read { value @tag }",
+        "query Read($show: Boolean! @tag) { value @include(if: $show) }",
+    ] {
+        assert!(options.generate_text(schema, query).is_err());
+    }
+    let source = options
+        .generate_text(schema, "query Read { value }")
+        .unwrap();
+    assert!(source.contains("operation_directives: false"));
+    assert!(source.contains("fn authorize_operation"));
+    assert!(!source.contains("fn authorize_field"));
+    assert!(source.contains("__gqlift_require_operation_directives"));
 }
 
 #[test]

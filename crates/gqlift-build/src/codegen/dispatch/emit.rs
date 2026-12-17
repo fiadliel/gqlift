@@ -47,10 +47,10 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
     let introspection_import = emit_introspection.then(|| quote!(__GQLIFT_INTROSPECTION,));
     let routes = routes(cx, parts);
     let storage = storage(&parts.parents, cx.introspection_visibility);
-    let inputs = inputs(&parts.field_table, cx.operation_directives);
+    let inputs = inputs(&parts.field_table, cx.operation_context);
     let dispatch = dispatch(cx, parts);
     let entrypoints = entrypoints::generate(cx);
-    let stream = stream(&parts.subscriptions, cx.operation_directives);
+    let stream = stream(&parts.subscriptions, cx.operation_context);
     let subscription_helpers = &parts.subscriptions.helpers;
     quote! {
         /// Runtime operations using validated plans.
@@ -345,15 +345,22 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
         }
     });
     let operation_binding = operation_directives.then(|| quote! {
-            let operation_directives = plan.operation_directives().iter().map(|directive| {
+            let mut decode_directives = |directives: &'a [::gqlift::dynamic::OperationDirective]| directives.iter().map(|directive| {
                 let values = directive.arguments.iter().map(|expression| expression.evaluate(&variables)).collect();
                 let name = ::std::format!("@{}", directive.name);
                 let value = super::directives::__gqlift_decode_operation(&directive.name, values, &mut scalar_cache).map_err(|error| error
                     .under(::gqlift::PathSegment::OwnedField(name))
                     .under(::gqlift::PathSegment::OwnedField(plan.operation_name().unwrap_or("<anonymous>").to_owned())))?;
                 Ok(super::directives::ExecutableApplication { directive: value, source: None, is_extension: false, extension: None })
-            }).collect::<Result<::std::vec::Vec<_>, ::gqlift::input::InputError>>()?;
-            let operation = super::directives::OperationData::new(plan.operation_name(), plan.kind(), operation_directives);
+            }).collect::<Result<::std::vec::Vec<_>, ::gqlift::input::InputError>>();
+            let mut operation = super::directives::OperationData::new(plan.operation_name(), plan.kind(), decode_directives(plan.operation_directives())?);
+            operation.bindings.names = ::gqlift::wiring::directives::VariableNames::Dynamic(plan.variable_definitions());
+            for (index, directives) in plan.variable_directives() {
+                operation.bindings.variables.push((*index, decode_directives(directives)?));
+            }
+            for (index, directives) in selected.field_directives() {
+                operation.bindings.fields.push((index, decode_directives(directives)?));
+            }
     });
     quote! {
         /// Bound, request-owned typed arguments for one validated runtime plan.
@@ -378,8 +385,8 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
             }
             let mut scalar_cache = __gqlift_scalar_inputs::Store::default();
             let variables = plan.decode_variables_cached(variables, &mut scalar_cache)?;
-            #operation_binding
             let selected = plan.select_for_dispatch(&variables);
+            #operation_binding
             let arguments = plan.execution_selections().iter().enumerate().map(|(index, selection)| {
                 plan.arguments_cached(index, &variables, &mut scalar_cache).#binding_method(|values| {
                     let scalar_cache = &scalar_cache;
@@ -451,9 +458,15 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
     let has_lookahead = !requested_lookahead.is_empty();
     let lookahead_field =
         has_lookahead.then(|| quote!(lookahead: ::gqlift::lookahead::Lookahead<'a>,));
-    let lookahead_context = has_lookahead.then(|| quote! {
+    let set_lookahead = has_lookahead
+        .then(|| quote!(adapter.lookahead = ::gqlift::lookahead::Lookahead::new(selected, index);));
+    let set_field = cx
+        .operation_context
+        .then(|| quote!(adapter.context.operation.occurrences = selected.occurrences(index);));
+    let lookahead_context = (has_lookahead || cx.operation_context).then(|| quote! {
         fn selection_context<'a>(mut adapter: Self::Context<'a>, selected: &'a ::gqlift::dynamic::Selected<'a>, index: usize) -> Self::Context<'a> where Self: 'a {
-            adapter.lookahead = ::gqlift::lookahead::Lookahead::new(selected, index);
+            #set_lookahead
+            #set_field
             adapter
         }
     });

@@ -12,16 +12,19 @@ use super::{
     types::{builtin, named, nullable},
 };
 
-pub(super) fn on_operation(definition: &DirectiveDefinition) -> bool {
-    definition
-        .locations
-        .iter()
-        .any(|location| matches!(location.name(), "QUERY" | "MUTATION" | "SUBSCRIPTION"))
+pub(super) fn on_executable(definition: &DirectiveDefinition) -> bool {
+    !matches!(definition.name.as_str(), "skip" | "include")
+        && definition.locations.iter().any(|location| {
+            matches!(
+                location.name(),
+                "QUERY" | "MUTATION" | "SUBSCRIPTION" | "FIELD" | "VARIABLE_DEFINITION"
+            )
+        })
 }
 
 pub(super) fn has_custom_operation_arguments(schema: &Schema) -> bool {
     schema.directive_definitions.values().any(|directive| {
-        on_operation(directive)
+        on_executable(directive)
             && directive
                 .arguments
                 .iter()
@@ -187,14 +190,9 @@ impl Generator {
         self,
         schema: &Schema,
         scalar_bindings: &[scalars::Binding<'_>],
-        operation_directives: bool,
+        options: super::Options<'_>,
     ) -> Result<TokenStream, Error> {
-        generate(
-            schema,
-            scalar_bindings,
-            self.schema_elements,
-            operation_directives,
-        )
+        generate(schema, scalar_bindings, self.schema_elements, options)
     }
 }
 
@@ -352,7 +350,7 @@ fn generate(
     schema: &Schema,
     scalar_bindings: &[scalars::Binding<'_>],
     schema_elements: Vec<(String, DirectiveList)>,
-    operation_directives: bool,
+    options: super::Options<'_>,
 ) -> Result<TokenStream, Error> {
     let applied_names = schema_elements
         .iter()
@@ -404,8 +402,8 @@ fn generate(
             });
         // The schema crate must emit decoders even for operations registered
         // only in downstream shards, which inherit its scalar bindings.
-        let needs_decoder =
-            applied_names.contains(name) || (operation_directives && on_operation(definition));
+        let needs_decoder = applied_names.contains(name)
+            || (options.operation_directives && on_executable(definition));
         if let Some(scalar) = missing_codec {
             if needs_decoder {
                 scalars::require(schema, scalar, scalar_bindings)?;
@@ -524,11 +522,13 @@ fn generate(
     }
     let builtin_reexports = (!builtin_details.is_empty())
         .then(|| quote!(pub use ::gqlift::wiring::directives::builtins::{#(#builtin_details,)*};));
-    let operation_contracts = operation_directives
-        .then(|| operation::generate(schema))
+    let operation_contracts = options
+        .operation_context()
+        .then(|| operation::generate(schema, options.operation_directives))
         .transpose()?;
     let interface_index = interface_index(schema);
-    let operation_docs = operation_directives
+    let operation_docs = options
+        .operation_directives
         .then(|| quote!(#[doc = "Operation directives are bound separately for each execution."]));
     Ok(quote! {
         /// Typed directive definitions and ordered schema annotations.
@@ -683,8 +683,12 @@ mod tests {
                 .all(|(_, directives)| directives.get("tag").is_some())
         );
         assert!(generator.schema_elements[3].1.is_empty());
-        let generated =
-            syn::parse2::<syn::File>(generator.generate(&schema, &[], false).unwrap()).unwrap();
+        let generated = syn::parse2::<syn::File>(
+            generator
+                .generate(&schema, &[], crate::generation::Options::builder().build())
+                .unwrap(),
+        )
+        .unwrap();
         let syn::Item::Mod(module) = &generated.items[0] else {
             panic!("directive module")
         };

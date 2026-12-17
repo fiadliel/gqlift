@@ -1,0 +1,8 @@
+directive @permission on FIELD_DEFINITION
+directive @deny on QUERY | MUTATION | FIELD
+directive @classified on VARIABLE_DEFINITION
+directive @audit on FIELD
+type Query { value: Int @permission items: [Item!]! }
+type Item { value: Int @permission }
+type Mutation { write: Int! }
+type Subscription { event: Int! @permission }

@@ -7,7 +7,7 @@ query Invalid @positive(value: 0) { echo }
 query Borrowed($value: Label!) @label(value: $value) { echo }
 mutation Write @tag(value: "write") @consistency(level: STRONG) { echo }
 subscription Watch($value: Label! = "watch") @label(value: $value) @tag(value: "event") { echo }
-subscription Rows($value: Label! = "watch") @label(value: $value) @tag(value: "event") { rows { echo } }
+subscription Rows($value: Label! = "watch" @secret, $show: Boolean! = true) @label(value: $value) @tag(value: "event") { rows @tag(value: "source") { echo @label(value: $value) @include(if: $show) echo @skip(if: $show) } }
 query Nested @tag(value: "nested") { row { echo } }
 query Optional($value: String) @optional(value: $value) { echo }
 query SharedArgument($value: String!, $gate: Int, $show: Boolean!, $early: Boolean!, $skipLate: Boolean!) @tag(value: $value) {
@@ -20,3 +20,17 @@ query SharedArgument($value: String!, $gate: Int, $show: Boolean!, $early: Boole
 fragment SharedRender on Query {
   spread: render(value: $value, options: {tags: [$value, "spread"]}, gate: $gate)
 }
+
+query Selections($tag: String! = "default" @secret @tag(value: "variable"), $early: Boolean!, $late: Boolean!) {
+  ...Marked @include(if: $early)
+  echo @tag(value: $tag) @marker @tag(value: "second")
+  echo
+  ...Marked @include(if: $late)
+  other: echo @tag(value: "other")
+  row { echo @tag(value: "nested") }
+}
+fragment Marked on Query { echo @tag(value: "spread") }
+query LiteralField { echo @tag(value: "literal") }
+query InvalidField($skip: Boolean!) { echo @positive(value: 0) @skip(if: $skip) }
+query InvalidVariable($value: String! = "v" @positive(value: 0)) { echo @tag(value: $value) }
+query Unannotated($show: Boolean!) { echo echo @include(if: $show) }

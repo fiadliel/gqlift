@@ -2,6 +2,7 @@
 
 mod arguments;
 mod descriptors;
+mod executable;
 mod operation;
 
 use std::collections::BTreeSet;

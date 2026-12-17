@@ -8,8 +8,8 @@ use super::{
 pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
     let subscription_root = cx.subscription_root;
     let attach_operation = cx
-        .operation_directives
-        .then(|| quote!(.with_operation(inputs.operation())));
+        .operation_context
+        .then(|| quote!(.with_operation(::gqlift::wiring::directives::ResolverDirectives::new(inputs.operation()))));
     let has_lookahead = !cx.requested_lookahead.is_empty();
     let lookahead_initial =
         has_lookahead.then(|| quote!(lookahead: ::gqlift::lookahead::Lookahead::empty(),));
@@ -34,6 +34,11 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             let context = context.with_introspection(visibility);
         }
     });
+    let authorize = cx.authorize_operation.then(|| quote! {
+        if let Err(error) = super::OperationAuthorizationContext::__gqlift_check(api, context.request, response_policy, context.operation.operation) {
+            return ::gqlift::wiring::context_rejected(error);
+        }
+    });
     let entrypoints = quote! {
             /// Execute an interpreted query or mutation using the context's options.
             /// Subscription plans return a request error and must use a subscription run entry point.
@@ -49,6 +54,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
                     #reject_subscription
                     let (destinations, response_policy #mask) = storage.destinations(inputs.plan, &inputs.selected);
                     let context = context.with_response(response_policy) #attach_operation;
+                    #authorize
                     #prepare
                     let operation = ::gqlift::dynamic::execute::<DynamicSchema<A>>(Api { resolver: api, context, budget, #lookahead_initial }, inputs.plan, &inputs.selected, &inputs.arguments, destinations);
                     let response = ::gqlift::execution::drive(operation, context.loaders, context.request).await;
@@ -90,7 +96,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             }
     };
     let contextual = cx
-        .operation_directives
+        .operation_context
         .then(|| codegen::contextual::runners(&quote!(AllResolvers), true, true));
     quote!(#owned_runs #runners #entrypoints #contextual)
 }

@@ -223,6 +223,9 @@ pub(super) fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
         u8::from(analysis.options.operation_directives),
         u8::from(analysis.options.introspection),
     ]);
+    if analysis.options.authorize_operation {
+        hasher.update(b"authorize_operation");
+    }
     if analysis.options.introspection_visibility {
         hasher.update(b"introspection_visibility");
     }

@@ -35,6 +35,7 @@ Don't use `ignore` to hide a broken example.
 
 | Test target | Verifies |
 | --- | --- |
+| `operation_directives` | Registered variable redaction and trace labels on merged field selections. |
 | `authentication` | Verified request identity, field guards, schema introspection access, and public errors for missing scopes or authentication requirements. |
 | `getting_started` | Greeting CLIs, HTTP lessons including search and rename, request limits, and HTTP routing alongside WebSockets. |
 | `types` | Schema fragments, resolver methods and responses from the type and mutation guides. |

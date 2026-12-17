@@ -26,7 +26,7 @@ pub fn test(value: &Input<Value<'_>>, expected: bool) -> bool {
     matches!(value, Input::Value(Value::Boolean(true))) == expected
 }
 /// Included field indices in each selection set, in first-included order.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Bound {
     ranks: Vec<usize>,
     groups: Vec<Vec<usize>>,

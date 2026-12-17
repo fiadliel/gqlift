@@ -1,18 +1,31 @@
 # Read operation directives
 
-Pass execution options through custom operation directives. Resolvers can read
-their typed values in both compiled and interpreted operations.
+Use a [registered operation](registered-operations.md) to mark a customer ID
+for redaction and give one field a trace label. Gqlift exposes the annotations
+as typed values. Your application decides what to log and which spans to record.
 
-Start with an application that already generates a schema with `gqlift-build`.
-The examples use a `people` field that returns objects with `id` and `name` fields.
+Start with an application that generates Rust bindings with `gqlift-build`.
+The example uses a query field named `orderCount` and an API type named `Api`.
+
+## Decide which annotations you can trust
+
+| Source | What your application can rely on |
+| --- | --- |
+| Schema directives | Your schema defines the policy for a field or type. |
+| Registered document you control | You choose the annotations and their literal arguments. |
+| Arbitrary runtime document | Clients can add, change, or omit annotations. Treat them as hints. |
+| Client-supplied variables | Clients control the values, even when a registered document passes them to a directive. |
+
+If redaction depends on annotations you supply, [accept only registered operations](registered-operations.md)
+and review those annotations when the documents change. On routes that accept
+arbitrary queries, enforce mandatory redaction and authorization independently
+of client annotations. A matching operation name doesn't establish the document's origin.
 
 ## Enable operation directives
 
-Operation directives need both a Cargo feature and a compiler setting:
-
 1. In `Cargo.toml`, enable the `operation-directives` feature on the runtime or
-   transport crate that your application uses. For example, if you use Axum,
-   enable it on `gqlift-axum`:
+   transport crate that your application uses. For Axum, set the feature on
+   `gqlift-axum`.
 
    ```toml
    gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["operation-directives"] }
@@ -24,10 +37,10 @@ Operation directives need both a Cargo feature and a compiler setting:
    feature also enables support in the OpenAPI and MCP adapters when those
    adapters are enabled.
 
-2. In `build.rs`, enable operation directives for each generated schema that
-   needs them:
+2. In `build.rs`, add `.operation_directives(true)` to the compiler builder
+   for each schema that needs custom executable directives.
 
-   ```rust,ignore
+   ```rust,no_run
    gqlift_build::Compiler::builder()
        .schema("schema.graphql")
        .operations("operations.graphql")
@@ -40,82 +53,94 @@ Operation directives need both a Cargo feature and a compiler setting:
    schema and its operation shards. Enabling this compiler setting without the
    Cargo feature produces a compile error that identifies the required feature.
 
-Without this opt-in, custom operation directives are rejected. Schema and type
-directives, `@skip`, and `@include` remain available.
+Without `.operation_directives(true)`, Gqlift rejects custom executable
+directives even if you enable [the operation guard](authorize-fields.md#check-the-operation-before-execution).
+Schema and type directives, `@skip`, and `@include` remain available.
 
-## Declare and read directives
+## Annotate a registered operation
 
-1. In `schema.graphql`, declare the directives and their allowed locations:
+Add the following definitions to `schema.graphql`. If you already have a
+`Query` type, add the field to that type. Use `FIELD` to annotate a selection
+in a document and `FIELD_DEFINITION` to annotate a field in the schema.
 
-   ```graphql
-   enum Consistency { EVENTUAL STRONG }
-   directive @consistency(level: Consistency! = EVENTUAL) on QUERY
-   directive @tag(value: String!) repeatable on QUERY | MUTATION | SUBSCRIPTION
-   ```
+<!-- snippet: directive-schema -->
+```graphql
+directive @tag(value: String!) repeatable on QUERY
+directive @sensitive on VARIABLE_DEFINITION
+directive @trace(label: String!) on FIELD
 
-2. In `operations.graphql`, apply the directives to an operation:
+type Query {
+  orderCount(customer: String!): Int!
+}
+```
 
-   ```graphql
-   query People($level: Consistency! = STRONG)
-     @consistency(level: $level)
-     @tag(value: "people") {
-     people { id name }
-   }
-   ```
+In `operations.graphql`, register this query. The trace labels are fixed
+strings, so they don't contain the customer's ID.
 
-3. In a field resolver, read the typed values from `cx.operation.directives()`:
+<!-- snippet: directive-operation -->
+```graphql
+query CustomerOrders($customer: String! @sensitive, $extra: Boolean! = false)
+  @tag(value: "orders") {
+  orderCount(customer: $customer) @trace(label: "customer-orders")
+  orderCount(customer: $customer) @include(if: $extra) @trace(label: "summary")
+}
+```
 
-   ```rust,ignore
-   let directives = cx.operation.directives();
-   if let Some(consistency) = directives.consistency {
-       // Choose the appropriate backend read policy.
-       let level = consistency.level;
-   }
-   for tag in directives.tag {
-       record_tag(&tag.value);
-   }
-   ```
+## Read variable and field annotations
 
-With the default variable value, `directives.consistency.unwrap().level` is
-`schema::enums::Consistency::Strong`, and `directives.tag` contains one tag with
-the value `"people"`.
+Add these helpers alongside your `Api` type and generated `schema` module.
+Call `redacted_variables(cx.operation)` before recording variables. Use the
+returned names to omit those entries from your log. Call `trace_labels(&cx)`
+in `resolve_order_count` to get the labels for the current response field.
 
-Every field resolver, including subscription source and event resolvers, receives
-`cx.operation`. Use its `name()` and `kind()` methods to identify the selected
-operation.
+<!-- snippet: directive-helpers -->
+```rust
+fn redacted_variables(operation: schema::OperationContext<'_>) -> Vec<&str> {
+    operation.variables()
+        .filter(|variable| variable.directives().sensitive.is_some())
+        .map(schema::directives::VariableDefinition::name)
+        .collect()
+}
 
-For a directive that isn't repeatable, the generated field has type
-`Option<&details::DirectiveName>`. For a repeatable directive, iterate over the
-field to read each application. Use `directives.iter()` to read all directive
-kinds in the order they appear in the operation.
+fn trace_labels(cx: &schema::objects::query::context::OrderCount<'_, Api>) -> Vec<String> {
+    cx.selections()
+        .filter_map(|selection| selection.directives().trace)
+        .map(|trace| trace.label.to_string())
+        .collect()
+}
+```
 
-Directive arguments follow the input coercion rules for defaults, enums, lists,
-input objects, and registered custom scalar codecs. An omitted optional argument
-remains distinct from an argument explicitly set to null. Invalid directive
-arguments cause the request to fail before context factories or resolvers run.
+For a single definition, use `cx.operation.variable("customer")` without
+the dollar sign. To read the operation's tags, iterate
+`cx.operation.directives().tag`. The example has one tag, `"orders"`.
+Use `cx.directives()?` for the field's [schema annotations](../reference/schema-metadata.md#directive-metadata-in-rust).
 
-`cx.directives()` returns cached schema annotations on the field. Operation
-directive values are specific to each request and don't inherit schema annotations.
-Custom field, fragment, and variable-definition directives remain unsupported.
+## Check the result
+
+Run `CustomerOrders` with `{"customer":"c-42"}`, then with
+`{"customer":"c-42","extra":true}`. Check the helper results in the resolver.
+
+| `extra` | Variables to omit | Trace labels |
+| --- | --- | --- |
+| Omitted (defaults to `false`) | `["customer"]` | `["customer-orders"]` |
+| `true` | `["customer"]` | `["customer-orders", "summary"]` |
+
+Both selections have the same response name. Gqlift calls the resolver once
+and exposes each active occurrence separately. See the [executable directive rules](../reference/compiler.md#executable-directives)
+for argument coercion, ordering, and unsupported locations.
 
 ## Optional: Create request context from directives
 
-If directives affect request resources or loader configuration, use a context
-factory. The factory receives a `schema::OperationContext<'_>` after input
-coercion and returns owned request resources:
+If the operation's annotations affect request resources, use a context factory.
+It receives a `schema::OperationContext<'_>` after input binding. For example,
+read `operation.directives().tag` in the factory to label the request before
+any resolver runs. Use an [operation guard](authorize-fields.md#check-the-operation-before-execution)
+to reject the entire operation based on the caller's permissions.
 
-```rust,ignore
-request.execute_with_context(&resolver, &api, |operation| {
-    let level = operation.directives().consistency.map(|value| value.level);
-    let tenant = tenant_from_parts(request.parts())?;
-    Ok(gqlift::ResolverContext::new(
-        Request { tenant, level },
-        make_loaders(&api),
-    ))
-}).await
-```
+The [context factory runs before the operation guard](../reference/compiler.md#authorization-order).
+Defer expensive work and writes until a resolver needs them.
 
-The following entry points accept context factories:
+Choose the entry point that matches how you run the operation.
 
 | Entry point | Factory behavior |
 | --- | --- |
@@ -134,8 +159,7 @@ data in request resources, copy or clone it into owned values.
 
 ### Context factory errors
 
-If a context factory rejects a request, the entry point determines how you receive
-the error:
+The entry point determines how you receive a context factory error.
 
 - GraphQL runners encode a request error in the GraphQL response, with
   `RequestError` status and the `NoStore` cache policy.
@@ -147,7 +171,7 @@ Field resolvers don't run when a context factory rejects a request.
 
 ## Manage execution manually
 
-To control when your application creates request resources, follow these steps:
+To control when your application creates request resources, bind the inputs yourself.
 
 1. Call `decode` or `bind` to prepare the operation inputs.
 2. Read the selected operation and its directives from `inputs.operation()`.

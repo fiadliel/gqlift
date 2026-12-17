@@ -28,9 +28,12 @@ impl core::hash::Hash for gqlift_frontend::collect::Guard
 pub fn gqlift_frontend::collect::Guard::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for gqlift_frontend::collect::Guard
 pub struct gqlift_frontend::collect::Occurrence
+pub gqlift_frontend::collect::Occurrence::field: core::option::Option<apollo_compiler::node::Node<apollo_compiler::executable::Field>>
 pub gqlift_frontend::collect::Occurrence::guard: gqlift_frontend::collect::Guard
 pub gqlift_frontend::collect::Occurrence::location: core::option::Option<gqlift_frontend::Location>
 pub gqlift_frontend::collect::Occurrence::position: usize
+impl gqlift_frontend::collect::Occurrence
+pub fn gqlift_frontend::collect::Occurrence::directives(&self) -> impl core::iter::traits::iterator::Iterator<Item = &apollo_compiler::node::Node<apollo_compiler::ast::Directive>>
 pub struct gqlift_frontend::collect::Test
 pub gqlift_frontend::collect::Test::expected: bool
 pub gqlift_frontend::collect::Test::variable: alloc::string::String
@@ -47,6 +50,7 @@ impl core::marker::StructuralPartialEq for gqlift_frontend::collect::Test
 pub fn gqlift_frontend::collect::concrete_types(&apollo_compiler::schema::Schema, &str) -> alloc::vec::Vec<alloc::string::String>
 pub fn gqlift_frontend::collect::condition_variables(&apollo_compiler::executable::ExecutableDocument, &apollo_compiler::executable::SelectionSet) -> alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub fn gqlift_frontend::collect::fields(&apollo_compiler::schema::Schema, &apollo_compiler::executable::ExecutableDocument, &[gqlift_frontend::collect::ConditionalSet], &str) -> core::result::Result<alloc::vec::Vec<gqlift_frontend::collect::CollectedField>, gqlift_frontend::Error>
+pub fn gqlift_frontend::collect::fields_for_execution(&apollo_compiler::schema::Schema, &apollo_compiler::executable::ExecutableDocument, &[gqlift_frontend::collect::ConditionalSet], &str, core::option::Option<&mut gqlift_frontend::Locations<'_>>, bool) -> core::result::Result<alloc::vec::Vec<gqlift_frontend::collect::CollectedField>, gqlift_frontend::Error>
 pub enum gqlift_frontend::Error
 pub gqlift_frontend::Error::Unsupported
 pub gqlift_frontend::Error::Unsupported::feature: alloc::string::String

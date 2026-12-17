@@ -52,7 +52,7 @@ pub(super) fn emit(
         &operation.fields,
         &condition_variables,
         reborrow_inputs,
-        options.operation_directives,
+        options.operation_context(),
     )?;
     let emitter = Emitter {
         schema,
@@ -72,7 +72,7 @@ pub(super) fn emit(
     let contextual = emitter
         .event()
         .is_none()
-        .then_some(options.operation_directives)
+        .then_some(options.operation_context())
         .filter(|enabled| *enabled)
         .map(|_| super::contextual::runners(&emitter.bounds, emitter.has_inputs(), false));
     let operation_contract = emitter.contract(document)?;
@@ -340,15 +340,25 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn prepare_visibility(&self) -> Option<TokenStream> {
-        self.options.introspection_visibility.then(|| quote! {
+    fn prepare_visibility() -> TokenStream {
+        quote! {
             if let ::std::result::Result::Err(error) = super::super::__gqlift_prepare_visibility(
                 api, context.request, visibility, response,
             ) {
                 return ::gqlift::wiring::context_rejected(error);
             }
             let context = context.with_introspection(visibility);
-        })
+        }
+    }
+
+    fn operation_kind(&self) -> TokenStream {
+        if self.event().is_some() {
+            quote!(::gqlift::operation::Kind::Subscription)
+        } else if self.serial() {
+            quote!(::gqlift::operation::Kind::Mutation)
+        } else {
+            quote!(::gqlift::operation::Kind::Query)
+        }
     }
 
     fn work(
@@ -404,27 +414,10 @@ impl Emitter<'_, '_> {
         };
         let filter = uses_introspection && self.options.introspection_visibility;
         let visibility = filter.then(|| quote!(visibility,));
-        let prepare = self.prepare_visibility();
+        let prepare = filter.then(Self::prepare_visibility);
         let unfiltered = (self.options.introspection_visibility && !uses_introspection)
             .then(|| quote!(.with_introspection(&::gqlift::wiring::introspection::ALL_VISIBLE)));
-        let work = if uses_introspection {
-            quote!(async move {
-                if !api.allow_introspection(context.request) {
-                    return ::gqlift::wiring::introspection_disabled();
-                }
-                #prepare
-                #work.await
-            })
-        } else {
-            work
-        };
-        let operation_kind = if self.event().is_some() {
-            quote!(::gqlift::operation::Kind::Subscription)
-        } else if self.serial() {
-            quote!(::gqlift::operation::Kind::Mutation)
-        } else {
-            quote!(::gqlift::operation::Kind::Query)
-        };
+        let operation_kind = self.operation_kind();
         let operation = if self.has_inputs() {
             quote!(inputs.operation())
         } else {
@@ -432,8 +425,15 @@ impl Emitter<'_, '_> {
         };
         let attach_operation = self
             .options
-            .operation_directives
-            .then(|| quote!(.with_operation(#operation)));
+            .operation_context()
+            .then(|| quote!(.with_operation(::gqlift::wiring::directives::ResolverDirectives::new(#operation))));
+        let work = super::guards::operation_work(
+            self.options.authorize_operation,
+            uses_introspection,
+            prepare.as_ref(),
+            &work,
+            &operation_kind,
+        );
         let function = quote! {
             fn __gqlift_work<'a, A: #bounds>(
                 api: &'a A,
@@ -449,8 +449,7 @@ impl Emitter<'_, '_> {
                 let response = &*response;
                 let on_error = context.options.on_error;
                 let context = context.with_response(response) #attach_operation #unfiltered;
-                let work = #work;
-                ::gqlift::wiring::output::map(work, move |result| ::gqlift::wiring::with_response_policy(result, response, #operation_kind))
+                #work
             }
         };
         Work {
@@ -540,13 +539,13 @@ impl Emitter<'_, '_> {
                 self.operation,
                 self.has_inputs(),
                 bounds,
-                self.options.operation_directives,
+                self.options.operation_context(),
                 options.authorize_field
                     || fields
                         .iter()
                         .any(|field| field.authorization.descriptor().is_some())
                     || self.uses_introspection
-                    || self.options.operation_directives,
+                    || self.options.operation_context(),
             ))
         })
         .transpose()
@@ -576,7 +575,8 @@ impl Emitter<'_, '_> {
                     uses_introspection,
                     bounds,
                     contracts,
-                    operation_directives: self.options.operation_directives,
+                    operation_directives: self.options.operation_context(),
+                    authorize_operation: self.options.authorize_operation,
                 })
             }
             plan::Roots::SingleResponse { kind, .. } => {

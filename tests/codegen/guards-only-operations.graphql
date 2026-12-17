@@ -1,0 +1,4 @@
+query Read($show: Boolean!) {
+  value
+  value @include(if: $show)
+}

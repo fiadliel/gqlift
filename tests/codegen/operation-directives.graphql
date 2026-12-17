@@ -1,10 +1,12 @@
 enum Consistency { EVENTUAL STRONG }
 input Options { tags: [String!]! = [] }
 directive @consistency(level: Consistency! = EVENTUAL) on QUERY | MUTATION | SUBSCRIPTION
-directive @tag(value: String!) repeatable on QUERY | MUTATION | SUBSCRIPTION
+directive @tag(value: String!) repeatable on QUERY | MUTATION | SUBSCRIPTION | FIELD | VARIABLE_DEFINITION
+directive @secret on VARIABLE_DEFINITION
+directive @marker(text: String! = "fallback") on FIELD
 directive @options(value: Options!) on QUERY
-directive @positive(value: Positive!) on QUERY
-directive @label(value: Label!) on QUERY | SUBSCRIPTION
+directive @positive(value: Positive!) on QUERY | FIELD | VARIABLE_DEFINITION
+directive @label(value: Label!) on QUERY | SUBSCRIPTION | FIELD
 directive @optional(value: String, withDefault: String = "default") on QUERY
 scalar Positive
 scalar Label

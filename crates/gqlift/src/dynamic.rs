@@ -12,6 +12,8 @@ pub(crate) use locations::FieldLocations;
 
 #[cfg(feature = "operation-directives")]
 pub use plan::OperationDirective;
+#[cfg(all(feature = "operation-directives", feature = "interpreter"))]
+pub(crate) use plan::{ExecutableDirectives, FieldDirectives};
 
 pub use execute::{
     Column, Data, Dispatch, Publication, Resolve, RowBatch, RowHooks, execute, execute_event,

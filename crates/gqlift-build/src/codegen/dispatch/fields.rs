@@ -329,7 +329,7 @@ impl Field<'_> {
             }
             FieldResolver::Application(application) => {
                 let invoke = codegen::invocation::Target {
-                    operation_directives: cx.operation_directives,
+                    operation_directives: cx.operation_context,
                     api: quote!(adapter.resolver),
                     context: quote!(adapter.context),
                     schema: TokenStream::new(),

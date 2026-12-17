@@ -1,0 +1,3 @@
+scalar Unused
+directive @tag(value: Unused) on QUERY | VARIABLE_DEFINITION | FIELD
+type Query { value: Int }

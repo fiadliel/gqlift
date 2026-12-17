@@ -93,6 +93,8 @@ pub(super) fn prepare<'a>(
     let schema = analysis.schema;
     let query_root = analysis.root;
     let mut context = selection::Context {
+        executable_directives: analysis.options.operation_directives,
+        track_occurrences: analysis.options.operation_context(),
         syntax: std::collections::HashMap::new(),
         reachable: &analysis.reachable,
         groups: &analysis.groups,
@@ -108,6 +110,11 @@ pub(super) fn prepare<'a>(
             }
             if !analysis.options.operation_directives && !operation.directives.is_empty() {
                 return Err(unsupported("operation_directives_disabled"));
+            }
+            if !analysis.options.operation_directives
+                && operation.variables.iter().any(|v| !v.directives.is_empty())
+            {
+                return Err(unsupported("variable_directives"));
             }
             let operation_root = match operation.operation_type {
                 OperationType::Query => query_root,

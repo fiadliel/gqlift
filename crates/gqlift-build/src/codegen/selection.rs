@@ -14,6 +14,8 @@ use super::{
 };
 
 pub(super) struct Context<'a> {
+    pub executable_directives: bool,
+    pub track_occurrences: bool,
     // Static tasks retain path-specific parent bindings, but their guarded
     // syntax can be collected once per concrete type within this document.
     pub syntax: HashMap<(ChildKey, usize), Rc<[CollectedField]>>,
@@ -140,6 +142,43 @@ impl Cardinality<Composite> {
     }
 }
 
+// A recursive descent needs mutable access to the cache. Hold an
+// independent handle to shared syntax and move uncached fields directly.
+enum Syntax {
+    Shared(Rc<[CollectedField]>),
+    Fresh(Vec<CollectedField>),
+}
+
+impl Context<'_> {
+    fn syntax(
+        &mut self,
+        schema: &Schema,
+        document: &ExecutableDocument,
+        sets: &[collect::ConditionalSet],
+        owner: &str,
+        key: Option<(ChildKey, usize)>,
+    ) -> Result<Syntax, Error> {
+        use std::collections::hash_map::Entry;
+        let collect = || {
+            collect::fields_for_execution(
+                schema,
+                document,
+                sets,
+                owner,
+                None,
+                self.executable_directives,
+            )
+        };
+        let Some(key) = key else {
+            return Ok(Syntax::Fresh(collect()?));
+        };
+        Ok(Syntax::Shared(match self.syntax.entry(key) {
+            Entry::Occupied(entry) => Rc::clone(entry.get()),
+            Entry::Vacant(entry) => Rc::clone(entry.insert(collect()?.into())),
+        }))
+    }
+}
+
 /// Collect concrete selection groups and recursively lower their children.
 pub(super) fn collect(
     schema: &Schema,
@@ -151,32 +190,26 @@ pub(super) fn collect(
     context: &mut Context<'_>,
 ) -> Result<Vec<usize>, Error> {
     let mut selected = Vec::new();
+    let key = (owners.len() > 1)
+        .then(|| ChildKey::from_sets(sets))
+        .flatten();
     for owner in owners {
         let owner_type = context
             .reachable
             .iter()
             .position(|name| name == owner)
             .unwrap();
-        let key = if owners.len() > 1 {
-            ChildKey::from_sets(sets)
-        } else {
-            None
+
+        let (cached, fresh) = match context.syntax(
+            schema,
+            document,
+            sets,
+            owner,
+            key.clone().map(|key| (key, owner_type)),
+        )? {
+            Syntax::Shared(fields) => (Some(fields), Vec::new()),
+            Syntax::Fresh(fields) => (None, fields),
         };
-        // A recursive descent needs mutable access to the cache. Hold an
-        // independent handle to shared syntax and move uncached fields directly.
-        let mut cached = None;
-        let mut fresh = Vec::new();
-        if let Some(key) = key {
-            cached = Some(match context.syntax.entry((key, owner_type)) {
-                std::collections::hash_map::Entry::Occupied(entry) => Rc::clone(entry.get()),
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    let fields = collect::fields_without_locations(schema, document, sets, owner)?;
-                    Rc::clone(entry.insert(fields.into()))
-                }
-            });
-        } else {
-            fresh = collect::fields_without_locations(schema, document, sets, owner)?;
-        }
         let shared = cached.as_deref().unwrap_or_default();
         for collected in fresh
             .into_iter()
@@ -206,6 +239,7 @@ pub(super) fn collect(
                 fragments: contracts::fragments(schema, document, &collected),
                 selection,
                 conditional: false,
+                track_occurrences: context.track_occurrences,
                 resolution: Resolution::Field(FieldResolver::lower(
                     owner,
                     field.name.as_str(),
@@ -289,6 +323,8 @@ mod tests {
             let start = std::time::Instant::now();
             for _ in 0..20 {
                 let mut context = Context {
+                    executable_directives: false,
+                    track_occurrences: false,
                     syntax: HashMap::new(),
                     reachable: &reachable,
                     groups: &groups,

@@ -21,9 +21,10 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.fields_path(path)` | Crate-relative Rust module path | `schema` in scope | Bind the short form of [`fields!`](#fields-macro) to the local module containing the generated output. |
 | `.schema_module(path)` | `Option<String>` | `None` | Import shared schema contracts from another module/crate (for example `"::api_core::schema"`) and emit local `fields!` helpers plus any requested operations or runtime dispatch. A compile-time fingerprint check verifies the shared schema. |
 | `.runtime_dispatch(bool)` | `bool` | Inferred from `gqlift/interpreter` in Cargo; otherwise `false` | Override generation of execution support for [runtime queries](server.md#enable-runtime-queries). |
-| `.operation_directives(bool)` | `bool` | `false` | Emit typed operation directives, resolver operation views, and context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
+| `.operation_directives(bool)` | `bool` | `false` | Emit typed custom directives on operations, variable definitions, and field selections, plus context factory APIs. Enable the `operation-directives` Cargo feature on the runtime or transport crate. Use the same compiler setting in the shared schema crate and its operation shards. |
 | `.introspection(bool)` | `bool` | `true` | Emit [`__schema` and `__type` metadata and resolvers](schema-metadata.md#introspection-settings). This setting leaves `__typename` available. |
 | `.introspection_visibility(bool)` | `bool` | `false` | Require `Schema::visible_in_introspection` to [filter objects by request](schema-metadata.md#object-visibility). Requires introspection. |
+| `.authorize_operation(bool)` | `bool` | `false` | Require [`Schema::authorize_operation`](#operation-guard) before field execution. Requires the `operation-directives` Cargo feature. |
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
 | `.async_guard_directive(name)` | `impl Into<String>` | None | Require [`Schema::authorize_field_async`](#async-field-guards) for fields with this directive. Repeat for more names. |
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
@@ -149,7 +150,7 @@ the feature when another dependency enables it on `gqlift`.
 | Crate | Feature | Purpose |
 | --- | --- | --- |
 | `gqlift` | `interpreter` | Runtime GraphQL parsing, validation, and `dynamic::Plan` preparation. |
-| `gqlift` and transport crates | `operation-directives` | Enable operation directives and context factory APIs at runtime. Also set `.operation_directives(true)` when generating a schema. |
+| `gqlift` and transport crates | `operation-directives` | Support operation contexts, context factories, and the operation guard. Only `.operation_directives(true)` enables custom executable directives. |
 | `gqlift` | `jiff`, `uuid`, `regexp` | Built-in custom scalar codecs (`serde_json` is always available). |
 | `gqlift` | `telemetry-operations`, `telemetry-phases`, `telemetry-resolvers` | Compile-time instrumentation coverage switches. |
 | `gqlift` | `opentelemetry`, `fastrace` | Tracing backend adapters. |
@@ -193,14 +194,16 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 | `schema::Schema` | Application binding trait for `Request`, `Loaders`, `Model<Object>` types, field guards, and introspection hooks. |
 | `schema::TypeInfo` | Object metadata for `visible_in_introspection`, generated with `.introspection_visibility(true)`. |
 | `schema::objects::<object>::Resolvers` | Resolver trait for the object’s ungrouped fields. |
-| `schema::objects::<object>::context::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, optional `operation` when operation directives are enabled, and optional `lookahead`. |
+| `schema::objects::<object>::context::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, `operation` and `selections()` when the compiler generates `OperationContext`, and optional `lookahead`. |
 | `schema::objects::<object>::args` | Borrowed argument views for fields with arguments. |
 | `schema::AllResolvers` | Marker trait automatically implemented when all reachable object traits are implemented. |
 | `schema::unions` and `schema::interfaces` | [Generated enums](type-mappings.md#unions-and-interfaces) that hold the concrete model for each result. |
 | `schema::enums` | `Copy` Rust enums with `ALL`, `as_str`, `Display`, `FromStr`, and `TryFrom<&str>`. |
 | `schema::inputs` / `schema::inputs::values` | Native input structs (Bon builders) and validated input structs borrowed by resolvers. |
 | `schema::directives` | [Typed schema directive views](schema-metadata.md#directive-metadata-in-rust) (`metadata()?`, `DEFINITIONS`, `Directive`). |
-| `schema::OperationContext` | Selected operation name, kind, and coerced typed operation directives. Generated only with `.operation_directives(true)`. |
+| `schema::OperationContext` | Selected operation name, kind, and typed `directives()`. Use `variables()` or `variable(name)` to read variable definitions. Generated with `.operation_directives(true)` or `.authorize_operation(true)`. |
+| `schema::directives::VariableDefinition` | `name()` omits the leading `$`. `directives()` returns annotations on the variable definition. |
+| `schema::directives::FieldSelection` | One active occurrence from `cx.selections()`. `directives()` returns custom field applications in authored order. See [Read variable and field annotations](../how-to/operation-directives.md#read-variable-and-field-annotations). |
 | `schema::operations::<op>` | Per-operation `Storage`, `Data`, and [input APIs when needed](#when-registered-operations-have-inputs). Queries and mutations expose `execute`, `run`, and `run_into`. Subscriptions have [separate entry points](#subscription-entry-points). |
 | `schema::Definition` | Server adapter implemented by the compiler; pass it to `gqlift_server::Resolver<schema::Definition>` to connect operation selection and execution. |
 | `schema::operations::<op>::OPERATION` | Typed registry identifier for [per-resolver selection](../how-to/registered-operations.md#choose-operations-for-each-route), including subscriptions. |
@@ -463,6 +466,71 @@ the selected member to implement `Clone` and `Copy`, respectively.
 
 For working examples, see [Expose model fields](../how-to/expose-model-fields.md).
 
+### Executable directives
+
+`.operation_directives(true)` enables custom directives in registered and
+runtime documents. Enable the `operation-directives` Cargo feature on the
+runtime or transport crate. See [Read operation directives](../how-to/operation-directives.md)
+for a registered query and resolver example.
+
+| GraphQL location | Generated access | Behavior |
+| --- | --- | --- |
+| `QUERY`, `MUTATION`, `SUBSCRIPTION` | `cx.operation.directives()` | Applies to the selected operation. |
+| `VARIABLE_DEFINITION` | `cx.operation.variable("name")` or `cx.operation.variables()` | Arguments must be constants. Iteration includes unannotated definitions in declaration order. Names omit `$`. |
+| `FIELD` | `cx.selections()` followed by `selection.directives()` | Each active occurrence has its own view, including an empty view for an unannotated occurrence. |
+| `FRAGMENT_DEFINITION`, `FRAGMENT_SPREAD`, `INLINE_FRAGMENT` | None | Custom directives at these locations are unsupported. |
+
+A nonrepeatable directive has a typed `Option<&details::DirectiveName>`
+accessor. Iterate a repeatable directive's accessor to read its applications
+in source order. The view's `iter()` preserves order across directive names.
+Executable directives don't inherit [schema annotations](schema-metadata.md#directive-metadata-in-rust).
+
+Gqlift applies `@skip` and `@include` before binding custom field directives.
+Neither built-in appears in the view. When fields merge under one response
+name, `cx.selections()` retains the active occurrences in collection order.
+A named fragment contributes its fields once per collection even if several
+spreads reach it.
+
+Arguments follow input coercion rules for defaults, enums, lists, input objects,
+and registered scalar codecs. Omission and explicit null remain distinct for
+optional arguments without defaults. Coercion failures reject the request
+before context factories or resolvers run.
+
+### Authorization order
+
+1. Gqlift binds inputs and runs the context factory if you supplied one.
+2. For operations that select `__schema` or `__type`, Gqlift checks
+   [introspection access](schema-metadata.md#introspection-settings).
+3. If enabled, `authorize_operation` runs once before field execution,
+   including before the first mutation root. Subscriptions run it before
+   opening the source and again with each event's request.
+4. For each reached field, Gqlift runs the enabled `authorize_field` and
+   `authorize_field_async` checks in that order before calling the resolver.
+   A denial stops the remaining checks for that field.
+
+The context factory can supply the identity that `authorize_operation` checks.
+Even if the guard denies the request, the factory has already run. Keep it
+cheap and free of side effects. For example, pass a database pool handle in
+the context and wait until an authorized resolver needs a connection to
+check one out or start a transaction.
+
+### Operation guard
+
+`.authorize_operation(true)` requires the synchronous method
+`Schema::authorize_operation(&self, cx: schema::OperationAuthorizationContext<'_, Self>) -> gqlift::Result<()>`.
+The guard defaults to off. Enable the `operation-directives` Cargo feature
+on the runtime or transport crate. Use the same compiler setting in the
+shared schema crate and every operation shard.
+
+The context exposes `cx.request`, `cx.response`, and `cx.operation`. You can
+read the operation name, kind, and variable definitions. Registered and
+runtime operations reject custom executable directives unless you also set
+`.operation_directives(true)`.
+
+A denial rejects the request before field execution. Single-response
+executions use the `no-store` cache policy. See [Authorization order](#authorization-order)
+for subscription timing.
+
 ### `FieldInfo` (field guards)
 
 When `.authorize_field(true)` is enabled, `Schema::authorize_field` receives
@@ -486,10 +554,13 @@ and every `.schema_module(...)` shard.
 Implement `async fn authorize_field_async(&self, cx: schema::AuthorizationContext<'_, Self>) -> gqlift::Result<()>`.
 The context borrows `request`, `loaders`, `field` (the concrete `FieldInfo`),
 and `response` (the execution's `ResponsePolicy`). The future must be `Send`.
+When the compiler generates `OperationContext`, the async guard can also read
+`cx.operation` and `cx.selections()`.
 
 - Gqlift skips checks for skipped selections and absent parents. After
-  argument coercion and budget admission, the optional synchronous guard
-  runs first. Both guards must succeed before Gqlift constructs the resolver.
+  argument coercion and budget admission, Gqlift runs `authorize_field`
+  before `authorize_field_async` when both are enabled.
+  The first denial stops the chain and prevents resolver construction.
 - Multiple matching annotations select one async hook. Fields without a
   matching directive have no async guard future.
 - If an interface field has a configured guard directive, every implementing
@@ -595,7 +666,7 @@ subscriptions, insert `&plan` immediately after `&api`.
 | --- | --- |
 | `stream(&api, &vars, resources, send)` | Uses default subscription options. |
 | `stream_with_options(&api, &vars, options, resources, send)` | Applies `gqlift::subscription::Options` during setup and event execution. |
-| `stream_with_context(&api, &vars, options, resources, send)` | Passes the operation context to the resource factory when generated with `.operation_directives(true)`. |
+| `stream_with_context(&api, &vars, options, resources, send)` | Passes the operation context to the resource factory when the compiler generates `OperationContext`. |
 
 The resource factory runs for setup and each event. The stream awaits each
 `send` callback before polling for the next event. Return `ControlFlow::Break(())`

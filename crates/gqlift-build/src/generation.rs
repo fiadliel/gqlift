@@ -34,6 +34,8 @@ pub(crate) struct Options<'a> {
     #[builder(default)]
     pub(crate) authorize_field: bool,
     #[builder(default)]
+    pub(crate) authorize_operation: bool,
+    #[builder(default)]
     pub(crate) async_guard_directives: &'a [String],
     #[builder(default = true)]
     pub(crate) introspection: bool,
@@ -61,6 +63,7 @@ impl Compiler {
             contract_operations: &self.contract_operations,
             endpoints: &self.endpoints,
             authorize_field: self.authorize_field,
+            authorize_operation: self.authorize_operation,
             async_guard_directives: &self.async_guard_directives,
             introspection: self.introspection,
             introspection_visibility: self.introspection_visibility,
@@ -80,6 +83,11 @@ pub(crate) struct ModulePaths {
 }
 
 impl Options<'_> {
+    /// Guards need request metadata even when clients cannot supply directives.
+    pub(crate) fn operation_context(self) -> bool {
+        self.operation_directives || self.authorize_operation
+    }
+
     #[cfg(test)]
     pub(crate) fn generate_text(self, schema: &str, operations: &str) -> Result<String, Error> {
         self.generate_with_paths(

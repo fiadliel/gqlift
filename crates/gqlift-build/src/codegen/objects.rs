@@ -441,10 +441,20 @@ impl<'a> Emitter<'a> {
             let model = model_type(schema, owner, &quote!(A));
             quote!(&'a #model)
         };
-        let operation_context = self.analysis.options.operation_directives.then(|| {
+        let operation_context = self.analysis.options.operation_context().then(|| {
             quote! {
                 /// Selected operation and its coerced executable directives.
                 pub operation: super::super::super::OperationContext<'a>,
+                #[doc(hidden)] pub __selection: ::gqlift::wiring::directives::Occurrences,
+            }
+        });
+        let selections = self.analysis.options.operation_context().then(|| quote! {
+            impl<'a, A: super::super::super::Schema + ?Sized #parameter> #field_context<'a, A #type_arg> {
+                /// Active occurrences of this response field in collection order.
+                /// Each exposes its own client-supplied custom directives.
+                pub fn selections(self) -> impl ExactSizeIterator<Item = super::super::super::directives::FieldSelection<'a>> {
+                    self.operation.__selections(self.__selection)
+                }
             }
         });
         let docs = if shared {
@@ -470,6 +480,7 @@ impl<'a> Emitter<'a> {
                 }
             });
         quote! {
+            #selections
             #docs
             pub struct #field_context<'a, A: super::super::super::Schema + ?Sized #parameter> {
                 /// Application model for this row; root fields use `()`.

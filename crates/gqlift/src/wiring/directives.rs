@@ -32,6 +32,144 @@ pub struct Application<D> {
     pub extension: Option<Source>,
 }
 
+/// Variable names are borrowed from the generated contract or runtime plan.
+#[derive(Clone, Copy, Debug)]
+pub enum VariableNames<'a> {
+    /// Registered operation.
+    Registered(&'static [&'static str]),
+    /// Interpreted operation.
+    Dynamic(&'a [crate::dynamic::Variable]),
+}
+
+impl<'a> VariableNames<'a> {
+    /// Iterate variable names in definition order without allocating.
+    pub fn iter(self) -> impl ExactSizeIterator<Item = &'a str> {
+        let len = match self {
+            Self::Registered(vars) => vars.len(),
+            Self::Dynamic(vars) => vars.len(),
+        };
+        (0..len).map(move |index| match self {
+            Self::Registered(vars) => vars[index],
+            Self::Dynamic(vars) => vars[index].name.as_str(),
+        })
+    }
+}
+
+/// Position and active multiplicity of a resolver's selection in the bound operation.
+#[derive(Clone, Copy, Debug)]
+pub struct Occurrences {
+    index: usize,
+    count: usize,
+}
+
+impl Occurrences {
+    /// An ordinary field with one unannotated occurrence needs no lookup.
+    pub const SINGLE: Self = Self::new(usize::MAX, 1);
+
+    /// Select a field from the operation's sparse bindings.
+    #[must_use]
+    pub const fn new(index: usize, count: usize) -> Self {
+        Self { index, count }
+    }
+}
+
+/// Carry the current field separately from the operation view used by context factories.
+#[derive(Clone, Copy)]
+pub struct ResolverDirectives<O> {
+    /// Typed operation view.
+    pub operation: O,
+    /// Active field occurrences for this invocation.
+    pub occurrences: Occurrences,
+}
+
+impl<O> ResolverDirectives<O> {
+    /// Start with the common single unannotated selection.
+    pub fn new(operation: O) -> Self {
+        Self {
+            operation,
+            occurrences: Occurrences::SINGLE,
+        }
+    }
+
+    /// Attach the selection for an annotated or merged field.
+    #[must_use]
+    pub fn with_occurrences(self, occurrences: Occurrences) -> Self {
+        Self {
+            occurrences,
+            ..self
+        }
+    }
+}
+
+/// Sparse directive groups ordered by variable or field index. Each annotated
+/// field retains a group per active occurrence, including unannotated siblings.
+#[derive(Debug)]
+pub struct Bindings<'a, D> {
+    /// Definitions, including variables without directives.
+    pub names: VariableNames<'a>,
+    /// Annotated variables in declaration order.
+    pub variables: Vec<(usize, Vec<Application<D>>)>,
+    /// Merged occurrences in field index and collection order.
+    pub fields: Vec<(usize, Vec<Application<D>>)>,
+}
+
+impl<'a, D> Bindings<'a, D> {
+    /// Empty storage for direct resolver tests and argument-free operations.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            names: VariableNames::Registered(&[]),
+            variables: Vec::new(),
+            fields: Vec::new(),
+        }
+    }
+
+    /// Reborrow invariant custom scalars for a subscription event.
+    pub fn reborrow<'b, T>(
+        &'b self,
+        convert: impl Fn(&'b [Application<D>]) -> Vec<Application<T>>,
+    ) -> Bindings<'b, T> {
+        Bindings {
+            names: self.names,
+            variables: self
+                .variables
+                .iter()
+                .map(|(i, v)| (*i, convert(v)))
+                .collect(),
+            fields: self.fields.iter().map(|(i, v)| (*i, convert(v))).collect(),
+        }
+    }
+
+    /// Applications on each variable definition.
+    pub fn variables(&self) -> impl ExactSizeIterator<Item = (&'a str, &[Application<D>])> {
+        let mut annotated = self.variables.iter().peekable();
+        self.names.iter().enumerate().map(move |(index, name)| {
+            let values = annotated
+                .next_if(|(i, _)| *i == index)
+                .map_or(&[][..], |(_, v)| v.as_slice());
+            (name, values)
+        })
+    }
+
+    /// Applications on each active field occurrence.
+    pub fn selections(
+        &self,
+        Occurrences { index, count }: Occurrences,
+    ) -> impl ExactSizeIterator<Item = &[Application<D>]> {
+        let start = if index == usize::MAX {
+            self.fields.len()
+        } else {
+            self.fields.partition_point(|(i, _)| *i < index)
+        };
+        (0..count).map(move |n| {
+            self.fields
+                .get(start + n)
+                .filter(|(i, _)| *i == index)
+                .map_or(&[][..], |(_, v)| v.as_slice())
+        })
+    }
+}
+
 /// A directive argument's schema contract.
 #[derive(Clone, Copy, Debug)]
 pub struct ArgumentDefinition {

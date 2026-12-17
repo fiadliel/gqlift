@@ -109,7 +109,7 @@ fn resolver_selector(
     quote!(#select #(#helpers)*)
 }
 
-pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
+pub(super) fn generate(groups: &[ResolverGroup], operation_directives: bool) -> Generated {
     let mut out = Generated::default();
     for execution in [Execution::Async, Execution::Guarded, Execution::Ready] {
         for (shape_id, group) in groups.iter().enumerate() {
@@ -161,6 +161,7 @@ pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
             let publish = format_ident!("publish_shape_{shape_id}");
             let check = &group.check;
             let guard = matches!(execution, Execution::Guarded).then(|| {
+                let directives = operation_directives.then(|| quote!(adapter.context.operation,));
                 let descriptors = fields.iter().map(|invocation| {
                     let tag = format_ident!("Field_{}", invocation.field);
                     let descriptor = invocation.async_guard.as_ref().expect("guarded resolver");
@@ -168,7 +169,7 @@ pub(super) fn generate(groups: &[ResolverGroup]) -> Generated {
                 });
                 quote!(move || adapter.resolver.authorize_field_async(super::AuthorizationContext::__gqlift_new(
                     adapter.context.request, adapter.context.loaders,
-                    match field { #(#descriptors)* }, adapter.context.response,
+                    match field { #(#descriptors)* }, adapter.context.response, #directives
                 )))
             });
             out.resolutions.push(quote! {

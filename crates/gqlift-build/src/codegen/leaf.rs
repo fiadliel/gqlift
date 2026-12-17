@@ -27,7 +27,8 @@ impl Helpers {
         {
             // Only the second occurrence pays for a helper. Lookahead needs
             // the operation's own Inputs and selection index.
-            if field.parent.is_none()
+            if field.needs_occurrences()
+                || field.parent.is_none()
                 || !matches!(field.output(), Output::ScalarCell(_))
                 || field
                     .resolution
@@ -50,7 +51,8 @@ impl Helpers {
     }
 
     pub(super) fn nested_call(&self, field: &Field, parents: &TokenStream) -> Option<TokenStream> {
-        if !matches!(field.output(), Output::ScalarCell(_))
+        if field.needs_occurrences()
+            || !matches!(field.output(), Output::ScalarCell(_))
             || !self.nested.get(&field.owner)?.contains(&field.name)
         {
             return None;
@@ -78,7 +80,10 @@ impl Helpers {
         parent: &Parent,
         parent_ownership: output::Ownership,
     ) -> Option<TokenStream> {
-        if !matches!(field.output(), Output::ScalarCell(_)) || types::builtin(&field.owner) {
+        if field.needs_occurrences()
+            || !matches!(field.output(), Output::ScalarCell(_))
+            || types::builtin(&field.owner)
+        {
             return None;
         }
         let module = names::object_module(&field.owner);

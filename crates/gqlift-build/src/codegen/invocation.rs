@@ -40,8 +40,8 @@ impl Target {
             lookahead,
             operation_directives,
         } = self;
-        let operation_context =
-            operation_directives.then(|| quote!(operation: #context.operation,));
+        let operation_context = operation_directives
+            .then(|| quote!(operation: #context.operation.operation, __selection: #context.operation.occurrences,));
         let lookahead = lookahead.as_ref().map(|value| quote!(lookahead: #value,));
         let object = super::groups::path(owner, group);
         let module = super::names::object_module(owner);
@@ -139,7 +139,13 @@ impl<'a> Builder<'a> {
     fn ready(&self, invoke: TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
         let field = self.field;
         let invoke = super::guards::wrap(field.authorization.inline(), invoke);
-        counted(&field.output().ty(), &invoke, admitted)
+        let value = counted(&field.output().ty(), &invoke, admitted);
+        if field.authorization.inline().is_some() && field.needs_occurrences() {
+            let selection = field.occurrence_view();
+            quote!({ let context = context.with_operation(context.operation.with_occurrences(#selection)); #value })
+        } else {
+            value
+        }
     }
     fn helper_call(
         &self,
@@ -166,7 +172,13 @@ impl<'a> Builder<'a> {
             parent.clone()
         };
         let arguments = (!field.argument_definitions.is_empty()).then(|| quote!(, #arguments));
-        quote!(super::super::objects::#module::#method::<A>(api, context, budget, #lookahead #admitted #parent #arguments))
+        let context = if field.authorization.selection().is_none() && field.needs_occurrences() {
+            let selection = field.occurrence_view();
+            quote!(context.with_operation(context.operation.with_occurrences(#selection)))
+        } else {
+            quote!(context)
+        };
+        quote!(super::super::objects::#module::#method::<A>(api, #context, budget, #lookahead #admitted #parent #arguments))
     }
     pub(super) fn rows(&self, model: &TokenStream, values: &TokenStream) -> TokenStream {
         if self.field.output().parents() == ParentCardinality::Single {
@@ -218,9 +230,8 @@ impl<'a> Builder<'a> {
             let arguments = &self.arguments;
             (quote!(::std::result::Result::as_ref(#arguments)), quote!(_))
         };
-        let ident = &descriptor.ident;
         let sync = if descriptor.sync {
-            quote!(api.authorize_field(context.request, &super::super::#ident, context.response))
+            descriptor.sync_call()
         } else {
             quote!(::std::result::Result::Ok(()))
         };
@@ -228,7 +239,12 @@ impl<'a> Builder<'a> {
             let call = descriptor.async_call();
             quote!(.authorize_async(budget, __gqlift_count, || #call).await)
         });
+        let selection = field.needs_occurrences().then(|| {
+            let occurrences = field.occurrence_view();
+            quote!(let context = context.with_operation(context.operation.with_occurrences(#occurrences));)
+        });
         quote!({
+            #selection
             let __gqlift_count = #count;
             match ::gqlift::execution::admit_selection(
                 budget,
@@ -389,7 +405,7 @@ pub(super) fn resolver(
                 context: quote!(context),
                 schema: quote!(super::super::),
                 lookahead: lookahead.then(|| quote!(selection_view)),
-                operation_directives: analysis.options.operation_directives,
+                operation_directives: analysis.options.operation_context(),
             }
             .application(
                 owner,

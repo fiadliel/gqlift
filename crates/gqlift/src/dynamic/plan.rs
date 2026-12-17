@@ -228,6 +228,21 @@ pub struct OperationDirective {
     /// Argument expressions, including missing arguments for schema defaults.
     pub arguments: Vec<Expr>,
 }
+#[cfg(feature = "operation-directives")]
+#[derive(Debug, Default)]
+pub(crate) struct ExecutableDirectives {
+    pub(crate) variables: Vec<(usize, Vec<OperationDirective>)>,
+    pub(crate) fields: Vec<FieldDirectives>,
+}
+
+#[cfg(feature = "operation-directives")]
+#[derive(Debug)]
+pub(crate) struct FieldDirectives {
+    pub(crate) index: usize,
+    pub(crate) first: usize,
+    pub(crate) occurrences: Vec<Vec<OperationDirective>>,
+}
+
 /// Validated runtime operation. Construction belongs to a parser/validator adapter.
 ///
 /// Interpreted plans share the original query source for their lifetime.
@@ -239,6 +254,8 @@ pub struct Plan {
     operation_name: Option<String>,
     #[cfg(feature = "operation-directives")]
     directives: Vec<OperationDirective>,
+    #[cfg(feature = "operation-directives")]
+    executable: ExecutableDirectives,
     schema: &'static Metadata,
     kind: Kind,
     variables: Vec<Variable>,
@@ -306,6 +323,27 @@ impl Step {
     }
 }
 impl<'a> Selected<'a> {
+    #[cfg(feature = "operation-directives")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn occurrences(&self, index: usize) -> crate::wiring::directives::Occurrences {
+        crate::wiring::directives::Occurrences::new(
+            index,
+            self.locations[index].indices().len().max(1),
+        )
+    }
+
+    #[cfg(feature = "operation-directives")]
+    #[doc(hidden)]
+    pub fn field_directives(&self) -> impl Iterator<Item = (usize, &'a [OperationDirective])> + '_ {
+        self.plan.executable.fields.iter().flat_map(|field| {
+            self.locations[field.index]
+                .indices()
+                .iter()
+                .map(move |&i| (field.index, field.occurrences[i - field.first].as_slice()))
+        })
+    }
+
     fn new(
         plan: &'a Plan,
         selections: &'a [Selection],
@@ -642,6 +680,8 @@ impl Plan {
             operation_name: None,
             #[cfg(feature = "operation-directives")]
             directives: Vec::new(),
+            #[cfg(feature = "operation-directives")]
+            executable: ExecutableDirectives::default(),
             schema,
             kind,
             variables,
@@ -728,6 +768,33 @@ impl Plan {
         self.directives = directives;
         Ok(self)
     }
+    #[cfg(all(feature = "operation-directives", feature = "interpreter"))]
+    pub(crate) fn with_executable_directives(
+        mut self,
+        mut data: ExecutableDirectives,
+    ) -> Result<Self, PlanError> {
+        let variables = data.variables.iter_mut().flat_map(|(_, ds)| ds);
+        let fields = data
+            .fields
+            .iter_mut()
+            .flat_map(|field| field.occurrences.iter_mut().flatten());
+        bound_expressions(variables.chain(fields).flat_map(|d| &mut d.arguments))?;
+        self.executable = data;
+        Ok(self)
+    }
+
+    #[cfg(feature = "operation-directives")]
+    #[doc(hidden)]
+    pub fn variable_definitions(&self) -> &[Variable] {
+        &self.variables
+    }
+
+    #[cfg(feature = "operation-directives")]
+    #[doc(hidden)]
+    pub fn variable_directives(&self) -> &[(usize, Vec<OperationDirective>)] {
+        &self.executable.variables
+    }
+
     /// Authored operation directives, retaining occurrence order.
     #[must_use]
     #[cfg(feature = "operation-directives")]

@@ -16,6 +16,19 @@ pub(crate) enum FieldLocations {
 }
 
 impl FieldLocations {
+    // Indices already exclude inactive and repeated fragment visits. Keep
+    // directive binding and error locations in the same collection order.
+    #[cfg(feature = "operation-directives")]
+    pub(super) fn indices(&self) -> &[usize] {
+        match self {
+            Self::Known(_) => &[],
+            #[cfg(feature = "interpreter")]
+            Self::Single(_, index) => std::slice::from_ref(index),
+            #[cfg(feature = "interpreter")]
+            Self::Merged(_, indices) => indices,
+        }
+    }
+
     // Repeated fragment spreads can contribute the same token under different
     // guards. Deduplicate only active occurrences and preserve traversal order.
     #[cfg(feature = "interpreter")]

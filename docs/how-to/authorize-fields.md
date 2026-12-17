@@ -3,17 +3,24 @@
 Protect fields with a shared authorization hook. Mark them with a schema
 directive, then check the caller's permissions in `Schema::authorize_field`.
 
-## Prerequisites
-
 Start with generated Gqlift bindings and [authenticate the caller](authenticate-requests.md).
-The synchronous guard in this guide checks permissions already in
-`Schema::Request`. The first example uses an `admin` flag.
+The example below checks an `admin` flag in `Schema::Request`.
 
-If you need to fetch permissions during execution,
-[check field permissions with a loader](authorize-with-loaders.md).
+## Choose where to check access
 
-- To require sign-in by default, [mark only public fields with `@public`](authenticate-requests.md#allow-anonymous-access-to-selected-fields).
-- To restrict what signed-in callers can read, [check scopes and authentication strength](#check-scopes-and-authentication-strength).
+| What you need to do | What to use |
+| --- | --- |
+| Reject a whole operation before any resolver runs | [`authorize_operation`](#check-the-operation-before-execution) |
+| Protect a schema field under every alias | [`authorize_field`](#1-annotate-fields-with-custom-directives) |
+| Fetch permissions from a database or policy service | [`authorize_field_async` with a loader](authorize-with-loaders.md) |
+| Choose request resources from the selected operation | [Context factory](operation-directives.md#optional-create-request-context-from-directives) |
+| Attach metadata to an operation, variable, or field selection | [Executable directives](operation-directives.md) |
+| Limit a route to known documents | [Registered operations](registered-operations.md#choose-operations-for-each-route) |
+
+If a route accepts runtime documents, a client can reuse a registered name
+with a different selection. Don't use `cx.operation.name()` alone to enforce
+an API key's allowlist. Restrict the resolver to the permitted registered
+operations and keep runtime documents disabled on that route.
 
 ## 1. Annotate fields with custom directives
 
@@ -220,7 +227,32 @@ With `mfa` and no email scope, only `email` should fail.
 The codes and extension names above are part of your application's API.
 Only include details you're willing to share with the caller.
 
+## Check the operation before execution
+
+Use an operation guard when a denial must stop every resolver. A field guard
+on the second mutation field runs too late to prevent the first write.
+
+1. Enable the `operation-directives` Cargo feature on the runtime or transport crate.
+2. In `build.rs`, set `.authorize_operation(true)` on the compiler builder.
+3. Implement [`Schema::authorize_operation`](../reference/compiler.md#operation-guard).
+   For example, if only administrators can write, return an error when
+   `cx.operation.kind() == gqlift::operation::Kind::Mutation && !cx.request.admin`.
+
+Run a mutation with two root fields as a caller without admin access. Verify
+that the response contains a request error and neither resolver runs.
+
+For a subscription, Gqlift checks the operation before opening the source
+and again with each event's request. If permissions can change, load the
+current identity in the [resource factory](../reference/compiler.md#subscription-entry-points).
+See the [authorization order](../reference/compiler.md#authorization-order).
+
+The guard doesn't enable [custom executable directives](operation-directives.md).
+See the [operation guard tests](../../tests/codegen/tests/operation_guards.rs)
+for examples with and without those directives.
+
 ## Related guides
 
+- [Allow anonymous access to selected fields](authenticate-requests.md#allow-anonymous-access-to-selected-fields).
+- [Check scopes and authentication strength](#check-scopes-and-authentication-strength).
 - Look up `FieldInfo`, directive views, and `ResponsePolicy` in
   [Build compiler and generated API](../reference/compiler.md).

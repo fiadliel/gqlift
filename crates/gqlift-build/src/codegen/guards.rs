@@ -47,21 +47,32 @@ impl Authorization {
 pub(super) struct Descriptor {
     pub(super) ident: Ident,
     pub(super) sync: bool,
+    pub(super) directives: bool,
     pub(super) asynchronous: bool,
 }
 
 impl Descriptor {
     pub(super) fn setup(&self) -> TokenStream {
         let field = &self.ident;
-        let sync = self.sync.then(|| quote! {
-            api.authorize_field(request, &super::super::#field, &::gqlift::ResponsePolicy::STREAM)
-                .map_err(|source| ::gqlift::subscription::Error::Request { source })?;
-        });
-        let asynchronous = self.asynchronous.then(|| {
+        let sync = if self.sync {
             quote! {
+                api.authorize_field(request, &super::super::#field, &::gqlift::ResponsePolicy::STREAM)
+                    .map_err(|source| ::gqlift::subscription::Error::Request { source })?;
+            }
+        } else {
+            TokenStream::new()
+        };
+        let asynchronous = self.asynchronous.then(|| {
+            // Setup loaders may be shorter lived than invariant operation inputs.
+            let borrow = self.directives.then(|| quote!(let guard_operation = cx.operation.__gqlift_reborrow();));
+            let directives = self.directives.then(|| quote!(
+                ::gqlift::wiring::directives::ResolverDirectives::new(guard_operation.context()).with_occurrences(cx.__selection),
+            ));
+            quote! {
+                #borrow
                 ::gqlift::wiring::drive_with(
                     || api.authorize_field_async(super::super::AuthorizationContext::__gqlift_new(
-                        request, setup_loaders, &super::super::#field, &::gqlift::ResponsePolicy::STREAM,
+                        request, setup_loaders, &super::super::#field, &::gqlift::ResponsePolicy::STREAM, #directives
                     )), setup_loaders, request,
                 ).await.map_err(|source| ::gqlift::subscription::Error::Request { source })?;
             }
@@ -69,10 +80,16 @@ impl Descriptor {
         quote!(#sync #asynchronous)
     }
 
+    pub(super) fn sync_call(&self) -> TokenStream {
+        let field = &self.ident;
+        quote!(api.authorize_field(context.request, &super::super::#field, context.response))
+    }
+
     pub(super) fn async_call(&self) -> TokenStream {
         let field = &self.ident;
+        let directives = self.directives.then(|| quote!(context.operation,));
         quote!(api.authorize_field_async(super::super::AuthorizationContext::__gqlift_new(
-            context.request, context.loaders, &super::super::#field, context.response,
+            context.request, context.loaders, &super::super::#field, context.response, #directives
         )))
     }
 }
@@ -89,6 +106,7 @@ struct Entry {
 #[derive(Default)]
 pub(super) struct Generator {
     sync: bool,
+    directives: bool,
     async_directives: BTreeSet<String>,
     fields: BTreeMap<String, BTreeMap<String, Descriptor>>,
     entries: Vec<Entry>,
@@ -104,6 +122,7 @@ impl Generator {
     ) -> Self {
         let mut generator = Self {
             sync: options.authorize_field,
+            directives: options.operation_context(),
             async_directives: options.async_guard_directives.iter().cloned().collect(),
             ..Self::default()
         };
@@ -186,6 +205,7 @@ impl Generator {
         let field = Descriptor {
             ident: field,
             sync: self.sync,
+            directives: self.directives,
             asynchronous,
         };
         self.fields
@@ -301,7 +321,104 @@ impl Generator {
     }
 }
 
-pub(super) fn async_context() -> TokenStream {
+fn selection_fields() -> TokenStream {
+    quote! {
+        /// Selected operation and variable annotations.
+        pub operation: OperationContext<'a>,
+        occurrences: ::gqlift::wiring::directives::Occurrences,
+    }
+}
+
+fn selection_methods() -> TokenStream {
+    quote! {
+        /// Active occurrences of this concrete field under the current response name.
+        pub fn selections(&self) -> impl ExactSizeIterator<Item = directives::FieldSelection<'a>> + use<'a, A> {
+            self.operation.__selections(self.occurrences)
+        }
+    }
+}
+
+pub(super) fn operation_policy(enabled: bool) -> (TokenStream, TokenStream) {
+    if !enabled {
+        return Default::default();
+    }
+    let context = quote! {
+        /// Request-wide guard inputs available after variable and directive coercion.
+        #[non_exhaustive]
+        pub struct OperationAuthorizationContext<'a, A: Schema + ?Sized> {
+            /// Request resources for this execution.
+            pub request: &'a A::Request,
+            /// Selected operation and typed variable annotations.
+            pub operation: OperationContext<'a>,
+            /// Cache and variation constraints for this response.
+            pub response: &'a ::gqlift::ResponsePolicy,
+        }
+        impl<'a, A: Schema + ?Sized> OperationAuthorizationContext<'a, A> {
+            #[doc(hidden)]
+            pub fn __gqlift_check(api: &A, request: &'a A::Request, response: &'a ::gqlift::ResponsePolicy, operation: OperationContext<'a>) -> ::gqlift::Result<()> {
+                api.authorize_operation(Self { request, response, operation })
+            }
+        }
+    };
+    let method = quote! {
+        /// Check each execution before any resolver, including subscription setup and each event.
+        ///
+        /// # Errors
+        /// A denial rejects the request before field execution.
+        fn authorize_operation(&self, cx: OperationAuthorizationContext<'_, Self>) -> ::gqlift::Result<()>;
+    };
+    (context, method)
+}
+
+pub(super) fn subscription_operation(enabled: bool) -> Option<TokenStream> {
+    enabled.then(|| quote! {
+        super::super::OperationAuthorizationContext::__gqlift_check(api, request, cx.response, cx.operation)
+            .map_err(|source| ::gqlift::subscription::Error::Request { source })?;
+    })
+}
+
+pub(super) fn operation_work(
+    enabled: bool,
+    introspection: bool,
+    prepare: Option<&TokenStream>,
+    work: &TokenStream,
+    kind: &TokenStream,
+) -> TokenStream {
+    let complete = quote! {
+        let work = #work;
+        ::gqlift::wiring::output::map(work, move |result| ::gqlift::wiring::with_response_policy(result, response, #kind))
+    };
+    if !enabled && !introspection {
+        return complete;
+    }
+    let check = introspection.then(|| {
+        quote! {
+            if !api.allow_introspection(context.request) {
+                return ::gqlift::wiring::introspection_disabled();
+            }
+        }
+    });
+    let authorize = enabled.then(|| quote! {
+        if let Err(error) = super::super::OperationAuthorizationContext::__gqlift_check(api, context.request, response, context.operation.operation) {
+            return ::gqlift::wiring::context_rejected(error);
+        }
+    });
+    quote! {
+        async move {
+            #check
+            #authorize
+            #prepare
+            { #complete }.await
+        }
+    }
+}
+
+pub(super) fn async_context(directives: bool) -> TokenStream {
+    let fields = directives.then(selection_fields);
+    let methods = directives.then(selection_methods);
+    let parameter = directives.then(|| quote!(directives: ::gqlift::wiring::directives::ResolverDirectives<OperationContext<'a>>,));
+    let init = directives
+        .then(|| quote!(operation: directives.operation, occurrences: directives.occurrences,));
     quote! {
         /// Inputs for an asynchronous field permission check.
         #[non_exhaustive]
@@ -314,10 +431,12 @@ pub(super) fn async_context() -> TokenStream {
             pub field: &'static FieldInfo,
             /// Idempotent cache and variation constraints.
             pub response: &'a ::gqlift::ResponsePolicy,
+            #fields
             // Bindings are often generated in the same crate as the application.
             _private: (),
         }
         impl<'a, A: Schema + ?Sized> AuthorizationContext<'a, A> {
+            #methods
             #[doc(hidden)]
             #[must_use]
             pub const fn __gqlift_new(
@@ -325,8 +444,9 @@ pub(super) fn async_context() -> TokenStream {
                 loaders: &'a A::Loaders,
                 field: &'static FieldInfo,
                 response: &'a ::gqlift::ResponsePolicy,
+                #parameter
             ) -> Self {
-                Self { request, loaders, field, response, _private: () }
+                Self { request, loaders, field, response, #init _private: () }
             }
         }
     }
@@ -374,11 +494,9 @@ pub(super) fn wrap(guard: Option<&Descriptor>, invoke: TokenStream) -> TokenStre
     let Some(descriptor) = guard else {
         return invoke;
     };
-    let field = &descriptor.ident;
     let sync = descriptor.sync.then(|| {
-        quote! {
-            api.authorize_field(context.request, &super::super::#field, context.response)?;
-        }
+        let call = descriptor.sync_call();
+        quote!(#call?;)
     });
     let asynchronous = descriptor.asynchronous.then(|| {
         let call = descriptor.async_call();

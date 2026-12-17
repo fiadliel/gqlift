@@ -123,12 +123,13 @@ pub struct Compiler {
     /// metadata, defaults to false. An explicit value overrides inference.
     #[builder(default = runtime_dispatch_default())]
     runtime_dispatch: bool,
-    /// Emit typed operation directives and context factories (default: false).
+    /// Emit typed directives on operations, variable definitions, and fields, plus context factories (default: false).
     /// Enable `operation-directives` on the runtime or outermost transport crate;
     /// transport features forward to their dependencies.
-    /// Register scalar codecs for all operation directive arguments in the schema
+    /// Register scalar codecs for all supported executable directive arguments in the schema
     /// crate, including directives used only by downstream shards.
-    /// Disabled schemas reject custom operation directives and retain smaller contexts.
+    /// When disabled, registered and runtime operations reject custom executable directives,
+    /// even if you enable the operation guard.
     #[builder(default)]
     operation_directives: bool,
     /// Emit transport-neutral operation contracts and direct root-field encoding.
@@ -144,6 +145,12 @@ pub struct Compiler {
     /// Enables contracts for their operations and requires `gqlift-openapi` in the application.
     #[builder(default)]
     endpoints: Vec<endpoints::Endpoint>,
+    /// Require `Schema::authorize_operation` before executing a query or mutation,
+    /// establishing a subscription, and delivering each event with fresh resources.
+    /// Requires the `operation-directives` Cargo feature. To accept custom executable
+    /// directives, also set `.operation_directives(true)`. This guard defaults to off.
+    #[builder(default)]
+    authorize_operation: bool,
     /// Generate a synchronous field guard (default: false).
     ///
     /// Requires implementing the generated `Schema::authorize_field` method.

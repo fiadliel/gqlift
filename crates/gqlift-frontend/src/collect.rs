@@ -68,12 +68,17 @@ pub struct Guard {
     pub never: bool,
 }
 impl Guard {
-    fn directives(&self, directives: &apollo_compiler::ast::DirectiveList) -> Result<Self, Error> {
+    fn directives(
+        &self,
+        directives: &apollo_compiler::ast::DirectiveList,
+        allow_custom: bool,
+    ) -> Result<Self, Error> {
         let mut guard = self.clone();
         for directive in &directives.0 {
             let expected = match directive.name.as_str() {
                 "include" => true,
                 "skip" => false,
+                _ if allow_custom => continue,
                 name => return Err(unsupported(format!("selection_directive:{name}"))),
             };
             let value = &directive
@@ -150,6 +155,8 @@ impl ChildKey {
 /// An occurrence retained until request conditions determine inclusion and order.
 #[derive(Clone)]
 pub struct Occurrence {
+    /// Original syntax for distinguishing repeated fragment visits and reading field directives.
+    pub field: Option<Node<Field>>,
     /// Inherited and local directives for this occurrence.
     pub guard: Guard,
     /// Traversal position within its concrete selection group.
@@ -158,6 +165,15 @@ pub struct Occurrence {
     pub offset: Option<u32>,
     /// Query position of the field token.
     pub location: Option<Location>,
+}
+impl Occurrence {
+    /// Custom field directives in source order, excluding built-in selection guards.
+    pub fn directives(&self) -> impl Iterator<Item = &Node<apollo_compiler::ast::Directive>> {
+        self.field
+            .iter()
+            .flat_map(|field| field.directives.iter())
+            .filter(|d| !matches!(d.name.as_str(), "skip" | "include"))
+    }
 }
 /// A merged response key with condition-aware occurrences and child sets.
 #[derive(Clone)]
@@ -211,6 +227,7 @@ pub fn concrete_types(schema: &Schema, name: &str) -> Vec<String> {
     names
 }
 struct Collector<'a, 'sources> {
+    field_directives: bool,
     locations: Option<&'a mut Locations<'sources>>,
     schema: &'a Schema,
     document: &'a ExecutableDocument,
@@ -240,7 +257,7 @@ impl Collector<'_, '_> {
         for selection in &set.selections {
             match selection {
                 Selection::Field(field) => {
-                    let guard = inherited.directives(&field.directives)?;
+                    let guard = inherited.directives(&field.directives, self.field_directives)?;
                     if guard.never {
                         continue;
                     }
@@ -251,6 +268,7 @@ impl Collector<'_, '_> {
                         .as_deref_mut()
                         .and_then(|index| index.get(span?));
                     let occurrence = Occurrence {
+                        field: self.field_directives.then(|| field.clone()),
                         guard: guard.clone(),
                         position: self.position,
                         offset: span.and_then(|span| span.offset().try_into().ok()),
@@ -277,7 +295,7 @@ impl Collector<'_, '_> {
                     }
                 }
                 Selection::InlineFragment(fragment) => {
-                    let guard = inherited.directives(&fragment.directives)?;
+                    let guard = inherited.directives(&fragment.directives, false)?;
                     if guard.never {
                         continue;
                     }
@@ -290,7 +308,7 @@ impl Collector<'_, '_> {
                     }
                 }
                 Selection::FragmentSpread(spread) => {
-                    let guard = inherited.directives(&spread.directives)?;
+                    let guard = inherited.directives(&spread.directives, false)?;
                     if guard.never {
                         continue;
                     }
@@ -359,7 +377,24 @@ pub fn fields_with_locations(
     concrete: &str,
     locations: Option<&mut Locations<'_>>,
 ) -> Result<Vec<CollectedField>, Error> {
+    fields_for_execution(schema, document, sets, concrete, locations, false)
+}
+
+/// Collect fields, optionally retaining custom field directives for typed binding.
+/// Fragment directives other than skip and include are still rejected.
+///
+/// # Errors
+/// Returns unsupported directive errors for locations outside the enabled set.
+pub fn fields_for_execution(
+    schema: &Schema,
+    document: &ExecutableDocument,
+    sets: &[ConditionalSet],
+    concrete: &str,
+    locations: Option<&mut Locations<'_>>,
+    field_directives: bool,
+) -> Result<Vec<CollectedField>, Error> {
     let mut collector = Collector {
+        field_directives,
         locations,
         schema,
         document,

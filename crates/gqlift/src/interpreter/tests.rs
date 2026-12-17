@@ -315,7 +315,7 @@ fn operation_name_suggestions_require_a_unique_close_match_and_lists_are_bounded
 #[test]
 fn operation_directives_require_both_runtime_and_schema_opt_in() {
     static ENABLED: dynamic::Metadata = dynamic::Metadata {
-        sdl: "directive @tag on QUERY type Query { a: String }",
+        sdl: "directive @tag on QUERY | FIELD | VARIABLE_DEFINITION | FRAGMENT_SPREAD type Query { a: String }",
         operation_directives: true,
         ..METADATA
     };
@@ -326,6 +326,17 @@ fn operation_directives_require_both_runtime_and_schema_opt_in() {
     for metadata in [&ENABLED, &DISABLED] {
         let compiler = Interpreter::new(metadata).unwrap();
         assert!(compiler.prepare("query Read { a }", None).is_ok());
+        let enabled = cfg!(feature = "operation-directives") && metadata.operation_directives;
+        for text in [
+            "query Read { a @tag }",
+            "query Read($show: Boolean! @tag) { a @include(if: $show) }",
+        ] {
+            assert_eq!(compiler.prepare(text, None).is_ok(), enabled);
+        }
+        assert!(matches!(
+            compiler.prepare("query Read { ...F @tag } fragment F on Query { a }", None),
+            Err(Error::Unsupported { .. })
+        ));
         let result = compiler.prepare("query Read @tag { a }", None);
         if cfg!(feature = "operation-directives") && metadata.operation_directives {
             assert!(result.is_ok());

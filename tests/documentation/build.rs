@@ -454,6 +454,27 @@ fn introspection_visibility(out: &Path) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
+fn operation_directives(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let guide = "../../docs/how-to/operation-directives.md";
+    let schema = out.join("directives.graphql");
+    let operation = out.join("directive-operation.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(guide, "directive-schema"))?;
+    gqlift_build::write_if_changed(&operation, snippet(guide, "directive-operation"))?;
+    gqlift_build::write_if_changed(
+        out.join("directive-helpers.rs"),
+        snippet(guide, "directive-helpers"),
+    )?;
+    gqlift_build::Compiler::builder()
+        .schema(schema)
+        .operations(operation)
+        .runtime_dispatch(false)
+        .operation_directives(true)
+        .output("directives.rs")
+        .build()
+        .compile()?;
+    Ok(())
+}
+
 fn async_guard(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let guide = "../../docs/how-to/authorize-with-loaders.md";
     let schema = out.join("async-guard.graphql");
@@ -642,6 +663,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     authentication(out)?;
     introspection_visibility(out)?;
     async_guard(out)?;
+    operation_directives(out)?;
     type_guides(out)?;
     loading_tutorial(out)?;
     subscription_guide(out)?;

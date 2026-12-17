@@ -932,6 +932,25 @@ fn lookahead() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn guards() -> Result<(), Box<dyn std::error::Error>> {
+    gqlift_build::Compiler::builder()
+        .schema("guards-only.graphql")
+        .operations("guards-only-operations.graphql")
+        .runtime_dispatch(true)
+        .authorize_operation(true)
+        .output("guards-only.rs")
+        .build()
+        .compile()?;
+    gqlift_build::Compiler::builder()
+        .schema("operation-guards.graphql")
+        .operations("operation-guard-queries.graphql")
+        .runtime_dispatch(true)
+        .operation_directives(true)
+        .authorize_operation(true)
+        .authorize_field(true)
+        .async_guard_directive("permission")
+        .output("operation-guards.rs")
+        .build()
+        .compile()?;
     for (sync, output) in [(true, "async-guards.rs"), (false, "async-only.rs")] {
         gqlift_build::Compiler::builder()
             .schema("async-guards.graphql")

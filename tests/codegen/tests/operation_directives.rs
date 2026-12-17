@@ -138,6 +138,35 @@ impl schema::objects::query::Resolvers for Api {
     ) -> gqlift::Result<Cow<'a, str>> {
         cx.request.fetch_add(1, Ordering::SeqCst);
         assert!(cx.directives()?.is_empty());
+        if matches!(
+            cx.operation.name(),
+            Some("Selections" | "LiteralField" | "Unannotated")
+        ) {
+            return Ok(cx
+                .selections()
+                .map(|selection| {
+                    let directives = selection.directives();
+                    if let Some(marker) = directives.marker {
+                        assert_eq!(marker.text, "fallback");
+                        assert_eq!(
+                            directives
+                                .iter()
+                                .map(|a| a.directive.name())
+                                .collect::<Vec<_>>(),
+                            ["tag", "marker", "tag"]
+                        );
+                    }
+                    directives
+                        .tag
+                        .iter()
+                        .map(|tag| tag.value.as_ref())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
+                .collect::<Vec<_>>()
+                .join("|")
+                .into());
+        }
         Ok(describe(cx.operation).into())
     }
 }
@@ -146,6 +175,23 @@ impl schema::objects::row::Resolvers for Api {
         &'a self,
         cx: schema::objects::row::context::Echo<'a, Self>,
     ) -> gqlift::Result<Cow<'a, str>> {
+        let selection = cx.selections().next().unwrap().directives();
+        match cx.operation.name() {
+            Some("Rows") => {
+                assert_eq!(cx.selections().len(), 1);
+                assert!(
+                    cx.operation
+                        .variable("value")
+                        .unwrap()
+                        .directives()
+                        .secret
+                        .is_some()
+                );
+                assert_eq!(selection.label.unwrap().value.value, "watch");
+            }
+            Some("Selections") => assert_eq!(selection.tag.iter().next().unwrap().value, "nested"),
+            _ => assert!(selection.is_empty()),
+        }
         Ok(describe(cx.operation).into())
     }
 }
@@ -163,6 +209,18 @@ impl schema::objects::subscription::Resolvers for Api {
         cx: schema::objects::subscription::context::Rows<'a, Self>,
         (): &Self::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, ()>> {
+        assert_eq!(
+            cx.selections()
+                .next()
+                .unwrap()
+                .directives()
+                .tag
+                .iter()
+                .next()
+                .unwrap()
+                .value,
+            "source"
+        );
         assert_eq!(
             cx.operation.directives().label.unwrap().value.value,
             "watch"
@@ -312,6 +370,16 @@ fn directive_errors_reject_the_request_before_resolvers() {
             ["Read", "@consistency", "level"],
         ),
         ("Invalid", json!({}), ["Invalid", "@positive", "value"]),
+        (
+            "InvalidField",
+            json!({"skip":false}),
+            ["InvalidField", "@positive", "value"],
+        ),
+        (
+            "InvalidVariable",
+            json!({}),
+            ["InvalidVariable", "@positive", "value"],
+        ),
     ] {
         let mut errors = Vec::new();
         for interpreted in [false, true] {
@@ -682,6 +750,97 @@ fn operation_selection_accepts_mixed_generated_identifiers() {
             },
         ] {
             std::assert_matches!(resolver.resolve(request), Ok(Resolved::Registered(actual)) if actual == expected);
+        }
+    }
+}
+
+#[test]
+fn active_field_occurrences_and_variable_annotations() {
+    for interpreted in [false, true] {
+        for (early, late, expected) in [
+            (true, true, "spread|default,second|"),
+            (true, false, "spread|default,second|"),
+            (false, true, "default,second||spread"),
+            (false, false, "default,second|"),
+        ] {
+            let vars = json!({"early":early, "late":late});
+            let request = AtomicUsize::new(0);
+            let output = block_on(execution::run::<schema::Definition, _>(
+                &Api,
+                ResolverContext::borrowed(&request, &()),
+                interpreted,
+                include_str!("../operation-directive-operations.graphql"),
+                "Selections",
+                &vars,
+            ))
+            .unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&output).unwrap();
+            assert_eq!(value["data"]["echo"], expected);
+            assert_eq!(value["data"]["other"], "other");
+            assert_eq!(request.load(Ordering::SeqCst), 2);
+            let check = |operation: schema::OperationContext<'_>| {
+                assert_eq!(
+                    operation
+                        .variables()
+                        .map(schema::directives::VariableDefinition::name)
+                        .collect::<Vec<_>>(),
+                    ["tag", "early", "late"]
+                );
+                let d = operation.variable("tag").unwrap().directives();
+                assert!(d.secret.is_some());
+                assert_eq!(d.tag.iter().next().unwrap().value, "variable");
+                assert!(operation.variable("late").unwrap().directives().is_empty());
+                assert!(operation.variable("unknown").is_none());
+                assert!(operation.directives().is_empty());
+            };
+            if interpreted {
+                let plan = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)
+                    .unwrap()
+                    .prepare(
+                        include_str!("../operation-directive-operations.graphql"),
+                        Some("Selections"),
+                    )
+                    .unwrap();
+                check(schema::dynamic::decode(&plan, &vars).unwrap().operation());
+            } else {
+                check(
+                    schema::operations::selections::decode(&vars)
+                        .unwrap()
+                        .operation(),
+                );
+            }
+        }
+        for (name, vars, expected) in [
+            ("InvalidField", json!({"skip":true}), json!({"data":{}})),
+            (
+                "Unannotated",
+                json!({"show": true}),
+                json!({"data":{"echo":"|"}}),
+            ),
+            (
+                "Unannotated",
+                json!({"show": false}),
+                json!({"data":{"echo":""}}),
+            ),
+            (
+                "LiteralField",
+                json!({}),
+                json!({"data":{"echo":"literal"}}),
+            ),
+        ] {
+            let output = block_on(execution::run::<schema::Definition, _>(
+                &Api,
+                ResolverContext::borrowed(&AtomicUsize::new(0), &()),
+                interpreted,
+                include_str!("../operation-directive-operations.graphql"),
+                name,
+                &vars,
+            ))
+            .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
+                expected
+            );
         }
     }
 }

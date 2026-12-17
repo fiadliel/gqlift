@@ -7,10 +7,9 @@ use apollo_compiler::{Node, ast::VariableDefinition};
 use super::{
     super::{
         Error, Field, Ident, Schema, TokenStream, format_ident, names, native as native_api, quote,
-        unsupported,
     },
     borrows, default, descriptor,
-    descriptors::{argument_expression, expression, variable_uses},
+    descriptors::{argument_expression, variable_uses},
     field_name, has_custom, native, native_value, slot, values,
 };
 
@@ -41,9 +40,6 @@ fn emit_variables(
     let mut var_values = Vec::new();
     let mut var_definitions = Vec::new();
     for variable in variables {
-        if !variable.directives.is_empty() {
-            return Err(unsupported("variable_directives"));
-        }
         let name = variable.name.as_str();
         // A nullable declaration with a default is legal at Boolean! directive
         // arguments, but an explicit null must still fail request binding.
@@ -150,15 +146,7 @@ fn emit_selection(fields: &[Field], variables: &[Node<VariableDefinition>]) -> T
         .map(|field| {
             let occurrences = field.occurrences.iter().map(|occurrence| {
                 let position = occurrence.position;
-                let tests = occurrence.guard.tests.iter().map(|test| {
-                    let index = variables
-                        .iter()
-                        .position(|variable| variable.name.as_str() == test.variable.as_str())
-                        .expect("validated condition variable");
-                    let expected = test.expected;
-                    quote!(::gqlift::wiring::selection::test(&variables[#index], #expected))
-                });
-                let condition = tests.reduce(|left, right| quote!(#left && #right));
+                let condition = super::executable::condition(occurrence, variables);
                 condition.map_or_else(
                     || quote!(#position),
                     |condition| quote!(if #condition { #position } else { usize::MAX }),
@@ -252,31 +240,11 @@ pub(in super::super) fn operation(
             quote!(::gqlift::operation::Kind::Subscription)
         }
     };
-    let mut operation_directives = Vec::new();
-    for directive in &definition.directives {
-        let contract = &schema.directive_definitions[&directive.name];
-        let decoder = super::super::directives::decoder_ident(&directive.name);
-        let variant = names::type_ident(&directive.name);
-        let expressions = contract
-            .arguments
-            .iter()
-            .map(|argument| {
-                let provided = directive
-                    .arguments
-                    .iter()
-                    .find(|value| value.name == argument.name);
-                provided.map_or(
-                    Ok(quote!(::gqlift::wiring::input::Expr::Missing)),
-                    |argument| expression(&argument.value, variables),
-                )
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        let directive_name = format!("@{}", directive.name);
-        operation_directives.push(quote!(super::super::directives::ExecutableApplication {
-            directive: super::super::directives::OperationDirective::#variant(::gqlift::wiring::directives::at(super::super::directives::#decoder(&[#(#expressions,)*], variables, scalar_cache), #operation_name, #directive_name)?),
-            source: None, is_extension: false, extension: None,
-        }));
-    }
+    let executable = if operation_directives_enabled {
+        super::executable::generate(schema, definition, fields, operation_name)?
+    } else {
+        super::executable::Generated::default()
+    };
     let conditional = fields.iter().any(|field| field.conditional);
     let lookahead = fields.iter().any(|field| {
         field
@@ -288,6 +256,7 @@ pub(in super::super) fn operation(
         && !lookahead
         && variables.is_empty()
         && definition.directives.is_empty()
+        && !fields.iter().any(Field::has_field_directives)
         && fields
             .iter()
             .all(|field| field.argument_definitions.is_empty())
@@ -329,12 +298,19 @@ pub(in super::super) fn operation(
         initializers,
         names,
     } = emit_argument_slots(fields, variables)?;
-    let operation_field = operation_directives_enabled
-        .then(|| quote!(operation: super::super::directives::OperationData<'a>,));
-    let operation_assignment = operation_directives_enabled.then(|| quote!(operation,));
+    let super::executable::Generated {
+        applications,
+        binding,
+        counts,
+    } = executable;
+    let operation_field = operation_directives_enabled.then(
+        || quote!(operation: super::super::directives::OperationData<'a>, #(#counts: usize,)*),
+    );
+    let operation_assignment =
+        operation_directives_enabled.then(|| quote!(operation, #(#counts,)*));
     let operation_binding = operation_directives_enabled.then(|| quote! {
-        let operation_directives = ::std::vec![#(#operation_directives,)*];
-        let operation = super::super::directives::OperationData::new(Some(#operation_name), #operation_kind, operation_directives);
+        let mut operation = super::super::directives::OperationData::new(Some(#operation_name), #operation_kind, ::std::vec![#(#applications,)*]);
+        #binding
     });
     let operation_methods = operation_directives_enabled.then(|| quote! {
         impl<'a> #inputs<'a> {
@@ -343,7 +319,7 @@ pub(in super::super) fn operation(
         }
     });
     let reborrow_impl = reborrow_inputs.then(|| {
-        let operation_reborrow = operation_directives_enabled.then(|| quote!(operation: self.operation.__gqlift_reborrow(),));
+        let operation_reborrow = operation_directives_enabled.then(|| quote!(operation: self.operation.__gqlift_reborrow(), #(#counts: self.#counts,)*));
         let selection_reborrow = conditional.then(|| quote!(selection: self.selection.clone(),));
         let slot_reborrows = names.iter().map(|slot| {
             quote!(#slot: self.#slot.as_ref().map(|values| values.__gqlift_reborrow()).map_err(::std::clone::Clone::clone),)

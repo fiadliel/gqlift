@@ -194,11 +194,12 @@ impl Source<'_> {
             .filter(|field| field.asynchronous)
         {
             let field = &guard.ident;
+            let directives = cx.operation_context.then(|| quote!(context.operation,));
             let sync = authorize.map(|call| quote!(#call?;));
             quote!(::gqlift::execution::ready_async(budget, || async {
                 #sync
                 ::gqlift::wiring::drive_with(|| api.authorize_field_async(super::AuthorizationContext::__gqlift_new(
-                    context.request, context.loaders, &super::#field, context.response,
+                    context.request, context.loaders, &super::#field, context.response, #directives
                 )), context.loaders, context.request).await?;
                 #clone_event
             }, #list_check).await)
@@ -300,9 +301,10 @@ impl Source<'_> {
                 Ok(())
             }
         });
+        let operation_guard = codegen::guards::subscription_operation(cx.authorize_operation);
         let operation_field = cx
-            .operation_directives
-            .then(|| quote!(operation: inputs.operation(),));
+            .operation_context
+            .then(|| quote!(operation: inputs.operation(), __selection: inputs.selected.occurrences(inputs.plan.roots()[0]),));
         out.helpers.push(quote! {
             /// Runtime selection execution for this subscription source.
             pub mod #module {
@@ -328,6 +330,7 @@ impl Source<'_> {
                     }
                     let arguments = inputs.arguments[inputs.plan.roots()[0]].as_ref().map_err(|source| ::gqlift::subscription::Error::Input { source: source.clone() })?;
                     let cx = objects::#owner_module::context::#context::<A> { parent: (), args: #args, request, #operation_field response: &::gqlift::ResponsePolicy::STREAM };
+                    #operation_guard
                     #guard
                     let source = ::gqlift::wiring::drive_with(|| <A as objects::#owner_trait>::#method(api, cx, setup_loaders), setup_loaders, request).await.map_err(|source| ::gqlift::subscription::Error::Source { source })?;
                     Ok(::gqlift::wiring::subscription::Runner::new(source, Execution { api, inputs, storage: Storage::default(), models: Default::default(), event: ::std::marker::PhantomData }, resources))
@@ -360,16 +363,35 @@ impl Event {
             .push(quote!(Self::#column(column) => column.write(row, output, #leaf_write),));
     }
 
+    fn event_arguments(has_custom_arguments: bool) -> (Option<TokenStream>, TokenStream) {
+        let borrow_arguments = has_custom_arguments.then(|| {
+            quote! {
+                let reborrowed_arguments: ::std::vec::Vec<_> = self.inputs.arguments
+                    .iter()
+                    .map(|argument| argument.as_ref().map(Arguments::__gqlift_reborrow).map_err(::std::clone::Clone::clone))
+                    .collect();
+            }
+        });
+        let arguments = if has_custom_arguments {
+            quote!(&reborrowed_arguments)
+        } else {
+            quote!(&self.inputs.arguments)
+        };
+        (borrow_arguments, arguments)
+    }
+
     fn emit(&self, cx: &DispatchContext<'_>) -> TokenStream {
         let has_custom_arguments = cx.has_custom_arguments;
-        let operation_directives = cx.operation_directives;
         let mask = cx.introspection_visibility.then(|| quote!(, visibility));
+        let reject = quote! {
+            let mut body = Vec::new();
+            let result = ::gqlift::wiring::context_rejected::<::gqlift::dynamic::Data<Column<'_>>>(error).encode_into_budgeted(budget, &mut body)?;
+            return Ok(::gqlift::subscription::EncodedResponse { body, status: result.status });
+        };
         let prepare_visibility = cx.introspection_visibility.then(|| quote! {
             if self.inputs.plan.uses_introspection() {
                 if let Err(error) = super::__gqlift_prepare_visibility(api, context.request, visibility, response_policy) {
-                    let mut body = Vec::new();
-                    let result = ::gqlift::wiring::context_rejected::<::gqlift::dynamic::Data<Column<'_>>>(error).encode_into_budgeted(budget, &mut body)?;
-                    return Ok(::gqlift::subscription::EncodedResponse { body, status: result.status });
+                    #reject
                 }
             }
             let context = context.with_introspection(visibility);
@@ -388,25 +410,20 @@ impl Event {
             lookahead,
             ..
         } = self;
-        let attach_operation = operation_directives.then(|| {
+        let attach_operation = cx.operation_context.then(|| {
             quote! {
                 let operation = self.inputs.operation.__gqlift_reborrow();
-                let context = context.with_operation(operation.context());
+                let root = self.inputs.plan.roots()[0];
+                let context = context.with_operation(::gqlift::wiring::directives::ResolverDirectives::new(operation.context())
+                    .with_occurrences(self.inputs.selected.occurrences(root)));
             }
         });
-        let borrow_arguments = has_custom_arguments.then(|| {
-            quote! {
-                let reborrowed_arguments: ::std::vec::Vec<_> = self.inputs.arguments
-                    .iter()
-                    .map(|argument| argument.as_ref().map(Arguments::__gqlift_reborrow).map_err(::std::clone::Clone::clone))
-                    .collect();
+        let authorize = cx.authorize_operation.then(|| quote! {
+            if let Err(error) = super::OperationAuthorizationContext::__gqlift_check(api, context.request, response_policy, context.operation.operation) {
+                #reject
             }
         });
-        let arguments = if has_custom_arguments {
-            quote!(&reborrowed_arguments)
-        } else {
-            quote!(&self.inputs.arguments)
-        };
+        let (borrow_arguments, arguments) = Self::event_arguments(has_custom_arguments);
         quote! {
             /// Typed event executor retained by the shared subscription runner.
             #[doc(hidden)]
@@ -436,6 +453,7 @@ impl Event {
                     let (destinations, response_policy #mask) = self.storage.destinations(self.inputs.plan, &self.inputs.selected);
                     let context = context.with_response(response_policy);
                     #attach_operation
+                    #authorize
                     #prepare_visibility
                     let event = #value_expression;
                     let column = ::gqlift::wiring::output::publish::<#shape>(::std::iter::once(event), &mut self.models).into_response();

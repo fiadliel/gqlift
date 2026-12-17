@@ -11,6 +11,7 @@ Disabling introspection leaves both Rust APIs available.
 | `Compiler::builder().introspection(bool)` | `true` | `false` omits the introspection graph and resolvers for `__schema` and `__type`. |
 | `Schema::allow_introspection(&self, request: &Self::Request) -> bool` | `true` | `false` rejects the whole operation before field guards or resolvers run. |
 | `Compiler::builder().introspection_visibility(bool)` | `false` | `true` requires introspection and a [visibility hook](#object-visibility) on `Schema`. |
+| `Compiler::builder().authorize_operation(bool)` | `false` | Checks the operation after `allow_introspection` and before object visibility. |
 | `Compiler::builder().authorize_field(bool)` | `false` | `true` enables guards on reached fields, including introspection fields and `__typename`. |
 | `Resolver::builder().error_disclosure(...)` | `ErrorDisclosure::Redacted` | Controls schema details in runtime validation errors independently of introspection. |
 
