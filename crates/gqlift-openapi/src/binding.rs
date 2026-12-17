@@ -118,22 +118,23 @@ impl<O: OperationType> Endpoint<O> {
     /// location, incompatible input types, and missing/extra path placeholders.
     pub fn new(path: &str, bindings: &[Binding<'_>]) -> Result<Self, Error> {
         let parameters = register::parameters(O::CONTRACT, path, bindings)?;
-        let bound_headers: Vec<_> = parameters
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.source == Source::Header)
-            .map(|(i, p)| {
-                (
-                    i,
-                    http::HeaderName::from_bytes(p.name.as_bytes()).expect("validated header name"),
-                )
-            })
-            .collect();
+        let mut bound_headers = Vec::new();
         let mut bound_vary = gqlift::Vary::new();
-        for (_, name) in &bound_headers {
-            bound_vary
-                .insert(name.as_str())
-                .expect("validated header name");
+        for (index, parameter) in parameters.iter().enumerate() {
+            if parameter.source != Source::Header {
+                continue;
+            }
+            let name = http::HeaderName::from_bytes(parameter.name.as_bytes()).map_err(|_| {
+                crate::ContractError::InvalidHeaderName {
+                    name: parameter.name.clone(),
+                }
+            })?;
+            bound_vary.insert(name.as_str()).map_err(|_| {
+                crate::ContractError::InvalidVaryField {
+                    name: name.to_string(),
+                }
+            })?;
+            bound_headers.push((index, name));
         }
         Ok(Self {
             marker: std::marker::PhantomData,

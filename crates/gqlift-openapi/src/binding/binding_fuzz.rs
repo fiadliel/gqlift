@@ -71,15 +71,11 @@ fn failure(error: &InputError) -> Failure {
     (error.code(), json!(error.path()))
 }
 
-fn reference<const WIDE: bool>(
+fn check_unknown<const WIDE: bool>(
     path: &[Pair<'_>],
     query: &[Pair<'_>],
-    headers: &[Pair<'_>],
-    body: &Json,
-) -> Outcome {
-    let Some(fields) = body.as_object() else {
-        return Err(("variables_object", json!(["body"])));
-    };
+    fields: &serde_json::Map<String, Json>,
+) -> Result<(), Failure> {
     let allowed = if WIDE {
         &["id", "tag", "json", "on"][..]
     } else {
@@ -111,6 +107,19 @@ fn reference<const WIDE: bool>(
             return Err(("input_unknown_parameter", json!([location, key])));
         }
     }
+    Ok(())
+}
+
+fn reference<const WIDE: bool>(
+    path: &[Pair<'_>],
+    query: &[Pair<'_>],
+    headers: &[Pair<'_>],
+    body: &Json,
+) -> Outcome {
+    let Some(fields) = body.as_object() else {
+        return Err(("variables_object", json!(["body"])));
+    };
+    check_unknown::<WIDE>(path, query, fields)?;
     if path.is_empty() {
         return Err(("input_required", json!(["id"])));
     }

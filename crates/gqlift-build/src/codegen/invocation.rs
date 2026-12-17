@@ -254,10 +254,59 @@ pub(super) enum ResolverGuard<'a> {
 }
 
 impl ResolverGuard<'_> {
+    fn body(self, ty: &OutputType, invoke: TokenStream, has_arguments: bool) -> TokenStream {
+        let invoke = self.wrap(invoke);
+        let invoke = counted(
+            ty,
+            &invoke,
+            matches!(self, Self::Selection)
+                .then(|| quote!(admitted))
+                .as_ref(),
+        );
+        if has_arguments {
+            quote!(async move {
+                match arguments {
+                    ::std::result::Result::Ok(values) => #invoke.await,
+                    ::std::result::Result::Err(error) => ::std::result::Result::Err(error.resolver_error()),
+                }
+            })
+        } else {
+            invoke
+        }
+    }
+
     fn wrap(self, invoke: TokenStream) -> TokenStream {
         match self {
             Self::Inline(field) => super::guards::wrap(Some(field), invoke),
             Self::None | Self::Selection => invoke,
+        }
+    }
+}
+
+fn metadata_resolver(
+    helper: &Ident,
+    parent: &TokenStream,
+    argument: Option<&TokenStream>,
+    output: &TokenStream,
+    value: &TokenStream,
+    ty: &OutputType,
+) -> TokenStream {
+    let check = list_check(ty);
+    let bind = argument.is_some().then(|| {
+        quote! {
+            let values = arguments.as_ref().map_err(|error| error.resolver_error())?;
+        }
+    });
+    quote! {
+        pub(in super::super) fn #helper<'a, A: super::super::Schema>(
+            api: &'a A,
+            context: super::super::__GqliftExecutionContext<'a, A>,
+            budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+            parent: #parent,
+            #argument
+        ) -> ::std::result::Result<#output, ::gqlift::ResolverError> {
+            #bind
+            ::gqlift::execution::ready(budget, || ::std::result::Result::Ok(#value), #check)
         }
     }
 }
@@ -320,24 +369,14 @@ pub(super) fn resolver(
                 visibility.as_ref(),
             );
             if matches!(guard, ResolverGuard::None) {
-                let check = list_check(&semantic_ty);
-                let bind = has_arguments.then(|| {
-                    quote! {
-                        let values = arguments.as_ref().map_err(|error| error.resolver_error())?;
-                    }
-                });
-                return quote! {
-                    pub(in super::super) fn #helper<'a, A: super::super::Schema>(
-                        api: &'a A,
-                        context: super::super::__GqliftExecutionContext<'a, A>,
-                        budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-                        parent: #parent,
-                        #argument
-                    ) -> ::std::result::Result<#output, ::gqlift::ResolverError> {
-                        #bind
-                        ::gqlift::execution::ready(budget, || ::std::result::Result::Ok(#value), #check)
-                    }
-                };
+                return metadata_resolver(
+                    &helper,
+                    &parent,
+                    argument.as_ref(),
+                    &output,
+                    &value,
+                    &semantic_ty,
+                );
             }
             (
                 quote!(super::super::Schema),
@@ -363,20 +402,7 @@ pub(super) fn resolver(
             (quote!(super::#object), invoke)
         }
     };
-    let invoke = guard.wrap(invoke);
-    let invoke = counted(
-        &semantic_ty,
-        &invoke,
-        selection.then(|| quote!(admitted)).as_ref(),
-    );
-    let body = if has_arguments {
-        quote!(async move { match arguments {
-            ::std::result::Result::Ok(values) => #invoke.await,
-            ::std::result::Result::Err(error) => ::std::result::Result::Err(error.resolver_error()),
-        } })
-    } else {
-        invoke
-    };
+    let body = guard.body(&semantic_ty, invoke, has_arguments);
     quote! {
         pub(in super::super) fn #helper<'a, A: #bound>(
             api: &'a A,

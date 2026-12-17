@@ -9,6 +9,13 @@ use sha2::{Digest, Sha256};
 
 use crate::{Endpoint, Error, Response};
 
+static VARY_ACCEPT: std::sync::LazyLock<gqlift::Vary> = std::sync::LazyLock::new(|| {
+    let mut vary = gqlift::Vary::new();
+    vary.insert(header::ACCEPT.as_str())
+        .expect("valid header name");
+    vary
+});
+
 impl<O: OperationType> Endpoint<O> {
     /// Enable weak `ETags` and If-None-Match revalidation for a JSON 200 GET endpoint.
     ///
@@ -37,7 +44,7 @@ impl<O: OperationType> Endpoint<O> {
         for name in gqlift_http_contract::vary_fields(names.iter().copied())? {
             self.vary
                 .insert(&name)
-                .expect("validated endpoint Vary field");
+                .map_err(|_| crate::ContractError::InvalidVaryField { name })?;
         }
         Ok(self)
     }
@@ -227,7 +234,7 @@ impl<O: OperationType> Endpoint<O> {
         let mut vary = execution.clone();
         vary.merge(&self.vary);
         if self.stream_format().is_some() {
-            vary.insert("accept").expect("valid header name");
+            vary.merge(&VARY_ACCEPT);
         }
         vary
     }

@@ -682,6 +682,31 @@ struct CollectedPlan {
 }
 
 impl CollectedPlan {
+    fn occurrence(
+        &mut self,
+        occurrence: collect::Occurrence,
+        variables: &[String],
+    ) -> crate::wiring::selection::Occurrence {
+        self.offsets
+            .push(occurrence.offset.expect("field from parsed query"));
+        crate::wiring::selection::Occurrence {
+            position: occurrence.position,
+            location: None,
+            tests: occurrence
+                .guard
+                .tests
+                .into_iter()
+                .map(|test| crate::wiring::selection::Test {
+                    variable: variables
+                        .iter()
+                        .position(|name| name == &test.variable)
+                        .expect("validated condition variable"),
+                    expected: test.expected,
+                })
+                .collect(),
+        }
+    }
+
     fn charge(&mut self, count: usize, limit: usize) -> Result<(), Error> {
         Limits::add("plan_selections", limit, &mut self.expanded, count)
     }
@@ -744,35 +769,16 @@ fn collect(
                 None
             };
             let index = output.selections.len();
+            let occurrences = collected
+                .occurrences
+                .into_iter()
+                .map(|occurrence| output.occurrence(occurrence, variables))
+                .collect();
             output.selections.push(Selection {
                 field: id,
                 key: Arc::from(key),
                 locations: Arc::default(),
-                occurrences: collected
-                    .occurrences
-                    .into_iter()
-                    .map(|occurrence| {
-                        output
-                            .offsets
-                            .push(occurrence.offset.expect("field from parsed query"));
-                        crate::wiring::selection::Occurrence {
-                            position: occurrence.position,
-                            location: None,
-                            tests: occurrence
-                                .guard
-                                .tests
-                                .into_iter()
-                                .map(|test| crate::wiring::selection::Test {
-                                    variable: variables
-                                        .iter()
-                                        .position(|name| name == &test.variable)
-                                        .expect("validated condition variable"),
-                                    expected: test.expected,
-                                })
-                                .collect(),
-                        }
-                    })
-                    .collect(),
+                occurrences,
                 arguments,
                 children: Vec::new(),
             });

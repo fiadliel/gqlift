@@ -5,10 +5,10 @@
     reason = "Example and test resolvers retain the lazy async shape of application backends."
 )]
 
-use std::{borrow::Cow, sync::Mutex};
+use std::{borrow::Cow, fmt::Write as _, sync::Mutex};
 
 use futures::executor::block_on;
-use gqlift::{ResolverContext, ResolverError};
+use gqlift::{ResolverContext, ResolverError, lookahead::Source as _};
 use gqlift_loader::{Loader, Source, SourceRows};
 #[path = "support/response.rs"]
 mod response;
@@ -518,7 +518,7 @@ fn abstract_planning_cost() {
         let doc = chain(depth);
         let region = stats_alloc::Region::new(ALLOCATOR);
         let plan = interpreter.prepare(&doc, None).unwrap();
-        let stats = region.change();
+        let allocation_delta = region.change();
         let start = Instant::now();
         for _ in 0..20 {
             std::hint::black_box(interpreter.prepare(&doc, None).unwrap());
@@ -543,8 +543,8 @@ fn abstract_planning_cost() {
             "{depth} levels, {} fields, {} potential steps, {} allocations, {} retained bytes, {prepare:?} prepare, {execute:?} decode+execute+encode",
             plan.execution_selections().len(),
             plan.select(&[]).execution_fields().len(),
-            stats.allocations,
-            stats.bytes_allocated - stats.bytes_deallocated
+            allocation_delta.allocations,
+            allocation_delta.bytes_allocated - allocation_delta.bytes_deallocated
         );
     }
 }
@@ -625,7 +625,6 @@ fn shared_variants_keep_separate_models_and_conditional_order() {
         let loads = Loader::new(Permissions::default());
         let args = plan.decode_variables(&variables).unwrap();
         let bound = plan.select_for_dispatch(&args);
-        use gqlift::lookahead::Source as _;
         assert_eq!(bound.children(variants[0]), bound.children(variants[1]));
         assert_eq!(
             bound.info(bound.children(variants[1])[0]).key,
@@ -692,7 +691,6 @@ fn concrete_fragment_contributions_keep_distinct_children() {
         )
         .unwrap();
     let bound = plan.select_for_dispatch(&[]);
-    use gqlift::lookahead::Source as _;
     for &variant in bound.children(0) {
         let has_type = bound
             .children(variant)
@@ -704,7 +702,6 @@ fn concrete_fragment_contributions_keep_distinct_children() {
 
 #[test]
 fn shared_fragment_syntax_respects_inherited_conditions() {
-    use gqlift::lookahead::Source as _;
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
@@ -732,7 +729,6 @@ fn shared_fragment_syntax_respects_inherited_conditions() {
 
 #[test]
 fn flat_adapters_have_independent_slots_for_shared_children() {
-    use gqlift::lookahead::Source as _;
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter
         .prepare(
@@ -865,19 +861,19 @@ fn cached_flat_batches() {
                 run();
             }
             let elapsed = start.elapsed() / 1000;
-            let stats = region.change();
+            let allocation_delta = region.change();
             if person_only {
                 match case {
-                    "base" => baseline = Some(stats.allocations),
-                    "sparse" => assert_eq!(baseline, Some(stats.allocations)),
+                    "base" => baseline = Some(allocation_delta.allocations),
+                    "sparse" => assert_eq!(baseline, Some(allocation_delta.allocations)),
                     _ => {}
                 }
             }
             eprintln!(
                 "{case} person_only={person_only}: {elapsed:?}, {} allocations, {} reallocations, {} bytes",
-                stats.allocations / 1000,
-                stats.reallocations / 1000,
-                stats.bytes_allocated / 1000
+                allocation_delta.allocations / 1000,
+                allocation_delta.reallocations / 1000,
+                allocation_delta.bytes_allocated / 1000
             );
         }
     }
@@ -886,7 +882,10 @@ fn cached_flat_batches() {
 #[test]
 fn wide_abstract_rows_keep_field_order_and_error_paths() {
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
-    let aliases = (0..24).map(|i| format!("f{i}: id ")).collect::<String>();
+    let mut aliases = String::new();
+    for i in 0..24 {
+        write!(aliases, "f{i}: id ").unwrap();
+    }
     let query = format!("{{ nodes {{ {aliases} ... on Person {{ label: name }} }} }}");
     let plan = interpreter.prepare(&query, None).unwrap();
     let variables = serde_json::json!({});
@@ -969,9 +968,10 @@ fn flat_pruning_keeps_sibling_destinations_aligned_across_batches() {
 #[ignore = "planning probe, run alone with --ignored --nocapture --test-threads=1"]
 fn field_location_cost() {
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
-    let roots = (0..32)
-        .map(|i| format!("n{i}: nodes {{ ...F }} "))
-        .collect::<String>();
+    let mut roots = String::new();
+    for i in 0..32 {
+        write!(roots, "n{i}: nodes {{ ...F }} ").unwrap();
+    }
     for (case, text) in [
         ("short", "{ nodes { id __typename } }".to_owned()),
         (
@@ -1022,7 +1022,7 @@ fn field_location_cost() {
         let parsed = interpreter.parse(&text, None).unwrap();
         let region = stats_alloc::Region::new(ALLOCATOR);
         let plan = parsed.prepare().unwrap();
-        let stats = region.change();
+        let allocation_delta = region.change();
         let start = std::time::Instant::now();
         let iterations = if text.len() < 500 { 2000 } else { 10 };
         for _ in 0..iterations {
@@ -1031,7 +1031,7 @@ fn field_location_cost() {
         let elapsed = start.elapsed() / iterations;
         eprintln!(
             "{case} {elapsed:?} plan, {} first-plan bytes allocated, {} field locations",
-            stats.bytes_allocated,
+            allocation_delta.bytes_allocated,
             plan.selection_locations()
                 .map(|(_, locations)| locations.len())
                 .sum::<usize>()

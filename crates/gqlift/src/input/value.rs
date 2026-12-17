@@ -217,7 +217,8 @@ pub(crate) fn bounded_variable<'a>(
 }
 
 /// Borrow text and object keys from a JSON value without applying schema coercion.
-/// Returns [Value::Invalid] for more than 128 nested containers.
+/// Returns [`Value::Invalid`] for more than 128 nested containers.
+#[must_use]
 pub fn from_json(value: &serde_json::Value) -> Value<'_> {
     from_json_at(value, 0).unwrap_or(Value::Invalid)
 }

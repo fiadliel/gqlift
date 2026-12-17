@@ -49,7 +49,7 @@ impl Nested for Value<'_> {
         match self {
             Self::List(items) => pending.extend(items),
             Self::Object(fields) => {
-                pending.extend(fields.into_iter().filter_map(|(_, v)| v.into_option()))
+                pending.extend(fields.into_iter().filter_map(|(_, v)| v.into_option()));
             }
             _ => {}
         }

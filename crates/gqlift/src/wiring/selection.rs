@@ -52,7 +52,7 @@ impl Bound {
         Self { ranks, groups }
     }
     pub(crate) fn copy_group(&mut self, source: usize, target: usize) {
-        debug_assert!(self.groups[target].is_empty());
+        debug_assert_eq!(self.groups[target], [] as [usize; 0]);
         self.groups[target] = self.groups[source].clone();
     }
     /// Whether a potential field has any included occurrence.

@@ -168,8 +168,7 @@ impl Completion<'_> {
                 locations: self
                     .locations
                     .as_ref()
-                    .map(|locations| locations.resolve())
-                    .unwrap_or_default(),
+                    .map_or_default(crate::dynamic::FieldLocations::resolve),
                 path: self
                     .path
                     .iter()

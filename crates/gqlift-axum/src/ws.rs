@@ -76,7 +76,7 @@ impl Default for WebSocketOptions {
 ///
 /// Authenticate HTTP metadata with ordinary extractors or [`Self::parts`].
 /// [`Self::execute`] also authenticates the `connection_init` payload before any
-/// operation runs. Configure [WebSocketOptions::origins] via [Self::with_options]
+/// operation runs. Configure [`WebSocketOptions::origins`] via [`Self::with_options`]
 /// to restrict browser origins before upgrading, especially with cookie authentication.
 pub struct GraphqlWebSocket {
     upgrade: WebSocketUpgrade,

@@ -59,7 +59,7 @@ impl McpHostPolicy {
             Err(_) => return false,
         };
         let default = uri.scheme_str().and_then(default_port);
-        let authority = uri.authority().map(|value| value.as_str());
+        let authority = uri.authority().map(axum::http::uri::Authority::as_str);
         let Some(raw) = authority.or(host) else {
             return matches!(self, Self::AllowAny);
         };

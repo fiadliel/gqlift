@@ -1168,6 +1168,7 @@ async fn header_binding_drives_axum_openapi_and_vary() {
 fn header_binding_defaults_diagnostics_and_conflicts() {
     use axum::http::{HeaderMap, HeaderValue};
     type Skip = Endpoint<schema::operations::skip_parent::Op>;
+    type People = Endpoint<schema::operations::people::Op>;
     let header = |name| Binding::Header {
         variable: "skip",
         name,
@@ -1205,7 +1206,6 @@ fn header_binding_defaults_diagnostics_and_conflicts() {
         variable: "limit",
         name: "X-Limit",
     };
-    type People = Endpoint<schema::operations::people::Op>;
     assert!(
         People::new(
             "/",

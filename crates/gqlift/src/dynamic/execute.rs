@@ -562,7 +562,7 @@ fn finish_subtree<'a: 'work, 'work, D: Dispatch + 'a>(
                 }
             }
         } else {
-            assert!(fields.is_empty());
+            assert_eq!(fields, [] as [usize; 0]);
             Vec::new()
         };
         let selection = &selected.selections[index];

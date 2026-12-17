@@ -305,7 +305,41 @@ impl Step {
         steps
     }
 }
-impl Selected<'_> {
+impl<'a> Selected<'a> {
+    fn new(
+        plan: &'a Plan,
+        selections: &'a [Selection],
+        order: crate::wiring::selection::Bound,
+        locations: Vec<FieldLocations>,
+        branch_roots: &'a [bool],
+    ) -> Self {
+        let schedule = Step::collect(&order, selections.len(), branch_roots);
+        let mut branch_count = 0;
+        let execution_slots = if schedule.is_empty() {
+            Vec::new()
+        } else {
+            let mut slots = vec![EXCLUDED; selections.len()];
+            for (slot, step) in schedule.iter().enumerate() {
+                debug_assert_eq!(slots[step.index], EXCLUDED);
+                slots[step.index] = slot;
+                if branch_roots.get(step.index) == Some(&true) {
+                    branch_count += 1;
+                }
+            }
+            slots
+        };
+        Self {
+            plan,
+            selections,
+            order,
+            locations,
+            schedule,
+            branch_roots,
+            branch_count,
+            execution_slots,
+        }
+    }
+
     /// Destination order for bound execution, shared by queries, mutations, and events.
     pub fn execution_fields(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
         self.schedule.iter().map(|step| step.index)
@@ -615,7 +649,7 @@ impl Plan {
             #[cfg(feature = "interpreter")]
             query: None,
             #[cfg(feature = "interpreter")]
-            inspected: Default::default(),
+            inspected: std::sync::OnceLock::new(),
             shared: Vec::new(),
             branch_roots: Vec::new(),
             roots,
@@ -639,7 +673,8 @@ impl Plan {
                 fields[self.selections[target].field].objects,
                 fields[self.selections[source].field].objects
             );
-            self.selections[target].children = self.selections[source].children.clone();
+            let (earlier, later) = self.selections.split_at_mut(target);
+            later[0].children.clone_from(&earlier[source].children);
         }
         self.shared = shared;
         self
@@ -942,31 +977,7 @@ impl Plan {
         } else {
             &[]
         };
-        let schedule = Step::collect(&order, selections.len(), branch_roots);
-        let mut branch_count = 0;
-        let execution_slots = if schedule.is_empty() {
-            Vec::new()
-        } else {
-            let mut slots = vec![EXCLUDED; selections.len()];
-            for (slot, step) in schedule.iter().enumerate() {
-                debug_assert_eq!(slots[step.index], EXCLUDED);
-                slots[step.index] = slot;
-                if branch_roots.get(step.index) == Some(&true) {
-                    branch_count += 1;
-                }
-            }
-            slots
-        };
-        Selected {
-            plan: self,
-            selections,
-            order,
-            locations,
-            schedule,
-            branch_roots,
-            branch_count,
-            execution_slots,
-        }
+        Selected::new(self, selections, order, locations, branch_roots)
     }
 
     /// Bind one field using schema defaults and runtime expressions.

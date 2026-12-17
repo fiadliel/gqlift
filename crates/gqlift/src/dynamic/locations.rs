@@ -68,7 +68,7 @@ impl QueryPositions {
         Self {
             file,
             offsets,
-            positions: Default::default(),
+            positions: std::sync::OnceLock::new(),
         }
     }
 

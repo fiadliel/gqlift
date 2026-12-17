@@ -632,19 +632,11 @@ mod tests {
             assert_eq!(body["status"], status.as_u16());
             assert!(body["type"].is_string());
             assert!(body["title"].is_string());
-            if status == StatusCode::METHOD_NOT_ALLOWED {
-                assert!(
-                    document["paths"][path][method]["responses"]
-                        .get(status.as_str())
-                        .is_none()
-                );
-            } else {
-                assert!(
-                    document["paths"][path][method]["responses"]
-                        .get(status.as_str())
-                        .is_some()
-                );
-            }
+            let responses = &document["paths"][path][method]["responses"];
+            assert_eq!(
+                responses.get(status.as_str()).is_some(),
+                status != StatusCode::METHOD_NOT_ALLOWED
+            );
         }
     }
 
@@ -694,16 +686,16 @@ mod tests {
             |app: &Application| app.api.as_ref(),
             |app: &Application, parts: &Parts| Ok::<_, Infallible>(app.context(parts)),
         );
-        let mut routes = EndpointRouter::builder()
+        let mut endpoints = EndpointRouter::builder()
             .document(Document::new("Batch errors", "1"))
             .options(application.options.clone())
             .build()
             .unwrap();
-        routes
+        endpoints
             .route_with(people_directory::endpoints::list().unwrap(), &handler)
             .call()
             .unwrap();
-        let router = routes
+        let router = endpoints
             .into_router()
             .unwrap()
             .route("/graphql", axum::routing::post(crate::server::graphql))

@@ -29,6 +29,7 @@ pub mod ws;
 #[cfg(gqlift_interpreter)]
 use std::sync::Arc;
 use std::{
+    borrow::Cow,
     collections::{HashMap, VecDeque},
     sync::{Mutex, PoisonError},
 };
@@ -455,9 +456,7 @@ impl<S: Definition> Resolver<S> {
                 return Err(Error::DynamicDisabled);
             }
         }
-        let operations = registered_operations
-            .as_deref()
-            .unwrap_or(S::Operation::ALL);
+        let operations = registered_operations.map_or(Cow::Borrowed(S::Operation::ALL), Cow::Owned);
         Ok(Self {
             names: operations
                 .iter()

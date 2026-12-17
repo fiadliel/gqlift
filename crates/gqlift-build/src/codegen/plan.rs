@@ -93,7 +93,7 @@ pub(super) fn prepare<'a>(
     let schema = analysis.schema;
     let query_root = analysis.root;
     let mut context = selection::Context {
-        syntax: Default::default(),
+        syntax: std::collections::HashMap::new(),
         reachable: &analysis.reachable,
         groups: &analysis.groups,
         instrumented: &analysis.instrumented_resolvers,
