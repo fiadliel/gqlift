@@ -2,7 +2,6 @@
 
 use std::{
     borrow::Borrow,
-    collections::HashMap,
     hash::Hash,
     num::NonZeroUsize,
     sync::{Mutex, PoisonError},
@@ -11,7 +10,7 @@ use std::{
 
 use crate::{
     LoadError, LoadResult, Loaded,
-    cache::{Entry, State},
+    cache::{Entry, FastMap, State},
     driver::DriverId,
     error::no_driver_error,
     waiters::WaiterRegistration,
@@ -118,7 +117,7 @@ where
                         .expect("nonzero loader generation"),
                     result: None,
                     readers: 0,
-                    waiters: HashMap::new(),
+                    waiters: FastMap::default(),
                 }),
                 true,
             )

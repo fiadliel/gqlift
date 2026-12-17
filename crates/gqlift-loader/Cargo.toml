@@ -7,6 +7,7 @@ description = "Request-local batching and memoization with an operation-owned as
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+foldhash = "0.2"
 gqlift-loader-derive = { path = "../gqlift-loader-derive" }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 

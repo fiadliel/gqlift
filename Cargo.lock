@@ -1874,6 +1874,7 @@ name = "gqlift-loader"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "foldhash 0.2.0",
  "futures",
  "futures-util",
  "gqlift-loader-derive",

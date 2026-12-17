@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     LoadError, Loaded, Loader, Progress, Serve, Source,
-    cache::{Driver, State},
+    cache::{Driver, State, fast_map_with_capacity},
     driver::DriverId,
 };
 
@@ -143,7 +143,7 @@ impl<S: Source> Loader<S> {
             Ok(rows) => {
                 // Bound the table by requested keys. Extra rows and superseded
                 // outcomes drop here before building the retained batch.
-                let mut returned = HashMap::with_capacity(keys.len());
+                let mut returned = fast_map_with_capacity(keys.len());
                 returned.extend(keys.iter().map(|key| (key, None)));
                 for (key, value) in rows {
                     if let Some(slot) = returned.get_mut(&key) {

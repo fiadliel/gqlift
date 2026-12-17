@@ -2,11 +2,20 @@
 
 use std::{borrow::Borrow, collections::HashMap, hash::Hash, num::NonZeroUsize, task::Waker};
 
+use foldhash::fast::RandomState;
+
 use crate::{
     LoadError, LoadResult, Loaded,
     driver::DriverId,
     waiters::{Waiter, WaiterRegistration, WakerKey},
 };
+
+/// Faster request-local hashing trades away some of SipHash's flood resistance for client-supplied keys.
+pub(crate) type FastMap<K, V> = HashMap<K, V, RandomState>;
+
+pub(crate) fn fast_map_with_capacity<K, V>(capacity: usize) -> FastMap<K, V> {
+    HashMap::with_capacity_and_hasher(capacity, RandomState::default())
+}
 
 pub(crate) struct PublishedResult<V, E> {
     pub(crate) driver_id: DriverId,
@@ -19,7 +28,7 @@ pub(crate) struct Entry<V, E> {
     pub(crate) readers: usize,
     // Requests sharing a foreign-task waker share a registration. Cancellation
     // and waker changes release it; publication and teardown drain the table.
-    pub(crate) waiters: HashMap<WakerKey, Waiter>,
+    pub(crate) waiters: FastMap<WakerKey, Waiter>,
 }
 
 pub(crate) struct PendingKeys<K> {
@@ -29,7 +38,7 @@ pub(crate) struct PendingKeys<K> {
 
 pub(crate) struct IndexedKeys<K> {
     pub(crate) slots: Vec<Option<K>>,
-    queued: HashMap<K, usize>,
+    queued: FastMap<K, usize>,
 }
 
 impl<K: Clone + Eq + Hash> PendingKeys<K> {
@@ -128,14 +137,14 @@ impl<K: Clone + Eq + Hash> PendingKeys<K> {
         }
     }
 
-    pub(crate) fn take(&mut self) -> (Vec<K>, HashMap<K, usize>) {
+    pub(crate) fn take(&mut self) -> (Vec<K>, FastMap<K, usize>) {
         if let Some(indexed) = self.indexed.take() {
             (
                 indexed.slots.into_iter().flatten().collect(),
                 indexed.queued,
             )
         } else {
-            (std::mem::take(&mut self.keys), HashMap::new())
+            (std::mem::take(&mut self.keys), FastMap::default())
         }
     }
 
@@ -163,9 +172,9 @@ pub(crate) struct Driver {
 }
 
 pub(crate) struct State<K, V, E> {
-    pub(crate) entries: HashMap<K, Entry<V, E>>,
+    pub(crate) entries: FastMap<K, Entry<V, E>>,
     // Allocated only when invalidation overlaps a polled load future.
-    pub(crate) retired: HashMap<K, HashMap<NonZeroUsize, Entry<V, E>>>,
+    pub(crate) retired: FastMap<K, FastMap<NonZeroUsize, Entry<V, E>>>,
     pub(crate) pending: PendingKeys<K>,
     pub(crate) last_generation: usize,
     pub(crate) last_waiter: usize,

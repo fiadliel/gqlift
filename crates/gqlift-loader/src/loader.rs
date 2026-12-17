@@ -2,7 +2,6 @@
 
 use std::{
     borrow::{Borrow, Cow},
-    collections::HashMap,
     future::poll_fn,
     hash::Hash,
     sync::{Mutex, PoisonError},
@@ -10,7 +9,7 @@ use std::{
 
 use crate::{
     LoadResult, Loaded, Source,
-    cache::{PendingKeys, State},
+    cache::{FastMap, PendingKeys, State},
     request::Request,
 };
 
@@ -73,8 +72,8 @@ impl<S: Source> Loader<S> {
         Self {
             source,
             state: Mutex::new(State {
-                entries: HashMap::new(),
-                retired: HashMap::new(),
+                entries: FastMap::default(),
+                retired: FastMap::default(),
                 pending: PendingKeys::new(),
                 last_generation: 0,
                 last_waiter: 0,
@@ -138,9 +137,9 @@ impl<S: Source> Loader<S> {
                 drop(state);
                 drop(key);
             } else {
-                state
-                    .retired
-                    .insert(key, HashMap::from([(entry.generation, entry)]));
+                let mut versions = FastMap::default();
+                versions.insert(entry.generation, entry);
+                state.retired.insert(key, versions);
             }
             true
         } else {
