@@ -1,9 +1,40 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createServer, engines } from './server.mjs';
 
 const workload = JSON.parse(readFileSync(new URL('../../workloads/users-posts-small.json', import.meta.url)));
+
+for (const valid of [true, false]) {
+  test(`Mercurius cluster preflight with ${valid ? 'correct' : 'incorrect'} expected data`, async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'gqlift-node-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(join(dir, 'workload.json'), JSON.stringify(valid ? workload : { ...workload, expected: { data: null } }));
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url)), 'mercurius-jit'], {
+      env: { ...process.env, GQLIFT_ADDR: '127.0.0.1:0', GQLIFT_SERVER_THREADS: '2',
+        BENCH_DOCUMENT_CACHE: 'prepared', BENCH_PREFLIGHT_DIR: dir },
+      timeout: 10000, killSignal: 'SIGKILL',
+    });
+    let errors = '';
+    child.stderr.on('data', chunk => { errors += chunk; });
+    child.stdout.on('data', () => child.kill('SIGTERM'));
+    const [code] = await once(child, 'close');
+    const marker = join(dir, 'workers.ready');
+    if (valid) {
+      assert.equal(code, 0, errors);
+      assert.equal(readFileSync(marker, 'utf8'), '2');
+    } else {
+      assert.equal(code, 1, errors);
+      assert.match(errors, /AssertionError/);
+      assert.equal(existsSync(marker), false);
+    }
+  });
+}
 
 for (const engine of engines) {
   for (const cache of engine === 'mercurius-jit' ? ['prepared'] : ['none', 'prepared']) {

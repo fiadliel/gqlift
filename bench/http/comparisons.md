@@ -24,6 +24,17 @@ drains executor self-wakes before flushing to preserve a dependency wave.
 Each target uses one executor thread, 32 connections, a three-second warmup,
 and three ten-second closed-loop measurements.
 
+To give every target the same larger processor budget, pass `--server-threads`.
+Scale the load generator with it so that zrk doesn't become the bottleneck:
+
+```sh
+mise run bench-compare --all --server-threads 2 --threads 4 --connections 64
+```
+
+Each runtime applies the budget in its own way; see
+[server setup](servers.md#processor-budgets). macOS can't pin threads to cores,
+so the scheduler may mix core types between runs.
+
 To include GraphQL.js, graphql-yoga, Grafast, Mercurius JIT, gqlgen,
 Hot Chocolate, Caliban, and graphql-java:
 

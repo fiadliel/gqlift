@@ -1,5 +1,8 @@
 // Thin HTTP adapters: fresh rows and request-local loads on every execution.
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import cluster from 'node:cluster';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setImmediate as yieldOnce } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import Fastify from 'fastify';
@@ -88,6 +91,13 @@ const grafastPlans = {
   },
 };
 
+// Node scales across cores with one single-threaded process per execution thread.
+export function executionThreads() {
+  const threads = Number(process.env.GQLIFT_SERVER_THREADS || '1');
+  if (!Number.isSafeInteger(threads) || threads < 1) throw Error('GQLIFT_SERVER_THREADS must be a positive integer');
+  return threads;
+}
+
 export function benchmarkInfo(engine, cache) {
   return {
     engine, runtime: process.version,
@@ -96,7 +106,8 @@ export function benchmarkInfo(engine, cache) {
     document_cache: cache,
     preparation: engine === 'mercurius-jit' ? 'mercurius-jit-1' : engine === 'grafast' ? 'grafast-plan' : engine === 'graphql-yoga' ? 'yoga-parser-validation-cache' : 'graphql-js-execute',
     loader: engine === 'grafast' ? 'grafast-loadMany-loadOne' : 'dataloader-default-nextTick',
-    execution_threads: 1, source_wait: 'setImmediate-per-batch', fixture: 'fresh-per-request',
+    execution_threads: executionThreads(), process_model: executionThreads() > 1 ? 'cluster-workers' : 'single-process',
+    source_wait: 'setImmediate-per-batch', fixture: 'fresh-per-request',
     cache_capacity: cache === 'none' ? 0 : 1024, response_cache: false,
   };
 }
@@ -193,18 +204,66 @@ export async function createServer(engine, cache = engine === 'graphql-js' ? 'no
   return app;
 }
 
+async function preflight(app, { request, expected }) {
+  // Mercurius with jit: 1 compiles on the second execution in each process.
+  for (let i = 0; i < 2; i++) {
+    const response = await app.inject({
+      method: 'POST', url: '/execute', payload: request,
+      headers: { accept: 'application/graphql-response+json' },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json(), expected);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const engine = process.argv[2];
   const cache = process.env.BENCH_DOCUMENT_CACHE || (engine === 'graphql-js' ? 'none' : 'prepared');
   if (process.argv.includes('--benchmark-info')) {
     console.log(JSON.stringify(benchmarkInfo(engine, cache)));
   } else {
-    if ((process.env.GQLIFT_SERVER_THREADS || '1') !== '1') throw Error('Node targets use one execution thread');
-    const app = await createServer(engine, cache);
+    const workers = executionThreads();
+    const preflightDir = process.env.BENCH_PREFLIGHT_DIR;
     const address = new URL(`http://${process.env.GQLIFT_ADDR || '127.0.0.1:3000'}`);
-    await app.listen({ host: address.hostname, port: Number(address.port) });
-    console.log(`${engine}: ${address.origin}/execute`);
-    process.on('SIGINT', async () => { await app.close(); process.exit(0); });
-    process.on('SIGTERM', async () => { await app.close(); process.exit(0); });
+    if (workers > 1 && cluster.isPrimary) {
+      // One event loop per worker process. The primary only hands accepted
+      // connections to workers, so keep-alive load runs entirely in workers.
+      let listening = 0;
+      let running = workers;
+      let stopping = false;
+      cluster.on('listening', () => {
+        if (++listening !== workers) return;
+        if (preflightDir) writeFileSync(join(preflightDir, 'workers.ready'), String(workers));
+        console.log(`${engine}: ${address.origin}/execute (${workers} workers)`);
+      });
+      cluster.on('exit', (worker, code, signal) => {
+        if (!stopping) {
+          console.error(`worker ${worker.process.pid} exited (${signal || code})`);
+          process.exit(1);
+        }
+        if (--running === 0) process.exit(0);
+      });
+      const stop = () => {
+        stopping = true;
+        for (const worker of Object.values(cluster.workers)) worker.process.kill('SIGTERM');
+      };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+      for (let i = 0; i < workers; i++) cluster.fork();
+    } else {
+      const app = await createServer(engine, cache);
+      if (cluster.isWorker && preflightDir) {
+        await preflight(app, JSON.parse(readFileSync(join(preflightDir, 'workload.json'), 'utf8')));
+      }
+      await app.listen({ host: address.hostname, port: Number(address.port) });
+      if (cluster.isWorker) {
+        // Never outlive the primary, even if it is killed without forwarding a signal.
+        process.on('disconnect', () => process.exit(0));
+      } else {
+        console.log(`${engine}: ${address.origin}/execute`);
+      }
+      process.on('SIGINT', async () => { await app.close(); process.exit(0); });
+      process.on('SIGTERM', async () => { await app.close(); process.exit(0); });
+    }
   }
 }

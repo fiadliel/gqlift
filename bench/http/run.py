@@ -41,8 +41,6 @@ SERVERS_ROOT = ROOT / "bench/http/servers"
 def external_config(args):
     engine = args.start_external
     cache = args.external_cache or default_cache(engine)
-    if engine in NODE_SERVERS and args.server_threads != 1:
-        raise ValueError("Node targets require --server-threads 1 (one event loop)")
     if cache not in cache_policies(engine):
         reason = "; retain compiled queries" if engine == "mercurius-jit" else ""
         raise ValueError(engine + " requires --external-cache " + default_cache(engine) + reason)
@@ -126,11 +124,16 @@ def validate(url, body, expected, audit=False, capture_to=None, method="POST", h
         return stats
 
 
-def wait_ready(url, body, expected, server, seconds, method="POST", headers=None):
+def wait_ready(url, body, expected, server, seconds, method="POST", headers=None, ready_file=None):
     end = time.monotonic() + seconds
     while True:
         if server is not None and server.poll() is not None:
             raise RuntimeError("managed server exited; inspect server.log")
+        if ready_file is not None and not ready_file.exists():
+            if time.monotonic() >= end:
+                raise RuntimeError("Node workers did not finish preflight; inspect server.log")
+            time.sleep(0.2)
+            continue
         try:
             validate(url, body, expected, method=method, headers=headers)
             return
@@ -355,6 +358,7 @@ def run(args):
         "validation": "exact JSON before and after each phase; HTTP errors checked during load",
     }
     server = None
+    ready_file = None
     try:
         # jj may need to snapshot the working copy; retain diagnostics if unavailable.
         source_root = REFERENCE_ROOT if args.start_reference else ROOT
@@ -384,7 +388,8 @@ def run(args):
             if args.start_external:
                 identity_env = ["env", "BENCH_DOCUMENT_CACHE=" + external_cache,
                                 "GRAPHILE_ENV=production", "NODE_ENV=production",
-                                "DOTNET_PROCESSOR_COUNT=" + str(args.server_threads)]
+                                "DOTNET_PROCESSOR_COUNT=" + str(args.server_threads),
+                                "GQLIFT_SERVER_THREADS=" + str(args.server_threads)]
                 if external_delay_us is not None:
                     identity_env.append("BENCH_LOADER_DELAY_US=" + str(external_delay_us))
                 if settle_us is not None:
@@ -422,6 +427,9 @@ def run(args):
             server_command = [str(binary)]
             if args.start_external:
                 server_command = external_command
+                if args.start_external in NODE_SERVERS and args.server_threads > 1:
+                    env["BENCH_PREFLIGHT_DIR"] = str(output)
+                    ready_file = output / "workers.ready"
                 env.update(BENCH_DOCUMENT_CACHE=external_cache, GRAPHILE_ENV="production", NODE_ENV="production",
                            DOTNET_PROCESSOR_COUNT=str(args.server_threads))
                 if external_delay_us is not None:
@@ -444,7 +452,7 @@ def run(args):
                     launch_options["preexec_fn"] = lambda: os.sched_setaffinity(0, {args.server_cpu})
                 server = subprocess.Popen(server_command,
                                           cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, **launch_options)
-        wait_ready(args.url, body, expected, server, args.ready_timeout)
+        wait_ready(args.url, body, expected, server, args.ready_timeout, ready_file=ready_file)
         validate(args.url, body, expected, capture_to=output / "response.json")
         if (output / "response.json").exists():
             payload = (output / "response.json").read_bytes()
@@ -593,7 +601,8 @@ def compare(args):
         jit = options[1] in JIT_SERVERS
         case = cli.parse_args([
             "run", *options, "--no-build", "--label", label,
-            "--closed", "--connections", "32", "--server-threads", "1",
+            "--closed", "--connections", str(args.connections), "--threads", str(args.threads),
+            "--server-threads", str(args.server_threads),
             "--warmup", args.jit_warmup if jit else args.warmup,
             "--warmup-rounds", str(args.jit_warmup_rounds if jit else args.warmup_rounds),
             "--duration", "10s", "--repeats", "3",
@@ -691,7 +700,7 @@ def parser():
     local.add_argument("--loader-delay-us", type=nonnegative, help="native loader batching delay; default 1000 us; zero changes batching")
     local.add_argument("--people-rows", type=positive, help="seed this many demo-tenant people; default 2; ID 3 stays in another tenant")
     local.add_argument("--audit-loaders", action="store_true", help="collect loader diagnostics in separate requests outside timed runs")
-    local.add_argument("--server-threads", type=positive, default=1, help="executor threads or runtime processor budget; default 1; Node requires 1")
+    local.add_argument("--server-threads", type=positive, default=1, help="executor threads or runtime processor budget; default 1; Node forks one worker process per thread")
     local.add_argument("--server-cpu", type=nonnegative, help="Linux only: restrict all server threads to this allowed logical CPU; generator is not restricted")
     local.add_argument("--no-build", action="store_true", help="reuse the selected managed server's release binary")
     local.add_argument("--server-metadata", default="", help="server revision, CPU budget, cache policy, network path, etc.")
@@ -702,6 +711,9 @@ def parser():
     comparison.add_argument("--warmup-rounds", type=positive, default=1)
     comparison.add_argument("--jit-warmup", default="5s", help="duration per JVM/.NET warmup round; 0 skips")
     comparison.add_argument("--jit-warmup-rounds", type=positive, default=12)
+    comparison.add_argument("--server-threads", type=positive, default=1, help="executor threads or runtime processor budget for every target; default 1")
+    comparison.add_argument("--threads", type=positive, default=2, help="load generator threads; default 2")
+    comparison.add_argument("--connections", type=positive, default=32, help="closed-loop connections; default 32")
     comparison.add_argument("--no-build", action="store_true", help="reuse previously built Rust and external servers")
     comparison.add_argument("--zrk", default="zrk", help="load generator executable, including a patched build")
     comparison.add_argument("--output", type=Path, default=ROOT / "target/http-bench" / datetime.datetime.now().strftime("compare-%Y%m%d-%H%M%S-%f"))

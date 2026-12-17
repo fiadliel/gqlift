@@ -15,6 +15,16 @@ import run as bench
 
 
 class HarnessTests(unittest.TestCase):
+    def test_wait_ready_requires_cluster_preflight_before_http(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(bench, "validate") as validate:
+            marker = Path(temporary) / "workers.ready"
+            with self.assertRaisesRegex(RuntimeError, "preflight"):
+                bench.wait_ready("url", b"", {}, None, 0, ready_file=marker)
+            validate.assert_not_called()
+            marker.touch()
+            bench.wait_ready("url", b"", {}, None, 0, ready_file=marker)
+            validate.assert_called_once()
+
     def test_compare_all_keeps_cache_policies_separate_and_builds_before_timing(self):
         with tempfile.TemporaryDirectory() as temporary:
             args = bench.parser().parse_args(["compare", "--all", "--zrk", "/custom/zrk", "--output", temporary + "/comparison"])
@@ -58,6 +68,18 @@ class HarnessTests(unittest.TestCase):
                 for call in run.call_args_list:
                     case = call.args[0]
                     self.assertEqual((case.warmup, case.warmup_rounds), jit if case.start_external in bench.JIT_SERVERS else ordinary)
+
+    def test_compare_applies_load_settings_to_every_target(self):
+        for options, expected in (([], (1, 2, 32)),
+                                  (["--server-threads", "2", "--threads", "4", "--connections", "64"], (2, 4, 64))):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
+                args = bench.parser().parse_args(["compare", "--all", "--no-build", "--output", temporary + "/result", *options])
+                with patch.object(bench, "run", return_value=0) as run, patch.object(bench, "report", return_value=0), contextlib.redirect_stdout(io.StringIO()):
+                    bench.compare(args)
+                self.assertEqual(len(run.call_args_list), 21)
+                for call in run.call_args_list:
+                    case = call.args[0]
+                    self.assertEqual((case.server_threads, case.threads, case.connections), expected)
 
     def test_compare_build_failure_prevents_measurements(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -423,7 +445,6 @@ class HarnessTests(unittest.TestCase):
 
     def test_external_servers_reject_incompatible_options_before_building(self):
         for options, message in [
-            (["--start-external", "grafast", "--server-threads", "2"], "one event loop"),
             (["--start-external", "mercurius-jit", "--external-cache", "none"], "retain compiled"),
             (["--start-external", "hotchocolate", "--external-cache", "none"], "requires --external-cache prepared"),
             (["--start-external", "caliban", "--external-cache", "prepared"], "requires --external-cache none"),

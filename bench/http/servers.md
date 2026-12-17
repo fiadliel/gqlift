@@ -325,13 +325,17 @@ replans. Compare those with
 and Hot Chocolate require retained caches, so `none` is rejected for both.
 Caliban supports only `none`; `prepared` is rejected. Preflight
 requests warm the caches and trigger Mercurius compilation even with no timed
-warmup; this harness measures steady state, not startup or compilation latency.
+warmup. For clustered Node targets, each worker executes and verifies the workload
+twice before listening. The runner waits for all workers before HTTP validation
+and measurement.
+
+### Processor budgets
 
 `--server-threads` sets a runtime processor budget:
 
 | Runtime | Setting |
 | --- | --- |
-| Node | One event loop; requires `1`. |
+| Node | One single-threaded worker process per thread, sharing the port through `node:cluster`. |
 | Go | `GOMAXPROCS`, limiting simultaneous execution. |
 | .NET | `DOTNET_PROCESSOR_COUNT`. |
 | JVM | `-XX:ActiveProcessorCount`, affecting compute pools and other defaults. |
