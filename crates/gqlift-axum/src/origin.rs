@@ -132,6 +132,9 @@ pub(crate) fn split_host_port(authority: &str) -> Option<(&str, Port)> {
     }
     let (host, raw) = if authority.starts_with('[') {
         let (host, rest) = authority.split_at(authority.find(']')? + 1);
+        if host == "[]" {
+            return None;
+        }
         if rest.is_empty() {
             return Some((host, Port::Implicit));
         }

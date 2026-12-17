@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn host_policy_checks_nonempty_hosts_and_numeric_ports() {
         let mut headers = HeaderMap::new();
-        for host in ["", " ", ":8080"] {
+        for host in ["", " ", ":8080", "[]", "[]:8080"] {
             headers.insert(header::HOST, HeaderValue::from_static(host));
             assert!(!McpHostPolicy::AllowAny.permits(&headers, &Uri::default()));
         }
