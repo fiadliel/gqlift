@@ -52,6 +52,49 @@ Each list adds a `Vec`. Each nullable level adds an `Option` unless the
 level uses [`@semanticNonNull`](../explanation/errors-and-nulls.md#semantic-non-nullability-semanticnonnull).
 For custom scalars, see [output values](compiler.md#output-values).
 
+## Project resolver results
+
+Use `gqlift::project` in a handwritten resolver to convert borrowed data into
+the expected Rust result. For a field of type `[Status!]!`, return
+`Ok(gqlift::project(&cx.parent.history))`. The resolver signature supplies
+the target type. When you need a local binding, specify the type explicitly,
+as in `let values: Vec<Status> = gqlift::project(&history);`.
+
+The table uses `Status` for the generated `schema::enums::Status` and
+`AccountStatus` for its [mapped domain enum](compiler.md#domain-enum-mappings).
+Each source is passed by reference.
+
+| Source type | Example result type | Conversion |
+| --- | --- | --- |
+| `AccountStatus` | `Status` | Convert the mapped variant by reference. |
+| `Vec<&AccountStatus>` | `Vec<Status>` | Convert borrowed elements in order. |
+| `Option<&AccountStatus>` | `Option<Status>` | Preserve `None`. |
+| `Vec<AccountStatus>` | `Option<Vec<Option<Status>>>` | Wrap the list and each element in `Some`. |
+| `Vec<Vec<Option<AccountStatus>>>` | `Vec<Vec<Option<Status>>>` | Preserve each list and nullable element. |
+| `String` | `Cow<'a, str>` | Borrow text for GraphQL `String` or `ID`. |
+| `u8`, `u16`, `i8`, or `i16` | `i32` | Widen to GraphQL `Int` without losing precision. |
+
+Gqlift also copies generated enums, `i32`, `f64`, and `bool` directly.
+A nullable source requires a nullable result at the same level. Each list
+source must implement `Borrow<[T]>`, as vectors, slices, and arrays do.
+Each list produces a new vector. To return UTF-8 bytes as integers, pass
+`text.as_bytes()` explicitly.
+
+You can project enums from a local collection after an `.await` because
+the result owns its enum values. Projected text borrows the source, which
+must live as long as the returned value. For a locally created `String`,
+return `Ok(Cow::Owned(text))` instead.
+
+For a custom scalar, use a direct [`fields!` member](compiler.md#fields-macro)
+or call the codec's `Scalar::borrow` method. Several codecs can share the
+same Rust value type.
+
+See [Expose model fields](../how-to/expose-model-fields.md#expose-members-and-expressions)
+for a complete resolver. For a generic helper, use the bound
+`T: gqlift::ProjectTo<'a, Output, Mode>` and let Rust infer `Mode` at the
+call site. See the `ProjectTo` example in the local API reference generated
+by `cargo doc -p gqlift --no-deps --open` from the repository root.
+
 ## Enums
 
 For `enum Status { ACTIVE ARCHIVED }` the generated variants are

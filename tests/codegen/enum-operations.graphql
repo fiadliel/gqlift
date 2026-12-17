@@ -23,3 +23,5 @@ mutation SetStatus($value: Status!) {
 }
 
 query InputOnly($value: Status!) { accept(value: $value) }
+
+query StatusHistory { statusHistory }

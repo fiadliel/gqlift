@@ -2,6 +2,7 @@ enum Ordering { LESS EQUAL GREATER }
 enum Status { ACTIVE IN_PROGRESS archived ERR ERROR }
 type Query {
   current: Status!
+  statusHistory: [Status!]!
   accept(value: Status!): Boolean!
   echo(value: Status!): Status!
   optional(value: Status): Status

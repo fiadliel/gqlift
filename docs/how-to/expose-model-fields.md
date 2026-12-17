@@ -1,6 +1,7 @@
 # Expose model fields
 
-Expose model members and computed values with the generated `fields!` macro.
+Use `fields!` for direct model members and computed values. If a field takes
+arguments, write a resolver and use `gqlift::project` to convert its result.
 
 You need generated bindings and a root resolver that returns a model handle:
 
@@ -22,6 +23,7 @@ Run commands from your application directory. For model setup, follow
      id: ID!
      displayName: String!
      status: Status!
+     recentStatuses(limit: Int!): [Status!]!
      uppercaseName: String!
      team: Team!
      badge: Badge!
@@ -48,6 +50,7 @@ Run commands from your application directory. For model setup, follow
        id: String,
        name: String,
        status: AccountStatus,
+       history: Vec<AccountStatus>,
        team: Arc<Team>,
        badge: Badge,
    }
@@ -89,8 +92,9 @@ Run commands from your application directory. For model setup, follow
    Both enums must cover the same cases. See [Domain enum mappings](../reference/compiler.md#domain-enum-mappings)
    for input conversions and compile-time checks.
 
-3. Implement the object traits. Use shorthand for `id` and `status`, rename `name`,
-   compute the uppercase name, clone the existing team handle, and copy the badge:
+3. Implement the object traits. Use `fields!` for the fields without arguments.
+   For `recentStatuses`, store the newest status first in `history`. Take up
+   to `limit` entries and return an empty list for a negative limit.
 
    ```rust
    # include!(concat!(env!("OUT_DIR"), "/fields-models.rs"));
@@ -106,6 +110,16 @@ Run commands from your application directory. For model setup, follow
            team = |person| person.team.clone(),
            badge = |person| person.badge,
        );
+
+       async fn resolve_recent_statuses(
+           &self,
+           cx: person::context::RecentStatuses<'_, Self>,
+       ) -> gqlift::Result<Vec<schema::enums::Status>> {
+           let history = &cx.parent.history;
+           let limit = usize::try_from(cx.args.limit).unwrap_or(0);
+           let recent = &history[..limit.min(history.len())];
+           Ok(gqlift::project(recent))
+       }
    }
    impl team::Resolvers for Api {
        team::fields!(name);
@@ -125,6 +139,7 @@ Run commands from your application directory. For model setup, follow
    # let team = Arc::new(Team { name: "Research".into() });
    # let api = Api { person: Arc::new(Person {
    #     id: "1".into(), name: "Ada".into(), status: AccountStatus::Retired, team, badge: Badge { rank: 3 },
+   #     history: vec![AccountStatus::Retired, AccountStatus::Active, AccountStatus::Retired],
    # }) };
    # let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
    # let variables = serde_json::json!({});
@@ -134,13 +149,16 @@ Run commands from your application directory. For model setup, follow
    # let value: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
    # assert_eq!(value, serde_json::json!({"data": {"person": {
    #     "id": "1", "displayName": "Ada", "status": "ARCHIVED", "uppercaseName": "ADA",
-   #     "team": {"name": "Research"}, "badge": {"rank": 3}
+   #     "recentStatuses": ["ARCHIVED", "ACTIVE"], "team": {"name": "Research"}, "badge": {"rank": 3}
    # }}}));
    # }
    ```
 
-   The `status` entry converts a borrowed `AccountStatus` to the generated
-   `schema::enums::Status`. The domain enum needs neither `Copy` nor `Clone`.
+   The `status` entry and `gqlift::project(recent)` use the same enum mapping.
+   The resolver's return type tells Gqlift to build a `Vec<schema::enums::Status>`
+   from the borrowed slice. You don't need to implement `Copy` or `Clone` for
+   `AccountStatus`. See [Project resolver results](../reference/type-mappings.md#project-resolver-results)
+   for optional values, nested lists, and borrowing rules.
 
    The `rank` entry widens `u16` to GraphQL `Int` automatically. The same
    lossless conversion works for `u8`, `i8`, and `i16`, including in lists.
@@ -163,17 +181,19 @@ Run commands from your application directory. For model setup, follow
    ```graphql
    query Fields {
      person {
-       id displayName status uppercaseName
+       id displayName status recentStatuses(limit: 2) uppercaseName
        team { name }
        badge { rank }
      }
    }
    ```
 
-   For Ada with `AccountStatus::Retired`, verify that the response uses `ARCHIVED`.
+   Give Ada the history `Retired`, `Active`, `Retired`, newest first. Check
+   that the response includes only the first two entries and uses the
+   GraphQL spelling `ARCHIVED` for `Retired`.
 
    ```json
-   {"data":{"person":{"id":"1","displayName":"Ada","status":"ARCHIVED","uppercaseName":"ADA","team":{"name":"Research"},"badge":{"rank":3}}}}
+   {"data":{"person":{"id":"1","displayName":"Ada","status":"ARCHIVED","recentStatuses":["ARCHIVED","ACTIVE"],"uppercaseName":"ADA","team":{"name":"Research"},"badge":{"rank":3}}}}
    ```
 
 ## Project an embedded object from a loaded row

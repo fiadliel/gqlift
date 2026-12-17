@@ -1073,6 +1073,42 @@ fn typed_endpoints_reject_cross_operation_wiring() {
 }
 
 #[test]
+fn projection_diagnostics_reject_implicit_bytes_and_name_the_requested_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("projection_diagnostics.rs");
+    fs::write(
+        &source,
+        r"
+        fn implicit_bytes(name: &String) -> Vec<i32> { gqlift::project(name) }
+        fn implicit_str_bytes(name: &str) -> Vec<i32> { gqlift::project(name) }
+        fn nested(names: &[String]) -> Vec<Vec<i32>> { gqlift::project(names) }
+        fn unsupported(value: &i32) -> String { gqlift::project(value) }
+    ",
+    )
+    .unwrap();
+    let output = compile(&source);
+    assert!(!output.status.success());
+    let messages = output
+        .errors
+        .iter()
+        .filter_map(|error| error["message"].as_str())
+        .map(|message| message.replace("std::string::String", "String"))
+        .collect::<Vec<_>>();
+    for message in [
+        "cannot project `String` into `Vec<i32>`",
+        "cannot project `str` into `Vec<i32>`",
+        "cannot project `[String]` into `Vec<Vec<i32>>`",
+        "cannot project `i32` into `String`",
+    ] {
+        assert!(
+            messages.iter().any(|m| m == message),
+            "{}",
+            output.diagnostics
+        );
+    }
+}
+
+#[test]
 fn enum_mapping_requires_exhaustive_unit_variants() {
     let directory = tempfile::tempdir().unwrap();
     for (name, variants, code, detail) in [

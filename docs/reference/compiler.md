@@ -367,6 +367,12 @@ including optional fields and lists. A handwritten resolver can use
 `Ok((&cx.parent.status).into())`. The conversion borrows the model value and
 requires neither `Copy` nor `Clone`. The GraphQL response still uses `ARCHIVED`.
 
+For a list of mapped enums, a handwritten resolver can return
+`Ok(gqlift::project(&cx.parent.history))`. The result type selects the mapping.
+See [Project resolver results](type-mappings.md#project-resolver-results)
+for supported conversions and [Expose model fields](../how-to/expose-model-fields.md#expose-members-and-expressions)
+for a resolver that limits the number of entries.
+
 Both enums must have a one-to-one mapping of unit variants. The build script
 checks the GraphQL names, duplicate targets, and Rust path syntax. Rust checks
 both exhaustive matches, so a missing or extra variant fails compilation.

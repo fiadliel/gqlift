@@ -83,11 +83,11 @@ pub mod dynamic;
 mod error;
 pub mod execution;
 pub mod input;
-mod nesting;
 #[cfg(feature = "interpreter")]
 pub mod interpreter;
 mod json;
 pub mod lookahead;
+mod nesting;
 pub mod operation;
 mod response_policy;
 pub mod scalar;
@@ -116,6 +116,8 @@ pub use gqlift_macros::ResolverError;
 pub use response_policy::{CachePolicy, CacheScope, ResponsePolicy};
 use serde::Serialize;
 pub use vary::{InvalidVaryField, Vary};
+#[doc(inline)]
+pub use wiring::output::__member::{ProjectTo, project};
 
 /// A resolver result with a shared [`ResolverError`](struct@ResolverError) failure.
 pub type Result<T> = std::result::Result<T, ResolverError>;

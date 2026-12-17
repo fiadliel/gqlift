@@ -83,6 +83,9 @@ pub(super) fn generate(
                 type Error = ::gqlift::input::EnumParseError;
                 fn try_from(value: &str) -> ::std::result::Result<Self, ::gqlift::input::EnumParseError> { value.parse() }
             }
+            impl ::gqlift::wiring::output::__member::Target for #ty {
+                type Rule = ::gqlift::wiring::output::__member::CopyValue<Self>;
+            }
             ::gqlift::wiring::output::impl_into_value_codec!(#ty, 'a => Self);
             impl<'a> ::gqlift::wiring::output::IntoValue<'a> for #ty {
                 fn into_value(self) -> ::std::result::Result<::gqlift::wiring::output::Value<'a>, ::gqlift::ResolverError> {

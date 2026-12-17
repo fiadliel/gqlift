@@ -16,7 +16,9 @@ use snafu::Snafu;
 /// Generated arguments and results keep their GraphQL enum type. Convert an
 /// argument with `let status: crate::domain::Status = cx.args.status.into();`.
 /// For output, `fields!(status)` converts the model member by reference, even
-/// inside options and lists. Your domain enum doesn't need `Copy` or `Clone`.
+/// inside options and lists. A handwritten resolver can return
+/// `Ok(gqlift::project(&cx.parent.history))` for a list of mapped enums.
+/// Your domain enum doesn't need `Copy` or `Clone`.
 #[derive(Clone, Debug)]
 pub struct EnumMapping {
     pub(crate) path: String,

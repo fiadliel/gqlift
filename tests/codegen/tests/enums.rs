@@ -67,6 +67,22 @@ impl schema::objects::query::Resolvers for Api {
         cx.request.calls.fetch_add(1, Ordering::Relaxed);
         Ok(*cx.request.current.lock().unwrap())
     }
+    async fn resolve_status_history(
+        &self,
+        _cx: schema::objects::query::context::StatusHistory<'_, Self>,
+    ) -> gqlift::Result<Vec<Status>> {
+        let history = std::future::ready(vec![
+            DomainStatus::Active,
+            DomainStatus::Err,
+            DomainStatus::Retired,
+        ])
+        .await;
+        let visible = history
+            .iter()
+            .filter(|status| !matches!(status, DomainStatus::Err))
+            .collect::<Vec<_>>();
+        Ok(gqlift::project(&visible))
+    }
     async fn resolve_accept<'a>(
         &'a self,
         cx: schema::objects::query::context::Accept<'a, Self>,
@@ -138,6 +154,78 @@ impl schema::objects::mutation::Resolvers for Api {
 }
 impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(status, previous_status, history);
+}
+
+#[test]
+fn resolver_output_selects_the_projection_for_borrowed_domain_enums() {
+    fn history(person: &Person) -> Vec<Status> {
+        gqlift::project(&person.history)
+    }
+    let person = Person {
+        status: DomainStatus::Active,
+        previous_status: None,
+        history: vec![DomainStatus::Retired, DomainStatus::InProgress],
+    };
+    assert_eq!(history(&person), [Status::Archived, Status::InProgress]);
+    let promoted: Option<Vec<Option<Status>>> = gqlift::project(person.history.as_slice());
+    assert_eq!(
+        promoted,
+        Some(vec![Some(Status::Archived), Some(Status::InProgress)])
+    );
+
+    let changes = Some(vec![vec![None, Some(DomainStatus::Retired)], vec![]]);
+    let nested: Option<Vec<Vec<Option<Status>>>> = gqlift::project(&changes);
+    assert_eq!(
+        nested,
+        Some(vec![vec![None, Some(Status::Archived)], vec![]])
+    );
+    let absent: Option<Status> = gqlift::project(&person.previous_status);
+    assert_eq!(absent, None);
+    let order: Vec<schema::enums::Ordering> = gqlift::project(&[std::cmp::Ordering::Less]);
+    assert_eq!(order, [schema::enums::Ordering::Less]);
+}
+
+#[test]
+fn async_resolver_projects_filtered_enum_references_on_both_paths() {
+    for interpreted in [false, true] {
+        let bytes = block_on(run(
+            interpreted,
+            "StatusHistory",
+            &State::default(),
+            &serde_json::json!({}),
+        ))
+        .unwrap();
+        assert_eq!(
+            bytes,
+            br#"{"data":{"statusHistory":["ACTIVE","archived"]}}"#
+        );
+    }
+}
+
+#[test]
+fn projection_preserves_optional_enum_references() {
+    let retired = DomainStatus::Retired;
+    let present: Option<Status> = gqlift::project(&Some(&retired));
+    assert_eq!(present, Some(Status::Archived));
+    let values: Vec<Option<Status>> = gqlift::project(&[None, Some(&retired)]);
+    assert_eq!(values, [None, Some(Status::Archived)]);
+    let wire: Vec<Status> = gqlift::project(&[&Status::Active]);
+    assert_eq!(wire, [Status::Active]);
+}
+
+#[test]
+fn projection_borrows_text_and_widens_integers_in_lists() {
+    use std::borrow::Cow;
+    let names = vec![Some(String::from("Ada")), None];
+    let projected: Vec<Option<Cow<'_, str>>> = gqlift::project(&names);
+    assert!(matches!(
+        projected.as_slice(),
+        [Some(Cow::Borrowed("Ada")), None]
+    ));
+    let counts: Vec<i32> = gqlift::project(&[0_u16, u16::MAX]);
+    assert_eq!(counts, [0, 65535]);
+    let bytes: Vec<i32> = gqlift::project("Ada".as_bytes());
+    assert_eq!(bytes, [65, 100, 97]);
 }
 
 #[test]
