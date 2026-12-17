@@ -10,7 +10,7 @@ use crate::{
     waiters::{Waiter, WaiterRegistration, WakerKey},
 };
 
-/// Faster request-local hashing trades away some of SipHash's flood resistance for client-supplied keys.
+/// Faster request-local hashing trades away some of `SipHash`'s flood resistance for client-supplied keys.
 pub(crate) type FastMap<K, V> = HashMap<K, V, RandomState>;
 
 pub(crate) fn fast_map_with_capacity<K, V>(capacity: usize) -> FastMap<K, V> {

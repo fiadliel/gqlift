@@ -138,33 +138,11 @@ impl<S: Source> Loader<S> {
         // cancellation guard before dropping them outside the state lock.
         drop(queued);
         let result = self.source.fetch(context, &keys).await;
-        let mut values = Vec::new();
-        let mut results = match result {
-            Ok(rows) => {
-                // Bound the table by requested keys. Extra rows and superseded
-                // outcomes drop here before building the retained batch.
-                let mut returned = fast_map_with_capacity(keys.len());
-                returned.extend(keys.iter().map(|key| (key, None)));
-                for (key, value) in rows {
-                    if let Some(slot) = returned.get_mut(&key) {
-                        *slot = Some(value);
-                    }
-                }
-                keys.iter()
-                    .map(|key| match returned.remove(key).flatten() {
-                        Some(Ok(value)) => {
-                            values.push(value);
-                            // Fill successful slots once their shared batch exists.
-                            None
-                        }
-                        Some(Err(error)) => Some(Err(LoadError::Backend(Arc::new(error)))),
-                        None => Some(Err(LoadError::MissingRecord)),
-                    })
-                    .collect::<Vec<_>>()
-            }
+        let (values, mut results) = match result {
+            Ok(rows) => collect_batch_rows(&keys, rows),
             Err(error) => {
                 let error = LoadError::Backend(Arc::new(error));
-                vec![Some(Err(error)); keys.len()]
+                (Vec::new(), vec![Some(Err(error)); keys.len()])
             }
         };
         let batch: Arc<[S::Value]> = values.into();
@@ -216,6 +194,55 @@ impl<S: Source> Loader<S> {
         }
         FlushResult::Published
     }
+}
+
+pub(crate) type PendingOutcome<V, E> = Option<crate::LoadResult<Loaded<V>, E>>;
+
+pub(crate) fn collect_batch_rows<K: Eq + std::hash::Hash, V, E>(
+    keys: &[K],
+    rows: Vec<(K, Result<V, E>)>,
+) -> (Vec<V>, Vec<PendingOutcome<V, E>>) {
+    let mut values = Vec::with_capacity(rows.len().min(keys.len()));
+    if rows.len() == keys.len()
+        && rows
+            .iter()
+            .zip(keys)
+            .all(|((key, _), expected)| key == expected)
+    {
+        let results = rows
+            .into_iter()
+            .map(|(_, outcome)| match outcome {
+                Ok(value) => {
+                    values.push(value);
+                    None
+                }
+                Err(error) => Some(Err(LoadError::Backend(Arc::new(error)))),
+            })
+            .collect();
+        return (values, results);
+    }
+    // Bound the table by requested keys. Extra rows and superseded
+    // outcomes drop here before building the retained batch.
+    let mut returned = fast_map_with_capacity(keys.len());
+    returned.extend(keys.iter().map(|key| (key, None)));
+    for (key, value) in rows {
+        if let Some(slot) = returned.get_mut(&key) {
+            *slot = Some(value);
+        }
+    }
+    let results = keys
+        .iter()
+        .map(|key| match returned.remove(key).flatten() {
+            Some(Ok(value)) => {
+                values.push(value);
+                // Fill successful slots once their shared batch exists.
+                None
+            }
+            Some(Err(error)) => Some(Err(LoadError::Backend(Arc::new(error)))),
+            None => Some(Err(LoadError::MissingRecord)),
+        })
+        .collect();
+    (values, results)
 }
 
 impl<S: Source> Serve<S::Context> for Loader<S> {

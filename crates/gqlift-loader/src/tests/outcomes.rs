@@ -253,3 +253,65 @@ fn backend_errors_can_borrow_and_need_no_clone_display_or_error_trait() {
     let clone = LoadError::Backend(error).clone();
     assert!(Arc::ptr_eq(&cached, &backend_failure::<(), _>(Err(clone))));
 }
+
+#[test]
+fn collect_batch_rows_handles_in_order_permuted_duplicate_and_extra_same_length_batches() {
+    use crate::batch::collect_batch_rows;
+
+    let tracked = |id, dropped: &Arc<AtomicUsize>| TrackedValue {
+        id,
+        dropped: Arc::clone(dropped),
+    };
+
+    // In-order fast path: all values retained in demand order.
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (values, results) = collect_batch_rows::<u8, _, BackendFailure>(
+        &[1, 2],
+        vec![(1, Ok(tracked(0, &dropped))), (2, Ok(tracked(1, &dropped)))],
+    );
+    assert_eq!(values.iter().map(|v| v.id).collect::<Vec<_>>(), [0, 1]);
+    assert!(results.iter().all(Option::is_none));
+    assert_eq!(dropped.load(Ordering::Relaxed), 0);
+
+    // In-order fast path with a per-key backend error.
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (values, results) = collect_batch_rows::<u8, _, BackendFailure>(
+        &[1, 2],
+        vec![(1, Err(BackendFailure)), (2, Ok(tracked(1, &dropped)))],
+    );
+    assert_eq!(values.iter().map(|v| v.id).collect::<Vec<_>>(), [1]);
+    std::assert_matches!(results[0], Some(Err(LoadError::Backend(_))));
+    assert!(results[1].is_none());
+
+    // Same length, permuted order: falls back and aligns values to requested key order.
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (values, results) = collect_batch_rows::<u8, _, BackendFailure>(
+        &[1, 2],
+        vec![(2, Ok(tracked(1, &dropped))), (1, Ok(tracked(0, &dropped)))],
+    );
+    assert_eq!(values.iter().map(|v| v.id).collect::<Vec<_>>(), [0, 1]);
+    assert!(results.iter().all(Option::is_none));
+    assert_eq!(dropped.load(Ordering::Relaxed), 0);
+
+    // Same length, duplicate key: later row wins, superseded value drops, missing key is MissingRecord.
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (values, results) = collect_batch_rows::<u8, _, BackendFailure>(
+        &[1, 2],
+        vec![(1, Ok(tracked(0, &dropped))), (1, Ok(tracked(1, &dropped)))],
+    );
+    assert_eq!(values.iter().map(|v| v.id).collect::<Vec<_>>(), [1]);
+    assert!(results[0].is_none());
+    std::assert_matches!(results[1], Some(Err(LoadError::MissingRecord)));
+    assert_eq!(dropped.load(Ordering::Relaxed), 0b01);
+
+    // Same length, unrequested key swapped in: extra value drops, missing key is MissingRecord.
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let (values, results) = collect_batch_rows::<u8, _, BackendFailure>(
+        &[1, 2],
+        vec![(1, Ok(tracked(0, &dropped))), (3, Ok(tracked(1, &dropped)))],
+    );
+    assert_eq!(values.iter().map(|v| v.id).collect::<Vec<_>>(), [0]);
+    assert!(results[0].is_none());
+    std::assert_matches!(results[1], Some(Err(LoadError::MissingRecord)));
+    assert_eq!(dropped.load(Ordering::Relaxed), 0b10);
+}
