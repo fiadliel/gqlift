@@ -82,7 +82,9 @@ fn expanded(path: &Path) -> syn::File {
                 && m.mac.path.is_ident("include")
             {
                 let path = syn::parse2::<syn::LitStr>(m.mac.tokens.clone()).unwrap();
-                output.extend(expanded(Path::new(&path.value())).items);
+                let relative = path.value();
+                assert!(Path::new(&relative).is_relative(), "{relative}");
+                output.extend(expanded(&dir.join(relative)).items);
                 continue;
             }
             if let syn::Item::Mod(module) = &mut item {
@@ -335,6 +337,31 @@ fn every_staging_and_publication_failure_restores_previous_files_and_allows_retr
             assert!(!parts.join("obsolete.rs").exists());
         }
     }
+}
+
+#[test]
+fn copied_backups_support_rollback_and_retry_without_hard_links() {
+    let root = tempfile::tempdir().unwrap();
+    let output = root.path().join("schema.rs");
+    let parts = root.path().join("schema.rs.parts");
+    publish::write(&output, &parts, old_parts()).unwrap();
+    age_files(root.path());
+    let before = snapshot(root.path());
+    let attempt = |fail| {
+        publish::write_with(&output, &parts, new_parts(), |step, path| match step {
+            publish::Step::HardLink => Err(io::ErrorKind::Unsupported.into()),
+            publish::Step::Replace if fail && path.ends_with("manifest") => {
+                Err(io::Error::other("manifest failed"))
+            }
+            _ => Ok(()),
+        })
+    };
+    assert!(attempt(true).is_err());
+    assert_eq!(before, snapshot(root.path()));
+    attempt(false).unwrap();
+    assert_eq!(fs::read_to_string(output).unwrap(), "new entry");
+    assert!(!parts.join("obsolete.rs").exists());
+    assert_no_pending(&parts);
 }
 
 #[test]

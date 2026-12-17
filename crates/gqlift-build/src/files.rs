@@ -73,11 +73,21 @@ impl Renderer<'_> {
         Ok(())
     }
 
-    fn include(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<syn::Item, Error> {
-        let full = self.directory.join(&path);
-        let include = full
+    // Both include! and #[path] are emitted in the entry file beside the parts directory.
+    fn entry_path(&self, path: &Path) -> Result<String, Error> {
+        let directory = self
+            .directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| publish::error(self.directory, "generated part paths must be UTF-8"))?;
+        let name = path
             .to_str()
-            .ok_or_else(|| publish::error(&full, "generated include paths must be UTF-8"))?;
+            .ok_or_else(|| publish::error(path, "generated part paths must be UTF-8"))?;
+        Ok(format!("{directory}/{name}"))
+    }
+
+    fn include(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<syn::Item, Error> {
+        let include = self.entry_path(&path)?;
         let item = syn::parse2(quote!(include!(#include);)).context(GeneratedSyntaxSnafu)?;
         self.store(path, items)?;
         Ok(item)
@@ -111,14 +121,7 @@ impl Renderer<'_> {
                 }
             }
         }
-        let directory = self
-            .directory
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| {
-                publish::error(self.directory, "generated module paths must be UTF-8")
-            })?;
-        let relative = format!("{directory}/objects.rs");
+        let relative = self.entry_path(Path::new("objects.rs"))?;
         self.module(module, "objects.rs".into(), Path::new(&relative))
     }
 

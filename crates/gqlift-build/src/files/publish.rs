@@ -221,6 +221,7 @@ fn remove_stage(path: &Path) -> Result<(), Error> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Step {
     Stage,
+    HardLink,
     Replace,
     Rollback,
     Cleanup,
@@ -372,6 +373,17 @@ fn next_stage_name(parts_dir: &Path, pending: &Pending) -> Result<PathBuf, Error
     }
 }
 
+// Some filesystems reject hard links. Keep rollback timestamps intact and
+// retain hard_link's refusal to overwrite an existing backup.
+fn copy_backup(path: &Path, backup: &Path) -> io::Result<()> {
+    let mut source = fs::File::open(path)?;
+    let metadata = source.metadata()?;
+    let mut target = fs::File::create_new(backup)?;
+    io::copy(&mut source, &mut target)?;
+    target.set_modified(metadata.modified()?)?;
+    target.set_permissions(metadata.permissions())
+}
+
 fn publish_changes(
     stage: &Path,
     prepared: Vec<(PathBuf, Option<String>, bool)>,
@@ -383,7 +395,10 @@ fn publish_changes(
         let index = changes.len();
         let previous = if existed {
             let backup = stage.join(format!("{index}.old"));
-            fs::hard_link(&path, &backup).context(IoSnafu { path: &path })?;
+            hook(Step::HardLink, &path)
+                .and_then(|()| fs::hard_link(&path, &backup))
+                .or_else(|_| copy_backup(&path, &backup))
+                .context(IoSnafu { path: &path })?;
             Some(backup)
         } else {
             None
