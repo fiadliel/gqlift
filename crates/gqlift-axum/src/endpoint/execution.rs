@@ -50,8 +50,7 @@ impl EndpointRequest {
         O::Request: 'a,
         O::Loaders: 'a,
     {
-        let options = RouteOptions::from_extensions(&self.parts.extensions);
-        execute(self, endpoint, api, context, options)
+        execute(self, endpoint, api, context, ResponseMode::Manual)
     }
 
     /// Construct resources from coerced operation directives after binding HTTP inputs.
@@ -78,8 +77,30 @@ impl EndpointRequest {
                 -> gqlift::Result<gqlift::ResolverContext<O::Request, O::Loaders>>
             + Send,
     {
+        self.run_contextual(endpoint, api, context, ResponseMode::Manual)
+            .await
+    }
+
+    #[cfg(feature = "operation-directives")]
+    async fn run_contextual<A: Sync, O, F>(
+        &self,
+        endpoint: &Endpoint<O>,
+        api: &A,
+        context: F,
+        mode: ResponseMode,
+    ) -> Result<EndpointOutput, EndpointError>
+    where
+        O: gqlift::contract::ContextualExecute<A>,
+        O::Request: Send,
+        O::Loaders: Send,
+        F: for<'a> FnOnce(
+                O::OperationContext<'a>,
+            )
+                -> gqlift::Result<gqlift::ResolverContext<O::Request, O::Loaders>>
+            + Send,
+    {
         let options = RouteOptions::from_extensions(&self.parts.extensions);
-        validate_endpoint(self, endpoint, &options)?;
+        validate_endpoint(self, endpoint, &options, mode)?;
         let budget = options.limits.map(gqlift::execution::ExecutionBudget::new);
         let path = self.path();
         let query = self.query();
@@ -129,8 +150,9 @@ impl EndpointRequest {
                 -> gqlift::Result<gqlift::ResolverContext<O::Request, O::Loaders>>
             + Send,
     {
-        self.check_automatic_response(endpoint)?;
-        let output = self.run_with_context(endpoint, api, context).await?;
+        let output = self
+            .run_contextual(endpoint, api, context, ResponseMode::Automatic)
+            .await?;
         self.respond(endpoint, output).call()
     }
 
@@ -150,28 +172,8 @@ impl EndpointRequest {
         O::Request: 'a,
         O::Loaders: 'a,
     {
-        self.check_automatic_response(endpoint)?;
-        let output = self.run(endpoint, api, context).await?;
+        let output = execute(self, endpoint, api, context, ResponseMode::Automatic).await?;
         self.respond(endpoint, output).call()
-    }
-
-    fn check_automatic_response<O: gqlift::contract::OperationType>(
-        &self,
-        endpoint: &Endpoint<O>,
-    ) -> Result<(), EndpointError> {
-        let options = RouteOptions::from_extensions(&self.parts.extensions);
-        validate_method(&self.parts, endpoint.method(), O::CONTRACT.kind).map_err(|kind| {
-            EndpointError::from_endpoint(&options.endpoint_errors, endpoint, kind)
-        })?;
-        if !endpoint.has_automatic_response() {
-            return Err(EndpointError::from_policy(
-                &options.endpoint_errors,
-                EndpointErrorKind::Configuration {
-                    source: super::EndpointConfigurationError::ResponseHandler,
-                },
-            ));
-        }
-        Ok(())
     }
 
     /// Construct a declared HTTP outcome from completed operation data.
@@ -211,13 +213,14 @@ async fn execute<'a, A: Sync + 'a, O: Execute<A>>(
     endpoint: &'a Endpoint<O>,
     api: &'a A,
     context: impl IntoResolverContext<'a, O::Request, O::Loaders> + 'a,
-    options: RouteOptions,
+    mode: ResponseMode,
 ) -> Result<EndpointOutput, EndpointError>
 where
     O::Request: 'a,
     O::Loaders: 'a,
 {
-    validate_endpoint(request, endpoint, &options)?;
+    let options = RouteOptions::from_extensions(&request.parts.extensions);
+    validate_endpoint(request, endpoint, &options, mode)?;
     let mut fallback = None;
     let context = options.apply_limits(context.into_resolver_context(), &mut fallback);
     let path = request.path();
@@ -240,22 +243,31 @@ where
     Ok(finish_output(request, O::CONTRACT.kind, &options, output))
 }
 
+enum ResponseMode {
+    Manual,
+    Automatic,
+}
+
 fn validate_endpoint<O: gqlift::contract::OperationType>(
     request: &EndpointRequest,
     endpoint: &Endpoint<O>,
     options: &RouteOptions,
+    mode: ResponseMode,
 ) -> Result<(), EndpointError> {
     validate_method(&request.parts, endpoint.method(), O::CONTRACT.kind)
         .map_err(|kind| EndpointError::from_endpoint(&options.endpoint_errors, endpoint, kind))?;
-    endpoint.validate_http().map_err(|source| {
-        EndpointError::from_policy(
-            &options.endpoint_errors,
-            EndpointErrorKind::Configuration {
-                source: super::EndpointConfigurationError::Response { source },
-            },
-        )
-    })?;
-    Ok(())
+    let source = match mode {
+        ResponseMode::Automatic if endpoint.has_automatic_response() => return Ok(()),
+        ResponseMode::Automatic => super::EndpointConfigurationError::ResponseHandler,
+        ResponseMode::Manual => match endpoint.validate_http() {
+            Ok(()) => return Ok(()),
+            Err(source) => super::EndpointConfigurationError::Response { source },
+        },
+    };
+    Err(EndpointError::from_policy(
+        &options.endpoint_errors,
+        EndpointErrorKind::Configuration { source },
+    ))
 }
 
 fn finish_output(

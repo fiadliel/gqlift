@@ -775,14 +775,33 @@ async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints
     assert_eq!(api.calls.load(Ordering::Relaxed), 13);
 }
 
+#[test]
+fn http_validation_tracks_changes_to_previously_validated_endpoints() {
+    use gqlift_openapi::{Method, Response};
+
+    let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[]).unwrap();
+    assert!(endpoint.has_automatic_response());
+    let endpoint = endpoint.with_conditional_get();
+    assert!(endpoint.validate_http().is_err());
+    assert!(!endpoint.has_automatic_response());
+
+    let endpoint = endpoint.with_method(Method::Get).unwrap();
+    endpoint.validate_http().unwrap();
+    assert!(endpoint.has_automatic_response());
+    let endpoint = endpoint.with_responses(vec![Response::empty(204)]).unwrap();
+    assert!(!endpoint.has_automatic_response());
+    assert!(endpoint.validate_http().is_err());
+}
+
 #[tokio::test]
 async fn automatic_execution_rejects_ambiguous_responses_before_mutation() {
     async fn ambiguous(
         State(api): State<Arc<Api>>,
         request: EndpointRequest,
     ) -> Result<EndpointResponse, EndpointError> {
-        let endpoint = Endpoint::<Fixed<true>>::new("/fixed", &[])
-            .unwrap()
+        let endpoint = Endpoint::<Fixed<true>>::new("/fixed", &[]).unwrap();
+        assert!(endpoint.has_automatic_response());
+        let endpoint = endpoint
             .with_responses(vec![
                 gqlift_openapi::Response::json(200),
                 gqlift_openapi::Response::json(201),

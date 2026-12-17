@@ -28,7 +28,7 @@ impl<O: OperationType> Endpoint<O> {
     #[must_use]
     pub fn with_conditional_get(mut self) -> Self {
         self.conditional_get = true;
-        self
+        self.reconfigured()
     }
 
     /// Declare request header names that select the representation.
@@ -46,7 +46,7 @@ impl<O: OperationType> Endpoint<O> {
                 .insert(&name)
                 .map_err(|_| crate::ContractError::InvalidVaryField { name })?;
         }
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     pub(crate) fn describe_responses(
@@ -194,9 +194,10 @@ impl<O: OperationType> Endpoint<O> {
     /// Whether response selection and required headers can be supplied automatically.
     #[must_use]
     pub fn has_automatic_response(&self) -> bool {
-        if self.validate_http().is_err() {
-            return false;
-        }
+        self.validated_automatic_response().unwrap_or(false)
+    }
+
+    pub(crate) fn can_select_response(&self) -> bool {
         let no_required_headers = |response: &Response, include_etag: bool| {
             response.headers.iter().all(|(name, definition)| {
                 definition["required"] != true

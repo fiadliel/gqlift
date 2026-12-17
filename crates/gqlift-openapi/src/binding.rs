@@ -8,6 +8,8 @@ mod errors;
 mod pairs;
 mod register;
 
+use std::sync::OnceLock;
+
 pub use decode::{Decoded, ObjectInput, Variables};
 pub use errors::{INPUT_ERROR_CODES, InputDiagnostic, argument_message, input_error_status};
 use gqlift::{
@@ -89,6 +91,8 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) projection: Option<Projection>,
     pub(crate) path: String,
     method: Option<Method>,
+    // Set only for valid contracts. The value records whether selection is automatic.
+    automatic_response: OnceLock<bool>,
     pub(crate) responses: Vec<crate::Response>,
     pub(crate) branches: Vec<crate::Branch>,
     pub(crate) on_null: Option<crate::Response>,
@@ -141,6 +145,7 @@ impl<O: OperationType> Endpoint<O> {
             projection: None,
             path: path.into(),
             method: None,
+            automatic_response: OnceLock::new(),
             responses: vec![crate::Response::json(200)],
             branches: Vec::new(),
             on_null: None,
@@ -234,7 +239,7 @@ impl<O: OperationType> Endpoint<O> {
     ) -> Result<Self, Error> {
         self.branches.push(crate::Branch::new(type_name, response));
         gqlift_http_contract::validate_branches(&self.branches)?;
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     /// Map each concrete member of a projected union or interface root field to its HTTP response.
@@ -250,7 +255,7 @@ impl<O: OperationType> Endpoint<O> {
     pub fn with_branches(mut self, branches: Vec<crate::Branch>) -> Result<Self, Error> {
         gqlift_http_contract::validate_branches(&branches)?;
         self.branches = branches;
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     /// Declared response emitted when a nullable root projection resolves to `null`
@@ -273,7 +278,7 @@ impl<O: OperationType> Endpoint<O> {
         // Check the completed conditional GET policy in validate_http, in either builder order.
         response.validate_on_null(false)?;
         self.on_null = Some(response);
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     /// Replace the response contract. A new endpoint declares only JSON 200.
@@ -284,7 +289,7 @@ impl<O: OperationType> Endpoint<O> {
     pub fn with_responses(mut self, responses: Vec<crate::Response>) -> Result<Self, Error> {
         gqlift_http_contract::validate_responses(&responses)?;
         self.responses = responses;
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     /// Declare headers consumed by an application handler or HTTP policy.
@@ -305,16 +310,38 @@ impl<O: OperationType> Endpoint<O> {
             false,
         )?;
         self.request_headers = headers;
-        Ok(self)
+        Ok(self.reconfigured())
+    }
+
+    // All consuming configuration setters must return through here, since callers
+    // may have validated an intermediate endpoint before continuing to build it.
+    pub(crate) fn reconfigured(mut self) -> Self {
+        self.automatic_response.take();
+        self
     }
 
     /// Validate relationships between the configured method, responses, and policies.
     /// Configuration setters may be called in any order; document registration and
     /// response construction perform this validation before using the endpoint.
+    /// Successful validation is reused until a configuration setter is called.
     ///
     /// # Errors
     /// Rejects incompatible methods or conditional retrieval declarations.
     pub fn validate_http(&self) -> Result<(), Error> {
+        self.validated_automatic_response().map(|_| ())
+    }
+
+    pub(crate) fn validated_automatic_response(&self) -> Result<bool, Error> {
+        if let Some(&automatic) = self.automatic_response.get() {
+            return Ok(automatic);
+        }
+        self.check_http()?;
+        Ok(*self
+            .automatic_response
+            .get_or_init(|| self.can_select_response()))
+    }
+
+    fn check_http(&self) -> Result<(), Error> {
         if self.conditional_get && self.binds_if_none_match {
             return Err(gqlift_http_contract::Error::ConditionalGetPolicy.into());
         }
@@ -413,7 +440,7 @@ impl<O: OperationType> Endpoint<O> {
     pub fn with_method(mut self, method: Method) -> Result<Self, Error> {
         self.validate_method(method)?;
         self.method = Some(method);
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     pub(crate) fn validate_method(&self, method: Method) -> Result<(), Error> {
@@ -438,7 +465,7 @@ impl<O: OperationType> Endpoint<O> {
             Projection::field(O::CONTRACT, key)
                 .map_err(|error| Error::message(error.to_string()))?,
         );
-        Ok(self)
+        Ok(self.reconfigured())
     }
 
     /// Execute inputs belonging to this operation with its reusable storage.
