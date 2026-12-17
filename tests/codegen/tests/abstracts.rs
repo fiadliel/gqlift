@@ -884,6 +884,44 @@ fn cached_flat_batches() {
 }
 
 #[test]
+fn wide_abstract_rows_keep_field_order_and_error_paths() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let aliases = (0..24).map(|i| format!("f{i}: id ")).collect::<String>();
+    let query = format!("{{ nodes {{ {aliases} ... on Person {{ label: name }} }} }}");
+    let plan = interpreter.prepare(&query, None).unwrap();
+    let variables = serde_json::json!({});
+    let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+    let mut storage = schema::dynamic::Storage::<Api>::default();
+    let state = State {
+        fail: Some(3),
+        ..State::default()
+    };
+    let loads = Loader::new(Permissions::default());
+    let response = block_on(schema::dynamic::execute(
+        &Api,
+        ResolverContext::borrowed(&state, &loads),
+        &inputs,
+        &mut storage,
+    ));
+    let bytes = encode(&response);
+    let text = std::str::from_utf8(&bytes).unwrap();
+    for id in ["p1", "o2"] {
+        let expected = (0..24)
+            .map(|i| format!(r#""f{i}":"{id}""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(text.contains(&expected));
+    }
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(json["data"]["nodes"][3].is_null());
+    assert_eq!(
+        json["errors"][0]["path"],
+        serde_json::json!(["nodes", 3, "label"])
+    );
+    assert!(json["data"]["nodes"][2].get("label").is_none());
+}
+
+#[test]
 fn flat_pruning_keeps_sibling_destinations_aligned_across_batches() {
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter

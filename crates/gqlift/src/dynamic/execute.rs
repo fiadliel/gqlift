@@ -515,7 +515,7 @@ fn finish_subtree<'a: 'work, 'work, D: Dispatch + 'a>(
 ) -> impl Future<Output = Node<D::Column<'a>>> + Send + 'work {
     async move {
         let fields = selected.order.fields(index + 1);
-        let children = if let Some(parents) = publication.parents {
+        let mut children = if let Some(parents) = publication.parents {
             // Fields of a concrete owner usually occur together. Project its
             // batch once per run, before splitting storage or boxing futures.
             let schema = selected.plan.schema();
@@ -566,15 +566,69 @@ fn finish_subtree<'a: 'work, 'work, D: Dispatch + 'a>(
             Vec::new()
         };
         let selection = &selected.selections[index];
+        let field = &selected.plan.schema().fields[selection.field];
+        // Bound order can interleave concrete types. Group only after resolver
+        // work so batching is unchanged and each type retains response order.
+        if children.len() > LINEAR_CHILDREN && field.objects.len() > 1 {
+            children.sort_by_key(|child| child.owner);
+        }
         Node {
             key: Arc::clone(&selection.key),
             locations: selected.locations[index].clone(),
-            owner: selected.plan.schema().fields[selection.field].owner,
+            owner: field.owner,
             column: publication.column,
             children,
         }
     }
 }
+// For short lists a bounded scan costs less than grouping and binary search.
+// Both completion and encoding check the owner within this candidate slice.
+const LINEAR_CHILDREN: usize = 16;
+
+fn child_range<C>(children: &[Node<C>], owner: usize) -> std::ops::Range<usize> {
+    if children.len() <= LINEAR_CHILDREN {
+        return 0..children.len();
+    }
+    let first = children[0].owner;
+    let last = children[children.len() - 1].owner;
+    if owner < first || owner > last {
+        return 0..0;
+    }
+    let start = if owner == first {
+        0
+    } else {
+        children.partition_point(|child| child.owner < owner)
+    };
+    let end = if owner == last {
+        children.len()
+    } else {
+        start + children[start..].partition_point(|child| child.owner == owner)
+    };
+    start..end
+}
+
+#[test]
+fn owner_ranges_match_filtering_for_sparse_and_single_type_batches() {
+    let children = [2, 4, 7]
+        .into_iter()
+        .flat_map(|owner| std::iter::repeat_n(owner, LINEAR_CHILDREN + 1))
+        .map(|owner| Node {
+            key: Arc::from("field"),
+            locations: super::FieldLocations::Known(Arc::default()),
+            owner,
+            column: (),
+            children: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    for len in LINEAR_CHILDREN + 1..=children.len() {
+        let batch = &children[..len];
+        for owner in 0..=8 {
+            let expected = (0..len).filter(|&i| batch[i].owner == owner);
+            assert!(child_range(batch, owner).eq(expected));
+        }
+    }
+}
+
 impl<'a, C: Column<'a>> Node<C> {
     fn is_clean(&self) -> bool {
         self.column.is_clean() && self.children.iter().all(Self::is_clean)
@@ -615,7 +669,8 @@ impl<'a, C: Column<'a>> Node<C> {
         let children = &mut self.children;
         self.column.complete(row, cx, |row, cx| {
             let mut status = CompletionStatus::Complete;
-            for child in children
+            let range = child_range(children, row.object);
+            for child in children[range]
                 .iter_mut()
                 .filter(|child| child.owner == row.object)
             {
@@ -631,8 +686,8 @@ impl<'a, C: Column<'a>> Node<C> {
     fn write(&self, row: usize, output: &mut Buffer<'_>) -> Result<(), Aborted> {
         self.column.write(row, output, |row, output| {
             let mut writer = ObjectWriter::new(output);
-            for child in self
-                .children
+            let range = child_range(&self.children, row.object);
+            for child in self.children[range]
                 .iter()
                 .filter(|child| child.owner == row.object)
             {

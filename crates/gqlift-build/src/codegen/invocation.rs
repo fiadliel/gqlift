@@ -105,19 +105,11 @@ impl<'a> Builder<'a> {
                 self.helper_call(parent, application.lookahead, admitted)
             }
             Resolution::Field(FieldResolver::Introspection(_)) => {
-                let call = self.helper_call(parent, false, admitted);
                 if ready_metadata(field) {
-                    // Like execution::ready_rows, this relies on the enclosing
-                    // boundary to cancel the call and report budget exhaustion.
-                    quote!(async move {
-                        let result = #call;
-                        if ::gqlift::execution::stopped(budget) {
-                            ::std::future::pending::<()>().await;
-                        }
-                        result
-                    })
+                    let body = self.metadata_body(parent);
+                    quote!(async move #body)
                 } else {
-                    call
+                    self.helper_call(parent, false, admitted)
                 }
             }
             Resolution::Field(FieldResolver::Typename) => {
@@ -131,6 +123,18 @@ impl<'a> Builder<'a> {
                 self.ready(quote!(::std::future::ready(event)), admitted)
             }
         }
+    }
+    fn metadata_body(&self, parent: &TokenStream) -> TokenStream {
+        let call = self.helper_call(parent, false, None);
+        // Like execution::ready_rows, this relies on the enclosing
+        // boundary to cancel the call and report budget exhaustion.
+        quote!({
+            let result = #call;
+            if ::gqlift::execution::stopped(budget) {
+                ::std::future::pending::<()>().await;
+            }
+            result
+        })
     }
     fn ready(&self, invoke: TokenStream, admitted: Option<&TokenStream>) -> TokenStream {
         let field = self.field;
@@ -166,9 +170,15 @@ impl<'a> Builder<'a> {
     }
     pub(super) fn rows(&self, model: &TokenStream, values: &TokenStream) -> TokenStream {
         if self.field.output().parents() == ParentCardinality::Single {
-            let call = self.call(&quote!(parent));
+            let resolve = if ready_metadata(self.field) {
+                let body = self.metadata_body(&quote!(parent));
+                quote!(async move |parent: &'a #model| #body)
+            } else {
+                let call = self.call(&quote!(parent));
+                quote!(|parent: &'a #model| #call)
+            };
             quote!(::gqlift::wiring::output::OptionFuture::from(
-                (#values).map(|parent: &'a #model| #call)
+                (#values).map(#resolve)
             ))
         } else if ready_metadata(self.field) {
             let call = self.helper_call(&quote!(parent), false, None);

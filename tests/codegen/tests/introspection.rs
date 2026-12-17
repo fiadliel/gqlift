@@ -1,5 +1,6 @@
 //! Introspection uses the same selection and completion machinery on both paths.
 
+#![deny(closure_returning_async_block)]
 #![allow(
     clippy::unused_async_trait_impl,
     reason = "Fixtures implement asynchronous resolver contracts."

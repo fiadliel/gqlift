@@ -5,7 +5,7 @@ use std::{
     pin::Pin,
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     task::{Context, Poll, Waker},
 };
@@ -101,6 +101,8 @@ pub struct ExecutionStats {
 }
 #[derive(Debug, Default)]
 struct State {
+    // While running, only response_bytes lives here. On exhaustion the
+    // counters are frozen here before stopped is published.
     stats: ExecutionStats,
     error: Option<ResolverError>,
     waker: Option<Waker>,
@@ -114,6 +116,8 @@ struct State {
 #[derive(Debug)]
 pub struct ExecutionBudget {
     limits: ExecutionLimits,
+    remaining_calls: AtomicUsize,
+    remaining_items: AtomicUsize,
     state: Mutex<State>,
     stopped: AtomicBool,
 }
@@ -130,6 +134,8 @@ impl ExecutionBudget {
     pub fn new(limits: ExecutionLimits) -> Self {
         Self {
             limits,
+            remaining_calls: AtomicUsize::new(limits.max_resolver_calls),
+            remaining_items: AtomicUsize::new(limits.max_list_items),
             state: Mutex::default(),
             stopped: AtomicBool::new(false),
         }
@@ -137,55 +143,93 @@ impl ExecutionBudget {
     /// Read the admitted work and stop state.
     #[must_use]
     pub fn stats(&self) -> ExecutionStats {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .stats
-    }
-    fn charge(&self, charge: Charge) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.error.is_some() {
-            return false;
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.stats.stopped {
+            return state.stats;
         }
-        let (counter, amount, limit, resource) = match charge {
-            Charge::Resolvers(n) => (
-                &mut state.stats.resolver_calls,
-                n,
-                self.limits.max_resolver_calls,
-                "resolver_calls",
-            ),
-            Charge::ListItems(n) => (
-                &mut state.stats.list_items,
-                n,
-                self.limits.max_list_items,
-                "list_items",
-            ),
+        // Counts only decrease. A stable call count across the item read
+        // gives one snapshot even when other rows are being admitted.
+        loop {
+            let calls = self.remaining_calls.load(Ordering::Acquire);
+            let items = self.remaining_items.load(Ordering::Acquire);
+            if calls == self.remaining_calls.load(Ordering::Acquire) {
+                return ExecutionStats {
+                    resolver_calls: self.limits.max_resolver_calls - calls,
+                    list_items: self.limits.max_list_items - items,
+                    ..state.stats
+                };
+            }
+        }
+    }
+
+    fn charge(&self, charge: Charge) -> bool {
+        let (remaining, amount) = match charge {
+            Charge::Resolvers(n) => (&self.remaining_calls, n),
+            Charge::ListItems(n) => (&self.remaining_items, n),
         };
-        if let Some(next) = counter.checked_add(amount).filter(|n| *n <= limit) {
-            *counter = next;
+        if amount == 0 {
+            return !self.stopped.load(Ordering::Acquire);
+        }
+        // Each counter controls admission independently. A failed subtraction
+        // leaves it intact, so an oversized list never consumes a partial batch.
+        if remaining
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                n.checked_sub(amount)
+            })
+            .is_ok()
+        {
             return true;
         }
-        // Denied rows count individually up to the limit. Lists are admitted whole.
-        if matches!(charge, Charge::Resolvers(_)) {
-            *counter = limit;
+        self.exhaust(charge);
+        false
+    }
+
+    #[cold]
+    fn exhaust(&self, charge: Charge) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.error.is_some() {
+            return;
         }
-        state.error = Some(
-            ResolverError::builder()
-                .message(format!("{resource} exceeds {limit}"))
-                .code("execution_limit")
-                .extension("resource", resource)
-                .extension("limit", limit.to_string())
-                .build(),
-        );
-        state.stats.stopped = true;
-        self.stopped.store(true, Ordering::Release);
+        let (resource, limit) = match charge {
+            Charge::Resolvers(_) => ("resolver_calls", self.limits.max_resolver_calls),
+            Charge::ListItems(_) => ("list_items", self.limits.max_list_items),
+        };
+        let error = Self::limit_error(resource, limit);
+        self.stop(&mut state, error);
+        // Denied rows count individually up to the limit.
+        if matches!(charge, Charge::Resolvers(_)) {
+            state.stats.resolver_calls = limit;
+        }
         let waker = state.waker.take();
         drop(state);
         if let Some(waker) = waker {
             waker.wake();
         }
-        false
     }
+
+    fn limit_error(resource: &'static str, limit: usize) -> ResolverError {
+        ResolverError::builder()
+            .message(format!("{resource} exceeds {limit}"))
+            .code("execution_limit")
+            .extension("resource", resource)
+            .extension("limit", limit.to_string())
+            .build()
+    }
+
+    // Only the first failure may drain the counters. Swapping to zero makes
+    // every racing positive charge either part of the snapshot or fail its
+    // atomic subtraction. No sentinel is needed, even for usize::MAX limits.
+    fn stop(&self, state: &mut State, error: ResolverError) {
+        debug_assert!(state.error.is_none());
+        state.stats.resolver_calls =
+            self.limits.max_resolver_calls - self.remaining_calls.swap(0, Ordering::Relaxed);
+        state.stats.list_items =
+            self.limits.max_list_items - self.remaining_items.swap(0, Ordering::Relaxed);
+        state.error = Some(error);
+        state.stats.stopped = true;
+        self.stopped.store(true, Ordering::Release);
+    }
+
     /// Reserve returned items before publication or descendant execution.
     #[doc(hidden)]
     pub fn list_items(&self, n: usize) -> bool {
@@ -211,18 +255,10 @@ impl ExecutionBudget {
     pub fn response_limit_exceeded(&self) -> ResolverError {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.stats.response_bytes = 0;
-        let limit = self.limits.max_response_bytes;
-        let error = ResolverError::builder()
-            .message(format!("response_bytes exceeds {limit}"))
-            .code("execution_limit")
-            .extension("resource", "response_bytes")
-            .extension("limit", limit.to_string())
-            .build();
+        let error = Self::limit_error("response_bytes", self.limits.max_response_bytes);
         if state.error.is_none() {
-            state.error = Some(error.clone());
+            self.stop(&mut state, error.clone());
         }
-        state.stats.stopped = true;
-        self.stopped.store(true, Ordering::Release);
         error
     }
     fn error(&self) -> Option<ResolverError> {
@@ -828,11 +864,86 @@ pub fn drive<'a, C: Sync + 'a, L: gqlift_loader::Serve<C> + 'a, F: Future + Send
 
 #[cfg(test)]
 mod tests {
-    use super::{ExecutionBudget, ExecutionLimits, SelectionAdmission, admit_selection, ready};
+    use super::{
+        Charge, ExecutionBudget, ExecutionLimits, SelectionAdmission, admit_selection, ready,
+    };
     use crate::{ResolverError, input::InputError};
 
     fn sample_input_error() -> InputError {
         InputError::invalid("invalid_argument")
+    }
+
+    #[test]
+    fn concurrent_row_charges_freeze_exactly_the_admitted_work() {
+        let budget = ExecutionBudget::new(ExecutionLimits {
+            max_resolver_calls: 1000,
+            max_list_items: 3001,
+            max_response_bytes: 64,
+        });
+        let start = std::sync::Barrier::new(8);
+        let mut totals = [0; 2];
+        std::thread::scope(|scope| {
+            let workers = (0..8)
+                .map(|i| {
+                    let charge = if i % 2 == 0 {
+                        Charge::Resolvers(1)
+                    } else {
+                        Charge::ListItems(3)
+                    };
+                    let budget = &budget;
+                    let start = &start;
+                    scope.spawn(move || {
+                        start.wait();
+                        let mut admitted = 0;
+                        while budget.charge(charge) {
+                            admitted += 1;
+                        }
+                        admitted
+                    })
+                })
+                .collect::<Vec<_>>();
+            for (i, worker) in workers.into_iter().enumerate() {
+                totals[i % 2] += worker.join().unwrap();
+            }
+        });
+        let stats = budget.stats();
+        assert!(stats.stopped);
+        assert_eq!(stats.resolver_calls, totals[0]);
+        assert_eq!(stats.list_items, totals[1] * 3);
+        assert!(stats.resolver_calls == 1000 || stats.list_items == 3000);
+        assert!(!budget.charge(Charge::Resolvers(1)));
+        assert!(!budget.list_items(1));
+        assert_eq!(budget.stats(), stats);
+    }
+
+    #[test]
+    fn encoding_overflow_freezes_both_admission_counters() {
+        let budget = ExecutionBudget::new(ExecutionLimits::default());
+        assert!(budget.charge(Charge::Resolvers(2)));
+        assert!(budget.list_items(3));
+        budget.record_response_bytes(5);
+        let before = budget.stats();
+        assert_eq!(
+            (
+                before.resolver_calls,
+                before.list_items,
+                before.response_bytes
+            ),
+            (2, 3, 5)
+        );
+        let error = budget.response_limit_exceeded();
+        assert!(!budget.charge(Charge::Resolvers(1)));
+        assert!(!budget.list_items(0));
+        assert!(!budget.list_items(1));
+        assert_eq!(budget.error().unwrap().message(), error.message());
+        assert_eq!(
+            budget.stats(),
+            super::ExecutionStats {
+                stopped: true,
+                response_bytes: 0,
+                ..before
+            }
+        );
     }
 
     #[test]
