@@ -31,11 +31,20 @@ pub(crate) enum EncodingError {
     Json(serde_json::Error),
 }
 
+const INITIAL_RESPONSE_CAPACITY: usize = 256;
+
 impl<'a> ResponseWriter<'a> {
     pub(crate) fn new(
         output: &'a mut Vec<u8>,
         budget: Option<&'a crate::execution::ExecutionBudget>,
     ) -> Self {
+        if output.capacity() == 0 {
+            let initial = match budget {
+                Some(budget) => INITIAL_RESPONSE_CAPACITY.min(budget.max_response_bytes()),
+                None => INITIAL_RESPONSE_CAPACITY,
+            };
+            output.reserve(initial);
+        }
         let buffer = match budget {
             Some(budget) => Buffer::bounded(output, budget.max_response_bytes()),
             None => Buffer::unbounded(output),
