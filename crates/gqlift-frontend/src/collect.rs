@@ -8,7 +8,7 @@ use apollo_compiler::{
     executable::{Field, Selection, SelectionSet},
 };
 
-use crate::{Error, Location, unsupported};
+use crate::{Error, Location, Locations, unsupported};
 
 /// Variables used as non-null Boolean directive arguments in this operation.
 /// Inspect syntax before folding guards, including reachable named fragments.
@@ -123,16 +123,44 @@ impl ConditionalSet {
         }
     }
 }
+/// Identity of ordered, guarded child sets in one parsed executable document.
+/// Pair this with the concrete output type(s) before reusing collected fields.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ChildKey(Vec<(apollo_compiler::parser::SourceSpan, Guard)>);
+
+impl ChildKey {
+    /// Each nonempty selection set in parsed syntax has a unique first token.
+    /// Decline sharing for synthetic selections without a source span.
+    #[must_use]
+    pub fn from_sets(sets: &[ConditionalSet]) -> Option<Self> {
+        sets.iter()
+            .map(|set| {
+                let span = match set.set.selections.first()? {
+                    Selection::Field(field) => field.location(),
+                    Selection::InlineFragment(fragment) => fragment.location(),
+                    Selection::FragmentSpread(spread) => spread.location(),
+                }?;
+                Some((span, set.guard.clone()))
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Self)
+    }
+}
+
 /// An occurrence retained until request conditions determine inclusion and order.
+#[derive(Clone)]
 pub struct Occurrence {
     /// Inherited and local directives for this occurrence.
     pub guard: Guard,
     /// Traversal position within its concrete selection group.
     pub position: usize,
+    /// Byte offset in the parsed source, including when position lookup is disabled.
+    pub offset: Option<u32>,
     /// Query position of the field token.
     pub location: Option<Location>,
 }
 /// A merged response key with condition-aware occurrences and child sets.
+#[derive(Clone)]
 pub struct CollectedField {
     /// First syntactic occurrence; compatible occurrences share its arguments.
     pub field: Node<Field>,
@@ -182,7 +210,8 @@ pub fn concrete_types(schema: &Schema, name: &str) -> Vec<String> {
     names.sort();
     names
 }
-struct Collector<'a> {
+struct Collector<'a, 'sources> {
+    locations: Option<&'a mut Locations<'sources>>,
     schema: &'a Schema,
     document: &'a ExecutableDocument,
     concrete: &'a str,
@@ -191,7 +220,7 @@ struct Collector<'a> {
     position: usize,
     fields: Vec<CollectedField>,
 }
-impl Collector<'_> {
+impl Collector<'_, '_> {
     fn applies(&self, condition: &str) -> bool {
         if condition == self.concrete {
             return true;
@@ -216,20 +245,15 @@ impl Collector<'_> {
                         continue;
                     }
                     let key = field.alias.as_ref().unwrap_or(&field.name).to_string();
-                    let location = field.location().and_then(|span| {
-                        let source = self.document.sources.get(&span.file_id())?;
-                        let prefix = source.source_text().get(..span.offset())?;
-                        // Apollo currently returns byte columns. Count scalar values
-                        // explicitly, independently of that upstream behavior.
-                        let column = prefix.rsplit(['\r', '\n']).next()?.chars().count() + 1;
-                        Some(Location {
-                            line: span.line_column(&self.document.sources)?.line,
-                            column,
-                        })
-                    });
+                    let span = field.location();
+                    let location = self
+                        .locations
+                        .as_deref_mut()
+                        .and_then(|index| index.get(span?));
                     let occurrence = Occurrence {
                         guard: guard.clone(),
                         position: self.position,
+                        offset: span.and_then(|span| span.offset().try_into().ok()),
                         location,
                     };
                     self.position += 1;
@@ -299,7 +323,44 @@ pub fn fields(
     sets: &[ConditionalSet],
     concrete: &str,
 ) -> Result<Vec<CollectedField>, Error> {
+    fields_with_locations(
+        schema,
+        document,
+        sets,
+        concrete,
+        Some(&mut Locations::new(&document.sources)),
+    )
+}
+
+/// Collect byte offsets without resolving line and column numbers. Registered
+/// operations only need ordering and conditions. The interpreter retains the
+/// offsets for deferred error reporting.
+///
+/// # Errors
+/// Returns the same collection errors as [`fields`].
+pub fn fields_without_locations(
+    schema: &Schema,
+    document: &ExecutableDocument,
+    sets: &[ConditionalSet],
+    concrete: &str,
+) -> Result<Vec<CollectedField>, Error> {
+    fields_with_locations(schema, document, sets, concrete, None)
+}
+
+/// Collect fields using an optional position index shared across concrete
+/// types and recursive visits within this document.
+///
+/// # Errors
+/// Returns the same collection errors as [`fields`].
+pub fn fields_with_locations(
+    schema: &Schema,
+    document: &ExecutableDocument,
+    sets: &[ConditionalSet],
+    concrete: &str,
+    locations: Option<&mut Locations<'_>>,
+) -> Result<Vec<CollectedField>, Error> {
     let mut collector = Collector {
+        locations,
         schema,
         document,
         concrete,

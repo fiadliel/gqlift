@@ -210,7 +210,7 @@ pub(crate) fn validate(
             }
         }
         if let Some(key) = &endpoint.projection {
-            let fields = gqlift_frontend::collect::fields(
+            let fields = gqlift_frontend::collect::fields_without_locations(
                 schema,
                 document,
                 &[gqlift_frontend::collect::ConditionalSet::root(
@@ -265,7 +265,7 @@ fn validate_locations(
         let key = endpoint.projection.as_ref().ok_or_else(|| {
             invalid("Location placeholders require a root object projection".into())
         })?;
-        let fields = gqlift_frontend::collect::fields(
+        let fields = gqlift_frontend::collect::fields_without_locations(
             schema,
             document,
             &[gqlift_frontend::collect::ConditionalSet::root(
@@ -305,8 +305,12 @@ fn validate_locations(
             ));
         }
         for native in concrete {
-            let children =
-                gqlift_frontend::collect::fields(schema, document, &root.children, &native)?;
+            let children = gqlift_frontend::collect::fields_without_locations(
+                schema,
+                document,
+                &root.children,
+                &native,
+            )?;
             for name in &names {
                 let field = children
                     .iter()

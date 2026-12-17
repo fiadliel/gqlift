@@ -18,6 +18,7 @@ mod schema {
 }
 #[derive(Default)]
 struct State {
+    person_only: bool,
     fail: Option<u32>,
     visits: Mutex<Vec<(&'static str, u32, usize)>>,
     friends: Mutex<Vec<u32>>,
@@ -86,9 +87,12 @@ impl schema::objects::query::Resolvers for Api {
 
     async fn resolve_nodes(
         &self,
-        _cx: schema::objects::query::context::Nodes<'_, Self>,
+        cx: schema::objects::query::context::Nodes<'_, Self>,
     ) -> gqlift::Result<Vec<Option<schema::interfaces::Node<Self>>>> {
         use schema::interfaces::Node;
+        if cx.request.person_only {
+            return Ok(vec![Some(Node::Person(person(1)))]);
+        }
         Ok(vec![
             Some(Node::Person(person(1))),
             None,
@@ -101,6 +105,15 @@ impl schema::objects::query::Resolvers for Api {
 }
 
 impl schema::objects::person::Resolvers for Api {
+    async fn resolve_next(
+        &self,
+        cx: schema::objects::person::context::Next<'_, Self>,
+    ) -> gqlift::Result<schema::interfaces::Node<Self>> {
+        Ok(schema::interfaces::Node::Organization(org(
+            cx.parent.id + 10
+        )))
+    }
+
     async fn resolve_id<'a>(
         &'a self,
         cx: schema::objects::person::context::Id<'a, Self>,
@@ -145,6 +158,13 @@ impl schema::objects::person::Resolvers for Api {
 }
 
 impl schema::objects::organization::Resolvers for Api {
+    async fn resolve_next(
+        &self,
+        cx: schema::objects::organization::context::Next<'_, Self>,
+    ) -> gqlift::Result<schema::interfaces::Node<Self>> {
+        Ok(schema::interfaces::Node::Person(person(cx.parent.id + 10)))
+    }
+
     async fn resolve_name<'a>(
         &'a self,
         cx: schema::objects::organization::context::Name<'a, Self>,
@@ -474,5 +494,509 @@ fn object_traits_dispatch_the_same_field_name_with_different_arguments_and_outpu
             outputs.push(bytes);
         }
         response::assert_equivalent(&outputs[0], &outputs[1]);
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INSTRUMENTED_SYSTEM;
+
+fn chain(depth: usize) -> String {
+    let mut fields = "...Identity".to_owned();
+    for _ in 1..depth {
+        fields = format!("...Identity next {{ {fields} }}");
+    }
+    format!("query {{ nodes {{ {fields} }} }} fragment Identity on Node {{ id __typename }}")
+}
+
+#[test]
+#[ignore = "allocation and timing probe, run alone with --ignored --nocapture --test-threads=1"]
+fn abstract_planning_cost() {
+    use std::time::Instant;
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let variables = serde_json::json!({});
+    for depth in [1, 3, 5, 7, 9] {
+        let doc = chain(depth);
+        let region = stats_alloc::Region::new(ALLOCATOR);
+        let plan = interpreter.prepare(&doc, None).unwrap();
+        let stats = region.change();
+        let start = Instant::now();
+        for _ in 0..20 {
+            std::hint::black_box(interpreter.prepare(&doc, None).unwrap());
+        }
+        let prepare = start.elapsed() / 20;
+        let mut storage = schema::dynamic::Storage::<Api>::default();
+        let state = State::default();
+        let loads = Loader::new(Permissions::default());
+        let start = Instant::now();
+        for _ in 0..20 {
+            let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+            let response = block_on(schema::dynamic::execute(
+                &Api,
+                ResolverContext::borrowed(&state, &loads),
+                &inputs,
+                &mut storage,
+            ));
+            std::hint::black_box(encode(&response));
+        }
+        let execute = start.elapsed() / 20;
+        eprintln!(
+            "{depth} levels, {} fields, {} potential steps, {} allocations, {} retained bytes, {prepare:?} prepare, {execute:?} decode+execute+encode",
+            plan.execution_selections().len(),
+            plan.select(&[]).execution_fields().len(),
+            stats.allocations,
+            stats.bytes_allocated - stats.bytes_deallocated
+        );
+    }
+}
+
+#[test]
+fn shared_children_bound_the_plan_but_charge_every_execution_path() {
+    use gqlift::interpreter::{Error, Interpreter, Limits};
+    let interpreter = |limit| {
+        Interpreter::with_limits(
+            &schema::dynamic::METADATA,
+            Limits::builder().max_plan_selections(limit).build(),
+        )
+        .unwrap()
+    };
+    for depth in 1..=9 {
+        let doc = chain(depth);
+        let visits = 5 * ((1 << depth) - 1);
+        let plan = interpreter(visits).prepare(&doc, None).unwrap();
+        assert_eq!(plan.execution_selections().len(), 6 * depth - 1);
+        assert_eq!(plan.selection_locations().len(), 6 * depth - 1);
+        for (selection, locations) in plan.selection_locations() {
+            assert_eq!(selection.occurrences.len(), locations.len());
+        }
+        // Use the public adapter validator as an independent oracle even
+        // when release-mode interpreter construction skips its forest walk.
+        let checked = gqlift::dynamic::Plan::new(
+            plan.schema(),
+            plan.kind(),
+            vec![],
+            plan.selections().to_vec(),
+            plan.roots().to_vec(),
+            plan.uses_introspection(),
+        )
+        .unwrap();
+        assert_eq!(checked.selections().len(), visits);
+        assert!(
+            plan.select(&[])
+                .execution_fields()
+                .eq(checked.select(&[]).execution_fields())
+        );
+        if depth > 1 {
+            let selected = plan.select_for_dispatch(&[]);
+            assert_eq!(selected.execution_fields().len(), 7);
+            assert_eq!(selected.branch_count(), 2);
+        }
+        assert!(matches!(
+            interpreter(visits - 1).prepare(&doc, None),
+            Err(Error::LimitExceeded {
+                resource: "plan_selections",
+                ..
+            })
+        ));
+    }
+}
+
+#[test]
+fn shared_variants_keep_separate_models_and_conditional_order() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            include_str!("../abstract-operations.graphql"),
+            Some("Chain"),
+        )
+        .unwrap();
+    let variants = &plan.execution_selections()[0].children;
+    assert_eq!(variants.len(), 2);
+    assert_eq!(
+        plan.execution_selections()[variants[0]].children,
+        plan.execution_selections()[variants[1]].children
+    );
+    let mut storage = schema::dynamic::Storage::<Api>::default();
+    for (first, fail) in [(true, None), (false, None), (true, Some(21))] {
+        let variables = serde_json::json!({"first": first});
+        let state = State {
+            fail,
+            ..State::default()
+        };
+        let loads = Loader::new(Permissions::default());
+        let args = plan.decode_variables(&variables).unwrap();
+        let bound = plan.select_for_dispatch(&args);
+        use gqlift::lookahead::Source as _;
+        assert_eq!(bound.children(variants[0]), bound.children(variants[1]));
+        assert_eq!(
+            bound.info(bound.children(variants[1])[0]).key,
+            if first { "id" } else { "__typename" }
+        );
+        let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+        let response = block_on(schema::dynamic::execute(
+            &Api,
+            ResolverContext::borrowed(&state, &loads),
+            &inputs,
+            &mut storage,
+        ));
+        let registered_state = State {
+            fail,
+            ..State::default()
+        };
+        let registered_loads = Loader::new(Permissions::default());
+        let registered = schema::operations::chain::decode(&variables).unwrap();
+        let mut registered_storage = schema::operations::chain::Storage::<Api>::default();
+        let expected = block_on(schema::operations::chain::execute(
+            &Api,
+            ResolverContext::borrowed(&registered_state, &registered_loads),
+            &registered,
+            &mut registered_storage,
+        ));
+        response::assert_equivalent(&encode(&expected), &encode(&response));
+        let json = response::json(&response);
+        let rows = &json["data"]["nodes"];
+        assert_eq!(rows[2]["next"]["next"]["id"], "o22");
+        if fail.is_some() {
+            assert!(rows[0].is_null());
+            assert_eq!(
+                json["errors"][0]["path"],
+                serde_json::json!(["nodes", 0, "next", "next", "name"])
+            );
+            let line = include_str!("../abstract-operations.graphql")
+                .lines()
+                .position(|line| line.contains("next { id ... on Person { name }"))
+                .unwrap()
+                + 1;
+            assert_eq!(json["errors"][0]["locations"][0]["line"], line);
+        } else {
+            assert_eq!(rows[0]["next"]["next"]["id"], "p21");
+            let bytes = encode(&response);
+            let text = std::str::from_utf8(&bytes).unwrap();
+            assert!(text.contains(if first {
+                r#""id":"o11","__typename":"Organization""#
+            } else {
+                r#""__typename":"Organization","id":"o11""#
+            }));
+        }
+    }
+}
+
+#[test]
+fn concrete_fragment_contributions_keep_distinct_children() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            "{
+        nodes { next { id } ... on Person { next { __typename } } }
+    }",
+            None,
+        )
+        .unwrap();
+    let bound = plan.select_for_dispatch(&[]);
+    use gqlift::lookahead::Source as _;
+    for &variant in bound.children(0) {
+        let has_type = bound
+            .children(variant)
+            .iter()
+            .any(|&child| bound.info(child).key == "__typename");
+        assert_eq!(has_type, bound.info(variant).owner == "Person");
+    }
+}
+
+#[test]
+fn shared_fragment_syntax_respects_inherited_conditions() {
+    use gqlift::lookahead::Source as _;
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            "query Q($people: Boolean!) {
+            nodes {
+                ... on Person { ...Link @include(if: $people) }
+                ... on Organization { ...Link @skip(if: $people) }
+            }
+        }
+        fragment Link on Node { next { id } }",
+            None,
+        )
+        .unwrap();
+    for people in [true, false] {
+        let variables = serde_json::json!({"people": people});
+        let args = plan.decode_variables(&variables).unwrap();
+        let bound = plan.select_for_dispatch(&args);
+        let [variant] = bound.children(0) else {
+            panic!("expected one active variant")
+        };
+        assert_eq!(bound.info(*variant).owner == "Person", people);
+        assert_eq!(bound.children(*variant).len(), 2);
+    }
+}
+
+#[test]
+fn flat_adapters_have_independent_slots_for_shared_children() {
+    use gqlift::lookahead::Source as _;
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            r#"query Q($links: Boolean!) {
+            nodes { id next @include(if: $links) { next { ... on Person { name(prefix: "hi") } } } }
+        }"#,
+            None,
+        )
+        .unwrap();
+    let flat = plan.selections();
+    assert!(flat.len() > plan.execution_selections().len());
+    for links in [true, false, true] {
+        let variables = serde_json::json!({"links": links});
+        let args = plan.decode_variables(&variables).unwrap();
+        let selected = plan.select(&args);
+        let mut names = 0;
+        for (slot, index) in selected.execution_fields().enumerate() {
+            assert_eq!(selected.execution_slot(index), Some(slot));
+            assert!(selected.execution_slots(index).eq([slot]));
+            assert_eq!(selected.info(index).key, flat[index].key.as_ref());
+            let mut children = flat[index].children.clone();
+            children.retain(|&child| selected.execution_slot(child).is_some());
+            children.sort_by_key(|&child| selected.execution_slot(child));
+            assert_eq!(selected.children(index), children);
+            if selected.info(index).key == "name" {
+                names += 1;
+                assert_eq!(plan.arguments(index, &args).unwrap().len(), 1);
+                assert!(!flat[index].locations.is_empty());
+            }
+        }
+        assert_eq!(names, if links { 4 } else { 0 });
+        assert_eq!(
+            selected.execution_fields().len(),
+            if links { flat.len() } else { 3 }
+        );
+    }
+}
+
+#[test]
+fn incremental_storage_stops_at_shared_siblings() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            "query MixedStorage($links: Boolean!) {
+        nodes {
+            ... on Person { friends { id ... on Person { friends { id } } } }
+            next @include(if: $links) { next { id } }
+        }
+        search { ... on Node { id } }
+    }",
+            None,
+        )
+        .unwrap();
+    let mut storage = schema::dynamic::Storage::<Api>::default();
+    let state = State::default();
+    let loads = Loader::new(Permissions::default());
+    for links in [true, false, true] {
+        let variables = serde_json::json!({"links": links});
+        let args = plan.decode_variables(&variables).unwrap();
+        let selected = plan.select_for_dispatch(&args);
+        assert_eq!(selected.branch_count(), if links { 2 } else { 0 });
+        let mut flat = Vec::new();
+        for index in selected.execution_fields() {
+            let field = &plan.execution_selections()[index];
+            assert_eq!(selected.branching(index), field.key.as_ref() == "next");
+            if !selected.branching(index) {
+                flat.push(field.key.as_ref());
+            }
+        }
+        assert_eq!(flat.iter().filter(|&&key| key == "friends").count(), 2);
+        assert_eq!(flat.iter().filter(|&&key| key == "id").count(), 6);
+        let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+        let response = block_on(schema::dynamic::execute(
+            &Api,
+            ResolverContext::borrowed(&state, &loads),
+            &inputs,
+            &mut storage,
+        ));
+        let json = response::json(&response);
+        let data = &json["data"];
+        assert_eq!(data["search"][2]["id"], "o2");
+        assert_eq!(data["nodes"][0]["friends"][0]["friends"][0]["id"], "p111");
+        assert_eq!(data["nodes"][0].get("next").is_some(), links);
+        if links {
+            assert_eq!(data["nodes"][2]["next"]["next"]["id"], "o22");
+        }
+    }
+}
+
+#[test]
+#[ignore = "cached execution allocation probe, run alone with --ignored --nocapture --test-threads=1"]
+fn cached_flat_batches() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let variables = serde_json::json!({});
+    let mut baseline = None;
+    for (case, query) in [
+        ("base", "{ nodes { id } }"),
+        (
+            "sparse",
+            "{ nodes { id ... on Organization { next { id ... on Organization { next { id } } } } } }",
+        ),
+        ("wide", "{ nodes { a:id b:id c:id d:id e:id f:id } }"),
+    ] {
+        let plan = interpreter.prepare(query, None).unwrap();
+        assert_eq!(plan.select_for_dispatch(&[]).branch_count(), 0);
+        let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+        for person_only in [true, false] {
+            let state = State {
+                person_only,
+                ..State::default()
+            };
+            let loads = Loader::new(Permissions::default());
+            let mut storage = schema::dynamic::Storage::<Api>::default();
+            let mut run = || {
+                let response = block_on(schema::dynamic::execute(
+                    &Api,
+                    ResolverContext::borrowed(&state, &loads),
+                    &inputs,
+                    &mut storage,
+                ));
+                std::hint::black_box(encode(&response))
+            };
+            let bytes = run();
+            if person_only && case != "wide" {
+                assert_eq!(bytes, br#"{"data":{"nodes":[{"id":"p1"}]}}"#);
+            }
+            let region = stats_alloc::Region::new(ALLOCATOR);
+            let start = std::time::Instant::now();
+            for _ in 0..1000 {
+                run();
+            }
+            let elapsed = start.elapsed() / 1000;
+            let stats = region.change();
+            if person_only {
+                match case {
+                    "base" => baseline = Some(stats.allocations),
+                    "sparse" => assert_eq!(baseline, Some(stats.allocations)),
+                    _ => {}
+                }
+            }
+            eprintln!(
+                "{case} person_only={person_only}: {elapsed:?}, {} allocations, {} reallocations, {} bytes",
+                stats.allocations / 1000,
+                stats.reallocations / 1000,
+                stats.bytes_allocated / 1000
+            );
+        }
+    }
+}
+
+#[test]
+fn flat_pruning_keeps_sibling_destinations_aligned_across_batches() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let plan = interpreter
+        .prepare(
+            "{
+        nodes {
+            ... on Organization { org: next { id } }
+            ... on Person { person: next { id ... on Organization { link: next { id } } } }
+        }
+    }",
+            None,
+        )
+        .unwrap();
+    assert_eq!(plan.select_for_dispatch(&[]).branch_count(), 0);
+    let variables = serde_json::json!({});
+    let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
+    let mut storage = schema::dynamic::Storage::<Api>::default();
+    for person_only in [false, true, false] {
+        let state = State {
+            person_only,
+            ..State::default()
+        };
+        let loads = Loader::new(Permissions::default());
+        let response = block_on(schema::dynamic::execute(
+            &Api,
+            ResolverContext::borrowed(&state, &loads),
+            &inputs,
+            &mut storage,
+        ));
+        let json = response::json(&response);
+        let rows = &json["data"]["nodes"];
+        assert_eq!(
+            rows[0],
+            serde_json::json!({"person":{"id":"o11","link":{"id":"p21"}}})
+        );
+        if person_only {
+            assert_eq!(rows.as_array().unwrap().len(), 1);
+        } else {
+            assert_eq!(rows[2], serde_json::json!({"org":{"id":"p12"}}));
+        }
+    }
+}
+
+#[test]
+#[ignore = "planning probe, run alone with --ignored --nocapture --test-threads=1"]
+fn field_location_cost() {
+    let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
+    let roots = (0..32)
+        .map(|i| format!("n{i}: nodes {{ ...F }} "))
+        .collect::<String>();
+    for (case, text) in [
+        ("short", "{ nodes { id __typename } }".to_owned()),
+        (
+            "multiline",
+            "query People {
+            nodes {
+                id
+                __typename
+                next {
+                    id
+                    ... on Person { name }
+                    ... on Organization { title }
+                    next { id __typename }
+                }
+            }
+        }"
+            .to_owned(),
+        ),
+        (
+            "spreads",
+            "query Links {
+            nodes {
+                ...Identity
+                next {
+                    ...Identity
+                    next { ...Identity }
+                }
+            }
+        }
+        fragment Identity on Node {
+            id
+            __typename
+            ... on Person { name }
+            ... on Organization { title }
+        }"
+            .to_owned(),
+        ),
+        ("512", format!("{{ nodes {{ {} }} }}", "id ".repeat(512))),
+        ("2048", format!("{{ nodes {{ {} }} }}", "id ".repeat(2048))),
+        (
+            "fragments",
+            format!(
+                "query Q {{ {roots} }} fragment F on Node {{ {} }}",
+                "id ".repeat(64)
+            ),
+        ),
+    ] {
+        let parsed = interpreter.parse(&text, None).unwrap();
+        let region = stats_alloc::Region::new(ALLOCATOR);
+        let plan = parsed.prepare().unwrap();
+        let stats = region.change();
+        let start = std::time::Instant::now();
+        let iterations = if text.len() < 500 { 2000 } else { 10 };
+        for _ in 0..iterations {
+            std::hint::black_box(parsed.prepare().unwrap());
+        }
+        let elapsed = start.elapsed() / iterations;
+        eprintln!(
+            "{case} {elapsed:?} plan, {} first-plan bytes allocated, {} field locations",
+            stats.bytes_allocated,
+            plan.selection_locations()
+                .map(|(_, locations)| locations.len())
+                .sum::<usize>()
+        );
     }
 }

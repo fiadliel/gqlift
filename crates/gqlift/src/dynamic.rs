@@ -5,7 +5,10 @@
 //! execution. Dynamic scheduling boxes field futures, never application models.
 
 mod execute;
+mod locations;
 mod plan;
+
+pub(crate) use locations::FieldLocations;
 
 #[cfg(feature = "operation-directives")]
 pub use plan::OperationDirective;

@@ -92,7 +92,8 @@ pub(super) fn prepare<'a>(
 ) -> Result<Vec<Operation<'a>>, Error> {
     let schema = analysis.schema;
     let query_root = analysis.root;
-    let context = selection::Context {
+    let mut context = selection::Context {
+        syntax: Default::default(),
         reachable: &analysis.reachable,
         groups: &analysis.groups,
         instrumented: &analysis.instrumented_resolvers,
@@ -133,7 +134,7 @@ pub(super) fn prepare<'a>(
                 &[operation_root.to_owned()],
                 None,
                 &mut fields,
-                &context,
+                &mut context,
             )?;
             let roots = match operation.operation_type {
                 OperationType::Query => Roots::SingleResponse {

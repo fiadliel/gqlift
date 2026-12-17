@@ -154,7 +154,13 @@ before execution. Zero admits none of that resource.
 | `max_aliases` | `100` | Expanded aliased fields across all operations and unused fragments before validation. |
 | `max_root_fields` | `64` | Expanded root fields per operation (including root fragments) before validation. |
 | `max_directives` | `1,000` | Directives across operations, variables, fragment definitions, and expanded selections before validation. |
-| `max_plan_selections` | `10,000` | Concrete field entries in a `dynamic::Plan`, including abstract branches. |
+| `max_plan_selections` | `10,000` | Potential concrete field visits before evaluating request directives. Shared children count once per path through abstract branches. |
+
+Interpreted plans retain the submitted query text, including comments and
+literal values, while cached or in use. The first field error or explicit
+`Plan::selections()` inspection computes and caches line and column numbers.
+Use variables for sensitive values and account for query size when setting
+cache capacity.
 
 Exact registered documents and registered-name lookups bypass preparation
 limits. Exceeding any limit returns HTTP 422 with `extensions.code = "query_limit"`

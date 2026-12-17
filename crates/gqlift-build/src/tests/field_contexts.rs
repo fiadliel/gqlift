@@ -116,11 +116,16 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
         assert_eq!(rust_name, expected);
         assert_ne!(first, second);
     }
-    assert_matches!(
-        generate("type Query { self: ID }", "query Q { __typename }"),
-        Err(Error::Codegen {
-            source: CodegenError::InvalidRustName { .. }
-        })
+}
+
+#[test]
+fn self_field_uses_an_escaped_context_name() {
+    let code = generate("type Query { self: ID }", "query Q { self }").unwrap();
+    let tokens = syn::parse_file(&code).unwrap();
+    assert!(
+        quote::quote!(#tokens)
+            .to_string()
+            .contains("context :: Self_")
     );
 }
 

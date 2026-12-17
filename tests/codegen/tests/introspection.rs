@@ -642,3 +642,130 @@ fn rejected_responses_retain_the_execution_budget() {
         assert_eq!(budget.stats().resolver_calls, 0);
     }
 }
+
+#[test]
+#[ignore = "release timing probe, run alone with --ignored --nocapture --test-threads=1"]
+fn cached_introspection() {
+    use schema::operations::introspection_query as registered;
+    use std::{hint::black_box, time::Instant};
+
+    let request = Request::default();
+    let variables = json!({});
+    let plan = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)
+        .unwrap()
+        .prepare(
+            include_str!("../introspection-operations.graphql"),
+            Some("IntrospectionQuery"),
+        )
+        .unwrap();
+    let compiled = registered::decode(&variables).unwrap();
+    let bound = schema::dynamic::decode(&plan, &variables).unwrap();
+    let mut columns = registered::Storage::default();
+    let mut dynamic = schema::dynamic::Storage::default();
+    let mut output = Vec::new();
+    let expected = registered("IntrospectionQuery", &variables, &request);
+    for encode in [false, true] {
+        let mut samples = [Vec::new(), Vec::new()];
+        for round in 0..9 {
+            for turn in 0..2 {
+                let mode = (turn + round) % 2;
+                let start = Instant::now();
+                for _ in 0..100 {
+                    output.clear();
+                    let cx = ResolverContext::borrowed(&request, &());
+                    if mode == 0 {
+                        let result =
+                            block_on(registered::execute(&Api, cx, &compiled, &mut columns));
+                        if encode {
+                            result.encode_into(&mut output).unwrap();
+                        }
+                        black_box(&result);
+                    } else {
+                        let result =
+                            block_on(schema::dynamic::execute(&Api, cx, &bound, &mut dynamic));
+                        if encode {
+                            result.encode_into(&mut output).unwrap();
+                        }
+                        black_box(&result);
+                    }
+                }
+                samples[mode].push(start.elapsed() / 100);
+                if encode {
+                    assert_eq!(output, expected);
+                }
+            }
+        }
+        for times in &mut samples {
+            times.sort_unstable();
+        }
+        eprintln!(
+            "encode={encode} registered {:?}, dynamic {:?}",
+            samples[0][4], samples[1][4]
+        );
+    }
+}
+
+#[test]
+fn introspection_charges_each_metadata_row_and_cancels_before_partial_publication() {
+    use gqlift::execution::{ExecutionBudget, ExecutionLimits};
+    use schema::operations::introspection_query as registered;
+    let request = Request::default();
+    let variables = json!({});
+    let plan = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA)
+        .unwrap()
+        .prepare(
+            include_str!("../introspection-operations.graphql"),
+            Some("IntrospectionQuery"),
+        )
+        .unwrap();
+    let bound = schema::dynamic::decode(&plan, &variables).unwrap();
+    let reference = ExecutionBudget::new(ExecutionLimits::default());
+    let mut dynamic = schema::dynamic::Storage::default();
+    let response = block_on(schema::dynamic::execute(
+        &Api,
+        ResolverContext::borrowed(&request, &()).with_budget(&reference),
+        &bound,
+        &mut dynamic,
+    ));
+    let expected = response::encode(&response);
+    let stats = reference.stats();
+    assert!(!stats.stopped);
+    let compiled = registered::decode(&variables).unwrap();
+    let mut columns = registered::Storage::default();
+    for (calls, items, exhausted) in [
+        (
+            stats.resolver_calls - 1,
+            stats.list_items,
+            Some("resolver_calls"),
+        ),
+        (
+            stats.resolver_calls,
+            stats.list_items - 1,
+            Some("list_items"),
+        ),
+        (stats.resolver_calls, stats.list_items, None),
+    ] {
+        let budget = ExecutionBudget::new(
+            ExecutionLimits::builder()
+                .max_resolver_calls(calls)
+                .max_list_items(items)
+                .build(),
+        );
+        let response = block_on(registered::execute(
+            &Api,
+            ResolverContext::borrowed(&request, &()).with_budget(&budget),
+            &compiled,
+            &mut columns,
+        ));
+        let bytes = response::encode(&response);
+        if let Some(resource) = exhausted {
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert!(budget.stats().stopped);
+            assert!(body["data"].is_null());
+            assert_eq!(body["errors"][0]["extensions"]["resource"], resource);
+        } else {
+            assert_eq!(bytes, expected);
+            assert_eq!(budget.stats(), stats);
+        }
+    }
+}

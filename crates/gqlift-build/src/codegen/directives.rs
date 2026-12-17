@@ -49,15 +49,17 @@ fn source_filename(path: &std::path::Path, manifest_dir: Option<&std::path::Path
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
-fn source(schema: &Schema, span: Option<SourceSpan>) -> TokenStream {
-    let Some((file, position, column)) = span.and_then(|span| {
-        let file = schema.sources.get(&span.file_id())?;
-        let prefix = file.source_text().get(..span.offset())?;
-        let column = prefix.rsplit(['\r', '\n']).next()?.chars().count() + 1;
-        Some((file, span.line_column(&schema.sources)?, column))
-    }) else {
+fn source(
+    schema: &Schema,
+    locations: &mut gqlift_frontend::Locations<'_>,
+    span: Option<SourceSpan>,
+) -> TokenStream {
+    let Some((file, position)) =
+        span.and_then(|span| Some((schema.sources.get(&span.file_id())?, locations.get(span)?)))
+    else {
         return quote!(::std::option::Option::None);
     };
+    let column = position.column;
     let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from);
     let file = source_filename(file.path(), manifest_dir.as_deref());
     let line = position.line;
@@ -269,6 +271,7 @@ fn decoder(schema: &Schema, definition: &Node<DirectiveDefinition>) -> Result<To
 
 fn application(
     schema: &Schema,
+    locations: &mut gqlift_frontend::Locations<'_>,
     coordinate: &str,
     directive: &Node<Directive>,
 ) -> Result<TokenStream, Error> {
@@ -289,11 +292,12 @@ fn application(
     let name = format!("@{}", directive.name);
     let extension = source(
         schema,
+        locations,
         directive
             .extension_id()
             .and_then(apollo_compiler::ExtensionId::location),
     );
-    let source = source(schema, directive.location());
+    let source = source(schema, locations, directive.location());
     let is_extension = directive.extension_id().is_some();
     Ok(quote! {
         Application {
@@ -494,6 +498,7 @@ fn generate(
     } else {
         element_ident(0)
     };
+    let mut locations = gqlift_frontend::Locations::new(&schema.sources);
     for (index, (coordinate, directives)) in schema_elements.into_iter().enumerate() {
         if directives.is_empty() {
             empty_coordinates.push(coordinate);
@@ -504,7 +509,7 @@ fn generate(
         let applications = directives
             .0
             .iter()
-            .map(|directive| application(schema, &coordinate, directive))
+            .map(|directive| application(schema, &mut locations, &coordinate, directive))
             .collect::<Result<Vec<_>, _>>()?;
         let function = format_ident!("initialize_element_{index}");
         element_statics.push(quote!(#[doc(hidden)] pub static #element: Element = Element::new(#coordinate, ::std::option::Option::Some(#function));));

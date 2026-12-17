@@ -168,7 +168,7 @@ fn routes(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
         impl<A: Schema> Clone for Parents<'_, A> {
             fn clone(&self) -> Self { *self }
         }
-        enum Destination<'a, A: Schema> { #(#destinations)* Marker(::std::marker::PhantomData<fn() -> (&'a (), A)>), }
+        enum Destination<'a, A: Schema> { Branch(&'a mut Branch<A>), #(#destinations)* Marker(::std::marker::PhantomData<fn() -> (&'a (), A)>), }
         enum Arguments<'a> { None, #(#argument_variants)* Marker(::std::marker::PhantomData<&'a ()>), }
         impl Arguments<'_> {
             #[inline]
@@ -243,38 +243,57 @@ fn storage(parents: &parents::Generated, filter: bool) -> TokenStream {
                 }
             }
         }
-        /// Reusable concrete model columns sized by the runtime plan before execution.
+        struct Branch<A: Schema> {
+            column: ModelColumn<A>,
+            children: ::std::vec::Vec<Self>,
+        }
+        impl<A: Schema> Branch<A> {
+            fn new() -> Self {
+                Self { column: ModelColumn::Empty, children: ::std::vec::Vec::new() }
+            }
+            fn clear(&mut self) {
+                self.column.clear();
+                for child in &mut self.children { child.clear(); }
+            }
+        }
+        /// Reusable concrete model columns for flat plans and shared subtrees.
         pub struct Storage<A: Schema> {
             columns: ::std::vec::Vec<ModelColumn<A>>,
+            branches: ::std::vec::Vec<Branch<A>>,
             response: ::gqlift::ResponsePolicy,
             #visibility
         }
         impl<A: Schema> ::std::default::Default for Storage<A> {
-            fn default() -> Self { Self { columns: ::std::vec::Vec::new(), #initial response: ::gqlift::ResponsePolicy::new() } }
+            fn default() -> Self { Self { columns: ::std::vec::Vec::new(), branches: ::std::vec::Vec::new(), #initial response: ::gqlift::ResponsePolicy::new() } }
         }
         impl<A: Schema> Storage<A> {
             /// Release retained models and policy constraints while preserving column capacity.
             pub fn reset(&mut self) {
                 for column in &mut self.columns { column.clear(); }
+                for branch in &mut self.branches { branch.clear(); }
                 self.response = ::gqlift::ResponsePolicy::new();
             }
             // Direct execution resets on first poll. The subscription runner
             // starts empty and resets after each event, including cancellation.
             fn destinations<'a>(&'a mut self, plan: &::gqlift::dynamic::Plan, selected: &::gqlift::dynamic::Selected<'_>) -> (::std::vec::Vec<::std::option::Option<Destination<'a, A>>>, &'a ::gqlift::ResponsePolicy #mask_type) {
+                self.branches.resize_with(selected.branch_count(), Branch::new);
+                let mut branches = self.branches.iter_mut();
                 // Stable plan slots retain capacity even when directives change
                 // execution order or exclude a selection on the next request.
-                self.columns.resize_with(plan.selections().len(), || ModelColumn::Empty);
-                for (column, selection) in self.columns.iter_mut().zip(plan.selections()) {
-                    let output = plan.schema().fields[selection.field].output;
-                    if column.output() != output { *column = ModelColumn::new(output); }
-                }
+                self.columns.resize_with(plan.execution_selections().len(), || ModelColumn::Empty);
                 let response = &self.response;
                 let mut destinations: ::std::vec::Vec<::std::option::Option<Destination<'a, A>>> =
                     ::std::iter::repeat_with(|| ::std::option::Option::None)
                         .take(selected.execution_fields().len()).collect();
                 for (index, column) in self.columns.iter_mut().enumerate() {
                     if let ::std::option::Option::Some(slot) = selected.execution_slot(index) {
-                        destinations[slot] = column.destination();
+                        if selected.branching(index) {
+                            destinations[slot] = ::std::option::Option::Some(Destination::Branch(branches.next().expect("active branch slot")));
+                        } else {
+                            let output = plan.schema().fields[plan.execution_selections()[index].field].output;
+                            if column.output() != output { *column = ModelColumn::new(output); }
+                            destinations[slot] = column.destination();
+                        }
                     }
                 }
                 (destinations, response #mask)
@@ -360,8 +379,8 @@ fn inputs(table: &FieldTable, operation_directives: bool) -> TokenStream {
             let mut scalar_cache = __gqlift_scalar_inputs::Store::default();
             let variables = plan.decode_variables_cached(variables, &mut scalar_cache)?;
             #operation_binding
-            let selected = plan.select(&variables);
-            let arguments = plan.selections().iter().enumerate().map(|(index, selection)| {
+            let selected = plan.select_for_dispatch(&variables);
+            let arguments = plan.execution_selections().iter().enumerate().map(|(index, selection)| {
                 plan.arguments_cached(index, &variables, &mut scalar_cache).#binding_method(|values| {
                     let scalar_cache = &scalar_cache;
                     #decoded_arguments
@@ -459,6 +478,16 @@ fn dispatch(cx: &DispatchContext<'_>, parts: &DispatchParts) -> TokenStream {
             type Arguments<'a> = Arguments<'a> where Self: 'a;
             type Column<'a> = Column<'a> where Self: 'a;
             fn root<'a>() -> Self::Parents<'a> where Self: 'a { Parents::Root }
+            fn has_rows<'a>(parents: &Self::Parents<'a>, owner: usize) -> bool where Self: 'a {
+                parents.for_owner(owner).1 != 0
+            }
+            fn split_branch<'a>(destination: &mut ::std::option::Option<Self::Destination<'a>>, output: ::std::option::Option<usize>, count: usize) -> ::std::vec::Vec<::std::option::Option<Self::Destination<'a>>> where Self: 'a {
+                let ::std::option::Option::Some(Destination::Branch(branch)) = destination.take() else { unreachable!("branch destination") };
+                if branch.column.output() != output { branch.column = ModelColumn::new(output); }
+                *destination = branch.column.destination();
+                branch.children.resize_with(count, Branch::new);
+                branch.children.iter_mut().map(|child| ::std::option::Option::Some(Destination::Branch(child))).collect()
+            }
             fn resolve<'a>(adapter: Self::Context<'a>, field_index: usize, parents: Self::Parents<'a>, arguments: &'a ::std::result::Result<Self::Arguments<'a>, ::gqlift::input::InputError>, destination: ::std::option::Option<Self::Destination<'a>>) -> ::gqlift::dynamic::Resolve<'a, ::gqlift::dynamic::Publication<Self::Column<'a>, Self::Parents<'a>>> where Self: 'a {
                 let (parents, count) = parents.for_owner(METADATA.fields[field_index].owner);
                 let batch = ::gqlift::dynamic::RowBatch {
@@ -483,7 +512,7 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
         quote!(Err(::gqlift::subscription::Error::NotSubscription))
     } else {
         quote! {
-            match plan.selections()[plan.roots()[0]].field {
+            match plan.execution_selections()[plan.roots()[0]].field {
                 #(#subscription_dispatch)*
                 _ => Err(::gqlift::subscription::Error::NotSubscription),
             }

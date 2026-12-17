@@ -20,6 +20,7 @@ use super::Error;
 #[non_exhaustive]
 pub struct Limits {
     /// Maximum UTF-8 document bytes, checked before copying or parsing the text.
+    /// The effective limit is capped at `u32::MAX` to fit field byte offsets.
     #[builder(default = 256 * 1024)]
     pub max_document_bytes: usize,
     /// Maximum lexer tokens. Apollo's independent parser recursion limit remains in force.
@@ -47,8 +48,8 @@ pub struct Limits {
     /// fragment definition, and expanded selection directives.
     #[builder(default = 1_000)]
     pub max_directives: usize,
-    /// Maximum concrete field selections stored in a dynamic plan.
-    /// Abstract type branches can produce more plan entries than syntax fields.
+    /// Maximum concrete field visits before evaluating request directives.
+    /// Shared children count once per path through abstract type branches.
     #[builder(default = 10_000)]
     pub max_plan_selections: usize,
 }
@@ -60,6 +61,14 @@ impl Default for Limits {
 }
 
 impl Limits {
+    pub(super) fn check_document_bytes(&self, bytes: usize) -> Result<(), Error> {
+        Self::check(
+            "document_bytes",
+            self.max_document_bytes.min(u32::MAX as usize),
+            bytes,
+        )
+    }
+
     pub(super) fn check(resource: &'static str, limit: usize, actual: usize) -> Result<(), Error> {
         if actual > limit {
             Err(Error::LimitExceeded { resource, limit })
@@ -140,13 +149,15 @@ impl Limits {
         Ok(())
     }
 
-    fn add(
+    pub(super) fn add(
         resource: &'static str,
         limit: usize,
         counter: &mut usize,
         added: usize,
     ) -> Result<(), Error> {
-        let next = counter.saturating_add(added);
+        let next = counter
+            .checked_add(added)
+            .ok_or(Error::LimitExceeded { resource, limit })?;
         Self::check(resource, limit, next)?;
         *counter = next;
         Ok(())

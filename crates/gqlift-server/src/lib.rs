@@ -569,7 +569,9 @@ impl<S: Definition> Resolver<S> {
     fn prepare(&self, text: &str, name: Option<&str>) -> Result<Resolved<S>, Error> {
         let interpreter = self.interpreter.as_ref().ok_or(Error::DocumentsDisabled)?;
         let parsed = interpreter.parse(text, name).context(PreparationSnafu)?;
-        if let Some(&registered) = self.documents.get(parsed.normalized().as_str()) {
+        if !self.documents.is_empty()
+            && let Some(&registered) = self.documents.get(parsed.normalized().as_str())
+        {
             return Ok(Resolved::Registered(registered));
         }
         let plan = parsed.prepare().context(PreparationSnafu)?;

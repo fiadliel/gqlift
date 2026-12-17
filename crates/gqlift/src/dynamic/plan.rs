@@ -2,6 +2,10 @@
 
 use std::sync::Arc;
 
+use super::FieldLocations;
+#[cfg(feature = "interpreter")]
+use super::locations::QueryPositions;
+
 use crate::{
     nesting::{MAX_DEPTH, Nested},
     operation::Kind,
@@ -41,7 +45,7 @@ pub struct Metadata {
     pub fields: &'static [Field],
 }
 impl Metadata {
-    fn validated_root(&self, kind: Kind) -> Result<usize, PlanError> {
+    pub(crate) fn validate(&self) -> Result<(), PlanError> {
         let bad = |code| PlanError { code };
         if self.query >= self.objects.len() {
             return Err(bad("query_type"));
@@ -52,13 +56,6 @@ impl Metadata {
         if self.subscription.is_some_and(|id| id >= self.objects.len()) {
             return Err(bad("subscription_type"));
         }
-        let root = match kind {
-            Kind::Subscription => self
-                .subscription
-                .ok_or_else(|| bad("missing_subscription_root"))?,
-            Kind::Query => self.query,
-            Kind::Mutation => self.mutation.ok_or_else(|| bad("missing_mutation_root"))?,
-        };
         for field in self.fields {
             if field.owner >= self.objects.len()
                 || field.output.is_some_and(|id| id >= self.objects.len())
@@ -68,6 +65,18 @@ impl Metadata {
                 return Err(bad("schema_type"));
             }
         }
+        Ok(())
+    }
+
+    pub(crate) fn root(&self, kind: Kind) -> Result<usize, PlanError> {
+        let bad = |code| PlanError { code };
+        let root = match kind {
+            Kind::Subscription => self
+                .subscription
+                .ok_or_else(|| bad("missing_subscription_root"))?,
+            Kind::Query => self.query,
+            Kind::Mutation => self.mutation.ok_or_else(|| bad("missing_mutation_root"))?,
+        };
         Ok(root)
     }
 }
@@ -117,7 +126,7 @@ impl TypeShape for InputType {
     }
 }
 /// An owned expression from a validated runtime query.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Expr {
     /// An omitted argument.
     Missing,
@@ -195,7 +204,7 @@ pub struct Variable {
     pub default: Expr,
 }
 /// One selected field in a validated, flattened runtime plan.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Selection {
     /// Schema field ID.
     pub field: usize,
@@ -220,6 +229,10 @@ pub struct OperationDirective {
     pub arguments: Vec<Expr>,
 }
 /// Validated runtime operation. Construction belongs to a parser/validator adapter.
+///
+/// Interpreted plans share the original query source for their lifetime.
+/// The first field error or explicit [`Self::selections`] inspection resolves
+/// and caches source positions. Synthetic plans use their supplied positions.
 #[derive(Debug)]
 pub struct Plan {
     #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
@@ -230,32 +243,54 @@ pub struct Plan {
     kind: Kind,
     variables: Vec<Variable>,
     selections: Vec<Selection>,
+    #[cfg(feature = "interpreter")]
+    query: Option<Arc<QueryPositions>>,
+    #[cfg(feature = "interpreter")]
+    inspected: std::sync::OnceLock<Vec<Selection>>,
+    shared: Vec<(usize, usize)>,
+    branch_roots: Vec<bool>,
     roots: Vec<usize>,
     introspection: bool,
 }
 /// Request-bound field inclusion, ordering, and interpreted query positions.
 pub struct Selected<'a> {
     pub(super) plan: &'a Plan,
+    pub(super) selections: &'a [Selection],
     pub(super) order: crate::wiring::selection::Bound,
-    pub(super) locations: Vec<Arc<[crate::Location]>>,
+    pub(super) locations: Vec<FieldLocations>,
     pub(super) schedule: Vec<Step>,
-    // usize::MAX marks excluded selections, keeping entries one word (8 bytes
-    // on 64-bit targets) rather than the two words required by Option<usize>.
+    branch_roots: &'a [bool],
+    branch_count: usize,
     execution_slots: Vec<usize>,
 }
 
-/// A bound subtree occupies one contiguous span in preorder.
+const EXCLUDED: usize = usize::MAX;
+
+/// A bound subtree occupies one contiguous span in preorder. Generated
+/// dispatch ends a span at each variant whose children are shared.
 pub(super) struct Step {
     pub index: usize,
     pub len: usize,
 }
 impl Step {
-    fn collect(order: &crate::wiring::selection::Bound, capacity: usize) -> Vec<Self> {
-        fn append(index: usize, order: &crate::wiring::selection::Bound, steps: &mut Vec<Step>) {
+    fn collect(
+        order: &crate::wiring::selection::Bound,
+        capacity: usize,
+        roots: &[bool],
+    ) -> Vec<Self> {
+        fn append(
+            index: usize,
+            order: &crate::wiring::selection::Bound,
+            roots: &[bool],
+            steps: &mut Vec<Step>,
+        ) {
             let start = steps.len();
-            steps.push(Step { index, len: 0 });
+            steps.push(Step { index, len: 1 });
+            if roots.get(index) == Some(&true) {
+                return;
+            }
             for &child in order.fields(index + 1) {
-                append(child, order, steps);
+                append(child, order, roots, steps);
             }
             steps[start].len = steps.len() - start;
         }
@@ -265,26 +300,39 @@ impl Step {
             Vec::with_capacity(capacity)
         };
         for &root in order.fields(0) {
-            append(root, order, &mut steps);
+            append(root, order, roots, &mut steps);
         }
         steps
     }
 }
 impl Selected<'_> {
     /// Destination order for bound execution, shared by queries, mutations, and events.
-    #[doc(hidden)]
     pub fn execution_fields(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
         self.schedule.iter().map(|step| step.index)
     }
-    /// Position of a plan selection in the bound execution schedule.
-    /// Excluded selections and descendants of excluded fields have no slot.
+    /// Number of active incremental storage roots in the flat schedule.
     #[doc(hidden)]
+    #[must_use]
+    pub fn branch_count(&self) -> usize {
+        self.branch_count
+    }
+    /// Whether this selection starts incremental child storage.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn branching(&self, index: usize) -> bool {
+        self.branch_roots.get(index) == Some(&true)
+    }
+    /// Scheduled positions for a selection. Each selection has at most one slot.
+    pub fn execution_slots(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
+        self.execution_slot(index).into_iter()
+    }
+    /// Unique position in the bound schedule, or None for unscheduled fields.
     #[must_use]
     pub fn execution_slot(&self, index: usize) -> Option<usize> {
         self.execution_slots
             .get(index)
             .copied()
-            .filter(|&slot| slot != usize::MAX)
+            .filter(|&slot| slot != EXCLUDED)
     }
     /// Subscription destination order; equivalent to `execution_fields`.
     #[doc(hidden)]
@@ -299,7 +347,7 @@ impl crate::lookahead::Source for Selected<'_> {
     }
 
     fn info(&self, index: usize) -> crate::lookahead::Info<'_> {
-        let selection = &self.plan.selections[index];
+        let selection = &self.selections[index];
         let field = &self.plan.schema.fields[selection.field];
         crate::lookahead::Info {
             owner: self.plan.schema.objects[field.owner],
@@ -373,6 +421,15 @@ fn check_expr(expr: &Expr, count: usize) -> bool {
     }
 }
 
+#[cfg(feature = "interpreter")]
+fn copy_children(selections: &mut Vec<Selection>, parent: usize) {
+    for slot in 0..selections[parent].children.len() {
+        let child = selections[parent].children[slot];
+        selections[parent].children[slot] = selections.len();
+        selections.push(selections[child].clone());
+    }
+}
+
 impl Plan {
     /// Check a parser-produced selection forest against its generated schema.
     /// This checks execution structure, not GraphQL language validation or
@@ -395,6 +452,43 @@ impl Plan {
         roots: Vec<usize>,
         introspection: bool,
     ) -> Result<Self, PlanError> {
+        Self::bound_inputs(&mut variables, &mut selections)?;
+        let mut plan = Self::assemble(schema, kind, variables, selections, roots, introspection);
+        schema.validate()?;
+        plan.validate_structure()?;
+        Ok(plan)
+    }
+
+    // Interpreter construction checks the metadata. Apollo validates variables,
+    // operation_variables strengthens condition types, and collect groups keys
+    // per owner and builds a depth-bounded forest with fresh selection IDs.
+    #[cfg(feature = "interpreter")]
+    pub(crate) fn from_interpreter(
+        schema: &'static Metadata,
+        kind: Kind,
+        variables: Vec<Variable>,
+        selections: Vec<Selection>,
+        roots: Vec<usize>,
+        introspection: bool,
+    ) -> Result<Self, PlanError> {
+        let mut plan = Self::assemble(schema, kind, variables, selections, roots, introspection);
+        // Run the adapter checks in release unit tests too. Integration tests
+        // exercise the production path with the public validator as an oracle.
+        if cfg!(any(debug_assertions, test)) {
+            Self::bound_inputs(&mut plan.variables, &mut plan.selections)?;
+        }
+        // Subscription root restrictions are execution rules beyond Apollo's
+        // validation. Keep them fallible even in optimized builds.
+        if cfg!(any(debug_assertions, test)) || kind == Kind::Subscription {
+            plan.validate_structure()?;
+        }
+        Ok(plan)
+    }
+
+    fn bound_inputs(
+        variables: &mut [Variable],
+        selections: &mut [Selection],
+    ) -> Result<(), PlanError> {
         let bad = |code| PlanError { code };
         let expressions = bound_expressions(
             variables
@@ -403,7 +497,7 @@ impl Plan {
                 .chain(selections.iter_mut().flat_map(|s| &mut s.arguments)),
         );
         let mut valid_types = true;
-        for variable in &mut variables {
+        for variable in variables {
             if !variable.ty.fits(MAX_DEPTH) {
                 std::mem::replace(&mut variable.ty, InputType::Scalar(input::Scalar::Int))
                     .discard();
@@ -414,12 +508,22 @@ impl Plan {
         if !valid_types {
             return Err(bad("variable_type_depth"));
         }
-        let root = schema.validated_root(kind)?;
+        Ok(())
+    }
+
+    fn validate_structure(&mut self) -> Result<(), PlanError> {
+        let schema = self.schema;
+        let kind = self.kind;
+        let root = schema.root(kind)?;
+        let variables = &mut self.variables;
+        let selections = &self.selections;
+        let roots = self.roots.as_slice();
+        let bad = |code| PlanError { code };
         if kind == Kind::Subscription && roots.len() != 1 {
             return Err(bad("subscription_root_count"));
         }
         let mut variable_names = std::collections::HashSet::new();
-        for variable in &variables {
+        for variable in variables.iter() {
             if !variable_names.insert(variable.name.as_str()) {
                 return Err(bad("duplicate_variable"));
             }
@@ -429,7 +533,7 @@ impl Plan {
         }
         let mut seen = vec![false; selections.len()];
         let root_types = [root];
-        let mut pending = vec![(roots.as_slice(), root_types.as_slice(), 1)];
+        let mut pending = vec![(roots, root_types.as_slice(), 1)];
         while let Some((siblings, owners, depth)) = pending.pop() {
             if depth > MAX_DEPTH && !siblings.is_empty() {
                 return Err(bad("field_depth"));
@@ -467,7 +571,7 @@ impl Plan {
                 {
                     return Err(bad("subscription_root_selection"));
                 }
-                check_conditions(selected, &mut variables)?;
+                check_conditions(selected, variables)?;
                 if selected.arguments.len() != field.arguments.len() {
                     return Err(bad("argument_slots"));
                 }
@@ -488,7 +592,18 @@ impl Plan {
         if seen.contains(&false) {
             return Err(bad("unreachable_selection"));
         }
-        Ok(Self {
+        Ok(())
+    }
+
+    fn assemble(
+        schema: &'static Metadata,
+        kind: Kind,
+        variables: Vec<Variable>,
+        selections: Vec<Selection>,
+        roots: Vec<usize>,
+        introspection: bool,
+    ) -> Self {
+        Self {
             #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
             operation_name: None,
             #[cfg(feature = "operation-directives")]
@@ -497,10 +612,39 @@ impl Plan {
             kind,
             variables,
             selections,
+            #[cfg(feature = "interpreter")]
+            query: None,
+            #[cfg(feature = "interpreter")]
+            inspected: Default::default(),
+            shared: Vec::new(),
+            branch_roots: Vec::new(),
             roots,
             introspection,
-        })
+        }
     }
+    // Only the interpreter can link variants. Each target is an empty
+    // composite sibling of its source with exactly the same possible owners.
+    // Attaching after forest construction preserves Plan::new's tree contract.
+    #[cfg(feature = "interpreter")]
+    pub(crate) fn share_children(mut self, shared: Vec<(usize, usize)>) -> Self {
+        if !shared.is_empty() {
+            self.branch_roots.resize(self.selections.len(), false);
+        }
+        for &(target, source) in &shared {
+            self.branch_roots[target] = true;
+            self.branch_roots[source] = true;
+            let fields = self.schema.fields;
+            debug_assert!(source < target && self.selections[target].children.is_empty());
+            debug_assert_eq!(
+                fields[self.selections[target].field].objects,
+                fields[self.selections[source].field].objects
+            );
+            self.selections[target].children = self.selections[source].children.clone();
+        }
+        self.shared = shared;
+        self
+    }
+
     /// Whether the operation contains `__schema` or `__type`, including skipped fields.
     #[must_use]
     pub fn uses_introspection(&self) -> bool {
@@ -560,10 +704,86 @@ impl Plan {
     pub fn schema(&self) -> &'static Metadata {
         self.schema
     }
-    /// Immutable, checked selections in document order.
+    /// Inspect each stored field and its source locations in collection order.
+    /// Shared fields appear once. The returned slice includes all occurrences
+    /// before directive evaluation. This resolves positions without cloning
+    /// selections or expanding the tree used by [`Self::select`].
+    pub fn selection_locations(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (&Selection, &[crate::Location])> {
+        #[cfg(feature = "interpreter")]
+        let mut positions = self.query.as_ref().map(|query| query.positions());
+        self.selections.iter().map(move |selection| {
+            #[cfg(feature = "interpreter")]
+            if let Some(remaining) = positions.as_mut() {
+                let (locations, rest) = remaining.split_at(selection.occurrences.len());
+                *remaining = rest;
+                return (selection, locations);
+            }
+            (selection, selection.locations.as_ref())
+        })
+    }
+
+    /// Flat selection tree indexed by [`Self::select`]. Each path through
+    /// an abstract field has independent selection IDs and argument slots.
+    /// The first inspection of an interpreted plan caches this expanded tree
+    /// with source positions. Generated dispatch retains the compact layout.
     #[must_use]
     pub fn selections(&self) -> &[Selection] {
+        #[cfg(feature = "interpreter")]
+        if self.query.is_some() {
+            return self.inspected.get_or_init(|| {
+                let mut selections = self
+                    .selection_locations()
+                    .map(|(field, positions)| {
+                        let mut selection = field.clone();
+                        selection.locations = Arc::from(positions);
+                        for (occurrence, &position) in
+                            selection.occurrences.iter_mut().zip(positions)
+                        {
+                            occurrence.location = Some(position);
+                        }
+                        selection
+                    })
+                    .collect::<Vec<_>>();
+                // Keep original IDs (especially roots) stable. Give every
+                // additional parent its own copy of the complete subtree.
+                let mut next = selections.len();
+                for &(target, _) in &self.shared {
+                    copy_children(&mut selections, target);
+                }
+                while next < selections.len() {
+                    copy_children(&mut selections, next);
+                    next += 1;
+                }
+                selections
+            });
+        }
         &self.selections
+    }
+
+    /// Generated dispatch only needs the field layout, without source positions.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn execution_selections(&self) -> &[Selection] {
+        &self.selections
+    }
+
+    #[cfg(feature = "interpreter")]
+    pub(crate) fn with_offsets(
+        mut self,
+        file: Arc<apollo_compiler::parser::SourceFile>,
+        offsets: Vec<u32>,
+    ) -> Self {
+        debug_assert_eq!(
+            offsets.len(),
+            self.selections
+                .iter()
+                .map(|field| field.occurrences.len())
+                .sum::<usize>()
+        );
+        self.query = Some(Arc::new(QueryPositions::new(file, offsets)));
+        self
     }
     /// Root selection indices.
     #[must_use]
@@ -607,39 +827,95 @@ impl Plan {
             .collect()
     }
     /// Evaluate directive conditions after variable coercion, without resolver work.
+    /// Custom dispatchers should bind arguments by [`Self::selections`] index
+    /// and supply one destination per [`Selected::execution_fields`] entry.
+    /// Shared subtrees are expanded once, even for excluded fields, so IDs
+    /// stay stable across requests with different variables.
     ///
     /// # Panics
     /// The variables must contain every declared slot.
     #[must_use]
     pub fn select(&self, variables: &[Input<input::Value<'_>>]) -> Selected<'_> {
+        self.bind_order(variables, false)
+    }
+
+    /// Generated adapters bind compact selections and supply child destinations
+    /// incrementally below shared branches.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn select_for_dispatch(&self, variables: &[Input<input::Value<'_>>]) -> Selected<'_> {
+        self.bind_order(variables, !self.shared.is_empty())
+    }
+
+    fn bind_order(&self, variables: &[Input<input::Value<'_>>], branching: bool) -> Selected<'_> {
         assert_eq!(variables.len(), self.variables.len());
-        let mut parents = vec![0; self.selections.len()];
-        let mut fallback = vec![0; self.selections.len()];
+        let flat = !branching && !self.shared.is_empty();
+        let selections = if flat {
+            self.selections()
+        } else {
+            &self.selections
+        };
+        let mut parents = vec![0; selections.len()];
+        let mut fallback = vec![0; selections.len()];
         for (rank, &root) in self.roots.iter().enumerate() {
             fallback[root] = rank;
         }
-        for (index, selected) in self.selections.iter().enumerate() {
+        for (index, selected) in selections.iter().enumerate() {
             for (rank, &child) in selected.children.iter().enumerate() {
-                parents[child] = index + 1;
+                // The first variant is the canonical owner of shared children.
+                if parents[child] == 0 {
+                    parents[child] = index + 1;
+                }
                 fallback[child] = rank;
             }
         }
-        let mut ranks = Vec::with_capacity(self.selections.len());
-        let mut locations = Vec::with_capacity(self.selections.len());
-        for (index, selected) in self.selections.iter().enumerate() {
+        let mut ranks = Vec::with_capacity(selections.len());
+        let mut locations = Vec::with_capacity(selections.len());
+        #[cfg(feature = "interpreter")]
+        let mut base = 0;
+        for (index, selected) in selections.iter().enumerate() {
             if selected.occurrences.is_empty() {
                 ranks.push(fallback[index]);
-                locations.push(Arc::clone(&selected.locations));
+                locations.push(FieldLocations::Known(Arc::clone(&selected.locations)));
+                continue;
+            }
+            let active = |occurrence: &crate::wiring::selection::Occurrence| {
+                occurrence.tests.iter().all(|test| {
+                    crate::wiring::selection::test(&variables[test.variable], test.expected)
+                })
+            };
+            #[cfg(feature = "interpreter")]
+            if !flat && let Some(query) = &self.query {
+                // The interpreter stores occurrences in collection order.
+                let start = base;
+                base += selected.occurrences.len();
+                let mut included = selected
+                    .occurrences
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, occurrence)| active(occurrence));
+                let Some((first, occurrence)) = included.next() else {
+                    ranks.push(usize::MAX);
+                    locations.push(FieldLocations::Known(Arc::default()));
+                    continue;
+                };
+                ranks.push(occurrence.position);
+                let first = start + first;
+                locations.push(if let Some((second, _)) = included.next() {
+                    let indices = [first, start + second]
+                        .into_iter()
+                        .chain(included.map(|(i, _)| start + i))
+                        .collect();
+                    FieldLocations::merged(query, indices)
+                } else {
+                    FieldLocations::Single(Arc::clone(query), first)
+                });
                 continue;
             }
             let mut included = selected
                 .occurrences
                 .iter()
-                .filter(|occurrence| {
-                    occurrence.tests.iter().all(|test| {
-                        crate::wiring::selection::test(&variables[test.variable], test.expected)
-                    })
-                })
+                .filter(|o| active(o))
                 .collect::<Vec<_>>();
             included.sort_by_key(|occurrence| occurrence.position);
             ranks.push(
@@ -655,23 +931,40 @@ impl Plan {
                     positions.push(location);
                 }
             }
-            locations.push(positions.into());
+            locations.push(FieldLocations::Known(positions.into()));
         }
-        let order = crate::wiring::selection::Bound::new(&parents, ranks);
-        let schedule = Step::collect(&order, self.selections.len());
-        let mut execution_slots = if schedule.is_empty() {
+        let mut order = crate::wiring::selection::Bound::new(&parents, ranks);
+        let branch_roots = if branching {
+            for &(target, source) in &self.shared {
+                order.copy_group(source + 1, target + 1);
+            }
+            self.branch_roots.as_slice()
+        } else {
+            &[]
+        };
+        let schedule = Step::collect(&order, selections.len(), branch_roots);
+        let mut branch_count = 0;
+        let execution_slots = if schedule.is_empty() {
             Vec::new()
         } else {
-            vec![usize::MAX; self.selections.len()]
+            let mut slots = vec![EXCLUDED; selections.len()];
+            for (slot, step) in schedule.iter().enumerate() {
+                debug_assert_eq!(slots[step.index], EXCLUDED);
+                slots[step.index] = slot;
+                if branch_roots.get(step.index) == Some(&true) {
+                    branch_count += 1;
+                }
+            }
+            slots
         };
-        for (slot, step) in schedule.iter().enumerate() {
-            execution_slots[step.index] = slot;
-        }
         Selected {
             plan: self,
+            selections,
             order,
             locations,
             schedule,
+            branch_roots,
+            branch_count,
             execution_slots,
         }
     }
@@ -699,7 +992,12 @@ impl Plan {
         variables: &[Input<input::Value<'a>>],
         scalars: &mut impl input::ScalarCache<'a>,
     ) -> Result<Vec<Input<input::Value<'a>>>, InputError> {
-        let selected = &self.selections[selection];
+        // Expansion only appends copies and rewrites child IDs. Original
+        // argument expressions are identical in both layouts.
+        let selected = self
+            .selections
+            .get(selection)
+            .unwrap_or_else(|| &self.selections()[selection]);
         let definitions = self.schema.fields[selected.field].arguments;
         let values = selected
             .arguments

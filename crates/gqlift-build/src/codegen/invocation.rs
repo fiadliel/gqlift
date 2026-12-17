@@ -64,6 +64,14 @@ impl Target {
     }
 }
 
+pub(super) fn ready_metadata(field: &Field) -> bool {
+    field.authorization.descriptor().is_none()
+        && matches!(
+            field.resolution,
+            Resolution::Field(FieldResolver::Introspection(_))
+        )
+}
+
 /// Own the handoff between selection admission and each concrete invocation.
 pub(super) struct Builder<'a> {
     schema: &'a Schema,
@@ -97,7 +105,20 @@ impl<'a> Builder<'a> {
                 self.helper_call(parent, application.lookahead, admitted)
             }
             Resolution::Field(FieldResolver::Introspection(_)) => {
-                self.helper_call(parent, false, admitted)
+                let call = self.helper_call(parent, false, admitted);
+                if ready_metadata(field) {
+                    // Like execution::ready_rows, this relies on the enclosing
+                    // boundary to cancel the call and report budget exhaustion.
+                    quote!(async move {
+                        let result = #call;
+                        if ::gqlift::execution::stopped(budget) {
+                            ::std::future::pending::<()>().await;
+                        }
+                        result
+                    })
+                } else {
+                    call
+                }
             }
             Resolution::Field(FieldResolver::Typename) => {
                 let owner = &field.owner;
@@ -149,6 +170,9 @@ impl<'a> Builder<'a> {
             quote!(::gqlift::wiring::output::OptionFuture::from(
                 (#values).map(|parent: &'a #model| #call)
             ))
+        } else if ready_metadata(self.field) {
+            let call = self.helper_call(&quote!(parent), false, None);
+            quote!(::gqlift::execution::ready_rows(budget, (#values).map(move |parent: &'a #model| #call)))
         } else if self.field.authorization.selection().is_some() {
             let call = self.invoke(&quote!(parent), Some(&quote!(row == 0)));
             quote!(::gqlift::wiring::rows((#values).enumerate().map(|(row, parent): (usize, &'a #model)| #call)))
@@ -228,7 +252,8 @@ impl ResolverGuard<'_> {
     }
 }
 
-/// Give selections the same opaque argument-resolution future.
+/// Unguarded introspection is synchronous. Application and guarded helpers
+/// expose an opaque future so callers can join independent work.
 pub(super) fn resolver(
     analysis: &super::SchemaAnalysis<'_>,
     owner: &str,
@@ -284,6 +309,26 @@ pub(super) fn resolver(
                 &quote!(super::super::__GQLIFT_INTROSPECTION),
                 visibility.as_ref(),
             );
+            if matches!(guard, ResolverGuard::None) {
+                let check = list_check(&semantic_ty);
+                let bind = has_arguments.then(|| {
+                    quote! {
+                        let values = arguments.as_ref().map_err(|error| error.resolver_error())?;
+                    }
+                });
+                return quote! {
+                    pub(in super::super) fn #helper<'a, A: super::super::Schema>(
+                        api: &'a A,
+                        context: super::super::__GqliftExecutionContext<'a, A>,
+                        budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
+                        parent: #parent,
+                        #argument
+                    ) -> ::std::result::Result<#output, ::gqlift::ResolverError> {
+                        #bind
+                        ::gqlift::execution::ready(budget, || ::std::result::Result::Ok(#value), #check)
+                    }
+                };
+            }
             (
                 quote!(super::super::Schema),
                 quote!(::std::future::ready(::std::result::Result::Ok(#value))),

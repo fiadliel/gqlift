@@ -48,3 +48,9 @@ query Names($prefix: String = "prefix:", $scale: Int! = 3) {
     ... on Organization { count: name(scale: $scale) }
   }
 }
+query Chain($first: Boolean!) {
+  nodes {
+    next @include(if: $first) { id }
+    next { __typename id next { id ... on Person { name } } }
+  }
+}

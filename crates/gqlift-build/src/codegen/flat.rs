@@ -1,4 +1,5 @@
-//! A balanced set of field tasks with explicit parent-publication dependencies.
+//! Flat field tasks with direct parent borrows for synchronous metadata and
+//! explicit publication signals for concurrent work.
 
 use super::{
     Field, Output, Schema, TokenStream, columns::Execution, format_ident, inputs, models, output,
@@ -25,6 +26,7 @@ pub(super) struct Tasks<'a> {
     fields: &'a [Field],
     has_inputs: bool,
     shared_calls: Vec<Option<TokenStream>>,
+    ordered: bool,
 }
 
 impl<'a> Tasks<'a> {
@@ -39,6 +41,12 @@ impl<'a> Tasks<'a> {
         bounds: &TokenStream,
         shared: &mut super::leaf::Helpers,
     ) -> (TokenStream, Self) {
+        // Pure metadata operations have no asynchronous dependencies. Resolve
+        // in parent-first order and borrow the completed stores directly.
+        let ordered = fields.iter().all(|field| {
+            super::invocation::ready_metadata(field)
+                || (field.resolution.is_typename() && field.authorization.descriptor().is_none())
+        });
         let mut shared_calls = vec![None; fields.len()];
         let helpers = fields.iter().filter_map(|field| {
             if let Some(function) = field.parent.as_ref().and_then(|parent| shared.intern(schema, field, parent, fields[parent.index()].ownership())) {
@@ -66,8 +74,9 @@ impl<'a> Tasks<'a> {
             if let Some(selection) = field.composite() {
                 let object = selection.output();
                 let ty = object.store_type(schema, field.ownership());
-                parameters.push(quote!(#store: &'a mut #ty,));
-                for (owner, id) in object.composite().members() {
+                let lifetime = if ordered { quote!('run) } else { quote!('a) };
+                parameters.push(quote!(#store: &#lifetime mut #ty,));
+                for (owner, id) in object.composite().members().filter(|_| !ordered) {
                     let ready = signal(field.index, object, id);
                     let model = field.model_type(schema, owner);
                     let ty = object.parent_type(&model);
@@ -91,11 +100,15 @@ impl<'a> Tasks<'a> {
                 let ty = parent_output.parent_type(&model);
                 let model = model_type(schema, &field.owner, &quote!(A));
                 let values = parent_output.parent_values(schema, parent_field.ownership(), &field.owner, &quote!(parents));
-                parameters.push(quote!(#ready: &'run ::gqlift::wiring::output::ParentValue<#ty>,));
+                let wait = if ordered {
+                    parameters.push(quote!(parents: #ty,));
+                    TokenStream::new()
+                } else {
+                    parameters.push(quote!(#ready: &'run ::gqlift::wiring::output::ParentValue<#ty>,));
+                    quote!(let parents = #ready.wait().await;)
+                };
                 (
-                    quote! {
-                        let parents = #ready.wait().await;
-                    },
+                    wait,
                     invocation.rows(&model, &values),
                     invocation.parent_count(),
                 )
@@ -156,6 +169,7 @@ impl<'a> Tasks<'a> {
                 fields,
                 has_inputs,
                 shared_calls,
+                ordered,
             },
         )
     }
@@ -166,6 +180,7 @@ impl<'a> Tasks<'a> {
             fields,
             has_inputs,
             shared_calls,
+            ordered,
         } = self;
         let schema = *schema;
         let fields = *fields;
@@ -200,7 +215,7 @@ impl<'a> Tasks<'a> {
                 let object = selection.output();
                 let store = models(index);
                 arguments.push(quote!(#store));
-                for (owner_name, owner) in object.composite().members() {
+                for (owner_name, owner) in object.composite().members().filter(|_| !*ordered) {
                     let ready = signal(field.index, object, owner);
                     let model = field.model_type(schema, owner_name);
                     let ty = object.parent_type(&model);
@@ -209,16 +224,28 @@ impl<'a> Tasks<'a> {
                 }
             }
             if let Some(parent) = &field.parent {
-                let ready = signal(parent.index(), parent.output(), field.owner_type);
-                arguments.push(quote!(&#ready));
+                if *ordered {
+                    let store = models(parent.index());
+                    arguments.push(parent.output().parent_borrow(
+                        schema,
+                        &field.owner,
+                        &quote!(*#store),
+                    ));
+                } else {
+                    let ready = signal(parent.index(), parent.output(), field.owner_type);
+                    arguments.push(quote!(&#ready));
+                }
             }
             calls.push(Execution::column(
                 field,
                 quote!(#function(api, context, budget, #input #(#arguments,)*)),
             ));
         }
-        // Parents precede descendants, allowing publication and descendant work in
-        // the same poll. ParentRows also wakes the driver if a waiter polled first.
-        Execution::join(&calls).scoped(&quote!(#(#declarations)*))
+        if *ordered {
+            Execution::sequence(&calls)
+        } else {
+            // Parents precede descendants so both can run in the same poll.
+            Execution::join(&calls).scoped(&quote!(#(#declarations)*))
+        }
     }
 }

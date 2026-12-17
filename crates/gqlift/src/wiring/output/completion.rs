@@ -75,7 +75,7 @@ pub struct Completion<'a> {
     #[builder(skip)]
     path: Vec<PathPart>,
     #[builder(skip)]
-    locations: Option<Arc<[Location]>>,
+    locations: Option<crate::dynamic::FieldLocations>,
     #[builder(default)]
     on_error: crate::execution::ErrorBehavior,
 }
@@ -128,6 +128,19 @@ impl Completion<'_> {
         locations: Option<Arc<[Location]>>,
         run: impl FnOnce(&mut Self) -> CompletionStatus,
     ) -> CompletionStatus {
+        self.field_with_locations(
+            key,
+            locations.map(crate::dynamic::FieldLocations::Known),
+            run,
+        )
+    }
+
+    pub(crate) fn field_with_locations(
+        &mut self,
+        key: impl Into<FieldKey>,
+        locations: Option<crate::dynamic::FieldLocations>,
+        run: impl FnOnce(&mut Self) -> CompletionStatus,
+    ) -> CompletionStatus {
         self.path.push(PathPart::Field(key.into()));
         let previous = std::mem::replace(&mut self.locations, locations);
         let mut completion = DropGuard::new(self, |cx| {
@@ -152,7 +165,11 @@ impl Completion<'_> {
     pub(super) fn error(&mut self, error: ResolverError) {
         self.errors.push(
             crate::error::FieldSnafu {
-                locations: self.locations.as_deref().unwrap_or_default().to_vec(),
+                locations: self
+                    .locations
+                    .as_ref()
+                    .map(|locations| locations.resolve())
+                    .unwrap_or_default(),
                 path: self
                     .path
                     .iter()

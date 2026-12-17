@@ -140,25 +140,63 @@ impl<'a> Execution<'a> {
         }
     }
 
-    pub(super) fn join(values: &[Self]) -> Self {
+    fn balanced<T>(
+        values: &[Self],
+        empty: fn() -> T,
+        leaf: fn(&Self) -> T,
+        pair: fn(T, T) -> T,
+    ) -> T {
         match values {
-            [] => Self {
+            [] => empty(),
+            [value] => leaf(value),
+            _ => {
+                let (left, right) = values.split_at(values.len() / 2);
+                pair(
+                    Self::balanced(left, empty, leaf, pair),
+                    Self::balanced(right, empty, leaf, pair),
+                )
+            }
+        }
+    }
+
+    /// Metadata tasks are ready in parent-first order. Keep the same balanced
+    /// column layout without constructing a tree of joined futures.
+    pub(super) fn sequence(values: &[Self]) -> Self {
+        let columns = Self::balanced(
+            values,
+            || Layout(Tree::Unit),
+            |task| task.columns.clone(),
+            Layout::pair,
+        );
+        let steps = values.iter().map(|task| {
+            let pattern = task.columns.pattern();
+            let call = &task.call;
+            quote!(let #pattern = #call.await;)
+        });
+        let result = columns.pattern();
+        Self {
+            call: quote!(async move { #(#steps)* #result }),
+            columns,
+        }
+    }
+
+    pub(super) fn join(values: &[Self]) -> Self {
+        Self::balanced(
+            values,
+            || Self {
                 call: quote!(::std::future::ready(())),
                 columns: Layout(Tree::Unit),
             },
-            [value] => value.clone(),
-            _ => {
-                let (left, right) = values.split_at(values.len() / 2);
-                let left = Self::join(left);
-                let right = Self::join(right);
+            Self::clone,
+            |left, right| {
                 let left_call = left.call;
                 let right_call = right.call;
                 Self {
                     call: quote!(::gqlift::wiring::output::join(#left_call, #right_call)),
                     columns: Layout::pair(left.columns, right.columns),
                 }
-            }
-        }
+            },
+        )
     }
 
     pub(super) fn scoped(self, declarations: &TokenStream) -> Self {

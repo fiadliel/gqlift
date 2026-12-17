@@ -292,7 +292,11 @@ pub struct Publication<C, P> {
     /// Frozen object parents, or None for scalar output.
     pub parents: Option<P>,
 }
-/// Generated schema-level resolver dispatch, independent of registered operations.
+/// Schema-level resolver dispatch, independent of registered operations.
+///
+/// Custom adapters use [`Plan::selections`] and [`Plan::select`] together.
+/// Bind arguments once per selection ID and allocate destinations in
+/// [`Selected::execution_fields`] order. Each visit has an independent slot.
 pub trait Dispatch: Send + Sync {
     /// Error behavior for the current execution.
     fn on_error(context: Self::Context<'_>) -> crate::execution::ErrorBehavior;
@@ -346,6 +350,27 @@ pub trait Dispatch: Send + Sync {
     {
         context
     }
+    /// Generated adapters prune concrete variants with no parent rows.
+    #[doc(hidden)]
+    fn has_rows<'a>(_parents: &Self::Parents<'a>, _owner: usize) -> bool
+    where
+        Self: 'a,
+    {
+        true
+    }
+    /// Split one generated branch into the current column and disjoint child
+    /// storage. Custom adapters using Plan::select always supply flat spans.
+    #[doc(hidden)]
+    fn split_branch<'a>(
+        _destination: &mut Option<Self::Destination<'a>>,
+        _output: Option<usize>,
+        _count: usize,
+    ) -> Vec<Option<Self::Destination<'a>>>
+    where
+        Self: 'a,
+    {
+        unreachable!("incremental storage requires generated dispatch")
+    }
     /// Invoke a field's existing application resolver over its parent rows.
     fn resolve<'a>(
         context: Self::Context<'a>,
@@ -382,7 +407,7 @@ pub trait Column<'a> {
 
 struct Node<C> {
     key: Arc<str>,
-    locations: Arc<[crate::Location]>,
+    locations: super::FieldLocations,
     owner: usize,
     column: C,
     children: Vec<Node<C>>,
@@ -401,21 +426,70 @@ fn subtree_destinations<'a, T>(
         (child_steps, child_destinations)
     })
 }
-// Attempt-local destination borrows are split using immutable, request-bound spans.
-// The schedule survives cancellation; no futures or model references are retained.
+// Flat plans split the prebound schedule into disjoint spans. Shared plans
+// instead split a reusable storage tree one level at a time, only descending
+// into the concrete types present in each batch.
+enum Children<'work, T> {
+    Flat(&'work [super::plan::Step], &'work mut [Option<T>]),
+    Branches(Vec<Option<T>>),
+}
+
+struct Work<'work, T> {
+    index: usize,
+    destination: Option<T>,
+    children: Children<'work, T>,
+}
+
+fn branch<'a, 'work, D: Dispatch + 'a>(
+    selected: &Selected<'_>,
+    index: usize,
+    mut destination: Option<D::Destination<'a>>,
+) -> Work<'work, D::Destination<'a>> {
+    let field = selected.selections[index].field;
+    let branches = D::split_branch(
+        &mut destination,
+        selected.plan.schema().fields[field].output,
+        selected.order.fields(index + 1).len(),
+    );
+    Work {
+        index,
+        destination,
+        children: Children::Branches(branches),
+    }
+}
+
+fn split_work<'a, 'work, D: Dispatch + 'a>(
+    selected: &Selected<'_>,
+    steps: &'work [super::plan::Step],
+    destinations: &'work mut [Option<D::Destination<'a>>],
+) -> Work<'work, D::Destination<'a>> {
+    let (destination, descendants) = destinations.split_first_mut().expect("subtree destination");
+    let index = steps[0].index;
+    if selected.branching(index) {
+        branch::<D>(selected, index, destination.take())
+    } else {
+        Work {
+            index,
+            destination: destination.take(),
+            children: Children::Flat(&steps[1..], descendants),
+        }
+    }
+}
+
 fn subtree<'a: 'work, 'work, D: Dispatch + 'a>(
     dispatch: D::Context<'a>,
     selected: &'a Selected<'a>,
-    steps: &'work [super::plan::Step],
-    destinations: &'work mut [Option<D::Destination<'a>>],
+    work: Work<'work, D::Destination<'a>>,
     parents: D::Parents<'a>,
     arguments: &'a [Result<D::Arguments<'a>, InputError>],
 ) -> Resolve<'work, Node<D::Column<'a>>> {
-    let (destination, descendants) = destinations.split_first_mut().expect("subtree destination");
-    let destination = destination.take();
+    let Work {
+        index,
+        destination,
+        children,
+    } = work;
     Box::pin(async move {
-        let index = steps[0].index;
-        let field = selected.plan.selections()[index].field;
+        let field = selected.selections[index].field;
         let publication = D::resolve(
             D::selection_context(dispatch, selected, index),
             field,
@@ -424,15 +498,7 @@ fn subtree<'a: 'work, 'work, D: Dispatch + 'a>(
             destination,
         )
         .await;
-        finish_subtree::<D>(
-            dispatch,
-            selected,
-            steps,
-            descendants,
-            publication,
-            arguments,
-        )
-        .await
+        finish_subtree::<D>(dispatch, selected, index, children, publication, arguments).await
     })
 }
 #[allow(
@@ -442,41 +508,67 @@ fn subtree<'a: 'work, 'work, D: Dispatch + 'a>(
 fn finish_subtree<'a: 'work, 'work, D: Dispatch + 'a>(
     dispatch: D::Context<'a>,
     selected: &'a Selected<'a>,
-    steps: &'work [super::plan::Step],
-    destinations: &'work mut [Option<D::Destination<'a>>],
+    index: usize,
+    work: Children<'work, D::Destination<'a>>,
     publication: Publication<D::Column<'a>, D::Parents<'a>>,
     arguments: &'a [Result<D::Arguments<'a>, InputError>],
 ) -> impl Future<Output = Node<D::Column<'a>>> + Send + 'work {
     async move {
-        let index = steps[0].index;
-        let descendants = &steps[1..];
+        let fields = selected.order.fields(index + 1);
         let children = if let Some(parents) = publication.parents {
-            gqlift_loader::rows_unpin(
-                subtree_destinations(
-                    descendants,
-                    destinations,
-                    selected.order.fields(index + 1).len(),
-                )
-                .map(|(child_steps, child_destinations)| {
-                    subtree::<D>(
-                        dispatch,
-                        selected,
-                        child_steps,
-                        child_destinations,
-                        parents.clone(),
-                        arguments,
-                    )
-                }),
-            )
-            .await
+            // Fields of a concrete owner usually occur together. Project its
+            // batch once per run, before splitting storage or boxing futures.
+            let schema = selected.plan.schema();
+            let mut last = None;
+            let mut has_rows = |child: usize| {
+                let field = selected.selections[child].field;
+                let owner = schema.fields[field].owner;
+                if let Some((previous, present)) = last
+                    && previous == owner
+                {
+                    return present;
+                }
+                let present = D::has_rows(&parents, owner);
+                last = Some((owner, present));
+                present
+            };
+            let resolve = |work| subtree::<D>(dispatch, selected, work, parents.clone(), arguments);
+            match work {
+                Children::Flat(steps, destinations) => {
+                    let spans = subtree_destinations(steps, destinations, fields.len());
+                    let run = |(steps, destinations)| {
+                        resolve(split_work::<D>(selected, steps, destinations))
+                    };
+                    // Keep the exact size hint when all batches are populated.
+                    // On a miss, consume every span but only check the suffix.
+                    if let Some(empty) = fields.iter().position(|&child| !has_rows(child)) {
+                        gqlift_loader::rows_unpin(spans.enumerate().filter_map(|(i, span)| {
+                            (i < empty || (i > empty && has_rows(span.0[0].index)))
+                                .then(|| run(span))
+                        }))
+                        .await
+                    } else {
+                        gqlift_loader::rows_unpin(spans.map(run)).await
+                    }
+                }
+                Children::Branches(branches) => {
+                    gqlift_loader::rows_unpin(fields.iter().zip(branches).filter_map(
+                        |(&child, destination)| {
+                            has_rows(child)
+                                .then(|| resolve(branch::<D>(selected, child, destination)))
+                        },
+                    ))
+                    .await
+                }
+            }
         } else {
-            assert!(descendants.is_empty());
+            assert!(fields.is_empty());
             Vec::new()
         };
-        let selection = &selected.plan.selections()[index];
+        let selection = &selected.selections[index];
         Node {
             key: Arc::clone(&selection.key),
-            locations: Arc::clone(&selected.locations[index]),
+            locations: selected.locations[index].clone(),
             owner: selected.plan.schema().fields[selection.field].owner,
             column: publication.column,
             children,
@@ -488,9 +580,9 @@ impl<'a, C: Column<'a>> Node<C> {
         self.column.is_clean() && self.children.iter().all(Self::is_clean)
     }
     fn complete_at(&mut self, cx: &mut Completion<'_>) -> CompletionStatus {
-        cx.field_at(
+        cx.field_with_locations(
             FieldKey::Runtime(Arc::clone(&self.key)),
-            Some(Arc::clone(&self.locations)),
+            Some(self.locations.clone()),
             |cx| self.complete(0, cx),
         )
     }
@@ -527,9 +619,9 @@ impl<'a, C: Column<'a>> Node<C> {
                 .iter_mut()
                 .filter(|child| child.owner == row.object)
             {
-                status.merge(cx.field_at(
+                status.merge(cx.field_with_locations(
                     FieldKey::Runtime(Arc::clone(&child.key)),
-                    Some(Arc::clone(&child.locations)),
+                    Some(child.locations.clone()),
                     |cx| child.complete(row.index, cx),
                 ));
             }
@@ -610,7 +702,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
             std::ptr::eq(plan, selected_fields.plan),
             "selection state belongs to another plan"
         );
-        assert_eq!(arguments.len(), plan.selections().len());
+        assert_eq!(arguments.len(), selected_fields.selections.len());
         assert_eq!(destinations.len(), selected_fields.schedule.len());
         let mut roots = subtree_destinations(
             &selected_fields.schedule,
@@ -625,11 +717,11 @@ pub fn execute<'a, D: Dispatch + 'a>(
             let mut status = CompletionStatus::Complete;
             for (steps, destinations) in roots {
                 let index = steps[0].index;
-                let selected = &plan.selections()[index];
+                let selected = &selected_fields.selections[index];
                 let empty = move |error| -> Node<D::Column<'a>> {
                     Node {
                         key: Arc::clone(&selected.key),
-                        locations: Arc::clone(&selected_fields.locations[index]),
+                        locations: selected_fields.locations[index].clone(),
                         owner: plan.schema().fields[selected.field].owner,
                         column: D::aborted_root(selected.field, error),
                         children: Vec::new(),
@@ -648,8 +740,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
                         subtree::<D>(
                             dispatch,
                             selected_fields,
-                            steps,
-                            destinations,
+                            split_work::<D>(selected_fields, steps, destinations),
                             D::root(),
                             arguments,
                         ),
@@ -670,8 +761,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
             let root = subtree::<D>(
                 dispatch,
                 selected_fields,
-                steps,
-                destinations,
+                split_work::<D>(selected_fields, steps, destinations),
                 D::root(),
                 arguments,
             )
@@ -682,8 +772,7 @@ pub fn execute<'a, D: Dispatch + 'a>(
                 subtree::<D>(
                     dispatch,
                     selected_fields,
-                    steps,
-                    destinations,
+                    split_work::<D>(selected_fields, steps, destinations),
                     D::root(),
                     arguments,
                 )
@@ -717,17 +806,15 @@ pub fn execute_event<'a, D: Dispatch + 'a>(
     let work = async move {
         assert_eq!(plan.kind(), Kind::Subscription);
         assert!(std::ptr::eq(plan, selected.plan));
-        assert_eq!(arguments.len(), plan.selections().len());
+        assert_eq!(arguments.len(), selected.selections.len());
         assert_eq!(destinations.len(), selected.schedule.len());
         assert_eq!(selected.order.fields(0).len(), 1);
-        let (_, descendants) = destinations
-            .split_first_mut()
-            .expect("event root destination");
+        let work = split_work::<D>(selected, &selected.schedule, &mut destinations);
         let root = finish_subtree::<D>(
             dispatch,
             selected,
-            &selected.schedule,
-            descendants,
+            work.index,
+            work.children,
             publication,
             arguments,
         )

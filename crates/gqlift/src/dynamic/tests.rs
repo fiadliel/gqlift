@@ -396,3 +396,72 @@ fn bound_schedule_orders_noncontiguous_selection_slots() {
         );
     }
 }
+
+#[cfg(feature = "interpreter")]
+#[test]
+fn binding_preserves_offsets_until_completion_needs_a_location() {
+    static QUERY: Metadata = Metadata {
+        sdl: "type Query { count: Int }",
+        ..SCHEMA
+    };
+    let plan = crate::interpreter::Interpreter::new(&QUERY)
+        .unwrap()
+        .prepare("# comment\u{2028}still one line\r\n{ count count }", None)
+        .unwrap();
+    let bound = plan.select_for_dispatch(&[]);
+    let FieldLocations::Merged(source, _) = &bound.locations[0] else {
+        panic!("expected deferred merged occurrences");
+    };
+    assert!(!source.is_resolved());
+    assert_eq!(bound.execution_fields().len(), 1);
+    let mut errors = Vec::new();
+    let mut cx = crate::wiring::output::Completion::builder()
+        .errors(&mut errors)
+        .build();
+    cx.field_with_locations("count", Some(bound.locations[0].clone()), |_| {
+        crate::wiring::output::CompletionStatus::Complete
+    });
+    assert!(!source.is_resolved());
+    let expected = [
+        crate::Location { line: 2, column: 3 },
+        crate::Location { line: 2, column: 9 },
+    ];
+    assert_eq!(bound.locations[0].resolve(), expected);
+    assert!(source.is_resolved());
+    let field = &plan.selections()[0];
+    assert_eq!(&*field.locations, &expected);
+    assert_eq!(field.occurrences[1].location, Some(expected[1]));
+}
+
+#[cfg(feature = "interpreter")]
+#[test]
+fn merged_locations_deduplicate_active_fragment_spreads_in_traversal_order() {
+    static QUERY: Metadata = Metadata {
+        sdl: "type Query { count: Int }",
+        ..SCHEMA
+    };
+    let plan = crate::interpreter::Interpreter::new(&QUERY)
+        .unwrap()
+        .prepare(
+            "query Q($first: Boolean!) {
+  ...F @include(if: $first)
+  count
+  ...F
+}
+fragment F on Query { count }",
+            None,
+        )
+        .unwrap();
+    let (_, positions) = plan.selection_locations().next().unwrap();
+    assert_eq!(positions.len(), 3);
+    assert_eq!(positions[0], positions[2]);
+    for first in [true, false] {
+        let bound = plan.select(&[Input::Value(input::Value::Boolean(first))]);
+        let expected = if first {
+            &positions[..2]
+        } else {
+            &positions[1..]
+        };
+        assert_eq!(bound.locations[0].resolve(), expected);
+    }
+}

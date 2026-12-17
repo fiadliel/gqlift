@@ -14,7 +14,10 @@
 //!   locations at the interpreter boundary.
 
 pub mod collect;
+mod location;
 mod operation;
+
+pub use location::{Cursor as LocationCursor, Locations};
 
 pub use operation::{operation_document, uses_introspection};
 use snafu::Snafu;

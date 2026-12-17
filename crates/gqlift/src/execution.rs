@@ -564,6 +564,35 @@ pub fn ready<T>(
     Ok(value)
 }
 
+/// Stream synchronous metadata rows directly into publication. With a budget,
+/// finish admission first so an interrupted batch cannot publish partial data.
+///
+/// # Cancellation contract
+///
+/// With `Some(budget)`, run the enclosing work under [`query`] or [`optional_query`]
+/// (or [`root`] for a mutation root) using the same budget. On exhaustion, this
+/// future and generated single-row metadata calls can stay pending forever.
+/// A custom executor that awaits them directly can hang. Its boundary must
+/// detect exhaustion, drop the pending work, and report the budget error.
+#[doc(hidden)]
+#[inline]
+pub async fn ready_rows<T, I: ExactSizeIterator<Item = T>>(
+    budget: Option<&ExecutionBudget>,
+    mut rows: I,
+) -> std::iter::Chain<std::vec::IntoIter<T>, I> {
+    let mut checked = Vec::new();
+    if budget.is_some() {
+        checked.reserve(rows.len());
+        for result in &mut rows {
+            if stopped(budget) {
+                std::future::pending::<()>().await;
+            }
+            checked.push(result);
+        }
+    }
+    checked.into_iter().chain(rows)
+}
+
 /// Charge a subscription event before awaiting its guard, then account for list items.
 #[doc(hidden)]
 pub async fn ready_async<T, F: Future<Output = crate::Result<T>>>(

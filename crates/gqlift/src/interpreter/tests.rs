@@ -70,6 +70,63 @@ fn interpreter(limits: Limits) -> Interpreter {
 }
 
 #[test]
+fn construction_checks_even_unselected_metadata() {
+    static INVALID: dynamic::Metadata = dynamic::Metadata {
+        fields: &[dynamic::Field {
+            owner: 0,
+            name: "result",
+            arguments: &[],
+            output: Some(4),
+            objects: &[2, 99],
+        }],
+        ..METADATA
+    };
+    let Error::Plan { source } = Interpreter::new(&INVALID).unwrap_err() else {
+        panic!("expected invalid metadata");
+    };
+    assert_eq!(source.code, "schema_type");
+}
+
+#[test]
+fn input_conversion_counts_containers_and_list_types() {
+    use apollo_compiler::{
+        Node,
+        ast::{Type, Value},
+    };
+
+    let index = super::MetadataIndex::new(&METADATA);
+    let ty = Type::List(Box::new(Type::Named(apollo_compiler::name!("String"))));
+    assert!(super::input_type(&index, &ty, 1).is_ok());
+    assert!(matches!(
+        super::input_type(&index, &ty, 0),
+        Err(Error::Plan { source }) if source.code == "variable_type_depth"
+    ));
+    let value = Value::List(vec![Node::new(Value::Object(vec![]))]);
+    assert!(super::nested_expression(&value, &[], 2).is_ok());
+    assert!(matches!(
+        super::nested_expression(&value, &[], 1),
+        Err(Error::Plan { source }) if source.code == "expression_depth"
+    ));
+}
+
+#[test]
+fn configured_limits_cannot_bypass_plan_depth() {
+    let schema = interpreter(Limits::builder().max_depth(256).build());
+    let document = format!(
+        "{{ node {{ {} ...Deep {} }} }} fragment Deep on Node {{ {} a {} }}",
+        "child { ".repeat(63),
+        "} ".repeat(63),
+        "child { ".repeat(64),
+        "} ".repeat(64),
+    );
+    let error = schema.prepare(&document, None).unwrap_err();
+    let Error::Plan { source } = error else {
+        panic!("expected plan depth error, got {error:?}");
+    };
+    assert_eq!(source.code, "field_depth");
+}
+
+#[test]
 fn validation_reports_field_errors_before_follow_on_unused_variables() {
     use super::ErrorDisclosure;
 
@@ -126,6 +183,23 @@ fn validation_keeps_schema_labels_in_reports_and_query_locations_in_responses() 
         diagnostic.locations,
         [crate::Location { line: 1, column: 3 }]
     );
+}
+
+#[test]
+fn unicode_line_separator_in_comments_does_not_change_graphql_line_numbers() {
+    let schema = interpreter(Limits::default());
+    let prefix = "# a\u{2028}b\r\n{ ";
+    let expected = [crate::Location { line: 2, column: 3 }];
+    let plan = schema.prepare(&format!("{prefix}a }}"), None).unwrap();
+    assert_eq!(&*plan.selections()[0].locations, &expected);
+
+    let Error::Validation { source } = schema
+        .prepare(&format!("{prefix}missing }}"), None)
+        .unwrap_err()
+    else {
+        panic!("expected an unknown field")
+    };
+    assert_eq!(source.errors().next().unwrap().locations, expected);
 }
 
 #[test]
@@ -263,6 +337,19 @@ fn operation_directives_require_both_runtime_and_schema_opt_in() {
 
 fn limit(error: &Error, resource: &str, maximum: usize) {
     std::assert_matches!(*error, Error::LimitExceeded { resource: actual, limit } if actual == resource && limit == maximum);
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn document_bytes_cannot_exceed_field_offset_range() {
+    let limits = Limits::builder().max_document_bytes(usize::MAX).build();
+    let maximum = u32::MAX as usize;
+    limits.check_document_bytes(maximum).unwrap();
+    limit(
+        &limits.check_document_bytes(maximum + 1).unwrap_err(),
+        "document_bytes",
+        maximum,
+    );
 }
 
 #[test]

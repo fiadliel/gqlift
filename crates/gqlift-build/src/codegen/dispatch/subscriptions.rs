@@ -185,7 +185,7 @@ impl Source<'_> {
         let authorize = authorize_field.then(|| {
             quote!(__gqlift_authorize::<A>(
                 Api { resolver: api, context, budget, #lookahead },
-                self.inputs.plan.selections()[self.inputs.plan.roots()[0]].field,
+                self.inputs.plan.execution_selections()[self.inputs.plan.roots()[0]].field,
             ))
         });
         let value_expression = if let Some(guard) = cx
@@ -320,7 +320,7 @@ impl Source<'_> {
                 where A: AllResolvers, A::Request: Send, A::Loaders: Send,
                     F: FnMut() -> Fut + Send,
                     Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send {
-                    if inputs.plan.kind() != ::gqlift::operation::Kind::Subscription || inputs.plan.roots().len() != 1 || inputs.plan.selections()[inputs.plan.roots()[0]].field != #index {
+                    if inputs.plan.kind() != ::gqlift::operation::Kind::Subscription || inputs.plan.roots().len() != 1 || inputs.plan.execution_selections()[inputs.plan.roots()[0]].field != #index {
                         return Err(::gqlift::subscription::Error::NotSubscription);
                     }
                     if inputs.plan.uses_introspection() && !api.allow_introspection(request) {

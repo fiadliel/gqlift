@@ -29,6 +29,7 @@ use snafu::{ResultExt, Snafu};
 
 use crate::{
     dynamic::{self, Expr, InputType, Plan, Selection, Variable},
+    nesting::MAX_DEPTH,
     operation::Kind,
     wiring::input::Scalar,
 };
@@ -100,8 +101,12 @@ impl Diagnostics {
     pub fn errors(&self) -> impl ExactSizeIterator<Item = Diagnostic> + '_ {
         use apollo_compiler::diagnostic::ToCliReport as _;
 
-        gqlift_frontend::ordered_diagnostics(&self.errors).map(|diagnostic| {
-            let error = diagnostic.to_json();
+        let mut positions = self
+            .errors
+            .iter()
+            .next()
+            .map(|d| gqlift_frontend::Locations::new(d.sources));
+        gqlift_frontend::ordered_diagnostics(&self.errors).map(move |diagnostic| {
             let detailed = match self.context {
                 DiagnosticContext::Syntax
                 | DiagnosticContext::Validation(ErrorDisclosure::Detailed) => true,
@@ -110,28 +115,22 @@ impl Diagnostics {
                 }
             };
             let message = if detailed {
-                error.message
+                diagnostic.error.to_string()
             } else {
                 "The document is not valid for this schema.".to_owned()
             };
-            let query_location = diagnostic.error.location().is_some_and(|span| {
-                diagnostic
-                    .sources
-                    .get(&span.file_id())
-                    .is_some_and(|source| source.path() == std::path::Path::new("<query>"))
-            });
-            let locations = if query_location {
-                error
-                    .locations
-                    .into_iter()
-                    .map(|location| crate::Location {
-                        line: location.line,
-                        column: location.column,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let locations = diagnostic
+                .error
+                .location()
+                .and_then(|span| {
+                    let source = diagnostic.sources.get(&span.file_id())?;
+                    if source.path() != std::path::Path::new("<query>") {
+                        return None;
+                    }
+                    positions.as_mut()?.get(span).map(Into::into)
+                })
+                .into_iter()
+                .collect();
             Diagnostic { message, locations }
         })
     }
@@ -279,6 +278,12 @@ impl From<gqlift_frontend::Error> for Error {
     }
 }
 
+fn invalid_plan(code: &'static str) -> Error {
+    Error::Plan {
+        source: dynamic::PlanError { code },
+    }
+}
+
 fn unsupported(feature: impl Into<String>) -> Error {
     Error::Unsupported {
         feature: feature.into(),
@@ -358,6 +363,17 @@ impl Interpreter {
         metadata: &'static dynamic::Metadata,
         limits: Limits,
     ) -> Result<Self, Error> {
+        metadata.validate().context(PlanSnafu)?;
+        // Collection visits each concrete owner once per sibling group.
+        // Repeated owners would produce duplicate response keys.
+        let mut last_field = vec![usize::MAX; metadata.objects.len()];
+        for (id, field) in metadata.fields.iter().enumerate() {
+            for &owner in field.objects {
+                if std::mem::replace(&mut last_field[owner], id) == id {
+                    return Err(invalid_plan("response_key"));
+                }
+            }
+        }
         let validated =
             ApolloSchema::parse_and_validate(metadata.sdl, "<schema>").map_err(|error| {
                 Error::Validation {
@@ -401,11 +417,7 @@ impl Interpreter {
         document: &str,
         operation_name: Option<&str>,
     ) -> Result<ParsedOperation<'_>, Error> {
-        Limits::check(
-            "document_bytes",
-            self.limits.max_document_bytes,
-            document.len(),
-        )?;
+        self.limits.check_document_bytes(document.len())?;
         let mut parser = ast::Document::parser().token_limit(self.limits.max_tokens);
         let parsed = crate::__gqlift_phase!("parse", parser.parse_ast(document, "<query>"));
         // Apollo reports the first token beyond its limit. The token-boundary
@@ -445,7 +457,7 @@ impl Interpreter {
     fn plan(
         &self,
         document: &Valid<ExecutableDocument>,
-        operation: &apollo_compiler::executable::Operation,
+        operation: &apollo_compiler::Node<apollo_compiler::executable::Operation>,
         introspection: bool,
     ) -> Result<Plan, Error> {
         let kind = match operation.operation_type {
@@ -453,17 +465,10 @@ impl Interpreter {
             OperationType::Mutation => Kind::Mutation,
             OperationType::Subscription => Kind::Subscription,
         };
-        let root = match kind {
-            Kind::Subscription => self
-                .metadata
-                .subscription
-                .ok_or_else(|| unsupported("missing_subscription_root"))?,
-            Kind::Query => self.metadata.query,
-            Kind::Mutation => self
-                .metadata
-                .mutation
-                .ok_or_else(|| unsupported("missing_mutation_root"))?,
-        };
+        let root = self
+            .metadata
+            .root(kind)
+            .map_err(|error| unsupported(error.code))?;
         if !operation.directives.is_empty()
             && (!cfg!(feature = "operation-directives") || !self.metadata.operation_directives)
         {
@@ -475,7 +480,12 @@ impl Interpreter {
             .map(|variable| variable.name.to_string())
             .collect::<Vec<_>>();
         let variables = operation_variables(&self.index, document, operation, &names)?;
-        let mut selections = Vec::new();
+        let mut output = CollectedPlan {
+            offsets: Vec::new(),
+            selections: Vec::new(),
+            shared: Vec::new(),
+            expanded: 0,
+        };
         let roots = collect(
             &CollectionContext {
                 metadata: self.metadata,
@@ -487,17 +497,24 @@ impl Interpreter {
             },
             &[collect::ConditionalSet::root(&operation.selection_set)],
             &[root],
-            &mut selections,
+            1,
+            &mut output,
         )?;
-        let plan = Plan::new(
+        let plan = Plan::from_interpreter(
             self.metadata,
             kind,
             variables,
-            selections,
+            output.selections,
             roots,
             introspection,
         )
-        .context(PlanSnafu)?;
+        .context(PlanSnafu)?
+        .share_children(output.shared);
+        // The interpreter parses a single query file. Retain just its shared
+        // text, independent of the schema, document AST and validation data.
+        let file = operation.location().expect("parsed operation").file_id();
+        let query = &document.sources[&file];
+        let plan = plan.with_offsets(Arc::clone(query), output.offsets);
         #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
         let plan = plan.with_operation_name(operation.name.as_ref().map(ToString::to_string));
         #[cfg(feature = "operation-directives")]
@@ -553,7 +570,7 @@ fn operation_variables(
                 ty: if condition_variables.contains(variable.name.as_str()) {
                     InputType::Scalar(Scalar::Boolean)
                 } else {
-                    input_type(index, &variable.ty)?
+                    input_type(index, &variable.ty, MAX_DEPTH)?
                 },
                 default: match &variable.default_value {
                     Some(value) => expression(value, names)?,
@@ -563,7 +580,7 @@ fn operation_variables(
         })
         .collect::<Result<Vec<_>, Error>>()
 }
-fn input_type(index: &MetadataIndex, ty: &Type) -> Result<InputType, Error> {
+fn input_type(index: &MetadataIndex, ty: &Type, remaining: usize) -> Result<InputType, Error> {
     let inner = match ty {
         Type::Named(name) | Type::NonNullNamed(name) => match name.as_str() {
             "String" => InputType::Scalar(Scalar::String),
@@ -579,7 +596,10 @@ fn input_type(index: &MetadataIndex, ty: &Type) -> Result<InputType, Error> {
             },
         },
         Type::List(inner) | Type::NonNullList(inner) => {
-            InputType::List(Box::new(input_type(index, inner)?))
+            let remaining = remaining
+                .checked_sub(1)
+                .ok_or_else(|| invalid_plan("variable_type_depth"))?;
+            InputType::List(Box::new(input_type(index, inner, remaining)?))
         }
     };
     Ok(if matches!(ty, Type::Named(_) | Type::List(_)) {
@@ -589,7 +609,18 @@ fn input_type(index: &MetadataIndex, ty: &Type) -> Result<InputType, Error> {
     })
 }
 fn expression(value: &ast::Value, variables: &[String]) -> Result<Expr, Error> {
+    nested_expression(value, variables, MAX_DEPTH)
+}
+
+fn nested_expression(
+    value: &ast::Value,
+    variables: &[String],
+    remaining: usize,
+) -> Result<Expr, Error> {
     Ok(match value {
+        ast::Value::List(_) | ast::Value::Object(_) if remaining == 0 => {
+            return Err(invalid_plan("expression_depth"));
+        }
         ast::Value::Null => Expr::Null,
         ast::Value::String(value) => Expr::Text(value.clone()),
         ast::Value::Int(value) => Expr::Int(value.to_string()),
@@ -602,7 +633,7 @@ fn expression(value: &ast::Value, variables: &[String]) -> Result<Expr, Error> {
         ast::Value::List(values) => Expr::List(
             values
                 .iter()
-                .map(|value| expression(value, variables))
+                .map(|value| nested_expression(value, variables, remaining - 1))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         ast::Value::Variable(name) => Expr::Variable(
@@ -615,7 +646,12 @@ fn expression(value: &ast::Value, variables: &[String]) -> Result<Expr, Error> {
         ast::Value::Object(fields) => Expr::Object(
             fields
                 .iter()
-                .map(|(name, value)| Ok((name.to_string(), expression(value, variables)?)))
+                .map(|(name, value)| {
+                    Ok((
+                        name.to_string(),
+                        nested_expression(value, variables, remaining - 1)?,
+                    ))
+                })
                 .collect::<Result<_, Error>>()?,
         ),
     })
@@ -637,11 +673,26 @@ struct CollectionContext<'a> {
     max_selections: usize,
 }
 
+struct CollectedPlan {
+    offsets: Vec<u32>,
+    selections: Vec<Selection>,
+    // Each pair links sibling resolver variants with identical child syntax.
+    shared: Vec<(usize, usize)>,
+    expanded: usize,
+}
+
+impl CollectedPlan {
+    fn charge(&mut self, count: usize, limit: usize) -> Result<(), Error> {
+        Limits::add("plan_selections", limit, &mut self.expanded, count)
+    }
+}
+
 fn collect(
     context: &CollectionContext<'_>,
     sets: &[collect::ConditionalSet],
     owners: &[usize],
-    selections: &mut Vec<Selection>,
+    depth: usize,
+    output: &mut CollectedPlan,
 ) -> Result<Vec<usize>, Error> {
     let CollectionContext {
         metadata,
@@ -652,9 +703,17 @@ fn collect(
         max_selections,
     } = *context;
     let mut selected = Vec::new();
+    // Scope reuse to sibling variants. Distinct paths, even through the same
+    // named fragment, retain their own selection and lookahead identities.
+    let mut groups = std::collections::HashMap::new();
     for &owner in owners {
-        for collected in collect::fields(schema, document, sets, metadata.objects[owner])? {
-            Limits::check("plan_selections", max_selections, selections.len() + 1)?;
+        for collected in
+            collect::fields_without_locations(schema, document, sets, metadata.objects[owner])?
+        {
+            if depth > MAX_DEPTH {
+                return Err(invalid_plan("field_depth"));
+            }
+            output.charge(1, max_selections)?;
             let field = &collected.field;
             let key = field.alias.as_ref().unwrap_or(&field.name).as_str();
             let id = index
@@ -677,37 +736,64 @@ fn collect(
                     }
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let index = selections.len();
-            selections.push(Selection {
+            // Implementations can narrow the interface's declared output.
+            let group = if owners.len() > 1 && !collected.children.is_empty() {
+                collect::ChildKey::from_sets(&collected.children)
+                    .map(|syntax| (definition.objects, syntax))
+            } else {
+                None
+            };
+            let index = output.selections.len();
+            output.selections.push(Selection {
                 field: id,
                 key: Arc::from(key),
-                locations: collected.locations.into_iter().map(Into::into).collect(),
+                locations: Arc::default(),
                 occurrences: collected
                     .occurrences
                     .into_iter()
-                    .map(|occurrence| crate::wiring::selection::Occurrence {
-                        position: occurrence.position,
-                        location: occurrence.location.map(Into::into),
-                        tests: occurrence
-                            .guard
-                            .tests
-                            .into_iter()
-                            .map(|test| crate::wiring::selection::Test {
-                                variable: variables
-                                    .iter()
-                                    .position(|name| name == &test.variable)
-                                    .expect("validated condition variable"),
-                                expected: test.expected,
-                            })
-                            .collect(),
+                    .map(|occurrence| {
+                        output
+                            .offsets
+                            .push(occurrence.offset.expect("field from parsed query"));
+                        crate::wiring::selection::Occurrence {
+                            position: occurrence.position,
+                            location: None,
+                            tests: occurrence
+                                .guard
+                                .tests
+                                .into_iter()
+                                .map(|test| crate::wiring::selection::Test {
+                                    variable: variables
+                                        .iter()
+                                        .position(|name| name == &test.variable)
+                                        .expect("validated condition variable"),
+                                    expected: test.expected,
+                                })
+                                .collect(),
+                        }
                     })
                     .collect(),
                 arguments,
                 children: Vec::new(),
             });
             if !collected.children.is_empty() {
-                selections[index].children =
-                    collect(context, &collected.children, definition.objects, selections)?;
+                if let Some(&(source, cost)) = group.as_ref().and_then(|key| groups.get(key)) {
+                    output.charge(cost, max_selections)?;
+                    output.shared.push((index, source));
+                } else {
+                    let before = output.expanded;
+                    let children = collect(
+                        context,
+                        &collected.children,
+                        definition.objects,
+                        depth + 1,
+                        output,
+                    )?;
+                    output.selections[index].children = children;
+                    if let Some(key) = group {
+                        groups.insert(key, (index, output.expanded - before));
+                    }
+                }
             }
             selected.push(index);
         }

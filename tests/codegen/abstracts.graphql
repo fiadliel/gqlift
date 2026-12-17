@@ -1,5 +1,5 @@
-interface Node { id: ID! }
-type Person implements Node { id: ID! name(prefix: String = ""): String! friends: [Node]! }
-type Organization implements Node { id: ID! title(prefix: String = ""): String! name(scale: Int!): Int! }
+interface Node { id: ID! next: Node! }
+type Person implements Node { id: ID! next: Node! name(prefix: String = ""): String! friends: [Node]! }
+type Organization implements Node { id: ID! next: Node! title(prefix: String = ""): String! name(scale: Int!): Int! }
 union Hit = Person | Organization
 type Query { search: [Hit]! nodes: [Node]! }

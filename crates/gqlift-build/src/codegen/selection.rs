@@ -1,6 +1,8 @@
 //! Collect validated fields and retain selection structure and lowered output shapes.
 
-use std::rc::Rc;
+use std::{borrow::Cow, collections::HashMap, rc::Rc};
+
+use gqlift_frontend::collect::{self, ChildKey, CollectedField};
 
 use apollo_compiler::Name;
 
@@ -12,6 +14,9 @@ use super::{
 };
 
 pub(super) struct Context<'a> {
+    // Static tasks retain path-specific parent bindings, but their guarded
+    // syntax can be collected once per concrete type within this document.
+    pub syntax: HashMap<(ChildKey, usize), Rc<[CollectedField]>>,
     pub reachable: &'a BTreeSet<String>,
     pub groups: &'a super::groups::Groups,
     pub instrumented: &'a BTreeSet<(&'a str, &'a str)>,
@@ -143,17 +148,41 @@ pub(super) fn collect(
     owners: &[String],
     parent: Option<&Parent>,
     fields: &mut Vec<Field>,
-    context: &Context<'_>,
+    context: &mut Context<'_>,
 ) -> Result<Vec<usize>, Error> {
     let mut selected = Vec::new();
     for owner in owners {
-        let collected = gqlift_frontend::collect::fields(schema, document, sets, owner)?;
         let owner_type = context
             .reachable
             .iter()
             .position(|name| name == owner)
             .unwrap();
-        for collected in collected {
+        let key = if owners.len() > 1 {
+            ChildKey::from_sets(sets)
+        } else {
+            None
+        };
+        // A recursive descent needs mutable access to the cache. Hold an
+        // independent handle to shared syntax and move uncached fields directly.
+        let mut cached = None;
+        let mut fresh = Vec::new();
+        if let Some(key) = key {
+            cached = Some(match context.syntax.entry((key, owner_type)) {
+                std::collections::hash_map::Entry::Occupied(entry) => Rc::clone(entry.get()),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let fields = collect::fields_without_locations(schema, document, sets, owner)?;
+                    Rc::clone(entry.insert(fields.into()))
+                }
+            });
+        } else {
+            fresh = collect::fields_without_locations(schema, document, sets, owner)?;
+        }
+        let shared = cached.as_deref().unwrap_or_default();
+        for collected in fresh
+            .into_iter()
+            .map(Cow::Owned)
+            .chain(shared.iter().map(Cow::Borrowed))
+        {
             let field = &collected.field;
             let definition = schema.type_field(owner, &field.name).unwrap().clone();
             let ty = OutputType::from_field(schema, &definition);
@@ -184,7 +213,7 @@ pub(super) fn collect(
                     context.instrumented,
                     context.lookahead,
                 )),
-                occurrences: collected.occurrences,
+                occurrences: Vec::new(),
                 argument_values: field.arguments.clone(),
                 argument_definitions: definition.arguments.clone(),
             });
@@ -214,8 +243,76 @@ pub(super) fn collect(
                     .expect("selection remains composite while collecting descendants")
                     .set_children(children);
             }
+            fields[index].occurrences = match collected {
+                Cow::Owned(field) => field.occurrences,
+                Cow::Borrowed(field) => field.occurrences.clone(),
+            };
             selected.push(index);
         }
     }
     Ok(selected)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "registered collection timing probe"]
+    fn registered_abstract_planning_cost() {
+        let schema = Schema::parse_and_validate(
+            "interface Node { id: ID! next: Node! }
+            type Person implements Node { id: ID! next: Node! }
+            type Organization implements Node { id: ID! next: Node! }
+            type Query { nodes: [Node]! }",
+            "schema.graphql",
+        )
+        .unwrap();
+        let reachable = ["Query", "Person", "Organization", "Node"]
+            .map(str::to_owned)
+            .into();
+        let groups = super::super::groups::Groups::default();
+        for depth in [1, 3, 5, 7, 9] {
+            let mut query = "...Identity".to_string();
+            for _ in 1..depth {
+                query = format!("...Identity next {{ {query} }}");
+            }
+            let text = format!(
+                "query Q {{ nodes {{ {query} }} }} fragment Identity on Node {{ id __typename }}"
+            );
+            let document =
+                ExecutableDocument::parse_and_validate(&schema, text, "operations.graphql")
+                    .unwrap();
+            let root = gqlift_frontend::collect::ConditionalSet::root(
+                &document.operations.iter().next().unwrap().selection_set,
+            );
+            let start = std::time::Instant::now();
+            for _ in 0..20 {
+                let mut context = Context {
+                    syntax: HashMap::new(),
+                    reachable: &reachable,
+                    groups: &groups,
+                    instrumented: &BTreeSet::new(),
+                    lookahead: &BTreeSet::new(),
+                };
+                let mut fields = Vec::new();
+                collect(
+                    &schema,
+                    &document,
+                    std::slice::from_ref(&root),
+                    &["Query".to_string()],
+                    None,
+                    &mut fields,
+                    &mut context,
+                )
+                .unwrap();
+                assert_eq!(fields.len(), 5 * ((1 << depth) - 1));
+                assert_eq!(context.syntax.len(), 2 * depth);
+            }
+            eprintln!(
+                "{depth} levels, {:?} registered collection",
+                start.elapsed() / 20
+            );
+        }
+    }
 }
