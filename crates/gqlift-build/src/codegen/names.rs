@@ -82,7 +82,8 @@ pub(super) fn model(name: &str) -> Ident {
 pub(super) fn allow_generated_lints(item: &mut syn::Item) {
     // Apply this at top-level declarations so private `mod schema` blocks do not
     // require `#[allow(dead_code)]` and escaped GraphQL names work without lint
-    // noise from application code.
+    // noise from application code. Use allow rather than expect because the
+    // lints that fire depend on the schema and how the application uses it.
     let attrs = match item {
         syn::Item::Const(item) => &mut item.attrs,
         syn::Item::Enum(item) => &mut item.attrs,
@@ -112,6 +113,7 @@ pub(super) fn allow_generated_lints(item: &mut syn::Item) {
             unused_macros,
             unused_mut,
             unused_variables,
+            clippy::allow_attributes,
             clippy::style,
             clippy::complexity,
             clippy::pedantic,

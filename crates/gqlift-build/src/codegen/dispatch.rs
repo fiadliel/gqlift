@@ -17,7 +17,10 @@ use super::{
 pub(super) fn disabled() -> TokenStream {
     quote! {
         #[doc(hidden)]
-        #[allow(deprecated)]
+        #[allow(
+            deprecated,
+            reason = "Re-export disabled entry points so callers see the configuration hint."
+        )]
         pub mod dynamic {
             // Deprecation notes are emitted at the use site, including imports.
             // An absent module would leave Rust with only an unresolved-name error.

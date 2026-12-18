@@ -5,6 +5,7 @@ use std::{borrow::Cow, sync::Arc};
 use futures::executor::block_on;
 use gqlift::ResolverContext;
 
+#[deny(clippy::allow_attributes, clippy::allow_attributes_without_reason)]
 mod generated {
     gqlift::include_schema!("field-helpers.rs");
 }

@@ -25,7 +25,7 @@ outcomes. See [Loader architecture](loader.md) for the polling and cache rules.
 
 ## Execution and encoding
 
-- [Operation contracts](../../tests/codegen/tests/contracts.rs) check that
+- [Operation budget tests](../../tests/codegen/tests/contracts/budgets.rs) check that
   projected REST endpoints and MCP tools charge the same resolver calls and
   list items as GraphQL. Projection changes the output size. The byte limit
   applies to the result each transport encodes.

@@ -90,7 +90,6 @@ fn field_arm(
 // dispatch key so errors still point at the field in `field = member`.
 pub(super) fn parser() -> TokenStream {
     quote! {
-        #[allow(unused_macros)]
         macro_rules! __gqlift_parse_fields {
             // Emit the method even for an invalid entry to avoid a secondary
             // missing-method error. Pass cx to @value with its binding's hygiene.
@@ -170,7 +169,6 @@ pub(super) fn parser() -> TokenStream {
                 ::gqlift::wiring::error_at!($invalid "Invalid fields! entry; expected field, field = member, or field = |parent| expression");
             };
         }
-        #[allow(unused_imports)]
         pub(crate) use __gqlift_parse_fields;
     }
 }

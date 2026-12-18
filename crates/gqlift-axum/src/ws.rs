@@ -21,7 +21,7 @@ use axum::{
 };
 use futures_util::{
     SinkExt, StreamExt,
-    future::{AbortHandle, Abortable, BoxFuture},
+    future::{AbortHandle, Abortable, BoxFuture, OptionFuture},
     stream::FuturesUnordered,
 };
 use gqlift::{operation::Kind, subscription::Executable};
@@ -312,6 +312,13 @@ async fn write_messages(
     }
 }
 
+enum ConnectionEvent<C> {
+    Finished(String, Arc<OperationState>),
+    Authenticated(C),
+    PingDue,
+    Frame(Message),
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -363,94 +370,139 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
         );
         tokio::pin!(writer);
         loop {
-            tokio::select! {
+            let event = tokio::select! {
                 () = &mut shutdown => break Some(Close::SHUTDOWN),
                 () = &mut init_deadline, if identity.is_none() => break Some(Close::INIT_TIMEOUT),
                 // A failed writer cannot flush a close frame. Drop the socket
                 // and all in-flight work without starting another write deadline.
                 () = &mut writer => return,
-                Some(()) = operations.next(), if !operations.is_empty() => {},
-                Some((id, token)) = finished_rx.recv() => {
-                    if active.get(&id).is_some_and(|operation| Arc::ptr_eq(&operation.state, &token)) {
+                Some(()) = operations.next(), if !operations.is_empty() => continue,
+                Some((id, token)) = finished_rx.recv() => ConnectionEvent::Finished(id, token),
+                Some(result) = OptionFuture::from(authentication.as_mut()) => match result {
+                    Ok(context) => ConnectionEvent::Authenticated(context),
+                    Err(close) => break Some(close),
+                },
+                () = probe.expired(options.pong_timeout) => break Some(Close::PONG_TIMEOUT),
+                () = wait_until(next_ping) => ConnectionEvent::PingDue,
+                frame = input.next() => match frame {
+                    Some(Ok(frame)) => ConnectionEvent::Frame(frame),
+                    _ => break None,
+                },
+            };
+
+            let frame = match event {
+                ConnectionEvent::Finished(id, token) => {
+                    // A late receipt must not release a reused ID.
+                    if active
+                        .get(&id)
+                        .is_some_and(|entry| Arc::ptr_eq(&entry.state, &token))
+                    {
                         active.remove(&id);
                         connection.complete(&id);
                     }
+                    continue;
                 }
-                result = async { authentication.as_mut().unwrap().await }, if authentication.is_some() => {
+                ConnectionEvent::Authenticated(context) => {
                     authentication = None;
-                    match result {
-                        Ok(context) => {
-                            identity = Some(context);
-                            next_ping = heartbeat
-                                .map(|duration| tokio::time::Instant::now() + duration);
-                            connection.acknowledge();
-                            if controls_tx.try_send(Outgoing::control(ServerMessage::ConnectionAck)).is_err() {
-                                break Some(Close::OVERLOADED);
-                            }
-                        }
-                        Err(close) => break Some(close),
+                    identity = Some(context);
+                    next_ping = heartbeat.map(|duration| Instant::now() + duration);
+                    connection.acknowledge();
+                    let ack = Outgoing::control(ServerMessage::ConnectionAck);
+                    if controls_tx.try_send(ack).is_err() {
+                        break Some(Close::OVERLOADED);
                     }
+                    continue;
                 }
-                () = probe.expired(options.pong_timeout) => break Some(Close::PONG_TIMEOUT),
-                () = wait_until(next_ping), if next_ping.is_some() && identity.is_some() => {
-                    let now = tokio::time::Instant::now();
-                    next_ping = heartbeat.map(|duration| now + duration);
+                ConnectionEvent::PingDue => {
+                    next_ping = heartbeat.map(|duration| Instant::now() + duration);
                     if let Err(close) = probe.queue(&controls_tx) {
                         break Some(close);
                     }
+                    continue;
                 }
-                frame = input.next() => {
-                    let Some(Ok(frame)) = frame else { break None; };
-                    let message = match frame {
-                        Message::Text(text) => match ClientMessage::decode(text.as_str()) {
-                            Ok(message) => message,
-                            Err(close) => break Some(close),
-                        },
-                        Message::Close(_) => break None,
-                        // Tungstenite queues a pong itself and flushes it on the
-                        // next socket read/write/flush. A manual pong can duplicate it.
-                        Message::Ping(_) | Message::Pong(_) => continue,
-                        Message::Binary(_) => break Some(Close::INVALID),
-                    };
-                    match message {
-                        ClientMessage::ConnectionInit { payload } => {
-                            if let Err(close) = connection.initialize() { break Some(close); }
-                            authentication = Some(Box::pin(authenticate.take().unwrap()(payload)));
-                        }
-                        ClientMessage::Ping { payload } => {
-                            if controls_tx.try_send(Outgoing::control(ServerMessage::Pong { payload: payload.as_ref() })).is_err() {
-                                break Some(Close::OVERLOADED);
-                            }
-                        }
-                        ClientMessage::Pong { .. } => probe.pong(),
-                        ClientMessage::Complete { id } => {
-                            if let Some(operation) = active.remove(&id) {
-                                operation.state.cancelled.store(true, Ordering::Relaxed);
-                                operation.abort.abort();
-                                connection.complete(&id);
-                            }
-                        }
-                        ClientMessage::Subscribe(operation) => {
-                            // A peer can receive completion and start another operation
-                            // before this task consumes the writer's terminal receipt.
-                            active.retain(|id, entry| {
-                                if entry.state.finished.load(Ordering::Relaxed) {
-                                    connection.complete(id);
-                                    false
-                                } else {
-                                    true
-                                }
-                            });
-                            if let Err(close) = connection.subscribe(&operation.id) { break Some(close); }
-                            if active.len() >= options.max_operations.get() { break Some(Close::OVERLOADED); }
-                            let operation = Arc::new(operation);
-                            let cancelled = Arc::new(OperationState::default());
-                            let (abort, registration) = AbortHandle::new_pair();
-                            active.insert(operation.id.clone(), Active { abort, state: cancelled.clone() });
-                            let work = run_operation(operation, resolver.clone(), api.clone(), route.clone(), identity.as_ref().unwrap().clone(), resources.clone(), outgoing.clone(), cancelled);
-                            operations.push(Box::pin(async move { let _ = Abortable::new(work, registration).await; }));
-                        }
+                ConnectionEvent::Frame(frame) => frame,
+            };
+
+            let message = match frame {
+                Message::Text(text) => match ClientMessage::decode(text.as_str()) {
+                    Ok(message) => message,
+                    Err(close) => break Some(close),
+                },
+                Message::Close(_) => break None,
+                // Tungstenite queues a pong and flushes it on the next socket
+                // read/write/flush. A manual pong can duplicate it.
+                Message::Ping(_) | Message::Pong(_) => continue,
+                Message::Binary(_) => break Some(Close::INVALID),
+            };
+            match message {
+                ClientMessage::ConnectionInit { payload } => {
+                    if let Err(close) = connection.initialize() {
+                        break Some(close);
                     }
+                    let authenticate = authenticate
+                        .take()
+                        .expect("initialize rejects repeated connection_init messages");
+                    authentication = Some(Box::pin(authenticate(payload)));
+                }
+                ClientMessage::Ping { payload } => {
+                    let pong = Outgoing::control(ServerMessage::Pong {
+                        payload: payload.as_ref(),
+                    });
+                    if controls_tx.try_send(pong).is_err() {
+                        break Some(Close::OVERLOADED);
+                    }
+                }
+                ClientMessage::Pong { .. } => probe.pong(),
+                ClientMessage::Complete { id } => {
+                    if let Some(operation) = active.remove(&id) {
+                        operation.state.cancelled.store(true, Ordering::Relaxed);
+                        operation.abort.abort();
+                        connection.complete(&id);
+                    }
+                }
+                ClientMessage::Subscribe(operation) => {
+                    // A peer can receive completion and start another operation
+                    // before this task consumes the writer's terminal receipt.
+                    active.retain(|id, entry| {
+                        if entry.state.finished.load(Ordering::Relaxed) {
+                            connection.complete(id);
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if let Err(close) = connection.subscribe(&operation.id) {
+                        break Some(close);
+                    }
+                    if active.len() >= options.max_operations.get() {
+                        break Some(Close::OVERLOADED);
+                    }
+                    let identity = identity
+                        .as_ref()
+                        .expect("subscribe requires an acknowledged, authenticated connection");
+                    let operation = Arc::new(operation);
+                    let state = Arc::new(OperationState::default());
+                    let (abort, registration) = AbortHandle::new_pair();
+                    active.insert(
+                        operation.id.clone(),
+                        Active {
+                            abort,
+                            state: state.clone(),
+                        },
+                    );
+                    let work = run_operation(
+                        operation,
+                        resolver.clone(),
+                        api.clone(),
+                        route.clone(),
+                        identity.clone(),
+                        resources.clone(),
+                        outgoing.clone(),
+                        state,
+                    );
+                    operations.push(Box::pin(async move {
+                        let _ = Abortable::new(work, registration).await;
+                    }));
                 }
             }
         }
@@ -599,217 +651,4 @@ async fn run_operation<A, R, C, F, Fut>(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{
-        convert::Infallible,
-        pin::Pin,
-        task::{Context, Poll},
-    };
-
-    use futures_util::{Sink, poll};
-
-    use super::*;
-
-    #[derive(Default)]
-    struct TestSink {
-        frames: Vec<Message>,
-        blocked: bool,
-        flush_after: Option<Instant>,
-    }
-
-    impl Sink<Message> for TestSink {
-        type Error = Infallible;
-        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            if self.blocked {
-                Poll::Pending
-            } else {
-                Poll::Ready(Ok(()))
-            }
-        }
-        fn start_send(mut self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
-            self.frames.push(item);
-            Ok(())
-        }
-        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            if self.flush_after.is_some_and(|at| Instant::now() < at) {
-                return Poll::Pending;
-            }
-            Poll::Ready(Ok(()))
-        }
-        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-            Poll::Ready(Ok(()))
-        }
-    }
-
-    #[tokio::test]
-    async fn queued_results_from_a_cancelled_id_do_not_reach_its_replacement() {
-        let old = Arc::new(OperationState::default());
-        let new = Arc::new(OperationState::default());
-        let (outgoing, incoming) = mpsc::channel(2);
-        let (finished, mut receipts) = mpsc::channel(1);
-        for state in [&old, &new] {
-            outgoing
-                .send(Outgoing {
-                    frame: Message::Text(ServerMessage::Complete { id: "same" }.encode().into()),
-                    operation: Some(("same".to_owned(), state.clone())),
-                    terminal: true,
-                    ping_flushed: None,
-                })
-                .await
-                .unwrap();
-        }
-        old.cancelled.store(true, Ordering::Relaxed);
-        drop(outgoing);
-        let mut sink = TestSink::default();
-        let (controls_tx, controls_rx) = mpsc::channel(1);
-        drop(controls_tx);
-        write_messages(
-            &mut sink,
-            incoming,
-            controls_rx,
-            finished,
-            Duration::from_secs(1),
-        )
-        .await;
-        assert_eq!(sink.frames.len(), 1);
-        let (id, state) = receipts.recv().await.unwrap();
-        assert_eq!(id, "same");
-        assert!(Arc::ptr_eq(&state, &new));
-        assert!(new.finished.load(Ordering::Relaxed));
-        assert!(!old.finished.load(Ordering::Relaxed));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stalled_writer_backpressures_the_queue_and_expires() {
-        let (outgoing, incoming) = mpsc::channel(1);
-        let (finished, _) = mpsc::channel(1);
-        outgoing
-            .send(Outgoing::control(ServerMessage::Ping))
-            .await
-            .unwrap();
-        let mut sink = TestSink {
-            blocked: true,
-            ..TestSink::default()
-        };
-        let (controls_tx, controls_rx) = mpsc::channel(1);
-        drop(controls_tx);
-        let mut writer = Box::pin(write_messages(
-            &mut sink,
-            incoming,
-            controls_rx,
-            finished,
-            Duration::from_secs(1),
-        ));
-        assert!(poll!(&mut writer).is_pending());
-        outgoing
-            .send(Outgoing::control(ServerMessage::Ping))
-            .await
-            .unwrap();
-        assert!(matches!(
-            outgoing.try_send(Outgoing::control(ServerMessage::Ping)),
-            Err(mpsc::error::TrySendError::Full(_))
-        ));
-        tokio::time::advance(Duration::from_secs(1)).await;
-        writer.await;
-        assert!(outgoing.is_closed());
-        assert_eq!(sink.frames.len(), 0);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn pong_timeout_starts_at_flush_even_when_the_receipt_is_read_late() {
-        let timeout = Duration::from_secs(5);
-        let mut sink = TestSink {
-            flush_after: Some(Instant::now() + timeout * 3),
-            ..TestSink::default()
-        };
-        let (_outgoing, incoming) = mpsc::channel(1);
-        let (controls, control_rx) = mpsc::channel(1);
-        let (finished, _) = mpsc::channel(1);
-        let mut writer = Box::pin(write_messages(
-            &mut sink,
-            incoming,
-            control_rx,
-            finished,
-            timeout * 4,
-        ));
-        let mut probe = Probe::Idle;
-        probe.queue(&controls).unwrap();
-        tokio::time::advance(timeout * 2).await;
-        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
-        probe.pong();
-        probe.queue(&controls).unwrap();
-        assert!(poll!(&mut writer).is_pending());
-        tokio::time::advance(timeout).await;
-        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
-        assert!(poll!(&mut writer).is_pending());
-        tokio::time::advance(Duration::from_secs(4)).await;
-        assert!(poll!(Box::pin(probe.expired(timeout))).is_pending());
-        tokio::time::advance(Duration::from_secs(1)).await;
-        assert!(poll!(Box::pin(probe.expired(timeout))).is_ready());
-        drop(writer);
-        assert_eq!(sink.frames.len(), 1);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn pong_can_arrive_before_the_reader_observes_the_flush() {
-        let (controls, mut rx) = mpsc::channel(1);
-        let mut probe = Probe::Idle;
-        probe.queue(&controls).unwrap();
-        rx.try_recv()
-            .unwrap()
-            .ping_flushed
-            .unwrap()
-            .send(Instant::now())
-            .unwrap();
-        probe.pong();
-        assert!(matches!(probe, Probe::Idle));
-        probe.queue(&controls).unwrap();
-        assert!(rx.try_recv().is_ok());
-    }
-
-    #[tokio::test]
-    async fn controls_take_priority_over_a_full_operation_queue() {
-        let (outgoing, incoming) = mpsc::channel(16);
-        for _ in 0..16 {
-            outgoing
-                .send(Outgoing::control(ServerMessage::Complete { id: "data" }))
-                .await
-                .unwrap();
-        }
-        assert_eq!(outgoing.capacity(), 0);
-        let (controls_tx, controls_rx) = mpsc::channel(8);
-        controls_tx
-            .try_send(Outgoing::control(ServerMessage::Ping))
-            .unwrap();
-        controls_tx
-            .try_send(Outgoing::control(ServerMessage::Pong { payload: None }))
-            .unwrap();
-        drop(outgoing);
-        drop(controls_tx);
-        let (finished, _) = mpsc::channel(1);
-        let mut sink = TestSink::default();
-        write_messages(
-            &mut sink,
-            incoming,
-            controls_rx,
-            finished,
-            Duration::from_secs(1),
-        )
-        .await;
-        let types: Vec<_> = sink
-            .frames
-            .iter()
-            .map(|message| {
-                let Message::Text(text) = message else {
-                    panic!("expected protocol text")
-                };
-                serde_json::from_str::<serde_json::Value>(text).unwrap()["type"]
-                    .as_str()
-                    .unwrap()
-                    .to_owned()
-            })
-            .collect();
-        assert_eq!(&types[..2], ["ping", "pong"]);
-        assert_eq!(types.len(), 18);
-    }
-}
+mod tests;

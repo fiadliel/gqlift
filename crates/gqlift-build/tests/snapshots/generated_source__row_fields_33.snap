@@ -12,6 +12,7 @@ expression: generated
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3418,6 +3419,7 @@ Create reusable [`Storage`](rows::Storage), call [`execute`](rows::execute), the
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3433,6 +3435,7 @@ pub struct Definition;
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3452,6 +3455,7 @@ impl ::gqlift::schema::Definition for Definition {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3594,7 +3598,10 @@ pub mod registered {
     }
 }
 #[doc(hidden)]
-#[allow(deprecated)]
+#[allow(
+    deprecated,
+    reason = "Re-export disabled entry points so callers see the configuration hint."
+)]
 #[allow(
     dead_code,
     non_camel_case_types,
@@ -3604,6 +3611,7 @@ pub mod registered {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3637,6 +3645,7 @@ pub mod dynamic {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3653,6 +3662,7 @@ pub const __GQLIFT_SCHEMA_FINGERPRINT: &str = "1dd2b81d2535abeb273347fa65da2f1a4
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3669,6 +3679,7 @@ pub mod unions {}
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3685,6 +3696,7 @@ pub mod interfaces {}
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3701,6 +3713,7 @@ pub mod enums {}
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3717,6 +3730,7 @@ pub mod scalars {}
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3770,6 +3784,7 @@ pub mod __gqlift_scalar_inputs {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -3792,6 +3807,7 @@ pub mod inputs {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -4024,6 +4040,7 @@ pub mod directives {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -4056,6 +4073,7 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -4087,13 +4105,13 @@ pub trait Schema: ::std::marker::Sync {
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
 pub mod objects {
-    #[allow(unused_macros)]
     macro_rules! __gqlift_parse_fields {
         (
             @ method[$($schema:ident)::+] $module:ident $context:ident $method:ident
@@ -4174,7 +4192,6 @@ pub mod objects {
             "Invalid fields! entry; expected field, field = member, or field = |parent| expression");
         };
     }
-    #[allow(unused_imports)]
     pub(crate) use __gqlift_parse_fields;
     /// Resolver contracts, field contexts and argument views for this object.
     pub mod item {
@@ -4438,6 +4455,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,
@@ -4453,6 +4471,7 @@ pub trait AllResolvers: Schema + objects::item::Resolvers + objects::query::Reso
     unused_macros,
     unused_mut,
     unused_variables,
+    clippy::allow_attributes,
     clippy::style,
     clippy::complexity,
     clippy::pedantic,

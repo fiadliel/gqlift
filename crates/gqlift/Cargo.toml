@@ -43,7 +43,7 @@ opentelemetry = { version = "0.33", optional = true, default-features = false, f
 fastrace = { version = "0.7.19", optional = true, default-features = false }
 pin-project-lite = "0.2"
 
-# Mirror the workspace lints, but permit one scoped pin projection in execution.rs.
+# Mirror the workspace lints, but permit one scoped pin projection in execution/rows.rs.
 [lints.rust]
 missing_docs = "warn"
 unsafe_code = "deny"
