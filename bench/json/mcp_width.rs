@@ -93,7 +93,7 @@ fn width<const N: usize>(c: &mut Criterion) {
         .collect::<Vec<_>>()
         .join(",");
     let raw = format!("{{{fields}}}");
-    let args: JsonVariables<'_> = serde_json::from_str(&raw).unwrap();
+    let args = JsonVariables::parse(&raw).unwrap();
     c.bench_function(&format!("mcp-width/direct/{N}"), |b| {
         b.iter(|| block_on(server.call_tool("Wide", black_box(&args), &api, &context)).unwrap());
     });

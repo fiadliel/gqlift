@@ -38,7 +38,7 @@ fn endpoint_lists_reject_singletons_at_every_boundary() {
         );
         // The borrowed HTTP variable provider must apply the identical policy.
         let body = variables.to_string();
-        let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(&body).unwrap();
+        let raw = gqlift_server::JsonVariables::parse(&body).unwrap();
         op::decode(&raw).unwrap();
         let error = op::decode_endpoint(&raw).unwrap_err();
         assert_eq!(error.code(), "input_type");
@@ -223,7 +223,7 @@ fn endpoint_rejects_unknown_variables_even_with_defaults() {
             json!([unknown])
         );
         let body = variables.to_string();
-        let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(&body).unwrap();
+        let raw = gqlift_server::JsonVariables::parse(&body).unwrap();
         op::decode(&raw).unwrap();
         let error = op::decode_endpoint(&raw).unwrap_err();
         assert_eq!(error.code(), "input_unknown_variable");
@@ -233,7 +233,7 @@ fn endpoint_rejects_unknown_variables_even_with_defaults() {
         );
     }
     let body = r#"{"extra":null}"#;
-    let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(body).unwrap();
+    let raw = gqlift_server::JsonVariables::parse(body).unwrap();
     assert_eq!(
         null::decode_endpoint(&raw).unwrap_err().code(),
         "input_unknown_variable"
@@ -281,7 +281,7 @@ fn endpoint_unknown_variable_path_is_independent_of_provider_order() {
     ] {
         let value: serde_json::Value = serde_json::from_str(body).unwrap();
         check(&value);
-        let raw: gqlift_server::JsonVariables<'_> = serde_json::from_str(body).unwrap();
+        let raw = gqlift_server::JsonVariables::parse(body).unwrap();
         check(&raw);
     }
 }

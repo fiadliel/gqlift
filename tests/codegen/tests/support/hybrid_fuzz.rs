@@ -2,7 +2,10 @@
 use gqlift::input::{Input, Value, VariableValues};
 use proptest::prelude::*;
 
-use super::providers::{self, legacy::Legacy};
+use super::providers;
+
+#[path = "raw_fields.rs"]
+mod raw_fields;
 
 fn names(vars: &dyn VariableValues) -> Vec<String> {
     let mut names = Vec::new();
@@ -42,21 +45,27 @@ enum Outcome {
 }
 
 fn compare(text: &str) -> Outcome {
-    let raw = Legacy::parse(text);
     let (raw, hybrid) = match (
-        raw,
-        serde_json::from_str::<gqlift_server::JsonVariables>(text),
+        raw_fields::fields(text),
+        gqlift_server::JsonVariables::parse(text),
     ) {
         (Err(()), Err(_)) => return Outcome::Rejected,
         (Ok(raw), Ok(hybrid)) => (raw, hybrid),
         _ => panic!("parse disagreement on {text:?}"),
     };
-    let mut keys = names(&raw);
+    let mut keys = raw.keys().cloned().collect::<Vec<_>>();
     assert_eq!(keys, names(&hybrid), "{text:?}");
     keys.push("missing".into());
     let mut invalid = Vec::new();
     for key in keys {
-        match (raw.get(&key), hybrid.get(&key)) {
+        let field = raw.get(&key).copied();
+        assert_eq!(field, hybrid.raw(&key), "{text:?}");
+        let expected = match field {
+            None => Ok(Input::Missing),
+            Some("null") => Ok(Input::Null),
+            Some(token) => serde_json::from_str::<Value>(token).map(Input::Value),
+        };
+        match (expected, hybrid.get(&key)) {
             (Ok(expected), Ok(mut actual)) => {
                 if let Input::Value(value) = &mut actual {
                     normalize(value);
@@ -67,9 +76,12 @@ fn compare(text: &str) -> Outcome {
                     "{key:?} in {text:?}"
                 );
             }
-            (Err(a), Err(b)) => {
-                assert_eq!(a.code(), b.code());
-                assert_eq!(a.path(), b.path());
+            (Err(_), Err(error)) => {
+                assert_eq!(error.code(), "invalid_json");
+                assert_eq!(
+                    serde_json::to_value(error.path()).unwrap(),
+                    serde_json::json!([key])
+                );
                 invalid.push(key);
             }
             _ => panic!("lookup disagreement for {key:?} in {text:?}"),

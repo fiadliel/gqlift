@@ -5,19 +5,17 @@
 //! Omitting `query` and supplying `operationName` requires explicitly enabling
 //! the non-standard registered-operation extension through [`RequestOptions`].
 
-use std::{borrow::Cow, fmt, marker::PhantomData};
+use std::{borrow::Cow, fmt};
 
 use ::http::{
     HeaderMap, StatusCode,
     header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE},
 };
-use serde::{
-    Deserialize,
-    de::{IgnoredAny, MapAccess, Visitor, value::MapAccessDeserializer},
-};
-use serde_json::value::RawValue;
 
-use crate::{Error, JsonVariables, OperationRequest, Resolved, Resolver};
+use crate::{
+    Error, JsonVariables, OperationRequest, Resolved, Resolver,
+    variables::{Text, unique_fields},
+};
 
 /// A malformed application-supplied `Vary` header.
 #[derive(Debug)]
@@ -91,7 +89,7 @@ fn decode_parameter(raw: &str, media: MediaType) -> Result<Cow<'_, str>, Respons
     reason = "Strings and validated raw JSON serialize infallibly into Vec."
 )]
 pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Response> {
-    let mut fields = std::collections::BTreeMap::new();
+    let mut body = vec![b'{'];
     let mut seen = std::collections::BTreeSet::new();
     for pair in parameters.split('&') {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -111,21 +109,23 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
         if key != "query" && key != "onError" && value.is_empty() {
             continue;
         }
-        let value = if key == "variables" || key == "extensions" {
-            let invalid = || {
+        if body.len() > 1 {
+            body.push(b',');
+        }
+        serde_json::to_writer(&mut body, key).expect("string JSON encoding");
+        body.push(b':');
+        if key == "variables" || key == "extensions" {
+            // Validate one complete JSON value before embedding its original bytes.
+            crate::validate_json(value.as_bytes()).map_err(|_| {
                 media.invalid_request("Expected JSON in variables and extensions URL parameters.")
-            };
-            let raw = RawValue::from_string(value.into_owned()).map_err(|_| invalid())?;
-            if !crate::variables::valid_raw_strings_and_depth(raw.get()) {
-                return Err(invalid());
-            }
-            raw
+            })?;
+            body.extend_from_slice(value.as_bytes());
         } else {
-            serde_json::value::to_raw_value(&value).expect("string JSON encoding")
-        };
-        fields.insert(key, value);
+            serde_json::to_writer(&mut body, &value).expect("string JSON encoding");
+        }
     }
-    Ok(serde_json::to_vec(&fields).expect("raw envelope JSON encoding"))
+    body.push(b'}');
+    Ok(body)
 }
 
 /// Server-owned HTTP request and response policy.
@@ -189,60 +189,57 @@ pub struct Request<'a> {
     pub on_error: gqlift::execution::ErrorBehavior,
 }
 
-impl<'de: 'a, 'a> Deserialize<'de> for Request<'a> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let envelope = Envelope::<DecodedVariables<'a>>::deserialize(deserializer)?;
-        Ok(Self {
-            query: envelope.query,
-            operation_name: envelope.operation_name,
-            variables: envelope.variables.0,
-            on_error: envelope.on_error,
+// Keep variables unindexed until operation selection has succeeded.
+struct Envelope<'a> {
+    request: Request<'a>,
+    variables: Option<&'a str>,
+}
+
+impl<'a> Envelope<'a> {
+    fn parse(text: &'a str) -> Option<Self> {
+        let [query, name, variables, on_error, extensions] = unique_fields(
+            text,
+            [
+                "query",
+                "operationName",
+                "variables",
+                "onError",
+                "extensions",
+            ],
+        )?;
+        let variables = variables.filter(|&raw| raw != "null");
+        if variables.is_some_and(|raw| !raw.starts_with('{'))
+            || extensions.is_some_and(|raw| raw != "null" && !raw.starts_with('{'))
+        {
+            return None;
+        }
+        let string = |raw: Option<&'a str>| {
+            raw.filter(|&s| s != "null")
+                .map(serde_json::from_str::<Text<'a>>)
+                .transpose()
+                .ok()
+                .map(|value| value.map(|Text(text)| text))
+        };
+        Some(Self {
+            request: Request {
+                query: string(query)?,
+                operation_name: string(name)?,
+                variables: JsonVariables::default(),
+                on_error: on_error
+                    .map(serde_json::from_str)
+                    .transpose()
+                    .ok()?
+                    .unwrap_or_default(),
+            },
+            variables,
         })
     }
-}
 
-/// Shared GraphQL-over-HTTP JSON envelope parameterized over variable decoding.
-#[derive(Deserialize)]
-#[serde(
-    rename_all = "camelCase",
-    bound(deserialize = "V: Default + Deserialize<'de>")
-)]
-struct Envelope<'a, V> {
-    #[serde(borrow)]
-    query: Option<Cow<'a, str>>,
-    #[serde(borrow)]
-    operation_name: Option<Cow<'a, str>>,
-    #[serde(default)]
-    variables: V,
-    #[serde(default)]
-    on_error: gqlift::execution::ErrorBehavior,
-    #[serde(default, rename = "extensions")]
-    _extensions: Option<Object<IgnoredAny>>,
-}
-
-#[derive(Default)]
-struct DecodedVariables<'a>(JsonVariables<'a>);
-
-impl<'de: 'a, 'a> Deserialize<'de> for DecodedVariables<'a> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Option::<JsonVariables<'a>>::deserialize(deserializer)
-            .map(Option::unwrap_or_default)
-            .map(Self)
-    }
-}
-
-// Variables keep the same object-or-null shape, but stay raw until operation
-// selection is complete.
-#[derive(Default)]
-struct RawVariables<'a>(Option<&'a RawValue>);
-
-impl<'de: 'a, 'a> Deserialize<'de> for RawVariables<'a> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = Option::<&'de RawValue>::deserialize(deserializer)?;
-        if raw.is_some_and(|value| !value.get().trim_start().starts_with('{')) {
-            return Err(serde::de::Error::custom("Expected a variables object."));
+    fn into_request(mut self) -> Result<Request<'a>, ()> {
+        if let Some(raw) = self.variables {
+            self.request.variables = JsonVariables::parse(raw).map_err(|_| ())?;
         }
-        Ok(Self(raw))
+        Ok(self.request)
     }
 }
 
@@ -250,10 +247,7 @@ fn malformed_request(media: MediaType) -> Response {
     media.invalid_request("Expected a JSON request object with string query and operationName fields, object variables, and onError PROPAGATE or NULL.")
 }
 
-fn decode_envelope<'a, T: Deserialize<'a>>(
-    body: &'a [u8],
-    media: MediaType,
-) -> Result<T, Response> {
+fn decode_envelope(body: &[u8], media: MediaType) -> Result<Envelope<'_>, Response> {
     let invalid_json = || {
         media.error(
             StatusCode::BAD_REQUEST,
@@ -262,7 +256,7 @@ fn decode_envelope<'a, T: Deserialize<'a>>(
         )
     };
     let text = std::str::from_utf8(body).map_err(|_| invalid_json())?;
-    let Ok(Object(request)) = serde_json::from_str::<Object<T>>(text) else {
+    let Some(request) = Envelope::parse(text) else {
         // A field-type error must not hide a later JSON syntax error.
         crate::validate_json(body).map_err(|_| invalid_json())?;
         return Err(malformed_request(media));
@@ -271,31 +265,6 @@ fn decode_envelope<'a, T: Deserialize<'a>>(
         return Err(invalid_json());
     }
     Ok(request)
-}
-
-// Require JSON objects structurally: derived structs also accept sequences.
-// Extensions use the same constraint while discarding their contents.
-#[derive(Debug)]
-struct Object<T>(T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ObjectVisitor<T>(PhantomData<T>);
-
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
-            type Value = Object<T>;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a JSON object")
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
-            }
-        }
-
-        deserializer.deserialize_map(ObjectVisitor(PhantomData))
-    }
 }
 
 impl<'a> Request<'a> {
@@ -317,16 +286,17 @@ impl<'a> Request<'a> {
         media: MediaType,
         options: RequestOptions,
     ) -> Result<Self, Response> {
-        let request: Self = decode_envelope(body, media)?;
+        let request = decode_envelope(body, media)?
+            .into_request()
+            .map_err(|()| malformed_request(media))?;
         request.validate_operation(media, options)?;
         Ok(request)
     }
 
     // The full WebSocket frame, including this raw payload, has already
     // passed the Unicode and depth checks.
-    pub(crate) fn decode_subscription(payload: &'a RawValue) -> Result<Self, ()> {
-        let Object(request) =
-            serde_json::from_str::<Object<Self>>(payload.get()).map_err(|_| ())?;
+    pub(crate) fn decode_subscription(payload: &'a str) -> Result<Self, ()> {
+        let request = Envelope::parse(payload).ok_or(())?.into_request()?;
         request
             .validate_operation(MediaType::Graphql, RequestOptions::default())
             .map_err(|_| ())?;
@@ -382,13 +352,8 @@ impl<'a> Request<'a> {
         resolver: &Resolver<R>,
         query_only: bool,
     ) -> Result<(Resolved<R>, Self), Response> {
-        let raw: Envelope<'a, RawVariables<'a>> = decode_envelope(body, media)?;
-        let mut request = Self {
-            query: raw.query,
-            operation_name: raw.operation_name,
-            variables: JsonVariables::default(),
-            on_error: raw.on_error,
-        };
+        let envelope = decode_envelope(body, media)?;
+        let request = &envelope.request;
         request.validate_operation(media, options)?;
         let operation = resolver
             .resolve(
@@ -411,10 +376,9 @@ impl<'a> Request<'a> {
                 media.execution_error(&gqlift::operation::Error::SubscriptionRequiresStream)
             );
         }
-        if let Some(variables) = raw.variables.0 {
-            request.variables =
-                serde_json::from_str(variables.get()).map_err(|_| malformed_request(media))?;
-        }
+        let request = envelope
+            .into_request()
+            .map_err(|()| malformed_request(media))?;
         Ok((operation, request))
     }
 

@@ -1,6 +1,6 @@
 //! Protocol validation and connection lifecycle without a runtime.
 
-use gqlift_server::ws::{ClientMessage, Close, Connection, ServerMessage, errors};
+use gqlift_server::ws::{ClientMessage, Close, Connection, Payload, ServerMessage, errors};
 use serde_json::{Value, json};
 
 #[test]
@@ -71,10 +71,10 @@ fn validates_client_shapes_and_retains_raw_envelopes() {
         panic!()
     };
     assert_eq!(operation.id, "a\"b");
-    assert!(operation.payload().get().contains("\"extensions\""));
+    assert!(operation.payload().contains("\"extensions\""));
     let request = operation.request();
     assert_eq!(request.query.as_deref(), Some("{x}"));
-    assert_eq!(request.variables.raw("x").unwrap().get(), r#""a\\b""#);
+    assert_eq!(request.variables.raw("x").unwrap(), r#""a\\b""#);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn initialization_and_ids_follow_protocol_lifecycle() {
 #[test]
 fn frames_wrap_raw_results_and_terminal_error_arrays() {
     let response = br#"{"data":{"field":null},"errors":[{"message":"Public failure","extensions":{"code":"public"}}]}"#;
-    let raw = serde_json::from_slice(response).unwrap();
+    let raw = Payload::parse(response).unwrap();
     let frame: Value = serde_json::from_str(
         &ServerMessage::Next {
             id: "a\"b",
@@ -124,4 +124,38 @@ fn frames_wrap_raw_results_and_terminal_error_arrays() {
         ServerMessage::Complete { id: "a" }.encode(),
         r#"{"type":"complete","id":"a"}"#
     );
+}
+
+#[test]
+fn marker_keys_survive_subscription_input_and_output() {
+    let value = r#"[{"\u0024serde_json::private::RawValue":"false","n":1.2300e+4}]"#;
+    let payload = format!(r#"{{"query":"{{x}}","variables":{{"x":{value}}}}}"#);
+    let frame = format!(r#"{{"type":"subscribe","id":"a","payload":{payload}}}"#);
+    let ClientMessage::Subscribe(op) = ClientMessage::decode(&frame).unwrap() else {
+        panic!("expected subscribe");
+    };
+    assert_eq!(op.payload(), payload);
+    assert_eq!(op.request().variables.raw("x"), Some(value));
+
+    let body = format!(r#"{{"data":{{"x":{value}}},"errors":{value}}}"#);
+    let next = ServerMessage::Next {
+        id: "a",
+        payload: Payload::parse(body.as_bytes()).unwrap(),
+    };
+    assert_eq!(
+        next.encode(),
+        format!(r#"{{"type":"next","id":"a","payload":{body}}}"#)
+    );
+    assert_eq!(errors(body.as_bytes()).unwrap().as_str(), value);
+}
+
+#[test]
+fn frame_payloads_require_one_complete_value() {
+    for invalid in ["", "{}", "[]", "true false", "null,1", "[]}", "[1,]"] {
+        let payload = Payload::parse(invalid.as_bytes());
+        assert_eq!(payload.is_ok(), matches!(invalid, "{}" | "[]"), "{invalid}");
+    }
+    assert!(Payload::parse(&[0xff]).is_err());
+    assert!(errors(br#"{"errors":null}"#).is_err());
+    assert!(errors(br#"{"errors":[],"errors":[]}"#).is_err());
 }

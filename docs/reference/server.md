@@ -131,16 +131,27 @@ matching. Messages, extensions, response paths, and completion are preserved.
 
 ## HTTP envelopes and negotiation
 
-`http::Request` retains variable values as borrowed `serde_json::value::RawValue`
-slices instead of building a JSON DOM.
-Valid request envelopes are decoded in one pass after UTF-8 validation. If envelope
-decoding fails, a second JSON validation pass distinguishes invalid JSON (400)
-from malformed fields (422), including syntax errors after an invalid field.
-The parser-independent `gqlift::input::VariableValues` interface decodes only the
-variables declared by the operation, directly into the coercion vocabulary.
-Unescaped variable keys and input strings borrow the request body; escaped text
-is decoded into owned strings. The existing
-`serde_json::Value` input API remains supported by the same interface.
+Use `http::Request::decode(body, media)` to read a complete GraphQL request.
+The decoder checks UTF-8, JSON syntax, Unicode escapes, and nesting across the
+entire envelope. Invalid JSON returns 400, even if a field has the wrong type
+earlier in the document. Malformed fields and duplicate recognized envelope
+keys return 422 with GraphQL response media.
+
+For a standalone variables object, use `JsonVariables::parse(text)`.
+`variables.raw(name)` returns `Option<&str>` borrowing the original JSON token,
+including quotes, escapes, and number spelling. A missing field returns `None`
+and an explicit null returns `Some("null")`. If a key repeats, the last value
+wins. Keys such as `$serde_json::private::RawValue` remain ordinary object keys.
+
+For a small set of known fields, `JsonVariables::select(text, ["id", "method"])`
+returns the borrowed tokens in the requested order without building a map.
+The outer `None` means the input could not be parsed as an object. Each field
+uses the same missing, null, and duplicate rules as `raw`.
+
+`gqlift::input::VariableValues` decodes individual values on demand. When you
+parse standalone variables, call `gqlift_server::validate_json(text.as_bytes())`
+first to check Unicode escapes and nesting in ignored and overwritten values.
+HTTP and WebSocket decoders already perform these checks.
 
 `http::get_envelope` normalizes form-encoded GET parameters into an owned envelope.
 Use `http::Request::resolve_get_with_options` to reject selected mutations with

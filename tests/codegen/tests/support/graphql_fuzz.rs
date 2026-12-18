@@ -7,6 +7,9 @@ use gqlift_server::{
 use proptest::{prelude::*, test_runner::FileFailurePersistence};
 use serde_json::Value;
 
+#[path = "raw_fields.rs"]
+mod raw_fields;
+
 const MEDIA: MediaType = MediaType::Graphql;
 
 // Do not normalize the values through a JSON tree on the way to GET.
@@ -27,7 +30,7 @@ fn observe(request: &Request<'_>) -> Vec<(String, String)> {
         .visit_names(&mut |name| {
             fields.push((
                 name.to_owned(),
-                request.variables.raw(name).unwrap().get().to_owned(),
+                request.variables.raw(name).unwrap().to_owned(),
             ));
             Ok(())
         })
@@ -60,13 +63,15 @@ fn compare(variables: &str, extensions: &str) {
     if valid_shape {
         let fields = observe(&post.unwrap());
         assert_eq!(get.unwrap(), fields);
-        let reference: Option<std::collections::BTreeMap<String, &serde_json::value::RawValue>> =
-            serde_json::from_str(variables).unwrap();
-        let expected = reference
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(key, value)| (key, value.get().to_owned()))
-            .collect::<Vec<_>>();
+        let expected = if variables.trim() == "null" {
+            Vec::new()
+        } else {
+            raw_fields::fields(variables)
+                .unwrap()
+                .into_iter()
+                .map(|(key, value)| (key, value.to_owned()))
+                .collect()
+        };
         assert_eq!(fields, expected);
         if parse_json(frame.as_bytes()).is_ok() {
             let ClientMessage::Subscribe(op) = ws.unwrap() else {
@@ -93,6 +98,14 @@ fn compare(variables: &str, extensions: &str) {
         );
     }
     assert_eq!(ws.unwrap_err(), Close::INVALID);
+}
+
+#[test]
+fn marker_keys_keep_original_spelling_in_variables_and_extensions() {
+    let json =
+        r#"{"x":0,"\u0078": { "\u0024serde_json::private::RawValue": "false", "n": 1.2300e+4 }}"#;
+    compare(json, json);
+    compare(r#"{"x":[{"$serde_json::private::RawValue":null}]}"#, "null");
 }
 
 #[test]

@@ -62,9 +62,7 @@ impl Case {
             consume(value)
         };
         match backend {
-            Backend::Hybrid => {
-                bind(&serde_json::from_str::<gqlift_server::JsonVariables>(&self.text).unwrap())
-            }
+            Backend::Hybrid => bind(&gqlift_server::JsonVariables::parse(&self.text).unwrap()),
             Backend::Dom => bind(&serde_json::from_str::<serde_json::Value>(&self.text).unwrap()),
             Backend::Legacy => bind(&Legacy::parse(&self.text).unwrap()),
         }

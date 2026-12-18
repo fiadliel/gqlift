@@ -9,7 +9,7 @@ use serde::{
 /// Validate a complete JSON document before borrowing individual raw values.
 ///
 /// REST and JSON-RPC reject malformed strings and excessive nesting even in
-/// ignored fields. Serde's raw-value and ignored-value paths skip those checks.
+/// ignored fields. Serde skips these checks for ignored values.
 ///
 /// # Errors
 /// Returns the parser's syntax, Unicode or nesting error.
@@ -20,8 +20,8 @@ pub fn validate_json(bytes: &[u8]) -> Result<(), serde_json::Error> {
 // serde_json rejects the 128th nested array or object.
 pub(super) const MAX_DEPTH: u8 = 127;
 
-// Only call after successful Serde decoding of a UTF-8 document. RawValue
-// and IgnoredAny check syntax, including escape digits, but skip surrogate
+// Only call after successful Serde decoding of a UTF-8 document.
+// IgnoredAny checks syntax, including escape digits, but skips surrogate
 // pairing and depth limits. Count actual containers, ignoring quoted text.
 // Delegate possible surrogates to Serde's full string decoder.
 pub(crate) fn valid_raw_strings_and_depth(text: &str) -> bool {

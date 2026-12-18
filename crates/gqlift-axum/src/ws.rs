@@ -587,8 +587,7 @@ async fn run_operation<A, R, C, F, Fut>(
                     factory,
                     |response| {
                         let body =
-                            serde_json::from_slice::<&serde_json::value::RawValue>(&response.body)
-                                .expect("encoded GraphQL JSON");
+                            ws::Payload::parse(&response.body).expect("encoded GraphQL JSON");
                         let delivery = send(
                             ServerMessage::Next {
                                 id: &operation.id,
@@ -618,8 +617,7 @@ async fn run_operation<A, R, C, F, Fut>(
                 factory,
             )
             .await?;
-            let body = serde_json::from_slice::<&serde_json::value::RawValue>(&body)
-                .expect("encoded GraphQL JSON");
+            let body = ws::Payload::parse(&body).expect("encoded GraphQL JSON");
             send(
                 ServerMessage::Next {
                     id: &operation.id,

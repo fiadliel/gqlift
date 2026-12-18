@@ -14,7 +14,7 @@ pub struct Providers<'a> {
 impl<'a> Providers<'a> {
     pub fn parse(body: &'a str) -> Self {
         Self {
-            raw: serde_json::from_str(body).unwrap(),
+            raw: gqlift_server::JsonVariables::parse(body).unwrap(),
             dom: serde_json::from_str(body).unwrap(),
             legacy: Legacy::parse(body).expect("legacy variables"),
         }

@@ -125,7 +125,7 @@ In `graphql_ws`, adapt the two callbacks passed to `request.execute` to your app
   public `gqlift_server::ws::Close`, such as `Close::FORBIDDEN`.
 - In the resource callback, accept the cloned connection identity and the
   `Arc<gqlift_server::ws::Operation>`. Use `operation.request()` for the decoded
-  request and `operation.payload()` for the original JSON including extensions.
+  request and `operation.payload()` for the original JSON as `&str`, including extensions.
   Return your owned request state and fresh
   loaders as a pair. If permissions can change while the connection is open,
   refresh them here. The callback runs for each query or mutation, for

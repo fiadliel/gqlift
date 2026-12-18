@@ -25,7 +25,7 @@ fn compare(bytes: &[u8]) {
     }
     let indexed = indexed.unwrap();
     assert_eq!(indexed.as_bytes(), bytes);
-    let Ok(reference) = serde_json::from_slice::<JsonVariables>(bytes) else {
+    let Ok(reference) = JsonVariables::parse(std::str::from_utf8(bytes).unwrap()) else {
         assert!(indexed.validate().is_err());
         return;
     };

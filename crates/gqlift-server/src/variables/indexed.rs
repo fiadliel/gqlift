@@ -4,7 +4,6 @@ use std::{collections::HashMap, ops::Range};
 
 use bytes::Bytes;
 use gqlift::input::{Input, InputError, InputErrorKind, Value, VariableValues};
-use serde::Deserialize;
 
 use super::{
     decode_field,
@@ -82,48 +81,14 @@ impl VariableValues for IndexedJson {
     }
 }
 
-// Only the four JSON whitespace bytes are permitted between tokens.
-fn whitespace(input: &[u8]) -> &[u8] {
-    let count = input
-        .iter()
-        .take_while(|b| matches!(b, b' ' | b'\n' | b'\r' | b'\t'))
-        .count();
-    &input[count..]
-}
-
-// StreamDeserializer exposes the end of one token without reading the next
-// member. Serde handles every key, value and nested delimiter.
-fn token<'a, T: Deserialize<'a>>(input: &'a [u8]) -> Option<(T, &'a [u8])> {
-    let mut stream = serde_json::Deserializer::from_slice(input).into_iter::<T>();
-    let value = stream.next()?.ok()?;
-    Some((value, &input[stream.byte_offset()..]))
-}
-
 fn index_object(bytes: &[u8]) -> Option<(Fields, u8)> {
-    let mut rest = whitespace(whitespace(bytes).strip_prefix(b"{")?);
     let mut fields = Fields::new();
     let mut max_field_depth = 0;
-    if !rest.starts_with(b"}") {
-        loop {
-            let (name, tail) = token::<String>(rest)?;
-            let value = whitespace(whitespace(tail).strip_prefix(b":")?);
-            let (checked, tail) = token::<Checked<true>>(value)?;
-            // Include earlier occurrences even when a duplicate replaces the range.
-            max_field_depth = max_field_depth.max(checked.depth);
-            let start = bytes.len() - value.len();
-            let end = bytes.len() - tail.len();
-            fields.insert(name, start..end);
-
-            rest = whitespace(tail);
-            if rest.starts_with(b"}") {
-                break;
-            }
-            rest = whitespace(rest.strip_prefix(b",")?);
-        }
-    }
-    if !whitespace(rest.strip_prefix(b"}")?).is_empty() {
-        return None;
-    }
+    super::object::scan_object(bytes, |name, checked: Checked<true>, range| {
+        // Count overwritten values as well as the final occurrence.
+        max_field_depth = max_field_depth.max(checked.depth);
+        fields.insert(name, range);
+    })?;
     Some((fields, max_field_depth))
 }
 

@@ -42,8 +42,6 @@ pub fn gqlift_server::http::Request<'a>::resolve_get_with_options<R: gqlift::sch
 pub fn gqlift_server::http::Request<'a>::resolve_with_options<R: gqlift::schema::Definition>(&'a [u8], gqlift_server::http::MediaType, gqlift_server::http::RequestOptions, &gqlift_server::Resolver<R>) -> core::result::Result<(gqlift_server::Resolved<R>, Self), gqlift_server::http::Response>
 impl<'a> core::fmt::Debug for gqlift_server::http::Request<'a>
 pub fn gqlift_server::http::Request<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<'de: 'a, 'a> serde_core::de::Deserialize<'de> for gqlift_server::http::Request<'a>
-pub fn gqlift_server::http::Request<'a>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 impl<'yoke> yoke::yokeable::Yokeable<'yoke> for gqlift_server::http::Request<'static>
 pub type gqlift_server::http::Request<'static>::Output = gqlift_server::http::Request<'yoke>
 pub unsafe fn gqlift_server::http::Request<'static>::make(Self::Output) -> Self
@@ -115,10 +113,10 @@ pub gqlift_server::ws::ServerMessage::Complete::id: &'a str
 pub gqlift_server::ws::ServerMessage::ConnectionAck
 pub gqlift_server::ws::ServerMessage::Error
 pub gqlift_server::ws::ServerMessage::Error::id: &'a str
-pub gqlift_server::ws::ServerMessage::Error::payload: &'a serde_json::raw::RawValue
+pub gqlift_server::ws::ServerMessage::Error::payload: gqlift_server::ws::Payload<'a>
 pub gqlift_server::ws::ServerMessage::Next
 pub gqlift_server::ws::ServerMessage::Next::id: &'a str
-pub gqlift_server::ws::ServerMessage::Next::payload: &'a serde_json::raw::RawValue
+pub gqlift_server::ws::ServerMessage::Next::payload: gqlift_server::ws::Payload<'a>
 pub gqlift_server::ws::ServerMessage::Ping
 pub gqlift_server::ws::ServerMessage::Pong
 pub gqlift_server::ws::ServerMessage::Pong::payload: core::option::Option<&'a serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
@@ -129,8 +127,6 @@ pub fn gqlift_server::ws::ServerMessage<'a>::clone(&self) -> Self
 impl<'a> core::fmt::Debug for gqlift_server::ws::ServerMessage<'a>
 pub fn gqlift_server::ws::ServerMessage<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for gqlift_server::ws::ServerMessage<'a>
-impl<'a> serde_core::ser::Serialize for gqlift_server::ws::ServerMessage<'a>
-pub fn gqlift_server::ws::ServerMessage<'a>::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 pub struct gqlift_server::ws::Close
 pub gqlift_server::ws::Close::code: u16
 pub gqlift_server::ws::Close::reason: &'static str
@@ -166,12 +162,21 @@ pub fn gqlift_server::ws::Connection::fmt(&self, &mut core::fmt::Formatter<'_>) 
 pub struct gqlift_server::ws::Operation
 pub gqlift_server::ws::Operation::id: alloc::string::String
 impl gqlift_server::ws::Operation
-pub fn gqlift_server::ws::Operation::payload(&self) -> &serde_json::raw::RawValue
+pub fn gqlift_server::ws::Operation::payload(&self) -> &str
 pub fn gqlift_server::ws::Operation::request(&self) -> &gqlift_server::http::Request<'_>
 impl core::fmt::Debug for gqlift_server::ws::Operation
 pub fn gqlift_server::ws::Operation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_server::ws::Payload<'a>(_)
+impl<'a> gqlift_server::ws::Payload<'a>
+pub fn gqlift_server::ws::Payload<'a>::as_str(self) -> &'a str
+pub fn gqlift_server::ws::Payload<'a>::parse(&'a [u8]) -> serde_json::error::Result<Self>
+impl<'a> core::clone::Clone for gqlift_server::ws::Payload<'a>
+pub fn gqlift_server::ws::Payload<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_server::ws::Payload<'a>
+pub fn gqlift_server::ws::Payload<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_server::ws::Payload<'a>
 pub const gqlift_server::ws::PROTOCOL: &str
-pub fn gqlift_server::ws::errors(&[u8]) -> core::result::Result<&serde_json::raw::RawValue, serde_json::error::Error>
+pub fn gqlift_server::ws::errors(&[u8]) -> serde_json::error::Result<gqlift_server::ws::Payload<'_>>
 pub enum gqlift_server::Error
 pub gqlift_server::Error::DocumentsDisabled
 pub gqlift_server::Error::DynamicDisabled
@@ -240,7 +245,9 @@ pub fn gqlift_server::IndexedJson::validate(&self) -> core::result::Result<(), g
 pub fn gqlift_server::IndexedJson::visit_names(&self, &mut dyn core::ops::function::FnMut(&str) -> core::result::Result<(), gqlift::input::error::InputError>) -> core::result::Result<(), gqlift::input::error::InputError>
 pub struct gqlift_server::JsonVariables<'a>(_)
 impl<'a> gqlift_server::JsonVariables<'a>
-pub fn gqlift_server::JsonVariables<'a>::raw(&self, &str) -> core::option::Option<&'a serde_json::raw::RawValue>
+pub fn gqlift_server::JsonVariables<'a>::parse(&'a str) -> serde_json::error::Result<Self>
+pub fn gqlift_server::JsonVariables<'a>::raw(&self, &str) -> core::option::Option<&'a str>
+pub fn gqlift_server::JsonVariables<'a>::select<const N: usize>(&'a str, [&str; N]) -> core::option::Option<[core::option::Option<&'a str>; N]>
 impl gqlift::input::value::VariableValues for gqlift_server::JsonVariables<'_>
 pub fn gqlift_server::JsonVariables<'_>::get(&self, &str) -> core::result::Result<gqlift::input::presence::Input<gqlift::input::value::Value<'_>>, gqlift::input::error::InputError>
 pub fn gqlift_server::JsonVariables<'_>::validate(&self) -> core::result::Result<(), gqlift::input::error::InputError>
@@ -249,8 +256,6 @@ impl<'a> core::default::Default for gqlift_server::JsonVariables<'a>
 pub fn gqlift_server::JsonVariables<'a>::default() -> Self
 impl<'a> core::fmt::Debug for gqlift_server::JsonVariables<'a>
 pub fn gqlift_server::JsonVariables<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<'de: 'a, 'a> serde_core::de::Deserialize<'de> for gqlift_server::JsonVariables<'a>
-pub fn gqlift_server::JsonVariables<'a>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct gqlift_server::Resolver<S: gqlift::schema::Definition>
 impl<S: gqlift::schema::Definition> gqlift_server::Resolver<S>
 pub fn gqlift_server::Resolver<S>::builder() -> gqlift_server::ResolverBuilder<S>

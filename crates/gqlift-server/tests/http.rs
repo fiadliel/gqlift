@@ -823,7 +823,7 @@ fn custom_scalar_variables_preserve_integer_tokens_in_both_providers() {
         "170141183460469231731687303715884105728",
     ] {
         let body = format!(r#"{{"x":{token},"nested":{{"items":[{token}]}}}}"#);
-        let raw: gqlift_server::JsonVariables = serde_json::from_str(&body).unwrap();
+        let raw = gqlift_server::JsonVariables::parse(&body).unwrap();
         let json: Json = serde_json::from_str(&body).unwrap();
         for provider in [&raw as &dyn VariableValues, &json] {
             let Input::Value(value) = provider.get("x").unwrap() else {
@@ -852,7 +852,7 @@ fn custom_scalar_variables_preserve_integer_tokens_in_both_providers() {
     }
 
     let body = r#"{"min":-9223372036854775808,"max":18446744073709551615,"unsafe":9007199254740993.0,"safe":9007199254740991.0,"nested":[1.25,1e20,18446744073709551615]}"#;
-    let raw: gqlift_server::JsonVariables = serde_json::from_str(body).unwrap();
+    let raw = gqlift_server::JsonVariables::parse(body).unwrap();
     let json: Json = serde_json::from_str(body).unwrap();
     for provider in [&raw as &dyn VariableValues, &json] {
         let get = |name| match provider.get(name).unwrap() {
@@ -905,7 +905,7 @@ fn id_variables_reject_ambiguous_floats_and_preserve_exact_digits() {
         (r#""18446744073709551617""#, Some("18446744073709551617")),
     ] {
         let variables = format!(r#"{{"x":{token}}}"#);
-        let raw: gqlift_server::JsonVariables = serde_json::from_str(&variables).unwrap();
+        let raw = gqlift_server::JsonVariables::parse(&variables).unwrap();
         let json: serde_json::Value = serde_json::from_str(&variables).unwrap();
         for provider in [&raw as &dyn VariableValues, &json] {
             let result = input::decode_variables(&definitions, provider);

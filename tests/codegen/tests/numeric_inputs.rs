@@ -13,7 +13,7 @@ use gqlift::{
 use proptest::prelude::*;
 
 fn hybrid(text: &str) -> Result<gqlift_server::JsonVariables<'_>, ()> {
-    serde_json::from_str(text).map_err(|_| ())
+    gqlift_server::JsonVariables::parse(text).map_err(|_| ())
 }
 
 type Signed = BoundedI64<{ i64::MIN }, { i64::MAX }>;

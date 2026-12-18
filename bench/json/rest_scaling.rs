@@ -58,7 +58,7 @@ pub(super) fn measure(c: &mut Criterion) {
             b.iter(|| {
                 let input = black_box(&bytes);
                 validate_json(input).unwrap();
-                serde_json::from_slice::<JsonVariables>(input).unwrap()
+                JsonVariables::parse(std::str::from_utf8(input).unwrap()).unwrap()
             });
         });
         group.bench_function("index", |b| {

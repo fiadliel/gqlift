@@ -92,7 +92,7 @@ where
             "Invalid params: missing field `name`",
         ));
     };
-    let name = match tool_name(raw_name.get()) {
+    let name = match tool_name(raw_name) {
         Ok(name) => name,
         Err(error) => {
             return Err(response_error(
@@ -222,7 +222,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn metadata_keeps_last_decoded_key_in_both_parsers() {
+    fn metadata_keeps_last_decoded_key_with_or_without_duplicate_ids() {
         let version = r#""io.modelcontextprotocol/protocolVersion":"2026-07-\u00328""#;
         let capabilities = r#""io.modelcontextprotocol/clientCapabilities":{}"#;
         let bad_version = r#""io.modelcontextprotocol/protocolVersi\u006fn":null"#;

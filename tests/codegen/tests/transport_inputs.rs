@@ -39,7 +39,7 @@ async fn check_graphql(raw: &str, expected: Expected<'_>) {
             .unwrap()
     });
 
-    let variables: gqlift_server::JsonVariables<'_> = serde_json::from_str(raw).unwrap();
+    let variables = gqlift_server::JsonVariables::parse(raw).unwrap();
     let mut registered_error = None;
     for dynamic in [false, true] {
         let api = Api::default();
@@ -288,6 +288,10 @@ async fn private_keys_preserve_json_shape() {
         (
             r#"{"data":{"$serde_json::private::RawValue":"false"}}"#,
             r#"[]|0|1|{"$serde_json::private::RawValue":"false"}"#,
+        ),
+        (
+            r#"{"data":{"\u0024serde_json::private::RawValue":null,"x":1}}"#,
+            r#"[]|0|1|{"$serde_json::private::RawValue":null,"x":1}"#,
         ),
         (
             r#"{"data":[{"\u0024serde_json::private::Number":"not a number","x":1},{"$serde_json::private::RawValue":null}]}"#,

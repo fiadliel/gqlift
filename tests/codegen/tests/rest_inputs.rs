@@ -499,8 +499,7 @@ fn lazy_body_errors_use_the_bound_variable_even_when_names_collide() {
         ],
     )
     .unwrap();
-    let body: gqlift_server::JsonVariables<'_> =
-        serde_json::from_str(r#"{"isbn":"978","input":"\ud800"}"#).unwrap();
+    let body = gqlift_server::JsonVariables::parse(r#"{"isbn":"978","input":"\ud800"}"#).unwrap();
     let variables = endpoint.bind(&[], &[], Some(&body)).unwrap();
     let raw = variables.decode().unwrap_err();
     assert_eq!(raw.code(), "invalid_json");

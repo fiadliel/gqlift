@@ -1,13 +1,16 @@
 use std::borrow::Cow;
 
 use gqlift::input::parse_json;
+use gqlift_server::JsonVariables;
 use serde_json::Value;
 
 use super::{
     HEADER_MISMATCH_ERROR, RequestMetadata, SUPPORTED_PROTOCOL_VERSIONS,
     unsupported_version_error_body,
 };
-use crate::jsonrpc::{INVALID_PARAMS, JsonRpcOutcome, Params, ParsedEnvelope, protocol_error};
+use crate::jsonrpc::{
+    INVALID_PARAMS, JsonRpcOutcome, Params, ParsedEnvelope, borrowed_string, protocol_error,
+};
 
 // Inline RFC 4648 base64 decoder for SEP-2243 `=?base64?...?=` sentinels to
 // avoid pulling an extra dependency into `gqlift-mcp`. Unclosed sentinels are
@@ -123,21 +126,29 @@ pub(super) fn validate_request_metadata<'a>(
             "Invalid params: expected a JSON object with _meta",
         ));
     };
-    let Some(meta) = &params.meta else {
+    let Some([version, capabilities]) = params.meta.and_then(|raw| {
+        JsonVariables::select(
+            raw,
+            [
+                "io.modelcontextprotocol/protocolVersion",
+                "io.modelcontextprotocol/clientCapabilities",
+            ],
+        )
+    }) else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
             "Invalid params: missing required _meta object",
         ));
     };
-    let Some(meta_version) = meta.version.and_then(|raw| borrowed_string(raw.get()).ok()) else {
+    let Some(meta_version) = version.and_then(|raw| borrowed_string(raw).ok()) else {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
             "Invalid params: _meta must include string io.modelcontextprotocol/protocolVersion",
         ));
     };
-    if !meta.capabilities.is_some_and(|v| v.get().starts_with('{')) {
+    if !capabilities.is_some_and(|v| v.starts_with('{')) {
         return Err(protocol_error(
             id,
             INVALID_PARAMS,
@@ -159,13 +170,6 @@ pub(super) fn validate_request_metadata<'a>(
         ));
     }
     Ok(params)
-}
-
-fn borrowed_string(raw: &str) -> serde_json::Result<Cow<'_, str>> {
-    #[derive(serde::Deserialize)]
-    struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
-
-    serde_json::from_str::<Name>(raw).map(|name| name.0)
 }
 
 pub(super) fn tool_name(raw: &str) -> serde_json::Result<Cow<'_, str>> {

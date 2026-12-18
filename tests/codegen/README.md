@@ -136,8 +136,8 @@ compares the production decoder with the original generated JSON tree after
 compact and pretty-printed serialization. Proptest saves local replay seeds next to the
 numeric input and nested input test sources.
 
-The `hybrid_fuzz` tests compare production `JsonVariables` with the previous Serde decoder at
-parse time and on each variable lookup. They mutate JSON documents, generate
+The `hybrid_fuzz` tests compare `JsonVariables` with an independent split of
+the original JSON and decode each winning value with Serde. They mutate JSON documents, generate
 UTF-16 escapes and numeric fragments, and exercise duplicate keys across the
 small-object threshold. Fixed cases pin down malformed syntax, lazy errors
 and the nesting limit. To replay a larger run with 100,000 cases per property,
@@ -182,7 +182,7 @@ compact strings and an indexed body.
 The [MCP differential test](tests/support/mcp_fuzz.rs) sends each generated
 request twice. It changes an ignored key into a duplicate of a later
 protocol field, keeping the key length and JSON error positions unchanged.
-For well-formed requests the duplicate forces the last-key-wins map parser.
+For well-formed requests the last occurrence must win.
 The test compares the dispatch outcome, full JSON body (including ID and
 error details), and recorded resolver calls with and without routing headers.
 Malformed inputs can take the same rejection path on both sides.

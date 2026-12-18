@@ -171,7 +171,7 @@ impl core_schema::objects::subscription::Resolvers for Api {
 }
 
 fn json_vars(source: &str) -> gqlift_server::JsonVariables<'_> {
-    serde_json::from_str(source).unwrap()
+    gqlift_server::JsonVariables::parse(source).unwrap()
 }
 
 #[test]

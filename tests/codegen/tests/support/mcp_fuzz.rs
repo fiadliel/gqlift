@@ -113,8 +113,7 @@ fn requests() -> impl Strategy<Value = (String, String)> {
                     ("name", name), ("_meta", meta), (r"argumen\u0074s", &args),
                     ("protocolVersion", r#""2025-11-25""#),
                 ], &inner);
-                // Only shadow a present field. A duplicate known field forces
-                // the map parser even when both occurrences are well typed.
+                // Only shadow a present field so its last occurrence still wins.
                 let present = match key {
                     "id" => !id.is_empty(),
                     "method" => !method.is_empty(),
@@ -188,7 +187,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
     #[test]
-    fn combined_matches_last_key_wins((ordinary, duplicate) in requests()) {
+    fn duplicate_fields_keep_the_last_value((ordinary, duplicate) in requests()) {
         let server = mcp_server();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
         for headers in [RequestMetadata::default(), RequestMetadata {

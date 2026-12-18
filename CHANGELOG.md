@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Borrowed JSON inputs and WebSocket frames (breaking)
+
+- GraphQL HTTP, WebSocket, and MCP requests preserve JSON objects whose
+  first key is `$serde_json::private::RawValue`, including inside arrays.
+- Replace Serde deserialization of `JsonVariables` and `http::Request` with
+  [`JsonVariables::parse(text)` and `http::Request::decode(body, media)`](docs/reference/server.md#http-envelopes-and-negotiation).
+  `JsonVariables::raw` returns `Option<&str>` and `ws::Operation::payload` returns `&str`.
+- Use `ws::Payload::parse(bytes)` for encoded results and `ws::errors(bytes)`
+  for error arrays. Call `ws::ServerMessage::encode()` to serialize a frame.
+
 ### Resolver and loader helpers
 
 - Use `Loader::load_many` or `Loader::load_many_ref` to [load several keys](docs/reference/loader.md#concurrent-and-borrowed-reads)

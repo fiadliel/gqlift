@@ -1,14 +1,10 @@
 //! JSON-RPC 2.0 envelope parsing, strict ID validation, and response builders
 //! for MCP's single-object JSON-RPC profile.
 
-use std::{borrow::Cow, fmt};
+use std::borrow::Cow;
 
 use gqlift_server::{JsonVariables, validate_json};
-use serde::{
-    Deserialize, Deserializer,
-    de::{MapAccess, Visitor, value::MapAccessDeserializer},
-};
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Value, json};
 
 pub(crate) const PARSE_ERROR: i64 = -32700;
 pub(crate) const INVALID_REQUEST: i64 = -32600;
@@ -46,118 +42,29 @@ pub(crate) enum ParsedEnvelope<'a> {
     },
 }
 
-// The common request shape can borrow arguments directly while walking the
-// envelope. Keep the ID raw so object-shaped serde_json markers cannot become IDs.
-#[derive(Deserialize)]
-struct Request<'a> {
-    #[serde(borrow)]
-    jsonrpc: Cow<'a, str>,
-    id: &'a RawValue,
-    #[serde(borrow)]
-    method: Cow<'a, str>,
-    #[serde(borrow, deserialize_with = "object")]
-    params: Params<'a>,
-}
-
-// Serde also accepts positional arrays for structs. Both levels of an MCP
-// request must be objects, even when an array happens to match the field order.
-fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(de: D) -> Result<T, D::Error> {
-    struct Object<T>(std::marker::PhantomData<T>);
-    impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
-        type Value = T;
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("a JSON object")
-        }
-        fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
-            T::deserialize(MapAccessDeserializer::new(map))
-        }
-    }
-    de.deserialize_map(Object(std::marker::PhantomData))
-}
-
-// Keep only the two routing fields. Repeated keys overwrite their previous
-// value, including when a later null or wrong type masks a valid value.
-#[derive(Default)]
-pub(crate) struct Metadata<'a> {
-    pub version: Option<&'a RawValue>,
-    pub capabilities: Option<&'a RawValue>,
-}
-
-impl<'de: 'a, 'a> Deserialize<'de> for Metadata<'a> {
-    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(field_identifier)]
-        enum Key {
-            #[serde(rename = "io.modelcontextprotocol/protocolVersion")]
-            Version,
-            #[serde(rename = "io.modelcontextprotocol/clientCapabilities")]
-            Capabilities,
-            #[serde(other)]
-            Other,
-        }
-
-        struct MetadataVisitor;
-        impl<'de> Visitor<'de> for MetadataVisitor {
-            type Value = Metadata<'de>;
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a metadata object")
-            }
-            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-                let mut meta = Metadata::default();
-                while let Some((key, raw)) = map.next_entry::<Key, &RawValue>()? {
-                    match key {
-                        Key::Version => meta.version = Some(raw),
-                        Key::Capabilities => meta.capabilities = Some(raw),
-                        Key::Other => {}
-                    }
-                }
-                Ok(meta)
-            }
-        }
-        de.deserialize_map(MetadataVisitor)
-    }
-}
-
-#[derive(Deserialize)]
 pub(crate) struct Params<'a> {
-    #[serde(borrow, rename = "_meta")]
-    pub meta: Option<Metadata<'a>>,
-    #[serde(rename = "protocolVersion")]
+    pub meta: Option<&'a str>,
     pub protocol_version: Option<String>,
     // Keep explicit null distinct from a missing name for tool error messages.
-    #[serde(default, borrow, deserialize_with = "present")]
-    pub name: Option<&'a RawValue>,
-    // Omission supplies an empty object. Explicit null and other invalid
-    // shapes become None so routing errors still take precedence.
-    #[serde(default = "empty_arguments", borrow)]
+    pub name: Option<&'a str>,
     pub arguments: Option<JsonVariables<'a>>,
 }
 
-fn present<'de, D: Deserializer<'de>>(de: D) -> Result<Option<&'de RawValue>, D::Error> {
-    <&RawValue>::deserialize(de).map(Some)
-}
-
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "Serde requires the default function to return the field's Option type."
-)]
-fn empty_arguments<'a>() -> Option<JsonVariables<'a>> {
-    Some(JsonVariables::default())
-}
-
-impl<'a> From<JsonVariables<'a>> for Params<'a> {
-    fn from(map: JsonVariables<'a>) -> Self {
-        Self {
-            meta: field(&map, "_meta"),
-            protocol_version: field(&map, "protocolVersion"),
-            name: map.raw("name"),
-            arguments: match map.raw("arguments") {
-                None => empty_arguments(),
-                Some(raw) => serde_json::from_str::<Option<JsonVariables>>(raw.get())
-                    .ok()
-                    .flatten(),
+impl<'a> Params<'a> {
+    fn parse(text: &'a str) -> Option<Self> {
+        let [meta, version, name, arguments] =
+            JsonVariables::select(text, ["_meta", "protocolVersion", "name", "arguments"])?;
+        Some(Self {
+            meta,
+            protocol_version: version.and_then(|raw| serde_json::from_str(raw).ok()),
+            name,
+            // Missing arguments default to an empty object. Invalid shapes
+            // stay absent so routing errors still take precedence.
+            arguments: match arguments {
+                None => Some(JsonVariables::default()),
+                Some(raw) => JsonVariables::parse(raw).ok(),
             },
-        }
+        })
     }
 }
 
@@ -169,17 +76,14 @@ fn is_valid_request_id(value: &Value) -> bool {
     }
 }
 
-// Read protocol fields by type without materializing unrelated subtrees.
-fn field<'a, T: serde::Deserialize<'a>>(map: &JsonVariables<'a>, name: &str) -> Option<T> {
-    serde_json::from_str(map.raw(name)?.get()).ok()
+pub(crate) fn borrowed_string(raw: &str) -> serde_json::Result<Cow<'_, str>> {
+    #[derive(serde::Deserialize)]
+    struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
+
+    serde_json::from_str::<Name>(raw).map(|name| name.0)
 }
 
-fn id_field(map: &JsonVariables<'_>) -> Option<Value> {
-    parse_id(map.raw("id")?)
-}
-
-fn parse_id(raw: &RawValue) -> Option<Value> {
-    let raw = raw.get();
+fn parse_id(raw: &str) -> Option<Value> {
     // Reject containers before serde_json can interpret private marker keys.
     if raw.starts_with(['{', '[']) {
         return None;
@@ -196,7 +100,8 @@ fn parse_id(raw: &RawValue) -> Option<Value> {
 #[must_use]
 pub fn request_id(body: &[u8]) -> Option<Value> {
     validate_json(body).ok()?;
-    id_field(&serde_json::from_slice(body).ok()?)
+    let [id] = JsonVariables::select(std::str::from_utf8(body).ok()?, ["id"])?;
+    parse_id(id?)
 }
 
 pub(crate) fn error_body(id: &Value, code: i64, message: impl Into<String>) -> Value {
@@ -230,20 +135,16 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
     validate_json(body).map_err(|error| {
         protocol_error(&Value::Null, PARSE_ERROR, format!("Parse error: {error}"))
     })?;
-    // Validation covers trailing data, ignored values and overwritten keys.
-    // Fall back to last-key-wins maps for duplicate fields, non-requests and
-    // unexpected shapes so protocol errors retain their original precedence.
-    if let Ok(request) = object::<_, Request>(&mut serde_json::Deserializer::from_slice(body))
-        && request.jsonrpc == "2.0"
-        && let Some(id) = parse_id(request.id)
-    {
-        return Ok(ParsedEnvelope::Request {
-            id,
-            method: request.method,
-            params: Some(request.params),
-        });
-    }
-    let Ok(map) = serde_json::from_slice::<JsonVariables>(body) else {
+    // Validate all occurrences before applying last-key-wins to routing
+    // and argument fields, including ignored and overwritten values.
+    let Some([version, id, method, params, result, error]) =
+        std::str::from_utf8(body).ok().and_then(|text| {
+            JsonVariables::select(
+                text,
+                ["jsonrpc", "id", "method", "params", "result", "error"],
+            )
+        })
+    else {
         return Err(protocol_error(
             &Value::Null,
             INVALID_REQUEST,
@@ -251,8 +152,8 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
         ));
     };
 
-    if field::<String>(&map, "jsonrpc").as_deref() != Some("2.0") {
-        let error_id = id_field(&map).unwrap_or(Value::Null);
+    if version.and_then(|raw| borrowed_string(raw).ok()).as_deref() != Some("2.0") {
+        let error_id = id.and_then(parse_id).unwrap_or(Value::Null);
         return Err(protocol_error(
             &error_id,
             INVALID_REQUEST,
@@ -262,9 +163,9 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
 
     // Client JSON-RPC responses (`id` + `result` or `error`, with no `method`)
     // are acknowledged with HTTP 202 Accepted. Error responses may carry `null`.
-    if map.raw("method").is_none() && (map.raw("result").is_some() || map.raw("error").is_some()) {
-        let valid_response_id = id_field(&map).is_some()
-            || (map.raw("id").is_some_and(|id| id.get() == "null") && map.raw("error").is_some());
+    if method.is_none() && (result.is_some() || error.is_some()) {
+        let valid_response_id =
+            id.and_then(parse_id).is_some() || (id == Some("null") && error.is_some());
         if valid_response_id {
             return Ok(ParsedEnvelope::ClientResponse);
         }
@@ -272,8 +173,8 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
 
     // Notifications omit `id`, carry a string `method`, and never receive a
     // JSON-RPC result body (though HTTP routing headers are still checked).
-    if map.raw("id").is_none() {
-        if let Some(method) = field(&map, "method") {
+    if id.is_none() {
+        if let Some(method) = method.and_then(|raw| serde_json::from_str(raw).ok()) {
             return Ok(ParsedEnvelope::Notification { method });
         }
         return Err(protocol_error(
@@ -285,7 +186,7 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
 
     // Reject explicit invalid IDs (including `null`, booleans, floats, arrays,
     // or objects) before dispatch so malformed calls cannot execute.
-    let Some(id) = id_field(&map) else {
+    let Some(id) = id.and_then(parse_id) else {
         return Err(protocol_error(
             &Value::Null,
             INVALID_REQUEST,
@@ -293,14 +194,14 @@ pub(crate) fn parse_envelope(body: &[u8]) -> Result<ParsedEnvelope<'_>, JsonRpcO
         ));
     };
 
-    let Some(method) = field(&map, "method") else {
+    let Some(method) = method.and_then(|raw| borrowed_string(raw).ok()) else {
         return Err(protocol_error(
             &id,
             INVALID_REQUEST,
             "Invalid Request: method must be a string",
         ));
     };
-    let params = field::<JsonVariables>(&map, "params").map(Params::from);
+    let params = params.and_then(Params::parse);
 
     Ok(ParsedEnvelope::Request { id, method, params })
 }
@@ -328,7 +229,7 @@ mod tests {
             else {
                 panic!("expected request for {fields}");
             };
-            assert_eq!(params.name.unwrap().get(), "null");
+            assert_eq!(params.name.unwrap(), "null");
             assert_eq!(params.arguments.is_some(), valid, "{fields}");
         }
     }

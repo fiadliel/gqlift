@@ -6,8 +6,7 @@
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::Value;
 use yoke::Yoke;
 
 use crate::http::Request;
@@ -77,7 +76,7 @@ impl Close {
 pub struct Operation {
     /// Client-selected operation identifier.
     pub id: String,
-    request: Yoke<Request<'static>, Box<RawValue>>,
+    request: Yoke<Request<'static>, Box<str>>,
 }
 
 impl Operation {
@@ -89,7 +88,7 @@ impl Operation {
 
     /// Original GraphQL request JSON, including application extensions.
     #[must_use]
-    pub fn payload(&self) -> &RawValue {
+    pub fn payload(&self) -> &str {
         self.request.backing_cart()
     }
 }
@@ -127,53 +126,40 @@ impl ClientMessage {
     /// # Errors
     /// Returns `4400` for invalid JSON, message types, or payload field types.
     pub fn decode(text: &str) -> Result<Self, Close> {
-        #[derive(Deserialize)]
-        struct Envelope<T> {
-            #[serde(rename = "type")]
-            kind: String,
-            id: Option<String>,
-            payload: Option<T>,
-        }
-        if !text.trim_start().starts_with('{') {
-            return Err(Close::INVALID);
-        }
-        let envelope = match serde_json::from_str::<Envelope<&RawValue>>(text) {
-            Ok(envelope) => envelope,
-            // RawValue rejects nested objects that start with Serde's raw
-            // marker. For control messages, validate the envelope separately
-            // so duplicate fields still fail, then decode the JSON as data.
-            Err(error) if error.is_data() => {
-                let envelope: Envelope<serde::de::IgnoredAny> =
-                    serde_json::from_str(text).map_err(|_| Close::INVALID)?;
-                let mut value =
-                    gqlift::input::parse_json(text.as_bytes()).map_err(|_| Close::INVALID)?;
-                return Self::control(&envelope.kind, value["payload"].take());
-            }
-            Err(_) => return Err(Close::INVALID),
-        };
+        let [kind, id, payload] = crate::variables::unique_fields(text, ["type", "id", "payload"])
+            .ok_or(Close::INVALID)?;
+        let crate::variables::Text(kind) =
+            serde_json::from_str(kind.ok_or(Close::INVALID)?).map_err(|_| Close::INVALID)?;
+        let id = id
+            .filter(|&raw| raw != "null")
+            .map(serde_json::from_str::<String>)
+            .transpose()
+            .map_err(|_| Close::INVALID)?;
+        let payload = payload.filter(|&raw| raw != "null");
         if !crate::variables::valid_raw_strings_and_depth(text) {
             return Err(Close::INVALID);
         }
-        let message = match envelope.kind.as_str() {
+        let message = match kind.as_ref() {
             "complete" => Self::Complete {
-                id: envelope.id.ok_or(Close::INVALID)?,
+                id: id.ok_or(Close::INVALID)?,
             },
             "subscribe" => {
-                let payload = envelope.payload.ok_or(Close::INVALID)?;
-                let request =
-                    Yoke::<Request<'static>, _>::try_attach_to_cart(payload.to_owned(), |raw| {
-                        Request::decode_subscription(raw)
-                    })
-                    .map_err(|()| Close::INVALID)?;
+                let payload = payload.ok_or(Close::INVALID)?;
+                let request = Yoke::<Request<'static>, _>::try_attach_to_cart(
+                    Box::<str>::from(payload),
+                    |raw| Request::decode_subscription(raw),
+                )
+                .map_err(|()| Close::INVALID)?;
                 Self::Subscribe(Operation {
-                    id: envelope.id.ok_or(Close::INVALID)?,
+                    id: id.ok_or(Close::INVALID)?,
                     request,
                 })
             }
             kind => {
-                let payload = match envelope.payload {
-                    Some(raw) => gqlift::input::parse_json(raw.get().as_bytes())
-                        .map_err(|_| Close::INVALID)?,
+                let payload = match payload {
+                    Some(raw) => {
+                        gqlift::input::parse_json(raw.as_bytes()).map_err(|_| Close::INVALID)?
+                    }
                     None => Value::Null,
                 };
                 return Self::control(kind, payload);
@@ -202,9 +188,32 @@ impl ClientMessage {
     }
 }
 
+/// A complete JSON value ready to embed in an outgoing WebSocket frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Payload<'a>(&'a str);
+
+impl<'a> Payload<'a> {
+    /// Borrow an encoded response without constructing a JSON tree.
+    ///
+    /// # Errors
+    /// Returns an error if the bytes aren't UTF-8 or don't contain exactly one JSON value.
+    pub fn parse(bytes: &'a [u8]) -> serde_json::Result<Self> {
+        let text = std::str::from_utf8(bytes).map_err(serde::de::Error::custom)?;
+        // Generated responses can exceed the input depth budget. Check syntax
+        // iteratively without imposing a request limit on execution results.
+        serde_json::from_str::<serde::de::IgnoredAny>(text)?;
+        Ok(Self(text.trim()))
+    }
+
+    /// Borrow the encoded JSON without surrounding whitespace.
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
 /// An outgoing protocol message. Encoded execution data stays raw JSON.
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug)]
 pub enum ServerMessage<'a> {
     /// Authentication succeeded.
     ConnectionAck,
@@ -213,7 +222,6 @@ pub enum ServerMessage<'a> {
     /// Answer a peer's heartbeat, preserving its optional payload.
     Pong {
         /// Echoed metadata.
-        #[serde(skip_serializing_if = "Option::is_none")]
         payload: Option<&'a serde_json::Map<String, Value>>,
     },
     /// A complete GraphQL execution result, including any field errors.
@@ -221,14 +229,14 @@ pub enum ServerMessage<'a> {
         /// Operation identifier.
         id: &'a str,
         /// Already-encoded GraphQL response.
-        payload: &'a RawValue,
+        payload: Payload<'a>,
     },
     /// Terminal operation errors. No `complete` follows this message.
     Error {
         /// Operation identifier.
         id: &'a str,
         /// GraphQL error array.
-        payload: &'a RawValue,
+        payload: Payload<'a>,
     },
     /// Normal operation completion.
     Complete {
@@ -245,7 +253,25 @@ impl ServerMessage<'_> {
         reason = "Strings and validated raw JSON serialize infallibly into a String."
     )]
     pub fn encode(&self) -> String {
-        serde_json::to_string(self).expect("protocol message JSON encoding")
+        let (kind, id, payload) = match *self {
+            Self::ConnectionAck => return r#"{"type":"connection_ack"}"#.into(),
+            Self::Ping => return r#"{"type":"ping"}"#.into(),
+            Self::Pong { payload: None } => return r#"{"type":"pong"}"#.into(),
+            Self::Pong {
+                payload: Some(value),
+            } => {
+                let json = serde_json::to_string(value).expect("JSON object");
+                return format!(r#"{{"type":"pong","payload":{json}}}"#);
+            }
+            Self::Next { id, payload } => ("next", id, Some(payload)),
+            Self::Error { id, payload } => ("error", id, Some(payload)),
+            Self::Complete { id } => ("complete", id, None),
+        };
+        let id = serde_json::to_string(id).expect("JSON string");
+        match payload {
+            Some(Payload(json)) => format!(r#"{{"type":"{kind}","id":{id},"payload":{json}}}"#),
+            None => format!(r#"{{"type":"{kind}","id":{id}}}"#),
+        }
     }
 }
 
@@ -253,13 +279,15 @@ impl ServerMessage<'_> {
 ///
 /// # Errors
 /// Returns a JSON error if the response has no valid `errors` member.
-pub fn errors(response: &[u8]) -> Result<&RawValue, serde_json::Error> {
-    #[derive(Deserialize)]
-    struct Errors<'a> {
-        #[serde(borrow)]
-        errors: &'a RawValue,
+pub fn errors(response: &[u8]) -> serde_json::Result<Payload<'_>> {
+    let text = std::str::from_utf8(response).map_err(serde::de::Error::custom)?;
+    let Some([Some(raw)]) = crate::variables::unique_fields(text, ["errors"]) else {
+        return Err(serde::de::Error::custom("expected a single errors field"));
+    };
+    if !raw.starts_with('[') {
+        return Err(serde::de::Error::custom("expected an errors array"));
     }
-    serde_json::from_slice::<Errors<'_>>(response).map(|response| response.errors)
+    Ok(Payload(raw))
 }
 
 /// Connection initialization and active operation IDs, without a server runtime.
