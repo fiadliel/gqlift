@@ -11,8 +11,8 @@ server = ["dep:axum", "dep:gqlift-server", "dep:gqlift-axum", "gqlift-axum/inter
 [dependencies]
 gqlift = { path = "../../crates/gqlift", features = ["interpreter"] }
 gqlift-loader = { path = "../../crates/gqlift-loader" }
-diesel = { version = "2.3", default-features = false, features = ["postgres_backend"] }
-diesel-async = { version = "0.9", features = ["postgres", "bb8"] }
+diesel = { version = "2.4", default-features = false, features = ["postgres_backend"] }
+diesel-async = { version = "0.10", features = ["postgres", "bb8"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "time"] }
 serde_json = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"], optional = true }
