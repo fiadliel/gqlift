@@ -401,9 +401,9 @@ including optional fields and lists. A handwritten resolver can use
 `Ok((&cx.parent.status).into())`. The conversion borrows the model value and
 requires neither `Copy` nor `Clone`. The GraphQL response still uses `ARCHIVED`.
 
-For a list of mapped enums, a handwritten resolver can return
-`Ok(gqlift::project(&cx.parent.history))`. The result type selects the mapping.
-See [Project resolver results](type-mappings.md#project-resolver-results)
+For a list of mapped enums, add `use gqlift::prelude::*;` and return
+`Ok(cx.parent.history.to_output())`. The result type selects the mapping.
+See [Convert resolver results](type-mappings.md#convert-resolver-results)
 for supported conversions and [Expose model fields](../how-to/expose-model-fields.md#expose-members-and-expressions)
 for a resolver that limits the number of entries.
 

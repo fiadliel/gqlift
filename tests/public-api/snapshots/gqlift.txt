@@ -1,7 +1,6 @@
 pub mod gqlift
-pub use gqlift::ProjectTo
 pub use gqlift::ResolverError
-pub use gqlift::project
+pub use gqlift::ToOutput
 pub mod gqlift::contract
 pub use gqlift::contract::Aborted
 pub use gqlift::contract::Buffer
@@ -843,6 +842,32 @@ pub const gqlift::operation::Registered::ALL: &'static [Self]
 pub fn gqlift::operation::Registered::document(self) -> &'static str
 pub fn gqlift::operation::Registered::kind(self) -> gqlift::operation::Kind
 pub fn gqlift::operation::Registered::name(self) -> &'static str
+pub mod gqlift::prelude
+pub use gqlift::prelude::_
+pub struct gqlift::prelude::ResolverContext<C, L>
+pub gqlift::prelude::ResolverContext::loaders: L
+pub gqlift::prelude::ResolverContext::request: C
+impl gqlift::ResolverContext<(), ()>
+pub const fn gqlift::ResolverContext<(), ()>::empty() -> Self
+impl<C, L> gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::as_borrowed(&self) -> gqlift::BorrowedResolverContext<'_, C, L>
+pub fn gqlift::ResolverContext<C, L>::borrowed<'a>(&'a C, &'a L) -> gqlift::BorrowedResolverContext<'a, C, L>
+pub const fn gqlift::ResolverContext<C, L>::new(C, L) -> Self
+pub fn gqlift::ResolverContext<C, L>::with_budget<'a>(&'a self, &'a gqlift::execution::ExecutionBudget) -> gqlift::BorrowedResolverContext<'a, C, L>
+pub fn gqlift::ResolverContext<C, L>::with_on_error(&self, gqlift::execution::ErrorBehavior) -> gqlift::BorrowedResolverContext<'_, C, L>
+pub fn gqlift::ResolverContext<C, L>::with_options<'a>(&'a self, gqlift::execution::ExecutionOptions<'a>) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<'a, C: core::marker::Sync + 'a, L: core::marker::Sync + 'a> gqlift::IntoResolverContext<'a, C, L> for &'a gqlift::ResolverContext<C, L>
+pub fn &'a gqlift::ResolverContext<C, L>::into_resolver_context(self) -> gqlift::BorrowedResolverContext<'a, C, L>
+impl<C: core::default::Default, L: core::default::Default> core::default::Default for gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::default() -> Self
+impl<C: core::fmt::Debug, L: core::fmt::Debug> core::fmt::Debug for gqlift::ResolverContext<C, L>
+pub fn gqlift::ResolverContext<C, L>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait gqlift::prelude::_<T>: core::marker::Sized
+pub fn gqlift::prelude::_::internal(self) -> gqlift::Result<T>
+pub fn gqlift::prelude::_::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
+impl<T, E> gqlift::ResolverResultExt<T> for core::result::Result<T, E> where E: core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
+pub fn core::result::Result<T, E>::internal(self) -> gqlift::Result<T>
+pub fn core::result::Result<T, E>::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
 pub mod gqlift::scalar
 pub enum gqlift::scalar::Error
 pub gqlift::scalar::Error::At

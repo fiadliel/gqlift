@@ -1070,16 +1070,43 @@ fn typed_endpoints_reject_cross_operation_wiring() {
 }
 
 #[test]
-fn projection_diagnostics_reject_implicit_bytes_and_name_the_requested_output() {
+fn output_conversion_warns_when_the_result_is_unused() {
     let directory = tempfile::tempdir().unwrap();
-    let source = directory.path().join("projection_diagnostics.rs");
+    let source = directory.path().join("unused_output_conversion.rs");
     fs::write(
         &source,
         r"
-        fn implicit_bytes(name: &String) -> Vec<i32> { gqlift::project(name) }
-        fn implicit_str_bytes(name: &str) -> Vec<i32> { gqlift::project(name) }
-        fn nested(names: &[String]) -> Vec<Vec<i32>> { gqlift::project(names) }
-        fn unsupported(value: &i32) -> String { gqlift::project(value) }
+        #![deny(unused_must_use)]
+        fn discard<'a, T: gqlift::ToOutput<'a, i32, Mode>, Mode>(value: &'a T) {
+            value.to_output();
+        }
+        ",
+    )
+    .unwrap();
+    let output = compile(&source);
+    assert!(
+        output
+            .errors
+            .iter()
+            .any(|error| error["code"]["code"] == "unused_must_use"),
+        "{}",
+        output.diagnostics
+    );
+}
+
+#[test]
+fn output_conversion_diagnostics_reject_implicit_bytes_and_name_the_requested_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("output_conversion_diagnostics.rs");
+    fs::write(
+        &source,
+        r"
+        use gqlift::prelude::*;
+
+        fn implicit_bytes(name: &String) -> Vec<i32> { name.to_output() }
+        fn implicit_str_bytes(name: &str) -> Vec<i32> { name.to_output() }
+        fn nested(names: &[String]) -> Vec<Vec<i32>> { names.to_output() }
+        fn unsupported(value: &i32) -> String { value.to_output() }
     ",
     )
     .unwrap();
@@ -1092,10 +1119,10 @@ fn projection_diagnostics_reject_implicit_bytes_and_name_the_requested_output() 
         .map(|message| message.replace("std::string::String", "String"))
         .collect::<Vec<_>>();
     for message in [
-        "cannot project `String` into `Vec<i32>`",
-        "cannot project `str` into `Vec<i32>`",
-        "cannot project `[String]` into `Vec<Vec<i32>>`",
-        "cannot project `i32` into `String`",
+        "cannot convert `String` into `Vec<i32>`",
+        "cannot convert `str` into `Vec<i32>`",
+        "cannot convert `[String]` into `Vec<Vec<i32>>`",
+        "cannot convert `i32` into `String`",
     ] {
         assert!(
             messages.iter().any(|m| m == message),

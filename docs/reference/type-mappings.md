@@ -52,17 +52,17 @@ Each list adds a `Vec`. Each nullable level adds an `Option` unless the
 level uses [`@semanticNonNull`](../explanation/errors-and-nulls.md#semantic-non-nullability-semanticnonnull).
 For custom scalars, see [output values](compiler.md#output-values).
 
-## Project resolver results
+## Convert resolver results
 
-Use `gqlift::project` in a handwritten resolver to convert borrowed data into
+Import `gqlift::prelude::*` and call `.to_output()` to convert borrowed data into
 the expected Rust result. For a field of type `[Status!]!`, return
-`Ok(gqlift::project(&cx.parent.history))`. The resolver signature supplies
+`Ok(cx.parent.history.to_output())`. The resolver signature supplies
 the target type. When you need a local binding, specify the type explicitly,
-as in `let values: Vec<Status> = gqlift::project(&history);`.
+as in `let values: Vec<Status> = history.to_output();`.
 
 The table uses `Status` for the generated `schema::enums::Status` and
 `AccountStatus` for its [mapped domain enum](compiler.md#domain-enum-mappings).
-Each source is passed by reference.
+The method borrows its receiver.
 
 | Source type | Example result type | Conversion |
 | --- | --- | --- |
@@ -77,11 +77,11 @@ Each source is passed by reference.
 Gqlift also copies generated enums, `i32`, `f64`, and `bool` directly.
 A nullable source requires a nullable result at the same level. Each list
 source must implement `Borrow<[T]>`, as vectors, slices, and arrays do.
-Each list produces a new vector. To return UTF-8 bytes as integers, pass
-`text.as_bytes()` explicitly.
+Each list produces a new vector. To return UTF-8 bytes as integers, call
+`text.as_bytes().to_output()` explicitly.
 
-You can project enums from a local collection after an `.await` because
-the result owns its enum values. Projected text borrows the source, which
+You can convert enums from a local collection after an `.await` because
+the result owns its enum values. Converted text borrows the source, which
 must live as long as the returned value. For a locally created `String`,
 return `Ok(Cow::Owned(text))` instead.
 
@@ -91,8 +91,8 @@ same Rust value type.
 
 See [Expose model fields](../how-to/expose-model-fields.md#expose-members-and-expressions)
 for a complete resolver. For a generic helper, use the bound
-`T: gqlift::ProjectTo<'a, Output, Mode>` and let Rust infer `Mode` at the
-call site. See the `ProjectTo` example in the local API reference generated
+`T: gqlift::ToOutput<'a, Output, Mode>` and let Rust infer `Mode` at the
+call site. See the `ToOutput` example in the local API reference generated
 by `cargo doc -p gqlift --no-deps --open` from the repository root.
 
 ## Enums

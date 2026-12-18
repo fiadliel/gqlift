@@ -12,8 +12,8 @@ use std::sync::{
 
 use futures::executor::block_on;
 use gqlift::{
-    ResolverContext,
     input::{Input, InputError},
+    prelude::*,
 };
 
 #[path = "support/execution.rs"]
@@ -39,7 +39,7 @@ impl Default for State {
         }
     }
 }
-// Deliberately neither Copy nor Clone. Direct projections borrow the model.
+// Deliberately neither Copy nor Clone. Output conversions borrow the model.
 enum DomainStatus {
     Active,
     InProgress,
@@ -84,7 +84,7 @@ impl schema::objects::query::Resolvers for Api {
             .iter()
             .filter(|status| !matches!(status, DomainStatus::Err))
             .collect::<Vec<_>>();
-        Ok(gqlift::project(&visible))
+        Ok(visible.to_output())
     }
     async fn resolve_accept<'a>(
         &'a self,
@@ -160,9 +160,9 @@ impl schema::objects::person::Resolvers for Api {
 }
 
 #[test]
-fn resolver_output_selects_the_projection_for_borrowed_domain_enums() {
+fn resolver_return_type_selects_the_output_conversion_for_borrowed_domain_enums() {
     fn history(person: &Person) -> Vec<Status> {
-        gqlift::project(&person.history)
+        person.history.to_output()
     }
     let person = Person {
         status: DomainStatus::Active,
@@ -170,26 +170,26 @@ fn resolver_output_selects_the_projection_for_borrowed_domain_enums() {
         history: vec![DomainStatus::Retired, DomainStatus::InProgress],
     };
     assert_eq!(history(&person), [Status::Archived, Status::InProgress]);
-    let promoted: Option<Vec<Option<Status>>> = gqlift::project(person.history.as_slice());
+    let promoted: Option<Vec<Option<Status>>> = person.history.as_slice().to_output();
     assert_eq!(
         promoted,
         Some(vec![Some(Status::Archived), Some(Status::InProgress)])
     );
 
     let changes = Some(vec![vec![None, Some(DomainStatus::Retired)], vec![]]);
-    let nested: Option<Vec<Vec<Option<Status>>>> = gqlift::project(&changes);
+    let nested: Option<Vec<Vec<Option<Status>>>> = changes.to_output();
     assert_eq!(
         nested,
         Some(vec![vec![None, Some(Status::Archived)], vec![]])
     );
-    let absent: Option<Status> = gqlift::project(&person.previous_status);
+    let absent: Option<Status> = person.previous_status.to_output();
     assert_eq!(absent, None);
-    let order: Vec<schema::enums::Ordering> = gqlift::project(&[std::cmp::Ordering::Less]);
+    let order: Vec<schema::enums::Ordering> = [std::cmp::Ordering::Less].to_output();
     assert_eq!(order, [schema::enums::Ordering::Less]);
 }
 
 #[test]
-fn async_resolver_projects_filtered_enum_references_on_both_paths() {
+fn async_resolver_converts_filtered_enum_references_on_both_paths() {
     for interpreted in [false, true] {
         let bytes = block_on(run(
             interpreted,
@@ -206,28 +206,28 @@ fn async_resolver_projects_filtered_enum_references_on_both_paths() {
 }
 
 #[test]
-fn projection_preserves_optional_enum_references() {
+fn output_conversion_preserves_optional_enum_references() {
     let retired = DomainStatus::Retired;
-    let present: Option<Status> = gqlift::project(&Some(&retired));
+    let present: Option<Status> = Some(&retired).to_output();
     assert_eq!(present, Some(Status::Archived));
-    let values: Vec<Option<Status>> = gqlift::project(&[None, Some(&retired)]);
+    let values: Vec<Option<Status>> = [None, Some(&retired)].to_output();
     assert_eq!(values, [None, Some(Status::Archived)]);
-    let wire: Vec<Status> = gqlift::project(&[&Status::Active]);
+    let wire: Vec<Status> = [&Status::Active].to_output();
     assert_eq!(wire, [Status::Active]);
 }
 
 #[test]
-fn projection_borrows_text_and_widens_integers_in_lists() {
+fn output_conversion_borrows_text_and_widens_integers_in_lists() {
     use std::borrow::Cow;
     let names = vec![Some(String::from("Ada")), None];
-    let projected: Vec<Option<Cow<'_, str>>> = gqlift::project(&names);
+    let converted: Vec<Option<Cow<'_, str>>> = names.to_output();
     assert!(matches!(
-        projected.as_slice(),
+        converted.as_slice(),
         [Some(Cow::Borrowed("Ada")), None]
     ));
-    let counts: Vec<i32> = gqlift::project(&[0_u16, u16::MAX]);
+    let counts: Vec<i32> = [0_u16, u16::MAX].to_output();
     assert_eq!(counts, [0, 65535]);
-    let bytes: Vec<i32> = gqlift::project("Ada".as_bytes());
+    let bytes: Vec<i32> = "Ada".as_bytes().to_output();
     assert_eq!(bytes, [65, 100, 97]);
 }
 

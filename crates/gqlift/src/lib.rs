@@ -7,6 +7,8 @@
 //!
 //! # Key modules
 //!
+//! - [`prelude`] brings resolver context, output conversion, and error handling
+//!   into scope with `use gqlift::prelude::*;`.
 //! - [`input`]: Input presence (`Input`), variable providers (`VariableValues`),
 //!   and uncoerced input values (`input::Value`).
 //! - [`scalar`] and [`scalars`]: Custom scalar codec traits (`scalar::Value`)
@@ -117,7 +119,27 @@ pub use response_policy::{CachePolicy, CacheScope, ResponsePolicy};
 use serde::Serialize;
 pub use vary::{InvalidVaryField, Vary};
 #[doc(inline)]
-pub use wiring::output::__member::{ProjectTo, project};
+pub use wiring::output::__member::ToOutput;
+
+/// Common imports for handwritten resolvers.
+///
+/// `use gqlift::prelude::*;` brings [`ResolverContext`] into scope and enables
+/// methods from [`crate::ToOutput`] and [`crate::ResolverResultExt`] without
+/// importing the trait names.
+///
+/// ```
+/// use gqlift::prelude::*;
+///
+/// fn count(text: &str) -> gqlift::Result<i32> {
+///     let value = text.parse::<u8>().resolver_err("Invalid count", "invalid_count")?;
+///     Ok(value.to_output())
+/// }
+///
+/// assert_eq!(count("42").unwrap(), 42);
+/// ```
+pub mod prelude {
+    pub use crate::{ResolverContext, ResolverResultExt as _, ToOutput as _};
+}
 
 /// A resolver result with a shared [`ResolverError`](struct@ResolverError) failure.
 pub type Result<T> = std::result::Result<T, ResolverError>;

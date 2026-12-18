@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Resolver output conversions (breaking)
+
+- Import `gqlift::prelude::*` and replace `gqlift::project(&value)` with
+  `value.to_output()`. For generic bounds, replace `gqlift::ProjectTo` with
+  `gqlift::ToOutput`. The prelude also provides `ResolverContext` and the
+  methods of `ResolverResultExt`.
+
 ### Server
 
 - The [runtime plan cache](docs/reference/server.md#document-matching-and-plan-caching)

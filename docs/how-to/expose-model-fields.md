@@ -1,7 +1,7 @@
 # Expose model fields
 
 Use `fields!` for direct model members and computed values. If a field takes
-arguments, write a resolver and use `gqlift::project` to convert its result.
+arguments, write a resolver and use `.to_output()` to convert its result.
 
 You need generated bindings and a root resolver that returns a model handle:
 
@@ -101,6 +101,7 @@ Run commands from your application directory. For model setup, follow
 
    ```rust
    # include!(concat!(env!("OUT_DIR"), "/fields-models.rs"));
+   use gqlift::prelude::*;
    use schema::objects::{badge, person, team};
    # use schema::objects::query;
 
@@ -121,7 +122,7 @@ Run commands from your application directory. For model setup, follow
            let history = &cx.parent.history;
            let limit = usize::try_from(cx.args.limit).unwrap_or(0);
            let recent = &history[..limit.min(history.len())];
-           Ok(gqlift::project(recent))
+           Ok(recent.to_output())
        }
    }
    impl team::Resolvers for Api {
@@ -157,10 +158,10 @@ Run commands from your application directory. For model setup, follow
    # }
    ```
 
-   The `status` entry and `gqlift::project(recent)` use the same enum mapping.
+   The `status` entry and `recent.to_output()` use the same enum mapping.
    The resolver's return type tells Gqlift to build a `Vec<schema::enums::Status>`
    from the borrowed slice. You don't need to implement `Copy` or `Clone` for
-   `AccountStatus`. See [Project resolver results](../reference/type-mappings.md#project-resolver-results)
+   `AccountStatus`. See [Convert resolver results](../reference/type-mappings.md#convert-resolver-results)
    for optional values, nested lists, and borrowing rules.
 
    The `rank` entry widens `u16` to GraphQL `Int` automatically. The same

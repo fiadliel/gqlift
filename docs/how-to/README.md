@@ -19,7 +19,7 @@ If you're starting from scratch, follow the
 - [Add an enum](add-enum.md) or [accept an input object](accept-input-object.md).
 - [Add a union](add-union.md) or [add an interface](add-interface.md).
 - [Make a field nullable](make-field-nullable.md).
-- [Expose model fields](expose-model-fields.md), including [domain enum mappings](../reference/compiler.md#domain-enum-mappings) and [list projections](../reference/type-mappings.md#project-resolver-results).
+- [Expose model fields](expose-model-fields.md), including [domain enum mappings](../reference/compiler.md#domain-enum-mappings) and [list conversions](../reference/type-mappings.md#convert-resolver-results).
 - [Return structured errors](handle-errors.md).
 - [Borrow strings in resolvers](borrow-strings.md).
 - [Register custom scalars](custom-scalars.md).

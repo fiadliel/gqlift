@@ -7,7 +7,7 @@ in an application, use the [how-to guides](../how-to/README.md).
 
 | Page | Look up |
 | --- | --- |
-| [GraphQL types in Rust](type-mappings.md) | Arguments, inputs, [resolver projections](type-mappings.md#project-resolver-results), lists, enums, unions, and interfaces. |
+| [GraphQL types in Rust](type-mappings.md) | Arguments, inputs, [resolver output conversions](type-mappings.md#convert-resolver-results), lists, enums, unions, and interfaces. |
 | [Build compiler and generated API](compiler.md) | Builder options, Cargo features, generated types, field contexts, and lookahead. |
 | [Schema metadata and introspection](schema-metadata.md) | Introspection settings, field guards, directive lookups, and operation coordinates. |
 | [Loader API and lifecycle](loader.md) | Sources, loaded handles, operation driving, context mapping, and invalidation. |
