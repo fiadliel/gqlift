@@ -135,6 +135,8 @@ through the setup.
 
 - [People](examples/people/README.md) runs an in-memory directory. Try GraphQL
   and REST through Axum, then follow updates over SSE or WebSockets.
+- [Composite Schemas](examples/composite-schemas/README.md) demonstrates batched
+  entity lookups and gateway-supplied arguments in a GraphQL source server.
 - [Project portfolio](examples/portfolio/README.md) splits business logic
   across Rust crates. Follow a query across domains and see how permissions
   determine who can rename a project.

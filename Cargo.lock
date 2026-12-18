@@ -1743,6 +1743,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gqlift-example-composite-schemas"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "gqlift",
+ "gqlift-axum",
+ "gqlift-build",
+ "gqlift-loader",
+ "gqlift-server",
+ "serde_json",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "gqlift-example-cursor-connections"
 version = "0.1.0"
 dependencies = [

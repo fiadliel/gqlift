@@ -1,0 +1,22 @@
+[package]
+name = "gqlift-example-composite-schemas"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+gqlift = { path = "../../crates/gqlift", features = ["interpreter"] }
+gqlift-server = { path = "../../crates/gqlift-server" }
+gqlift-axum = { path = "../../crates/gqlift-axum", features = ["interpreter"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net"] }
+tower = { version = "0.5", features = ["util"] }
+serde_json = "1"
+gqlift-loader = { path = "../../crates/gqlift-loader" }
+
+[build-dependencies]
+gqlift-build = { path = "../../crates/gqlift-build" }
+
+[lints]
+workspace = true

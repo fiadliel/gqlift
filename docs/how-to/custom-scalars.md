@@ -50,8 +50,9 @@ fully qualified paths starting with `crate::` or `::`.
 ### Accept plain strings
 
 Use `gqlift::scalars::String` when a custom scalar carries text that another
-component interprets. For example, a Composite Schemas source server can
-leave selection syntax validation to the composition tool.
+component interprets. For example, a
+[Composite Schemas source server](serve-composite-schemas.md) can leave
+selection syntax validation to the composition tool.
 
 ```rust,ignore
 .scalar("FieldSelectionSet", "::gqlift::scalars::String")

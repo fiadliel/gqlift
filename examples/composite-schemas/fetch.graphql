@@ -1,0 +1,12 @@
+query Fetch($region: String!) {
+  ada: personById(id: "1") {
+    __typename
+    id
+    greeting(region: $region)
+    team { id name }
+  }
+  missing: personById(id: "9") { id }
+  byId: person(by: { id: "1" }) { name }
+  byEmail: person(by: { email: "grace@example.com" }) { name }
+  lookups { personByEmail(email: "grace@example.com") { id name } }
+}

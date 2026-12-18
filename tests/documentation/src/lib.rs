@@ -52,6 +52,9 @@ mod documentation {
     #[doc = include_str!("../../../docs/how-to/protect-server.md")]
     mod protect_server {}
 
+    #[doc = include_str!("../../../docs/how-to/serve-composite-schemas.md")]
+    mod serve_composite_schemas {}
+
     #[doc = include_str!("../../../docs/how-to/serve-websockets.md")]
     mod serve_websockets {}
 

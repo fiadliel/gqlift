@@ -138,6 +138,10 @@ event. For the cache lifetime and identity rules, see
 
 ## Check the batch
 
+Run the [Composite Schemas example](../../examples/composite-schemas/README.md)
+to see five entity lookups reach the backend in one batch. The demo prints
+the three distinct keys to stderr.
+
 Log the keys received by `Source::fetch`, then request several users, including
 a repeated ID. Concurrent reads should share a batch, and the duplicate key
 should appear once. After a write and invalidation, a new read should fetch the

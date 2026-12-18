@@ -9,6 +9,7 @@ your API type. Serve your API as REST with OpenAPI, as GraphQL, or both.
 | --- | --- |
 | Serve JSON without a GraphQL endpoint | [Build a REST API with OpenAPI](tutorials/rest-quickstart.md) |
 | Accept GraphQL queries over HTTP | [Start a GraphQL server with Axum](tutorials/http-quickstart.md) |
+| Use Gqlift behind a GraphQL gateway | [Run a Composite Schemas source server](how-to/serve-composite-schemas.md) |
 | Serve both APIs | [GraphQL and REST from one schema](explanation/graphql-and-rest.md) |
 | Follow a query from schema to response | [How Gqlift works](explanation/how-gqlift-works.md) |
 | Find the Rust type for a GraphQL field | [GraphQL types in Rust](reference/type-mappings.md) |

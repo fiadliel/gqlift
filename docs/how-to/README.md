@@ -51,10 +51,11 @@ If you're starting from scratch, follow the
 - [Speed up development builds](speed-up-builds.md).
 - [Generate a TypeScript client with exactly-one inputs](generate-typescript-client.md).
 
-## Add a transport
+## Expose your API
 
 - [Serve subscriptions over SSE](serve-subscriptions.md).
 - [Serve GraphQL over WebSockets](serve-websockets.md).
+- [Use Gqlift as a Composite Schemas source server](serve-composite-schemas.md).
 - [Expose compiled operations as REST endpoints](expose-rest-endpoints.md).
 - [Document endpoint security from schema directives](document-endpoint-security.md).
 - [Expose compiled operations as MCP tools](expose-mcp-tools.md).

@@ -1,0 +1,55 @@
+# Source directives and selection scalars from the GraphQL Federation draft.
+scalar FieldSelectionSet
+scalar FieldSelectionMap
+
+directive @lookup on FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
+# prettier-ignore
+directive @inaccessible on
+  | FIELD_DEFINITION
+  | OBJECT
+  | INTERFACE
+  | UNION
+  | ARGUMENT_DEFINITION
+  | SCALAR
+  | ENUM
+  | ENUM_VALUE
+  | INPUT_OBJECT
+  | INPUT_FIELD_DEFINITION
+directive @is(field: FieldSelectionMap!) on ARGUMENT_DEFINITION
+directive @require(field: FieldSelectionMap!) on ARGUMENT_DEFINITION
+directive @key(fields: FieldSelectionSet!) repeatable on OBJECT | INTERFACE
+directive @interfaceObject on OBJECT
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+directive @provides(fields: FieldSelectionSet!) on FIELD_DEFINITION
+directive @external on FIELD_DEFINITION
+directive @override(from: String!) on FIELD_DEFINITION
+
+type Query {
+  personById(id: ID!): Person @lookup
+  person(by: PersonBy! @is(field: "{ id } | { email }")): Person @lookup @internal
+  lookups: Lookups! @internal
+}
+
+type Lookups @internal {
+  personByEmail(email: String!): Person @lookup
+}
+
+input PersonBy @oneOf {
+  id: ID
+  email: String
+}
+
+type Person @key(fields: "id") @key(fields: "email") {
+  id: ID!
+  email: String!
+  name: String!
+  team: Team @provides(fields: "name")
+  "The gateway supplies the person's region from another source."
+  greeting(region: String! @require(field: "region")): String!
+}
+
+type Team @key(fields: "id") {
+  id: ID!
+  name: String! @external
+}
