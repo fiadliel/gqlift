@@ -102,8 +102,11 @@ struct Api<'env>(PhantomData<&'env Fixture>);
 impl<'env> schema::Schema for Api<'env> {
     type Request = Fixture;
     type Loaders = Loaders<'env>;
-    type ModelUser = User;
-    type ModelPost = Post;
+}
+
+impl<'env> schema::Models for Api<'env> {
+    type User = User;
+    type Post = Post;
 }
 
 impl query::Resolvers for Api<'_> {

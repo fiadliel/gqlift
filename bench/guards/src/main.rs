@@ -47,7 +47,6 @@ async fn suspend(request: &Request) {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = ();
-    type ModelNode = usize;
 
     #[cfg(feature = "guard")]
     fn authorize_field(
@@ -67,6 +66,10 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Node = usize;
 }
 
 impl schema::objects::query::Resolvers for Api {

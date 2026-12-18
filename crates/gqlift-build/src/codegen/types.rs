@@ -5,7 +5,7 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
 use super::{
-    names::{self, model, type_ident},
+    names::{self, type_ident},
     scalars,
 };
 
@@ -176,13 +176,22 @@ pub(super) fn builtin(name: &str) -> bool {
 }
 
 pub(super) fn model_type(schema: &Schema, name: &str, owner: &TokenStream) -> TokenStream {
+    model_type_at(schema, name, owner, &TokenStream::new())
+}
+
+pub(super) fn model_type_at(
+    schema: &Schema,
+    name: &str,
+    owner: &TokenStream,
+    prefix: &TokenStream,
+) -> TokenStream {
     if query_root(schema, name) {
         quote!(())
     } else if builtin(name) {
         quote!(::gqlift::wiring::introspection::Object)
     } else {
-        let model = model(name);
-        quote!(#owner::#model)
+        let model = type_ident(name);
+        quote!(<#owner as #prefix Models>::#model)
     }
 }
 
@@ -197,7 +206,7 @@ fn composite_rust(
         let ty = type_ident(name);
         quote!(#prefix #module::#ty<#owner>)
     } else {
-        model_type(schema, name, owner)
+        model_type_at(schema, name, owner, prefix)
     }
 }
 pub(super) fn store_type(schema: &Schema, name: &str, owner: &TokenStream) -> TokenStream {

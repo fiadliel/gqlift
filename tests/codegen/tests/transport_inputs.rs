@@ -384,7 +384,7 @@ async fn rest_route_allocations() {
             let endpoint = endpoint.clone();
             async move {
                 request
-                    .execute(&endpoint, &*api, &ResolverContext::new((), ()))
+                    .execute(&endpoint, &*api, &ResolverContext::empty())
                     .await
             }
         }

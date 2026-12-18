@@ -206,7 +206,7 @@ async fn execute<const MUT: bool>(
     request: EndpointRequest,
 ) -> Result<EndpointResponse, EndpointError> {
     let endpoint = Endpoint::<Fixed<MUT>>::new("/fixed", &[]).unwrap();
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     request.execute(&endpoint, &*api, &context).await
 }
 
@@ -219,7 +219,7 @@ async fn execute_declared<const MUT: bool>(
         .with_method(state.1)
         .unwrap();
     request
-        .execute(&endpoint, &state.0, &ResolverContext::<(), ()>::default())
+        .execute(&endpoint, &state.0, &ResolverContext::empty())
         .await
 }
 

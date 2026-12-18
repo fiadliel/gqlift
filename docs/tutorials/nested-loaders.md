@@ -68,16 +68,19 @@ loaders! {
 
 ## 3. Bind the team handle
 
-Replace the `schema::Schema` implementation to use the set. Team reads will now
-return `Loaded<Team>`, so update `ModelTeam` too:
+Replace the `schema::Schema` and `schema::Models` implementations to use the set. Team reads will now
+return `Loaded<Team>`, so update `Models::Team` too:
 
 <!-- snippet: two-models -->
 ```rust
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = Loaders;
-    type ModelPerson = Loaded<Person>;
-    type ModelTeam = Loaded<Team>;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
+    type Team = Loaded<Team>;
 }
 ```
 

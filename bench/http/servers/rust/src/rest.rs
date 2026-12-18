@@ -5,11 +5,11 @@ use std::{borrow::Cow, collections::HashMap, sync::Arc};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State, rejection::JsonRejection},
-    http::{StatusCode, header, request::Parts},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
-use gqlift::{ResolverContext, ResolverError};
+use gqlift::ResolverError;
 use gqlift_axum::{
     EndpointErrorPolicy, EndpointHandler, EndpointProblem, EndpointRouter, RouteOptions,
 };
@@ -77,7 +77,10 @@ fn greeting(prefix: &str, person: &Person) -> String {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Arc<Person>;
+}
+
+impl schema::Models for Api {
+    type Person = Arc<Person>;
 }
 impl query::Resolvers for Api {
     async fn resolve_person<'a>(
@@ -198,10 +201,7 @@ fn router(mode: &str) -> Result<Router, Box<dyn std::error::Error>> {
             let errors = EndpointErrorPolicy::builder()
                 .resolver_error("person_not_found", not_found)
                 .build()?;
-            let handler = EndpointHandler::new(
-                |api: &Api| api,
-                |_: &Api, _: &Parts| Ok::<_, !>(ResolverContext::<(), ()>::default()),
-            );
+            let handler = EndpointHandler::empty();
             let mut endpoints = EndpointRouter::builder()
                 .document(Document::new("REST benchmark", "1"))
                 .options(RouteOptions::builder().endpoint_errors(errors).build())

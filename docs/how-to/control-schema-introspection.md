@@ -117,8 +117,8 @@ input RefreshInput {
 }
 ```
 
-In your existing `impl schema::Schema for Api`, bind `AuditEntry` to your
-Rust model and add the visibility method below. This example uses a Rust
+Bind `AuditEntry` in `schema::Models` and add the visibility method to
+`schema::Schema`. This example uses a Rust
 struct named `AuditEntry` and the same `Option<Viewer>` request type as above.
 
 Callers with `schema:internal` can discover the mutation root and internal
@@ -128,17 +128,24 @@ If you also use the earlier `allow_introspection` check, they need
 
 <!-- snippet: visibility-hook -->
 ```rust
-type ModelAuditEntry = AuditEntry;
+impl schema::Models for Api {
+    type AuditEntry = AuditEntry;
+}
 
-fn visible_in_introspection(
-    &self,
-    viewer: &Self::Request,
-    ty: &'static schema::TypeInfo,
-) -> gqlift::Result<bool> {
-    if viewer.as_ref().is_some_and(|user| user.scopes.contains("schema:internal")) {
-        return Ok(true);
+impl schema::Schema for Api {
+    type Request = Option<Viewer>;
+    type Loaders = ();
+
+    fn visible_in_introspection(
+        &self,
+        viewer: &Self::Request,
+        ty: &'static schema::TypeInfo,
+    ) -> gqlift::Result<bool> {
+        if viewer.as_ref().is_some_and(|user| user.scopes.contains("schema:internal")) {
+            return Ok(true);
+        }
+        Ok(!ty.is_mutation_root() && ty.directives()?.internal.is_none())
     }
-    Ok(!ty.is_mutation_root() && ty.directives()?.internal.is_none())
 }
 ```
 

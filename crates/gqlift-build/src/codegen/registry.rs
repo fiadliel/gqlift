@@ -84,7 +84,7 @@ pub(super) fn generate(
     let contextual_dynamic = runtime_dispatch.then(|| quote! {
         async fn run_dynamic_into_with_context<F>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, output: &mut Vec<u8>, context: F)
             -> Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-        where A::Request: Send, A::Loaders: Send,
+        where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
             F: for<'a> FnOnce(Self::OperationContext<'a>) -> ::gqlift::Result<::gqlift::ResolverContext<Self::Request, Self::Loaders>> + Send,
         { super::dynamic::run_into_with_context(api, plan, variables, options, output, context).await }
     });
@@ -93,7 +93,7 @@ pub(super) fn generate(
                 type OperationContext<'a> = super::OperationContext<'a>;
                 async fn run_registered_into_with_context<F>(operation: Self::Operation, api: &A, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, output: &mut Vec<u8>, context: F)
                     -> Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-                where A::Request: Send, A::Loaders: Send,
+                where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
                     F: for<'a> FnOnce(Self::OperationContext<'a>) -> ::gqlift::Result<::gqlift::ResolverContext<Self::Request, Self::Loaders>> + Send,
                 { match operation.0 { #(#contextual_executions)* _ => unreachable!("registered operation") } }
                 #contextual_dynamic
@@ -114,6 +114,7 @@ pub(super) fn generate(
 
         /// Name-addressable registered operations with concrete generated dispatch.
         pub mod registered {
+            use super::Schema;
             /// An operation compiled into this schema. Resolve names through [`Operation::by_name`].
             #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
             pub struct Operation(usize);
@@ -128,8 +129,8 @@ pub(super) fn generate(
             }
 
             impl<A: super::AllResolvers> ::gqlift::schema::Executable<A> for super::Definition {
-                type Request = A::Request;
-                type Loaders = A::Loaders;
+                type Request = <A as Schema>::Request;
+                type Loaders = <A as Schema>::Loaders;
 
                 async fn run_registered_into(
                     operation: Self::Operation,
@@ -170,11 +171,11 @@ pub(super) fn generate(
                 pub async fn run_into<'a, A: super::AllResolvers>(
                     self,
                     api: &A,
-                    context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+                    context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
                     variables: &(impl ::gqlift::input::VariableValues + ?Sized),
                     output: &mut ::std::vec::Vec<u8>,
                 ) -> ::std::result::Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-                where A::Request: 'a, A::Loaders: 'a {
+                where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
                     let context = context.into_resolver_context();
                     match self.0 { #(#executions,)* _ => unreachable!("registered operation") }
                 }
@@ -226,7 +227,7 @@ fn subscription_execution(subscriptions: &[TokenStream], runtime_dispatch: bool)
     });
     quote! {
         impl<A: super::AllResolvers> ::gqlift::subscription::Executable<A> for super::Definition
-        where A::Request: ::std::marker::Send, A::Loaders: ::std::marker::Send {
+        where <A as Schema>::Request: ::std::marker::Send, <A as Schema>::Loaders: ::std::marker::Send {
             #dynamic
             async fn execute_subscription_with_options<F, Fut, S, SendFut>(
                 operation: Self::Operation,

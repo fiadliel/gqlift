@@ -46,7 +46,7 @@ fn router() -> Router {
             let resolver = resolver.clone();
             async move {
                 request
-                    .execute(&resolver, &Api, &ResolverContext::new((), ()))
+                    .execute(&resolver, &Api, &ResolverContext::empty())
                     .await
             }
         }),

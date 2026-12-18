@@ -253,7 +253,7 @@ fn compare(
             TestCaseError::fail(format!("Smith generated an invalid operation: {error}"))
         })?;
     let operation = executable.operations.get(None).unwrap();
-    let context = gqlift::ResolverContext::new((), ());
+    let context = gqlift::ResolverContext::empty();
     let mut storage = schema::dynamic::Storage::default();
     let mut coverage = Coverage::default();
     for (index, variables) in [
@@ -396,7 +396,7 @@ fn null_propagation_reaches_the_expected_nullable_boundary() {
     ] {
         let operation = schema::registered::Operation::by_name(name).unwrap();
         let mut output = Vec::new();
-        let context = gqlift::ResolverContext::new((), ());
+        let context = gqlift::ResolverContext::empty();
         block_on(operation.run_into(&Api, &context, &json!({}), &mut output)).unwrap();
         let actual: Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(actual["data"], data, "{name}");
@@ -459,7 +459,7 @@ fn fragment_directives_are_independent_at_different_depths() {
     let operation = schema::registered::Operation::by_name("FragmentDepths").unwrap();
     for show in [false, true] {
         let mut output = Vec::new();
-        let context = gqlift::ResolverContext::new((), ());
+        let context = gqlift::ResolverContext::empty();
         block_on(operation.run_into(&Api, &context, &json!({"show":show}), &mut output)).unwrap();
         let identity = json!({"id":"1","name":"fragment:Ada"});
         let (outer, inner) = if show {

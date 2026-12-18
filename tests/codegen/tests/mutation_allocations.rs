@@ -15,7 +15,7 @@ static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::I
 // Keep this binary to one test because the allocator counters are process-wide.
 #[test]
 fn budgeted_mutations_do_not_allocate_per_root() {
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     for yield_once in [false, true] {
         let api = Api { yield_once };
         macro_rules! measure {

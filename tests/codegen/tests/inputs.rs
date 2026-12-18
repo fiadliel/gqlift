@@ -109,7 +109,10 @@ fn echo(value: Input<&str>) -> Option<Cow<'_, str>> {
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = Loads;
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl schema::objects::query::Resolvers for Api {

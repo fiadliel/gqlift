@@ -13,7 +13,7 @@ mod support;
 use support::{Api, schema};
 
 fn benchmarks(c: &mut Criterion) {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     println!(
         "scalar_bytes={}, inline_cell_bytes={}",
         size_of::<gqlift::wiring::output::Value<'_>>(),

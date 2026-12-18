@@ -87,7 +87,10 @@ struct Person {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl query::Resolvers for Api {
@@ -123,7 +126,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The `query` and `person` modules each have a `Resolvers` trait.
+`schema::Schema` sets request data and loaders to `()` for this server.
+`schema::Models` binds the GraphQL `Person` object to the Rust struct
+returned by `resolve_people`. The `query` and `person` modules each have a `Resolvers` trait.
 The `context` module defines the input types for resolvers. For example,
 `query::context::People` is the input to `resolve_people`.
 The `fields!` macro writes methods for fields that read model members.

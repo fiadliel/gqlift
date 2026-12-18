@@ -341,8 +341,8 @@ fn runtime_subscription_parents_exclude_unrelated_and_descendant_models() {
         "only Notice, Event, and Other need shared parents"
     );
     let shared = quote::quote!(#(#shared)*).to_string();
-    assert!(shared.contains("ModelEvent"));
-    assert!(shared.contains("ModelOther"));
-    assert!(!shared.contains("ModelChild"));
-    assert!(!shared.contains("ModelUnrelated"));
+    assert!(shared.contains("Models > :: Event"));
+    assert!(shared.contains("Models > :: Other"));
+    assert!(!shared.contains("Models > :: Child"));
+    assert!(!shared.contains("Models > :: Unrelated"));
 }

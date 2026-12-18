@@ -3,11 +3,17 @@ schema { query: _1 subscription: _1Subscription }
 type _1 {
   gen(gen: Int!): Int!
   resolvers: Int!
+  request: Request!
+  models: Models!
   _1Object(_1Input: _1Input!, _: Int!, choice: _1Choice!): _1Object!
   _: Int!
   interface: _1Interface
   union: _1Union
 }
+
+type Request { loaders: Loaders! }
+type Loaders { value: Int! }
+type Models { id: Int! }
 
 type _1Object implements _1Interface {
   _: Int!

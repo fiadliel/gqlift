@@ -398,7 +398,10 @@ struct Person { id: String, name: String }
 impl api_dispatch::schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl api_dispatch::schema::Models for Api {
+    type Person = Person;
 }
 ";
     let verify = r#"
@@ -462,16 +465,9 @@ fn introspection_visibility(out: &Path) -> Result<(), Box<dyn std::error::Error>
     let operations = out.join("visibility-operations.graphql");
     gqlift_build::write_if_changed(&schema, snippet(guide, "visibility-schema"))?;
     gqlift_build::write_if_changed(&operations, snippet(guide, "visibility-query"))?;
-    let hook = snippet(guide, "visibility-hook");
     gqlift_build::write_if_changed(
         out.join("visibility-hook.rs"),
-        format!(
-            "impl schema::Schema for Api {{
-            type Request = Option<Viewer>;
-            type Loaders = ();
-            {hook}
-        }}"
-        ),
+        snippet(guide, "visibility-hook"),
     )?;
     gqlift_build::Compiler::builder()
         .schema(schema)

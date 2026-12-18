@@ -37,7 +37,7 @@ impl query::groups::People for Api {
     async fn resolve_people(
         &self,
         cx: query::context::People<'_, Self>,
-    ) -> gqlift::Result<Vec<Self::ModelPerson>> {
+    ) -> gqlift::Result<Vec<Self::Person>> {
         try_rows(cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)))
             .await
             .map_err(Into::into)
@@ -50,7 +50,7 @@ impl person::Resolvers for Api {
     async fn resolve_team(
         &self,
         cx: person::context::Team<'_, Self>,
-    ) -> gqlift::Result<Self::ModelTeam> {
+    ) -> gqlift::Result<Self::Team> {
         Ok(cx.loaders.teams.load_ref(cx.parent.team_id).await?)
     }
 }

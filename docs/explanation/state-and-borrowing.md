@@ -6,8 +6,8 @@ changing your domain models.
 
 ## Why domain models implement no GraphQL traits
 
-The generated `schema::Schema` trait maps a GraphQL object to a Rust type:
-`type ModelPerson = Person`. Field resolver traits live on your `Api` type.
+The generated `schema::Models` trait maps a GraphQL object to a Rust type:
+`type Person = Person`. Field resolver traits live on your `Api` type.
 `Person` can stay a plain struct that your database and other APIs also use.
 
 This also lets two GraphQL objects expose different views of the same model.
@@ -76,7 +76,7 @@ For resolver code, see [Borrow strings](../how-to/borrow-strings.md).
 
 ## Projections and independent child ownership
 
-An object resolver returns the model type you chose in `schema::Schema`.
+An object resolver returns the model type you chose in `schema::Models`.
 For nested objects, that choice determines what stays alive:
 
 | Choice | What it keeps alive | Tradeoff |

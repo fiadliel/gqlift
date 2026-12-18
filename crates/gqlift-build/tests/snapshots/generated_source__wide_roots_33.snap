@@ -27,7 +27,7 @@ This operation has no variables or field arguments.
 
 Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](wide::Storage::reset) to release retained models earlier.*/
     pub mod wide {
-        use super::super::Schema;
+        use super::super::{Schema, Models};
         /// Typed identifier for selecting this operation on a server resolver.
         pub const OPERATION: super::super::registered::Operation = super::super::registered::__GQLIFT_OPERATION_Wide;
         fn __gqlift_subtree_0<'a, A: Schema + super::super::objects::query::Resolvers>(
@@ -1192,7 +1192,11 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
         }
         fn __gqlift_work<'a, A: Schema + super::super::objects::query::Resolvers>(
             api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
@@ -1222,14 +1226,18 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
         /// Execute with caller-owned model storage and explicit request context.
         pub fn execute<'a, A: Schema + super::super::objects::query::Resolvers>(
             api: &'a A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             let budget = context.options.budget;
@@ -1250,15 +1258,19 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run<'a, A: Schema + super::super::objects::query::Resolvers>(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let mut body = ::std::vec::Vec::new();
             let result = run_into(api, context, variables, &mut body).await?;
@@ -1275,7 +1287,11 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
         /// Returns variable-coercion or response-encoding failures.
         pub async fn run_into<'a, A: Schema + super::super::objects::query::Resolvers>(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -1283,8 +1299,8 @@ Create reusable [`Storage`](wide::Storage), call [`execute`](wide::execute), the
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             ::gqlift::__gqlift_operation!(
@@ -1355,6 +1371,7 @@ impl ::gqlift::schema::Definition for Definition {
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
 pub mod registered {
+    use super::Schema;
     /// An operation compiled into this schema. Resolve names through [`Operation::by_name`].
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub struct Operation(usize);
@@ -1383,8 +1400,8 @@ pub mod registered {
         }
     }
     impl<A: super::AllResolvers> ::gqlift::schema::Executable<A> for super::Definition {
-        type Request = A::Request;
-        type Loaders = A::Loaders;
+        type Request = <A as Schema>::Request;
+        type Loaders = <A as Schema>::Loaders;
         async fn run_registered_into(
             operation: Self::Operation,
             api: &A,
@@ -1401,8 +1418,8 @@ pub mod registered {
     impl<A: super::AllResolvers> ::gqlift::subscription::Executable<A>
     for super::Definition
     where
-        A::Request: ::std::marker::Send,
-        A::Loaders: ::std::marker::Send,
+        <A as Schema>::Request: ::std::marker::Send,
+        <A as Schema>::Loaders: ::std::marker::Send,
     {
         async fn execute_subscription_with_options<F, Fut, S, SendFut>(
             operation: Self::Operation,
@@ -1444,15 +1461,19 @@ pub mod registered {
         pub async fn run<'a, A: super::AllResolvers>(
             self,
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let mut body = ::std::vec::Vec::new();
             let result = self.run_into(api, context, variables, &mut body).await?;
@@ -1468,7 +1489,11 @@ pub mod registered {
         pub async fn run_into<'a, A: super::AllResolvers>(
             self,
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -1476,8 +1501,8 @@ pub mod registered {
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             match self.0 {
@@ -1942,10 +1967,43 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     <A as Schema>::Request,
     <A as Schema>::Loaders,
 >;
+/// This schema needs no application model bindings.
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::allow_attributes,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Models {}
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::allow_attributes,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+impl<T: ?Sized> Models for T {}
 /// Application binding trait shared by every object's resolver contract.
 ///
 /// Implement this trait on your API type to associate request data,
-/// loaders, and model types with the generated resolver contracts.
+/// loaders, and policy hooks with the generated resolver contracts.
 ///
 /// Keep shared services on the implementing API value (`&self`), request
 /// data in `Request`, and batched read caches in `Loaders`. The caller
@@ -1970,17 +2028,17 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     clippy::pedantic,
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
-pub trait Schema: ::std::marker::Sync {
+pub trait Schema: Models + ::std::marker::Sync {
     /// Request data such as identity, tenant, deadlines, or a transaction.
     type Request: ::std::marker::Sync;
     /// The application's participating loader set.
-    type Loaders: ::gqlift::execution::Serve<Self::Request>;
+    type Loaders: ::gqlift::execution::Serve<<Self as Schema>::Request>;
     /// Permit schema introspection for this request (default: true).
     ///
     /// Checked before resolver execution for operations containing `__schema`
     /// or `__type`, including aliases, fragments, and skipped fields.
     /// `__typename` is unaffected. Requires build-time introspection support.
-    fn allow_introspection(&self, request: &Self::Request) -> bool {
+    fn allow_introspection(&self, request: &<Self as Schema>::Request) -> bool {
         true
     }
 }
@@ -2003,6 +2061,7 @@ pub trait Schema: ::std::marker::Sync {
 pub mod objects {
     /// Resolver contracts, field contexts and argument views for this object.
     pub mod query {
+        use super::super::Models;
         ///Resolvers for the GraphQL object `Query`.
         #[diagnostic::on_unimplemented(
             message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
@@ -2041,11 +2100,11 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 /// Typed field arguments; argument-free fields use `()`.
                 pub args: (),
                 /// Application-owned request state.
-                pub request: &'a A::Request,
+                pub request: &'a <A as super::super::super::Schema>::Request,
                 /// Response constraints shared by guards and resolvers.
                 pub response: &'a ::gqlift::ResponsePolicy,
                 /// Application-owned loader set served by the operation driver.
-                pub loaders: &'a A::Loaders,
+                pub loaders: &'a <A as super::super::super::Schema>::Loaders,
             }
             impl<A: super::super::super::Schema + ?Sized> ::std::marker::Copy
             for Value<'_, A> {}

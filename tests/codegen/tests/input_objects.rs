@@ -57,7 +57,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 fn presence<T>(input: &Input<T>) -> &'static str {
     match input {

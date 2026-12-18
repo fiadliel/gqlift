@@ -83,7 +83,7 @@ impl<const N: usize> Execute<Vec<u8>> for Wide<N> {
 fn width<const N: usize>(c: &mut Criterion) {
     let mut server = McpServer::new("bench", "1");
     server.register(Tool::<Wide<N>>::new()).unwrap();
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     let api = b"{}".to_vec();
     let fields = <Wide<N> as OperationType>::CONTRACT
         .variables
@@ -120,7 +120,7 @@ fn width<const N: usize>(c: &mut Criterion) {
 fn output(c: &mut Criterion) {
     let mut server = McpServer::new("bench", "1");
     server.register(Tool::<Wide<1>>::new()).unwrap();
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     let request = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"Wide","arguments":{"arg000":42},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}"#;
     let metadata = gqlift_mcp::RequestMetadata::default();
     for count in [1, 128, 1024] {

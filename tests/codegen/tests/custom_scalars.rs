@@ -228,7 +228,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = AtomicUsize;
     type Loaders = ();
-    type ModelItem = Item;
+}
+
+impl schema::Models for Api {
+    type Item = Item;
 }
 impl schema::objects::item::Resolvers for Api {
     schema::objects::item::fields!(value, label);

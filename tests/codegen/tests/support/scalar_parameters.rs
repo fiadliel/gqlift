@@ -221,7 +221,7 @@ fn endpoint_scalar_failure_retains_diagnostics_and_restores_output() {
     }
     let _lock = EXECUTION_LOCK.lock().unwrap();
     let endpoint = Endpoint::<schema::operations::token::Op>::new("/token", &[]).unwrap();
-    let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let context = gqlift::ResolverContext::empty();
     let mut output = b"prefix:".to_vec();
     let error = futures::executor::block_on(
         endpoint

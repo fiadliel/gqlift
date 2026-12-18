@@ -63,8 +63,11 @@ fn people() -> Vec<Person> {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelTeam = Team;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type Team = Team;
 }
 
 impl query::Resolvers for Api {

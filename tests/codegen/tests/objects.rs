@@ -115,7 +115,10 @@ impl Api {
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = Loads;
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl schema::objects::query::Resolvers for Api {

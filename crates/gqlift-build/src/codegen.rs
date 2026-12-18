@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use analysis::{SchemaAnalysis, schema_fingerprint};
 use apollo_compiler::{ExecutableDocument, Node, Schema, ast::Type};
 pub(crate) use names::is_rust_identifier;
-use names::{method, model, type_ident};
+use names::{method, type_ident};
 use output::{Output, ParentCardinality};
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
@@ -287,11 +287,13 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
         let columns = format_ident!("Columns_{name}"); let layout = format_ident!("Layout_{name}");
         let names = members(schema, name);
         let params = (0..names.len()).map(|index| format_ident!("T{index}")).collect::<Vec<_>>();
+        let layout_types = names.iter().map(|name| model_type(schema, name, &quote!(A)));
         let mut variants = Vec::new(); let mut fields = Vec::new(); let mut defaults = Vec::new(); let mut clears = Vec::new(); let mut publish = Vec::new(); let mut types = Vec::new();
         let mut clone_cases = Vec::new(); let mut debug_cases = Vec::new(); let mut object_types = Vec::new();
         for (index, name) in names.iter().enumerate() {
             let id = reachable.iter().position(|candidate| candidate == name).unwrap();
-            let param = &params[index]; let field = format_ident!("type_{id}"); let variant = type_ident(name); let model = model_type(schema, name, &quote!(A));
+            let param = &params[index]; let field = format_ident!("type_{id}"); let variant = type_ident(name);
+            let model = types::model_type_at(schema, name, &quote!(A), &quote!(super::));
             let docs = format!("Concrete application model for GraphQL type `{name}`.");
             variants.push(quote!(#[doc = #docs] #variant(#model),));
             let label = variant.to_string();
@@ -362,7 +364,7 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
             pub struct #layout<A: Schema>(::std::marker::PhantomData<fn() -> A>);
             impl<A: Schema> ::gqlift::wiring::output::AbstractLayout for #layout<A> {
                 type Input = #module::#union<A>;
-                type Store = #columns<#(#types),*>;
+                type Store = #columns<#(#layout_types),*>;
                 fn clear(store: &mut Self::Store) { store.clear(); }
                 fn publish(value: Self::Input, #store: &mut Self::Store) -> ::gqlift::wiring::output::ObjectRow { match value { #(#publish)* } }
             }
@@ -423,7 +425,7 @@ fn emit_operations(
 
 struct GeneratedParts {
     introspection_metadata: Option<TokenStream>,
-    model_contracts: Vec<(Ident, TokenStream)>,
+    model_contracts: Vec<Ident>,
     object_traits: Vec<TokenStream>,
     object_contracts: Vec<TokenStream>,
 }
@@ -491,6 +493,7 @@ fn shard_tokens(
         #[doc(hidden)]
         pub use #schema_module::{
             Schema,
+            Models,
             AllResolvers,
             enums,
             scalars,
@@ -531,12 +534,7 @@ fn schema_tokens(
         object_contracts,
     } = parts;
     let abstract_contracts = abstracts(schema, &analysis.reachable);
-    let event_schema = subscriptions::event_schema(
-        schema,
-        &analysis.reachable,
-        &analysis.operation_roots,
-        analysis.options,
-    );
+    let event_schema = subscriptions::event_schema(schema, model_contracts, analysis.options);
     let guard_contracts = guards.definitions();
     let guard_method = guards::method(analysis.options.authorize_field);
     let asynchronous = !analysis.options.async_guard_directives.is_empty();
@@ -566,16 +564,7 @@ fn schema_tokens(
     };
     let visibility_type =
         visibility.then(|| quote!(, &'a ::gqlift::wiring::introspection::Visibility));
-    let associated_types = ["Request".to_owned(), "Loaders".to_owned()]
-        .into_iter()
-        .chain(model_contracts.iter().map(|(name, _)| name.to_string()))
-        .map(|name| format!("`{name}`"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let schema_hint = format!(
-        "Implement `Schema` from your generated schema module for `{{Self}}` and set associated types: {associated_types}. Use `()` for `Request` or `Loaders` when unused."
-    );
-    let model_contracts = model_contracts.iter().map(|(_, contract)| contract);
+    let models = model_bindings(model_contracts);
     Ok(quote! {
         #introspection_metadata
         #[doc(hidden)]
@@ -592,10 +581,11 @@ fn schema_tokens(
         #guard_contracts
         #async_context
         #policy_contexts
+        #models
         /// Application binding trait shared by every object's resolver contract.
         ///
         /// Implement this trait on your API type to associate request data,
-        /// loaders, and model types with the generated resolver contracts.
+        /// loaders, and policy hooks with the generated resolver contracts.
         ///
         /// Keep shared services on the implementing API value (`&self`), request
         /// data in `Request`, and batched read caches in `Loaders`. The caller
@@ -603,24 +593,23 @@ fn schema_tokens(
         #[diagnostic::on_unimplemented(
             message = "`{Self}` must implement the generated `Schema` trait",
             label = "missing `Schema` implementation for `{Self}`",
-            note = #schema_hint
+            note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`. Use `()` for `Request` or `Loaders` when unused."
         )]
-        pub trait Schema: ::std::marker::Sync {
+        pub trait Schema: Models + ::std::marker::Sync {
             /// Request data such as identity, tenant, deadlines, or a transaction.
             type Request: ::std::marker::Sync;
             /// The application's participating loader set.
-            type Loaders: ::gqlift::execution::Serve<Self::Request>;
+            type Loaders: ::gqlift::execution::Serve<<Self as Schema>::Request>;
             /// Permit schema introspection for this request (default: true).
             ///
             /// Checked before resolver execution for operations containing `__schema`
             /// or `__type`, including aliases, fragments, and skipped fields.
             /// `__typename` is unaffected. Requires build-time introspection support.
-            fn allow_introspection(&self, request: &Self::Request) -> bool { true }
+            fn allow_introspection(&self, request: &<Self as Schema>::Request) -> bool { true }
             #visibility_method
             #guard_method
             #policy_methods
             #async_method
-            #(#model_contracts)*
         }
         #event_schema
         /// One resolver trait per concrete GraphQL object.
@@ -633,6 +622,38 @@ fn schema_tokens(
         pub trait AllResolvers: Schema #( + objects::#object_traits )* {}
         impl<A> AllResolvers for A where A: Schema #( + objects::#object_traits )* {}
     })
+}
+
+fn model_bindings(models: &[Ident]) -> TokenStream {
+    if models.is_empty() {
+        return quote! {
+            /// This schema needs no application model bindings.
+            pub trait Models {}
+            impl<T: ?Sized> Models for T {}
+        };
+    }
+    let names = models
+        .iter()
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let hint = format!(
+        "Implement `Models` from your generated schema module for `{{Self}}` and set associated types: {names}."
+    );
+    quote! {
+        /// Application types for concrete GraphQL objects other than operation roots.
+        #[diagnostic::on_unimplemented(
+            message = "`{Self}` must implement the generated `Models` trait",
+            label = "missing `Models` implementation for `{Self}`",
+            note = #hint
+        )]
+        pub trait Models {
+            #(
+                /// Application-owned model type.
+                type #models: ::std::marker::Send + ::std::marker::Sync;
+            )*
+        }
+    }
 }
 
 enum OutputMode<'a> {

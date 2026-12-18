@@ -4,13 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use axum::{
-    Router,
-    body::Body,
-    extract::State,
-    http::{Request, request::Parts},
-    routing::post,
-};
+use axum::{Router, body::Body, extract::State, http::Request, routing::post};
 use gqlift::{ResolverContext, input::Input, operation::Registered};
 use gqlift_axum::{EndpointHandler, EndpointRouter, GraphqlRequest, McpRequest};
 use gqlift_mcp::{McpServer, Tool};
@@ -70,10 +64,7 @@ pub(super) fn app_with_options(
     api: &Arc<Api>,
     options: Option<gqlift_axum::RouteOptions>,
 ) -> Router {
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut endpoints = EndpointRouter::builder()
         .document(Document::new("Inputs", "1"))
         .options(options.clone().unwrap_or_default())
@@ -100,7 +91,7 @@ pub(super) fn app_with_options(
                     let resolver = resolver.clone();
                     async move {
                         request
-                            .execute(&resolver, &*api, &ResolverContext::new((), ()))
+                            .execute(&resolver, &*api, &ResolverContext::empty())
                             .await
                     }
                 },
@@ -112,7 +103,7 @@ pub(super) fn app_with_options(
                 let server = server.clone();
                 async move {
                     request
-                        .execute(&server, &*api, &ResolverContext::new((), ()))
+                        .execute(&server, &*api, &ResolverContext::empty())
                         .await
                 }
             }),
@@ -189,10 +180,7 @@ pub(super) fn cases() -> [(&'static str, String); 3] {
 
 pub(super) fn parameters_app(api: &Arc<Api>) -> Router {
     use gqlift_openapi::Binding;
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Parameters", "1"))
         .build()

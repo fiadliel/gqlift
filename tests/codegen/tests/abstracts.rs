@@ -65,8 +65,11 @@ fn org(id: u32) -> Organization {
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = Loader<Permissions>;
-    type ModelPerson = Person;
-    type ModelOrganization = Organization;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type Organization = Organization;
 }
 
 impl schema::objects::query::Resolvers for Api {
@@ -228,10 +231,13 @@ fn abstract_enums_select_associated_models_and_allow_request_borrows() {
     impl<'env> schema::Schema for BorrowedApi<'env> {
         type Request = ();
         type Loaders = ();
-        type ModelPerson = &'env Person;
-        type ModelOrganization = &'env Organization;
     }
-    fn hit<A: schema::Schema + ?Sized>(model: A::ModelPerson) -> schema::unions::Hit<A> {
+
+    impl<'env> schema::Models for BorrowedApi<'env> {
+        type Person = &'env Person;
+        type Organization = &'env Organization;
+    }
+    fn hit<A: schema::Schema + ?Sized>(model: A::Person) -> schema::unions::Hit<A> {
         schema::unions::Hit::Person(model)
     }
     let person = person(1);

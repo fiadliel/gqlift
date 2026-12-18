@@ -1,7 +1,5 @@
 //! Registered source setup; event execution uses the ordinary shape machinery.
 
-use std::collections::BTreeSet;
-
 use super::{
     Error, Field, Ident, Schema, TokenStream, format_ident, names, quote, scalars,
     types::{self, OutputType},
@@ -9,22 +7,19 @@ use super::{
 
 pub(super) fn event_schema(
     schema: &Schema,
-    reachable: &BTreeSet<String>,
-    roots: &BTreeSet<String>,
+    models: &[Ident],
     options: super::Options<'_>,
 ) -> TokenStream {
     if schema.schema_definition.subscription.is_none() {
         return TokenStream::new();
     }
-    let models = reachable
-        .iter()
-        .filter(|name| {
-            !roots.contains(*name) && !types::abstract_type(schema, name) && !types::builtin(name)
-        })
-        .map(|name| {
-            let model = names::model(name);
-            quote!(type #model = ::std::sync::Arc<A::#model>;)
-        });
+    let event_models = (!models.is_empty()).then(|| {
+        quote! {
+            impl<A: Schema> Models for __GqliftEventSchema<A> {
+                #(type #models = ::std::sync::Arc<<A as Models>::#models>;)*
+            }
+        }
+    });
     let asynchronous = (!options.async_guard_directives.is_empty()).then(|| quote! {
         async fn authorize_field_async(&self, _: AuthorizationContext<'_, Self>) -> ::gqlift::Result<()> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
@@ -33,7 +28,7 @@ pub(super) fn event_schema(
     // This uninhabited type only supplies shared event model layouts.
     // Event execution always invokes guards on the real application API.
     let visibility = options.introspection_visibility.then(|| quote! {
-        fn visible_in_introspection(&self, _: &Self::Request, _: &'static TypeInfo) -> ::gqlift::Result<bool> {
+        fn visible_in_introspection(&self, _: &<Self as Schema>::Request, _: &'static TypeInfo) -> ::gqlift::Result<bool> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
         }
     });
@@ -43,7 +38,7 @@ pub(super) fn event_schema(
         }
     });
     let guard = options.authorize_field.then(|| quote! {
-        fn authorize_field(&self, _: &Self::Request, _: &'static FieldInfo, _: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()> {
+        fn authorize_field(&self, _: &<Self as Schema>::Request, _: &'static FieldInfo, _: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()> {
             match self { Self::__Uninhabited(never, _) => match *never {} }
         }
     });
@@ -53,14 +48,14 @@ pub(super) fn event_schema(
             __Uninhabited(!, ::std::marker::PhantomData<fn() -> A>),
         }
         impl<A: Schema> Schema for __GqliftEventSchema<A> {
-            type Request = A::Request;
-            type Loaders = A::Loaders;
+            type Request = <A as Schema>::Request;
+            type Loaders = <A as Schema>::Loaders;
             #guard
             #operation_guard
             #asynchronous
             #visibility
-            #(#models)*
         }
+        #event_models
     }
 }
 
@@ -120,7 +115,7 @@ fn shared_type(schema: &Schema, ty: &OutputType, shape: bool, prefix: &TokenStre
             }
         }
         OutputType::Named { name, .. } => {
-            let model = types::model_type(schema, name, &quote!(A));
+            let model = types::model_type_at(schema, name, &quote!(A), prefix);
             if shape {
                 quote!(::gqlift::wiring::output::Object<::std::sync::Arc<#model>>)
             } else {
@@ -262,10 +257,10 @@ pub(super) fn default_stream(bounds: &TokenStream, dynamic: bool) -> TokenStream
         ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
         where
             A: #bounds,
-            A::Request: ::std::marker::Send,
-            A::Loaders: ::std::marker::Send,
+            <A as Schema>::Request: ::std::marker::Send,
+            <A as Schema>::Loaders: ::std::marker::Send,
             F: FnMut() -> Fut + ::std::marker::Send,
-            Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
+            Fut: ::std::future::Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + ::std::marker::Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + ::std::marker::Send,
             SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>> + ::std::marker::Send,
         {
@@ -388,9 +383,9 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
     };
     let endpoint_bridge = contracts.then(|| quote! {
         impl<A: #bounds> ::gqlift::contract::Subscribe<A> for Op
-        where A::Request: Send, A::Loaders: Send {
-            type Request = A::Request;
-            type Loaders = A::Loaders;
+        where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send {
+            type Request = <A as Schema>::Request;
+            type Loaders = <A as Schema>::Loaders;
             async fn stream<F, Fut, S, SendFut>(
                 api: &A,
                 variables: &(impl ::gqlift::contract::EndpointInput + ?Sized),
@@ -401,7 +396,7 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             ) -> Result<(), ::gqlift::subscription::Error>
             where
                 F: FnMut() -> Fut + Send,
-                Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
+                Fut: Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + Send,
                 S: FnMut(::gqlift::contract::SubscriptionEvent) -> SendFut + Send,
                 SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send,
             {
@@ -412,14 +407,14 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                     projection: Option<::gqlift::contract::Projection>,
                 }
                 impl<'a, A: #bounds> ::gqlift::wiring::subscription::Executor<#output> for EndpointExecution<'a, A>
-                where A::Request: Send, A::Loaders: Send {
-                    type Request = A::Request;
-                    type Loaders = A::Loaders;
+                where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send {
+                    type Request = <A as Schema>::Request;
+                    type Loaders = <A as Schema>::Loaders;
                     type Event = #prepared;
                     fn prepare(event: #output) -> Self::Event { #prepare_event }
                     async fn execute(
                         &mut self,
-                        context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>,
+                        context: ::gqlift::BorrowedResolverContext<'_, <A as Schema>::Request, <A as Schema>::Loaders>,
                         event: &::gqlift::Result<Self::Event>,
                         budget: Option<&::gqlift::execution::ExecutionBudget>,
                     ) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
@@ -502,9 +497,9 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                     mut resources: F,
                     mut send: S,
                 ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
-                where A: #bounds, A::Request: Send, A::Loaders: Send,
+                where A: #bounds, <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
                     F: for<'input> FnMut(super::super::OperationContext<'input>) -> Fut + Send,
-                    Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
+                    Fut: Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + Send,
                     S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
                     SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send,
                 {
@@ -542,10 +537,10 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             ) -> ::std::result::Result<(), ::gqlift::subscription::Error>
             where
                 A: #bounds,
-                A::Request: ::std::marker::Send,
-                A::Loaders: ::std::marker::Send,
+                <A as Schema>::Request: ::std::marker::Send,
+                <A as Schema>::Loaders: ::std::marker::Send,
                 F: FnMut() -> Fut + ::std::marker::Send,
-                Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
+                Fut: ::std::future::Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + ::std::marker::Send,
                 S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + ::std::marker::Send,
                 SendFut: ::std::future::Future<Output = ::std::ops::ControlFlow<()>> + ::std::marker::Send,
             {
@@ -564,9 +559,9 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             /// Returns request policy denial, invalid root arguments, or the application's setup failure.
             pub async fn subscribe<'a, A: #bounds>(
                 api: &'a A,
-                request: &'a A::Request,
+                request: &'a <A as Schema>::Request,
                 #input_parameter
-                setup_loaders: &A::Loaders,
+                setup_loaders: &<A as Schema>::Loaders,
             ) -> ::std::result::Result<::gqlift::subscription::Source<'a, #output>, ::gqlift::subscription::Error> {
                 #introspection_policy
                 #unused_inputs
@@ -587,14 +582,14 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 storage: Storage<A>,
             }
             impl<'a, A: #bounds> ::gqlift::wiring::subscription::Executor<#output> for Execution<'a, A>
-            where A::Request: ::std::marker::Send, A::Loaders: ::std::marker::Send {
-                type Request = A::Request;
-                type Loaders = A::Loaders;
+            where <A as Schema>::Request: ::std::marker::Send, <A as Schema>::Loaders: ::std::marker::Send {
+                type Request = <A as Schema>::Request;
+                type Loaders = <A as Schema>::Loaders;
                 type Event = #prepared;
                 fn prepare(event: #output) -> Self::Event { #prepare_event }
                 async fn execute(
                     &mut self,
-                    context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>,
+                    context: ::gqlift::BorrowedResolverContext<'_, <A as Schema>::Request, <A as Schema>::Loaders>,
                     event: &::gqlift::Result<Self::Event>,
                     budget: Option<&::gqlift::execution::ExecutionBudget>,
                 ) -> ::std::result::Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
@@ -615,10 +610,10 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             impl<A, F, Fut> Subscription<'_, A, F>
             where
                 A: #bounds,
-                A::Request: ::std::marker::Send,
-                A::Loaders: ::std::marker::Send,
+                <A as Schema>::Request: ::std::marker::Send,
+                <A as Schema>::Loaders: ::std::marker::Send,
                 F: FnMut() -> Fut + ::std::marker::Send,
-                Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
+                Fut: ::std::future::Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + ::std::marker::Send,
             {
                 /// Select GraphQL error behavior for every event and retry.
                 #[must_use]
@@ -667,17 +662,17 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
             /// Returns request policy denial, invalid root arguments, or the application's setup failure.
             pub async fn run<'a, A, F, Fut>(
                 api: &'a A,
-                request: &'a A::Request,
+                request: &'a <A as Schema>::Request,
                 #input_parameter
-                setup_loaders: &A::Loaders,
+                setup_loaders: &<A as Schema>::Loaders,
                 event_context: F,
             ) -> ::std::result::Result<Subscription<'a, A, F>, ::gqlift::subscription::Error>
             where
                 A: #bounds,
-                A::Request: ::std::marker::Send,
-                A::Loaders: ::std::marker::Send,
+                <A as Schema>::Request: ::std::marker::Send,
+                <A as Schema>::Loaders: ::std::marker::Send,
                 F: FnMut() -> Fut + ::std::marker::Send,
-                Fut: ::std::future::Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + ::std::marker::Send,
+                Fut: ::std::future::Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + ::std::marker::Send,
             {
                 let source = subscribe(api, request, #input_argument setup_loaders).await?;
                 let execution = Execution { api, #input_argument storage: Storage::default() };

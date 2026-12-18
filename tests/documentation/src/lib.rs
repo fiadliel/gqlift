@@ -132,7 +132,7 @@ mod context_contract {
     /// ```compile_fail,E0277
     /// use gqlift::ResolverContext;
     /// use hello_api::{Api, schema::operations::greet};
-    /// let context = ResolverContext::new((), ());
+    /// let context = ResolverContext::empty();
     /// let variables = serde_json::json!({});
     /// futures::executor::block_on(greet::run(&Api, context, &variables)).unwrap();
     /// ```

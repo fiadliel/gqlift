@@ -39,7 +39,6 @@ struct Item {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelItem = Item;
 
     fn authorize_field(
         &self,
@@ -53,6 +52,10 @@ impl schema::Schema for Api {
             Ok(())
         }
     }
+}
+
+impl schema::Models for Api {
+    type Item = Item;
 }
 
 fn failed() -> ResolverError {
@@ -186,7 +189,7 @@ fn execute(
     variables: &Value,
 ) -> Value {
     block_on(async {
-        let resources = ResolverContext::new((), ());
+        let resources = ResolverContext::empty();
         let context = resources.with_on_error(on_error);
         let mut output = Vec::new();
         operation
@@ -350,7 +353,7 @@ fn on_error_handles_guard_and_argument_errors_but_never_executes_invalid_variabl
         }
         block_on(async {
             for operation in operations("Args") {
-                let resources = ResolverContext::new((), ());
+                let resources = ResolverContext::empty();
                 let context = resources.with_on_error(on_error);
                 let mut output = Vec::new();
                 let error = operation
@@ -386,7 +389,7 @@ fn on_error_applies_to_context_factories_and_budgeted_execution() {
                         .on_error(ErrorBehavior::Null)
                         .build(),
                     &mut output,
-                    |_| Ok(ResolverContext::new((), ())),
+                    |_| Ok(ResolverContext::empty()),
                 )
                 .await
                 .unwrap();
@@ -396,7 +399,7 @@ fn on_error_applies_to_context_factories_and_budgeted_execution() {
                 json!({"value": null, "score": 4.0})
             );
             let variables = json!({});
-            let resources = |_: schema::OperationContext<'_>| Ok(ResolverContext::new((), ()));
+            let resources = |_: schema::OperationContext<'_>| Ok(ResolverContext::empty());
             let owned = operation
                 .run_with_context(
                     &api,
@@ -514,7 +517,7 @@ async fn on_error_http_honors_the_client_mode_and_defaults_to_propagate() {
                         fail: true,
                         ..Api::default()
                     },
-                    &ResolverContext::new((), ()),
+                    &ResolverContext::empty(),
                 ))
                 .await
             }
@@ -530,7 +533,7 @@ async fn on_error_http_honors_the_client_mode_and_defaults_to_propagate() {
                     fail: true,
                     ..Api::default()
                 },
-                |_| Ok(ResolverContext::new((), ())),
+                |_| Ok(ResolverContext::empty()),
             ))
             .await
         }),

@@ -132,8 +132,11 @@ pub struct Api {
 }
 ```
 
-Bind `ModelPerson` to your `Person` struct and `ModelTeam` to `Team`. These
-associated types tell Gqlift which Rust values back the GraphQL objects.
+Keep `Request` and `Loaders` on `schema::Schema`. The greeting example needed
+only the query root. This schema also returns `Person` and `Team`, so implement
+`schema::Models` on `Api`. In `type Person = Person;`, the name on the left
+comes from the GraphQL schema and the name on the right is the Rust struct
+you imported from `store`.
 
 In `resolve_people`, iterate over the requested IDs and pass each one directly
 to the store. Rust coerces the borrowed ID to `&str`.
@@ -143,8 +146,11 @@ to the store. Rust coerces the borrowed ID to `&str`.
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelTeam = Team;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type Team = Team;
 }
 
 impl query::Resolvers for Api {
@@ -184,14 +190,14 @@ impl team::Resolvers for Api {
 }
 ```
 
-Add a method to create the execution context. `ResolverContext::new(request,
-loaders)` takes the two resources in that order. Both are `()` at this stage:
+Add a method to create the execution context. Use `ResolverContext::empty()`
+because the resolvers need neither request data nor loaders yet.
 
 <!-- snippet: zero-context -->
 ```rust
 impl Api {
     pub fn context(&self) -> ResolverContext {
-        ResolverContext::new((), ())
+        ResolverContext::empty()
     }
 }
 ```

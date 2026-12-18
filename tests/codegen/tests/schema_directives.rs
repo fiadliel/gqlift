@@ -65,7 +65,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = Role;
     type Loaders = ();
-    type ModelPerson = ();
+}
+
+impl schema::Models for Api {
+    type Person = ();
 }
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_secret<'a>(

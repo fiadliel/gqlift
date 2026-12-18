@@ -87,7 +87,7 @@ pub(super) fn destinations() -> Result<(), Box<dyn std::error::Error>> {
     let mut objects = String::new();
     for index in 0..70 {
         writeln!(schema, "item{index}: Record{index}!")?;
-        writeln!(models, "type ModelRecord{index} = Record;")?;
+        writeln!(models, "type Record{index} = Record;")?;
         writeln!(query, "async fn resolve_item{index}<'a>(&'a self, _: schema::objects::query::context::Item{index}<'a, Self>) -> gqlift::Result<Record> {{
             self.calls.lock().unwrap().push({index});
             Ok(Record {{ value: {index}, drops: Arc::clone(&self.drops) }})
@@ -112,7 +112,7 @@ pub(super) fn destinations() -> Result<(), Box<dyn std::error::Error>> {
         .compile()?;
     gqlift_build::write_if_changed(
         out.join("destination-resolvers.rs"),
-        format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
+        format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); }} impl schema::Models for Api {{ {models} }}
             {query} {objects}
             impl schema::objects::mutation::Resolvers for Api {{
                 async fn resolve_unused(&self, _: schema::objects::mutation::context::Unused<'_, Self>) -> gqlift::Result<Option<i32>> {{ Ok(None) }}
@@ -131,7 +131,7 @@ pub(super) fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
         let mut objects = String::new();
         for index in 0..count {
             writeln!(schema, "f{index}: String")?;
-            writeln!(models, "type ModelRecord{index} = i32;")?;
+            writeln!(models, "type Record{index} = i32;")?;
             let body = if name == "oversized" && index == 1 {
                 "super::oversized_value(*cx.parent)"
             } else {
@@ -160,7 +160,7 @@ pub(super) fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
             .compile()?;
         gqlift_build::write_if_changed(
             out.join(format!("allocations-{name}-resolvers.rs")),
-            format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); {models} }}
+            format!("impl schema::Schema for Api {{ type Request = (); type Loaders = (); }} impl schema::Models for Api {{ {models} }}
                 impl schema::objects::query::Resolvers for Api {{
                     async fn resolve_item(&self, cx: schema::objects::query::context::Item<'_, Self>) -> gqlift::Result<i32> {{
                         assert_eq!(cx.args.label, \"answer\");

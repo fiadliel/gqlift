@@ -49,9 +49,12 @@ struct Api(Person);
 impl generated::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelChild = Arc<Child>;
-    type ModelBadge = Badge;
+}
+
+impl generated::Models for Api {
+    type Person = Person;
+    type Child = Arc<Child>;
+    type Badge = Badge;
 }
 impl generated::objects::query::Resolvers for Api {
     fn resolve_person<'a>(
@@ -137,9 +140,12 @@ struct NonOptionalApi;
 impl generated::Schema for NonOptionalApi {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = NonOptionalPerson;
-    type ModelChild = Arc<Child>;
-    type ModelBadge = Badge;
+}
+
+impl generated::Models for NonOptionalApi {
+    type Person = NonOptionalPerson;
+    type Child = Arc<Child>;
+    type Badge = Badge;
 }
 
 impl NonOptionalApi {

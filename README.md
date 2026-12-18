@@ -93,7 +93,9 @@ to check a query during the build and call its generated Rust function.
 
 ## Write the schema, implement the fields
 
-Resolver traits live on your API. Models don't need GraphQL traits or derives:
+Implement `schema::Schema` on your API to choose request data and loaders.
+Use [`schema::Models`](docs/reference/compiler.md#model-bindings) to map
+GraphQL objects to Rust types. Your models need no GraphQL traits or derives.
 
 ```rust,ignore
 use std::borrow::Cow;
@@ -102,7 +104,10 @@ use schema::objects::person;
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loaders;
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl person::Resolvers for Api {

@@ -89,6 +89,9 @@ contracts on your `Api` type:
 - `schema::Schema` is the application binding trait. Implement it on `Api` to
   set the Rust types for request data and loaders. Both are `()` because this
   greeting doesn't need them.
+- Gqlift implements `schema::Models` automatically here because the only
+  object is the query root. You'll [bind models](domain-models.md#3-bind-the-models-and-resolve-fields)
+  when a field returns an object such as `Person`.
 - `query::Resolvers` requires an async resolver for each query field.
 - `cx.args.name` is the validated name, passed as `&str`.
 - String fields return `Cow<'_, str>`, which holds borrowed or owned text.

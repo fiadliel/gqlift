@@ -8,12 +8,7 @@ async fn declared_success_statuses_reach_shared_handlers_and_preserve_error_mapp
     use gqlift_openapi::{Document, Method};
 
     for status in [200, 201, 202, 203, 299] {
-        let handler = EndpointHandler::new(
-            |api: &Arc<Api>| api.as_ref(),
-            |_: &Arc<Api>, _: &axum::http::request::Parts| {
-                Ok::<_, !>(ResolverContext::<(), ()>::default())
-            },
-        );
+        let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
         let mut routes = EndpointRouter::builder()
             .document(Document::new("Statuses", "1"))
             .build()
@@ -72,11 +67,7 @@ async fn response_alternatives_select_status_and_headers_after_execution() {
         request: EndpointRequest,
     ) -> Result<EndpointResponse, EndpointError> {
         let output = request
-            .run(
-                &endpoint,
-                api.as_ref(),
-                &ResolverContext::<(), ()>::default(),
-            )
+            .run(&endpoint, api.as_ref(), &ResolverContext::empty())
             .await?;
         let status = request.parts().headers["outcome"]
             .to_str()
@@ -169,11 +160,7 @@ async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
             endpoint.with_conditional_get()
         };
         request
-            .execute(
-                &endpoint,
-                &Api::default(),
-                &ResolverContext::<(), ()>::default(),
-            )
+            .execute(&endpoint, &Api::default(), &ResolverContext::empty())
             .await
     }
 
@@ -247,11 +234,7 @@ async fn automatic_execution_rejects_ambiguous_responses_before_mutation() {
             ])
             .unwrap();
         request
-            .execute(
-                &endpoint,
-                api.as_ref(),
-                &ResolverContext::<(), ()>::default(),
-            )
+            .execute(&endpoint, api.as_ref(), &ResolverContext::empty())
             .await
     }
     let api = Arc::new(Api::default());
@@ -270,7 +253,7 @@ async fn fixed_response_supports_existing_custom_http_wrapping() {
         request: EndpointRequest,
     ) -> Result<impl IntoResponse, EndpointError> {
         let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[]).unwrap();
-        let context = ResolverContext::<(), ()>::default();
+        let context = ResolverContext::empty();
         let response = request.execute(&endpoint, api.as_ref(), &context).await?;
         Ok(([("x-application", "wrapped")], response.into_inner()))
     }

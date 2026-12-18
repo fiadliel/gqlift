@@ -24,7 +24,7 @@ async fn shared_handler_uses_injected_context_for_queries_and_mutations() {
                 return Err(StatusCode::UNAUTHORIZED);
             }
             app.contexts.fetch_add(1, Ordering::Relaxed);
-            Ok(ResolverContext::<(), ()>::default())
+            Ok(ResolverContext::empty())
         },
     );
     let mut routes: EndpointRouter<Application> = EndpointRouter::builder()
@@ -117,16 +117,15 @@ async fn shared_context_can_explicitly_return_policy_formatted_problems() {
     let options = RouteOptions::builder()
         .endpoint_errors(policy.clone())
         .build();
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        move |_: &Arc<Api>, _: &axum::http::request::Parts| {
+    let handler = EndpointHandler::empty()
+        .api(|api: &Arc<Api>| api.as_ref())
+        .context(move |_, _| {
             Err::<ResolverContext, _>(policy.error(EndpointErrorKind::Execution(
                 ExecutionError::Request {
                     source: gqlift::ResolverError::from_code("identity_missing"),
                 },
             )))
-        },
-    );
+        });
     let mut routes: EndpointRouter<Arc<Api>> = EndpointRouter::builder()
         .document(Document::new("Context rejection", "1"))
         .options(options)
@@ -164,12 +163,7 @@ async fn shared_handler_preserves_execution_timeouts() {
         pending: true,
         ..Default::default()
     });
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &axum::http::request::Parts| {
-            Ok::<_, !>(ResolverContext::<(), ()>::default())
-        },
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut routes: EndpointRouter<Arc<Api>> = EndpointRouter::builder()
         .document(Document::new("Timeout", "1"))
         .options(
@@ -252,7 +246,7 @@ async fn explicit_budget_overrides_limits_and_head_preserves_headers() {
         request: EndpointRequest,
     ) -> Result<EndpointResponse, EndpointError> {
         let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[]).unwrap();
-        let context: ResolverContext = ResolverContext::default();
+        let context = ResolverContext::empty();
         request
             .execute(&endpoint, &state.0, context.with_budget(&state.1))
             .await

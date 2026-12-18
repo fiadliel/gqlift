@@ -12,7 +12,7 @@ impl query::groups::Projects for Api {
     async fn resolve_projects(
         &self,
         _: query::context::Projects<'_, Self>,
-    ) -> gqlift::Result<Vec<Self::ModelProject>> {
+    ) -> gqlift::Result<Vec<Self::Project>> {
         Ok(self.projects.list())
     }
 }
@@ -21,7 +21,7 @@ impl mutation::groups::Projects for Api {
     async fn resolve_rename_project(
         &self,
         cx: mutation::context::RenameProject<'_, Self>,
-    ) -> gqlift::Result<Self::ModelProject> {
+    ) -> gqlift::Result<Self::Project> {
         self.projects
             .rename(&cx.request.viewer, cx.args.id, cx.args.title)
             .map_err(|error| match error {
@@ -42,7 +42,7 @@ impl project::Resolvers for Api {
     async fn resolve_lead(
         &self,
         cx: project::context::Lead<'_, Self>,
-    ) -> gqlift::Result<Self::ModelPerson> {
+    ) -> gqlift::Result<Self::Person> {
         Ok(cx.loaders.people.load_ref(cx.parent.lead_id).await?)
     }
 }

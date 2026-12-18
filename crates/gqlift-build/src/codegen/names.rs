@@ -74,11 +74,6 @@ pub(super) fn abstract_module(schema: &Schema, name: &str) -> &'static str {
     }
 }
 
-pub(super) fn model(name: &str) -> Ident {
-    // The prefix handles digits; type-name validation catches model collisions.
-    format_ident!("Model{}", camel_case(name))
-}
-
 pub(super) fn allow_generated_lints(item: &mut syn::Item) {
     // Apply this at top-level declarations so private `mod schema` blocks do not
     // require `#[allow(dead_code)]` and escaped GraphQL names work without lint
@@ -262,8 +257,8 @@ pub(super) fn validate(analysis: &SchemaAnalysis<'_>) -> Result<(), Error> {
         if !analysis.operation_roots.contains(owner) {
             register(
                 &mut models,
-                "Schema",
-                model(owner).to_string(),
+                "Models",
+                type_ident(owner).to_string(),
                 owner.clone(),
             )?;
         }

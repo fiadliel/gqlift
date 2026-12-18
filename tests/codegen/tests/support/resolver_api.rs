@@ -19,9 +19,12 @@ macro_rules! models {
         impl schema::Schema for $api {
             type Request = ();
             type Loaders = ();
-            type ModelPerson = String;
-            type ModelOther = ();
-            type ModelPeoplePage = ();
+        }
+
+        impl schema::Models for $api {
+            type Person = String;
+            type Other = ();
+            type PeoplePage = ();
         }
     )*};
 }

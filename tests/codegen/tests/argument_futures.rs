@@ -30,7 +30,10 @@ impl Drop for Guard<'_> {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = String;
+}
+
+impl schema::Models for Api {
+    type Person = String;
 }
 
 impl schema::objects::query::Resolvers for Api {
@@ -98,7 +101,7 @@ fn assert_send(_: &impl Send) {}
 
 #[test]
 fn wide_arguments_keep_distinct_values_borrowed_outputs_and_bounded_futures() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     assert_eq!(
         schema::objects::query::args::Value::new("direct").text,
         "direct"
@@ -153,7 +156,7 @@ fn wide_arguments_keep_distinct_values_borrowed_outputs_and_bounded_futures() {
 
 #[test]
 fn cancelling_a_wide_query_drops_every_started_argument_resolver() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let api = Api {
         pending: true,
         ..Api::default()
@@ -179,7 +182,7 @@ fn cancelling_a_wide_query_drops_every_started_argument_resolver() {
 
 #[test]
 fn wide_conditional_object_roots_keep_model_borrows_and_skip_excluded_work() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     assert_eq!(
         schema::objects::person::args::Value::new("value").text,
         "value"
@@ -227,7 +230,7 @@ fn wide_conditional_object_roots_keep_model_borrows_and_skip_excluded_work() {
 
 #[test]
 fn wide_nested_arguments_borrow_parent_models_and_skip_excluded_work() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     for include in [true, false] {
         let api = Api::default();
         let inputs = schema::operations::parent_fields::bind(
@@ -264,7 +267,7 @@ fn wide_nested_arguments_borrow_parent_models_and_skip_excluded_work() {
 
 #[test]
 fn shared_flat_tasks_keep_arguments_inclusion_and_error_paths_distinct() {
-    let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let context = gqlift::ResolverContext::empty();
     assert_eq!(
         schema::objects::person::args::Argument::new("value0").text,
         "value0"
@@ -330,7 +333,7 @@ fn shared_flat_tasks_keep_arguments_inclusion_and_error_paths_distinct() {
 
 #[test]
 fn shared_flat_tasks_cancel_each_started_resolver() {
-    let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let context = gqlift::ResolverContext::empty();
     macro_rules! check {
         ($operation:ident, $shifted:expr) => {{
             use schema::operations::$operation;
@@ -365,7 +368,10 @@ mod construction {
 impl construction::Schema for ConstructionApi {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = String;
+}
+
+impl construction::Models for ConstructionApi {
+    type Person = String;
 }
 
 impl construction::objects::query::Resolvers for ConstructionApi {
@@ -395,7 +401,7 @@ impl construction::objects::person::Resolvers for ConstructionApi {
 #[test]
 fn single_parent_sibling_resolvers_are_constructed_before_they_are_polled() {
     use construction::operations::sibling_construction;
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let api = ConstructionApi::default();
     let mut storage = sibling_construction::Storage::default();
     let future = sibling_construction::execute(&api, &execution_context, &mut storage);
@@ -432,8 +438,11 @@ mod cardinality {
     impl schema::Schema for Api {
         type Request = ();
         type Loaders = ();
-        type ModelPerson = String;
-        type ModelOther = String;
+    }
+
+    impl schema::Models for Api {
+        type Person = String;
+        type Other = String;
     }
 
     impl schema::objects::query::Resolvers for Api {
@@ -491,7 +500,7 @@ mod cardinality {
 
     #[test]
     fn ordinary_and_flat_execution_preserve_parent_cardinality_when_storage_is_reused() {
-        let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+        let execution_context = gqlift::ResolverContext::empty();
         macro_rules! check {
             ($operation:ident, $width:expr) => {{
                 use schema::operations::$operation;

@@ -74,6 +74,9 @@ pub(super) struct Erased<A, C, L>(PhantomData<ErasedMarker<A, C, L>>);
 
 /// Reusable API access and request-context construction for fixed endpoints.
 ///
+/// Start with [`EndpointHandler::empty`] when the Axum state is the API.
+/// Use [`Self::api`] to borrow the API from a larger state and [`Self::context`]
+/// to supply request data or loaders.
 /// Configure once and pass a reference to [`super::EndpointRouter::route_with`]
 /// for each operation. Only mount this adapter through `route_with`, which
 /// supplies the typed endpoint and route policy it requires.
@@ -91,6 +94,16 @@ pub struct EndpointHandler<GetApi, Context> {
     context: Context,
 }
 
+impl EndpointHandler<(), ()> {
+    /// Use the Axum state as the API with no request data or loaders.
+    pub fn empty<S>() -> EndpointHandler<
+        impl Fn(&S) -> &S + Clone,
+        impl Fn(&S, &Parts) -> Result<ResolverContext, !> + Clone,
+    > {
+        EndpointHandler::new(|state: &S| state, |_, _| Ok(ResolverContext::empty()))
+    }
+}
+
 impl<GetApi, Context> EndpointHandler<GetApi, Context> {
     /// Share an API accessor and a fallible synchronous context factory.
     pub fn new<S, A, C, L, E>(api: GetApi, context: Context) -> Self
@@ -99,6 +112,32 @@ impl<GetApi, Context> EndpointHandler<GetApi, Context> {
         Context: Fn(&S, &Parts) -> Result<ResolverContext<C, L>, E>,
     {
         Self { api, context }
+    }
+
+    /// Replace the API accessor, keeping the request context factory.
+    #[must_use]
+    pub fn api<S, A, B, F>(self, api: F) -> EndpointHandler<F, Context>
+    where
+        GetApi: Fn(&S) -> &A,
+        F: Fn(&S) -> &B,
+    {
+        EndpointHandler {
+            api,
+            context: self.context,
+        }
+    }
+
+    /// Replace the request context factory, keeping the API accessor.
+    #[must_use]
+    pub fn context<S, A, C, L, E, F>(self, context: F) -> EndpointHandler<GetApi, F>
+    where
+        GetApi: Fn(&S) -> &A,
+        F: Fn(&S, &Parts) -> Result<ResolverContext<C, L>, E>,
+    {
+        EndpointHandler {
+            api: self.api,
+            context,
+        }
     }
 }
 
@@ -146,5 +185,25 @@ where
             )
             .await
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_context_keeps_state_as_the_api() {
+        let handler = EndpointHandler::empty().context(|state: &String, parts| {
+            Ok::<_, !>(ResolverContext::new(
+                (state.len(), parts.method.clone()),
+                (),
+            ))
+        });
+        let state = String::from("demo");
+        let (parts, _) = Request::new(()).into_parts();
+        assert!(std::ptr::eq((handler.api)(&state), &state));
+        let context = (handler.context)(&state, &parts).unwrap();
+        assert_eq!(context.request, (state.len(), parts.method));
     }
 }

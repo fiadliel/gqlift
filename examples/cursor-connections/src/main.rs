@@ -78,10 +78,13 @@ impl Api {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelPersonEdge = PersonEdge;
-    type ModelPersonConnection = PersonConnection;
-    type ModelPageInfo = PageInfo;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type PersonEdge = PersonEdge;
+    type PersonConnection = PersonConnection;
+    type PageInfo = PageInfo;
 }
 
 impl schema::objects::query::Resolvers for Api {
@@ -148,7 +151,7 @@ impl schema::objects::person::Resolvers for Api {
 }
 
 fn execute(api: &Api, variables: &Value) -> Result<Vec<u8>, gqlift::operation::Error> {
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let response =
         futures::executor::block_on(schema::operations::people::run(api, &context, variables))?;
     Ok(response.body)

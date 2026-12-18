@@ -64,7 +64,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>, parts: &DispatchParts) -> Token
         /// and storage alive through response encoding.
         pub mod dynamic {
             use super::{
-                Schema, AllResolvers, inputs, objects, enums, scalars, __gqlift_scalar_inputs,
+                Schema, Models, AllResolvers, inputs, objects, enums, scalars, __gqlift_scalar_inputs,
                 #introspection_import
                 #(#abstract_imports,)*
             };
@@ -547,9 +547,9 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
         pub async fn stream_with_context<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> Result<(), ::gqlift::subscription::Error>
-        where A: AllResolvers, A::Request: Send, A::Loaders: Send,
+        where A: AllResolvers, <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
             F: for<'input> FnMut(super::OperationContext<'input>) -> Fut + Send,
-            Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
+            Fut: Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
             SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send {
             #subscription_binding
@@ -564,9 +564,9 @@ fn stream(subscriptions: &subscriptions::Generated, operation_directives: bool) 
         /// # Errors
         /// Returns input, policy, setup, source, resource, timeout, or encoding failures.
         pub fn stream_with_options<A, F, Fut, S, SendFut>(api: &A, plan: &::gqlift::dynamic::Plan, variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::subscription::Options, mut resources: F, mut send: S) -> impl Future<Output = Result<(), ::gqlift::subscription::Error>> + Send
-        where A: AllResolvers, A::Request: Send, A::Loaders: Send,
+        where A: AllResolvers, <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
             F: FnMut() -> Fut + Send,
-            Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send,
+            Fut: Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + Send,
             S: FnMut(::gqlift::subscription::EncodedResponse) -> SendFut + Send,
             SendFut: Future<Output = ::std::ops::ControlFlow<()>> + Send {
           async move {

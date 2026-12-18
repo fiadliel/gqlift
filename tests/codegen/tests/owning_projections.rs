@@ -162,11 +162,14 @@ struct Api {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Model<Person>;
-    type ModelCompany = Model<Company>;
-    type ModelAddress = Model<Address>;
-    type ModelCity = Model<City>;
-    type ModelTeam = Arc<Team>;
+}
+
+impl schema::Models for Api {
+    type Person = Model<Person>;
+    type Company = Model<Company>;
+    type Address = Model<Address>;
+    type City = Model<City>;
+    type Team = Arc<Team>;
 }
 
 impl schema::objects::query::Resolvers for Api {
@@ -395,7 +398,7 @@ fn expected() -> serde_json::Value {
 #[test]
 fn registered_and_interpreted_execution_share_concrete_views_across_origins() {
     let api = api();
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({});
     let registered = block_on(schema::operations::views::run(&api, &context, &variables)).unwrap();
     assert_eq!(
@@ -541,7 +544,7 @@ fn domain_variants_map_explicitly_to_graphql_union_variants() {
     let mut api = api();
     Arc::get_mut(&mut api.company).unwrap().location =
         Location::Remote(Arc::clone(&api.person.team));
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({});
     let response = block_on(schema::operations::views::run(&api, &context, &variables)).unwrap();
     let actual: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
@@ -557,7 +560,7 @@ fn domain_variants_map_explicitly_to_graphql_union_variants() {
 fn fallible_conversion_uses_a_resolver_and_preserves_graphql_field_errors() {
     let mut api = api();
     Arc::get_mut(&mut api.company).unwrap().employee_count = Some(i64::MAX);
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({});
     let response = block_on(schema::operations::views::run(&api, &context, &variables)).unwrap();
     let actual: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
@@ -576,7 +579,7 @@ fn fallible_conversion_uses_a_resolver_and_preserves_graphql_field_errors() {
 #[test]
 fn reusable_storage_retains_owners_until_reset_and_accepts_fresh_roots() {
     let mut storage = schema::operations::views::Storage::default();
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let variables = serde_json::json!({});
     let inputs = schema::operations::views::decode(&variables).unwrap();
     for name in ["Ada", "New request"] {

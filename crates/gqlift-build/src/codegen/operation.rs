@@ -85,7 +85,7 @@ pub(super) fn emit(
     } = storage;
     let Work { helpers, function } = work;
     let body = quote! {
-        use super::super::Schema;
+        use super::super::{Schema, Models};
         /// Typed identifier for selecting this operation on a server resolver.
         pub const OPERATION: super::super::registered::Operation =
             super::super::registered::#identifier;
@@ -437,7 +437,7 @@ impl Emitter<'_, '_> {
         let function = quote! {
             fn __gqlift_work<'a, A: #bounds>(
                 api: &'a A,
-                context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
+                context: ::gqlift::BorrowedResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
                 budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
                 #input_parameter
                 #work_event_parameter
@@ -497,12 +497,12 @@ impl Emitter<'_, '_> {
             /// Execute with caller-owned model storage and explicit request context.
             pub fn #execute<'a, A: #bounds>(
                 api: &'a A,
-                context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+                context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
                 #input_parameter
                 #event_parameter
                 storage: &'a mut Storage<A>,
             ) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, Data<'a>>> + Send + 'a
-            where A::Request: 'a, A::Loaders: 'a {
+            where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
                 #prepare_event
                 let context = context.into_resolver_context();
                 let budget = context.options.budget;

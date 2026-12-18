@@ -156,7 +156,7 @@ async fn observe(
     headers: &RequestMetadata<'_>,
 ) -> (Reply, Vec<String>) {
     let api = Api::default();
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     let reply = match server
         .handle_jsonrpc_with_metadata(body.as_bytes(), headers, &api, &context)
         .await

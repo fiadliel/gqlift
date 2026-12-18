@@ -634,8 +634,8 @@ fn execution_bridge(has_inputs: bool, bounds: &TokenStream) -> TokenStream {
     let run_bind = has_inputs.then(|| quote!(let inputs =));
     quote! {
         impl<A: #bounds> ::gqlift::contract::Execute<A> for Op {
-            type Request = A::Request;
-            type Loaders = A::Loaders;
+            type Request = <A as Schema>::Request;
+            type Loaders = <A as Schema>::Loaders;
             type Storage = Storage<A>;
             type Data<'a> = Data<'a> where A: 'a;
             fn run_into<'a>(

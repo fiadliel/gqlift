@@ -51,7 +51,6 @@ impl Api {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = ();
-    type ModelPerson = ();
 
     fn allow_introspection(&self, request: &Request) -> bool {
         request.introspection
@@ -82,6 +81,10 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Person = ();
 }
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_public<'a>(

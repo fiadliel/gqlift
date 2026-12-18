@@ -29,7 +29,7 @@ enum Mode {
 }
 
 fn measure(mode: Mode) {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let mut measurements = Vec::new();
     macro_rules! check {
         ($count:literal, $operation:ident $(, $inputs:expr)?) => {

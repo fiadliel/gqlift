@@ -71,7 +71,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = AtomicUsize;
     type Loaders = ();
-    type ModelRow = ();
+}
+
+impl schema::Models for Api {
+    type Row = ();
 }
 fn describe(operation: schema::OperationContext<'_>) -> String {
     let directives = operation.directives();

@@ -19,7 +19,7 @@ accepting `first: Int! = 2` and `after: String = null`:
 
 ## 2. Bind connection objects to plain Rust structs
 
-On `schema::Schema`, bind the connection, edge, page-info, and person models
+On `schema::Models`, bind the connection, edge, page-info, and person models
 to your Rust structs. Expose their members with `fields!`:
 
 - Use `edges = |connection| connection.edges.clone()` for the edge list.

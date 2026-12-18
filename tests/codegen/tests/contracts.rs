@@ -46,9 +46,12 @@ struct Api;
 impl schema::Schema for Api {
     type Request = AtomicUsize;
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelPersonExists = PersonExists;
-    type ModelValidationError = ValidationError;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type PersonExists = PersonExists;
+    type ValidationError = ValidationError;
 }
 impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id, name, note);

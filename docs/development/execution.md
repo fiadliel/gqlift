@@ -62,8 +62,8 @@ pipeline:
 3. **Emit:** Emitters produce Rust token streams with `quote` and
    `proc-macro2`, parse them into a syntax tree, and format them with
    `prettyplease`:
-   - A shared `Schema` trait holding associated types (`Request`, `Loaders`,
-     and `Model<Object>`).
+   - A shared `Schema` trait for `Request` and `Loaders`, with a `Models`
+     supertrait for object mappings.
    - One trait per concrete object under `objects` (with `resolve_<field>`
      methods) and an automatic `AllResolvers` marker trait for applications that
      implement all reachable object traits.

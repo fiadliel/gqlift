@@ -29,9 +29,12 @@ const TEAM: Record = Record {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Record;
-    type ModelTeam = Record;
-    type ModelGroup = ();
+}
+
+impl schema::Models for Api {
+    type Person = Record;
+    type Team = Record;
+    type Group = ();
 }
 
 impl schema::objects::query::Resolvers for Api {

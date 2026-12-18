@@ -114,9 +114,6 @@ struct Request {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = ();
-    type ModelItem = ItemModel;
-    type ModelFound = FoundModel;
-    type ModelMissing = MissingModel;
 
     fn authorize_field(
         &self,
@@ -129,6 +126,12 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Item = ItemModel;
+    type Found = FoundModel;
+    type Missing = MissingModel;
 }
 
 impl schema::objects::query::Resolvers for Api {

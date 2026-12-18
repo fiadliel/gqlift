@@ -88,7 +88,7 @@ fn rejects_ambiguous_generated_names_before_rust_emission() {
         ("type Query { IPv4: String i_pv4: String }", "resolve_i_pv4"),
         (
             "type Query { a: PersonName b: person_name } type PersonName { id: ID } type person_name { id: ID }",
-            "ModelPersonName",
+            "PersonName",
         ),
         ("type Query { foo1: String foo_1: String }", "Foo1"),
         (
@@ -145,7 +145,7 @@ fn collision_errors_name_the_generated_namespace() {
         (
             "type Query { a: PersonName b: person_name } type PersonName { id: ID } type person_name { id: ID }",
             "",
-            "Schema::ModelPersonName",
+            "Models::PersonName",
         ),
     ] {
         let mut sources = vec![(Path::new("people.graphql"), first.into())];

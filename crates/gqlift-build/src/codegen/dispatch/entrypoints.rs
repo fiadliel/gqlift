@@ -42,7 +42,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
     let entrypoints = quote! {
             /// Execute an interpreted query or mutation using the context's options.
             /// Subscription plans return a request error and must use a subscription run entry point.
-            pub fn execute<'a, A: AllResolvers + 'a>(api: &'a A, context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>, inputs: &'a Inputs<'a>, storage: &'a mut Storage<A>) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, impl ::gqlift::execution::Completed<'a> + Send>> + Send + 'a where A::Request: 'a, A::Loaders: 'a {
+            pub fn execute<'a, A: AllResolvers + 'a>(api: &'a A, context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>, inputs: &'a Inputs<'a>, storage: &'a mut Storage<A>) -> impl ::std::future::Future<Output = ::gqlift::Response<'a, impl ::gqlift::execution::Completed<'a> + Send>> + Send + 'a where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
                 let context = context.into_resolver_context();
                 let budget = context.options.budget;
                 let work = async move {
@@ -76,12 +76,12 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> TokenStream {
             /// Returns variable-coercion or encoding failures. Subscriptions require a streaming API.
             pub async fn run_into<'a, A: AllResolvers>(
                 api: &A,
-                context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+                context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
                 plan: &::gqlift::dynamic::Plan,
                 variables: &(impl ::gqlift::input::VariableValues + ?Sized),
                 output: &mut ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-            where A::Request: 'a, A::Loaders: 'a {
+            where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
                 if plan.kind() == ::gqlift::operation::Kind::Subscription {
                     return Err(::gqlift::operation::Error::SubscriptionRequiresStream);
                 }

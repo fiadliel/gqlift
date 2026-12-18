@@ -48,11 +48,6 @@ struct Report {
 impl schema::Schema for Api {
     type Request = Access;
     type Loaders = ();
-    type ModelReport = Report;
-    type ModelPerson = Report;
-    type ModelActor = ();
-    type ModelCatalog = ();
-    type ModelAuditLog = ();
 
     fn allow_introspection(&self, access: &Access) -> bool {
         *access != Access::Denied
@@ -93,6 +88,14 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Report = Report;
+    type Person = Report;
+    type Actor = ();
+    type Catalog = ();
+    type AuditLog = ();
 }
 
 impl schema::objects::reads::Resolvers for Api {

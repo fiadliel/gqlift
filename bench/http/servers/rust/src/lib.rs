@@ -217,7 +217,10 @@ pub struct Api {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loader<Directory>;
-    type ModelPerson = Loaded<Person>;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
 }
 
 impl query::Resolvers for Api {

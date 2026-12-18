@@ -54,8 +54,11 @@ impl Api {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
-    type ModelTeam = Team;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
+    type Team = Team;
 }
 
 include!(concat!(env!("OUT_DIR"), "/type-resolvers.rs"));

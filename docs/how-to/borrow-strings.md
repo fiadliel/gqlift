@@ -23,7 +23,10 @@ use schema::objects::person;
 # impl schema::Schema for Api {
 #     type Request = ();
 #     type Loaders = ();
-#     type ModelPerson = Person;
+# }
+#
+# impl schema::Models for Api {
+#     type Person = Person;
 # }
 # impl person::Resolvers for Api {
 # person::fields!(id);

@@ -6,14 +6,14 @@ use apollo_compiler::{Node, ast::FieldDefinition};
 
 use super::{
     Error, Ident, SchemaAnalysis, TokenStream, directives, guards, helpers, inputs, invocation,
-    leaf, method, model, names, object_fields, plan, quote,
+    leaf, method, names, object_fields, plan, quote,
     resolution::Helper,
     subscriptions,
-    types::{self, abstract_type, builtin, model_type, rust_type},
+    types::{self, abstract_type, builtin, rust_type},
 };
 
 pub(super) struct Definitions {
-    pub model_contracts: Vec<(Ident, TokenStream)>,
+    pub model_contracts: Vec<Ident>,
     pub object_traits: Vec<TokenStream>,
     pub object_contracts: Vec<Module>,
 }
@@ -36,6 +36,7 @@ impl Module {
         quote! {
             /// Resolver contracts, field contexts and argument views for this object.
             pub mod #module {
+                use super::super::Models;
                 #body
                 #leaf_helpers
             }
@@ -117,8 +118,7 @@ impl<'a> Emitter<'a> {
             }
             let builtin_owner = builtin(owner);
             if !self.analysis.operation_roots.contains(owner) && !builtin_owner {
-                let model = model(owner);
-                model_contracts.push((model.clone(), quote!(#[doc = "Application-owned model type."] type #model: ::std::marker::Send + ::std::marker::Sync;)));
+                model_contracts.push(names::type_ident(owner));
             }
             if !builtin_owner {
                 if self.analysis.groups.has_default(owner) {
@@ -438,7 +438,8 @@ impl<'a> Emitter<'a> {
         let parent = if object.root {
             quote!(())
         } else {
-            let model = model_type(schema, owner, &quote!(A));
+            let model =
+                types::model_type_at(schema, owner, &quote!(A), &quote!(super::super::super::));
             quote!(&'a #model)
         };
         let operation_context = self.analysis.options.operation_context().then(|| {
@@ -466,7 +467,7 @@ impl<'a> Emitter<'a> {
         let loaders = (!object.subscription_root).then(|| {
             quote! {
                 /// Application-owned loader set served by the operation driver.
-                pub loaders: &'a A::Loaders,
+                pub loaders: &'a <A as super::super::super::Schema>::Loaders,
             }
         });
         let lookahead_context = self
@@ -488,7 +489,7 @@ impl<'a> Emitter<'a> {
                 /// Typed field arguments; argument-free fields use `()`.
                 pub args: #args_type,
                 /// Application-owned request state.
-                pub request: &'a A::Request,
+                pub request: &'a <A as super::super::super::Schema>::Request,
                 /// Response constraints shared by guards and resolvers.
                 pub response: &'a ::gqlift::ResponsePolicy,
                 #operation_context
@@ -545,7 +546,7 @@ impl<'a> Emitter<'a> {
                 async fn #method<'a>(
                     &'a self,
                     cx: schema::objects::#module::context::#field_context<'a, Self>,
-                    setup_loaders: &Self::Loaders,
+                    setup_loaders: &<Self as schema::Schema>::Loaders,
                 ) -> ::gqlift::Result<::gqlift::subscription::Source<'a, #implementation_output>> {
                     todo!()
                 }
@@ -584,7 +585,7 @@ impl<'a> Emitter<'a> {
             let method = subscriptions::method(name);
             quote! {
                 #[doc = #docs]
-                fn #method<'a>(&'a self, cx: #context<'a, Self>, setup_loaders: &Self::Loaders)
+                fn #method<'a>(&'a self, cx: #context<'a, Self>, setup_loaders: &<Self as #prefix Schema>::Loaders)
                     -> impl ::std::future::Future<Output = ::gqlift::Result<::gqlift::subscription::Source<'a, #output>>> + ::std::marker::Send;
             }
         } else {

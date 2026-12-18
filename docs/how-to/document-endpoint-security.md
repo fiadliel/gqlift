@@ -111,7 +111,6 @@ struct Api;
 impl schema::Schema for Api {
     type Request = HashSet<String>;
     type Loaders = ();
-    type ModelPerson = Person;
 
     fn authorize_field(
         &self,
@@ -128,6 +127,10 @@ impl schema::Schema for Api {
         }
         Err(gqlift::ResolverError::new("Access denied", "forbidden"))
     }
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 ```
 

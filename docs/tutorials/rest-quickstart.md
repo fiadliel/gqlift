@@ -117,11 +117,12 @@ generated the `by_id()` constructor you'll use to register the route.
 Replace `src/main.rs` with the following code. A resolver is a function that
 supplies a field's value. You'll write the lookup yourself and use
 `person::fields!` to read `id` and `name` from the Rust struct.
+The `schema::Models` implementation tells Gqlift which struct backs `Person`.
+The `schema::Schema` implementation sets request data and loaders to `()`,
+so the route can use `EndpointHandler::empty()`.
 
 <!-- snippet: rest-main -->
 ```rust,no_run
-use axum::http::request::Parts;
-use gqlift::ResolverContext;
 use gqlift_axum::{EndpointHandler, EndpointRouter, RouteOptions};
 use gqlift_openapi::Document;
 use schema::objects::{person, query};
@@ -141,7 +142,10 @@ struct Person {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl person::Resolvers for Api {
@@ -161,10 +165,7 @@ impl query::Resolvers for Api {
 }
 
 fn router() -> Result<axum::Router, Box<dyn std::error::Error>> {
-    let handler = EndpointHandler::new(
-        |api: &Api| api,
-        |_: &Api, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
-    );
+    let handler = EndpointHandler::empty();
     let mut routes = EndpointRouter::builder()
         .document(Document::new("People API", "1.0.0"))
         .options(RouteOptions::default())

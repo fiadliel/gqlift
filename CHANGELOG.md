@@ -11,6 +11,14 @@
 
 ### Generated resolver API (breaking)
 
+Move model bindings from `impl schema::Schema for Api` into
+`impl schema::Models for Api` and drop the `Model` prefix. For example,
+`type ModelPerson = Loaded<Person>;` becomes `type Person = Loaded<Person>;`.
+Change `Self::ModelPerson` to `Self::Person` in resolvers. Keep `Request`,
+`Loaders`, guards, and introspection hooks on `Schema`. If you had no model
+bindings, Gqlift supplies the empty implementation. See
+[Model bindings](docs/reference/compiler.md#model-bindings) for naming rules.
+
 Regenerate bindings and update your Rust implementations. Import the object
 module with `use schema::objects::person;` and change these paths.
 

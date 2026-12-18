@@ -44,7 +44,10 @@ async fn suspend(request: &Request) {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = ();
-    type ModelNode = usize;
+}
+
+impl schema::Models for Api {
+    type Node = usize;
 }
 
 impl schema::objects::query::Resolvers for Api {

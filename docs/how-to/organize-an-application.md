@@ -24,8 +24,8 @@ src/
 1. Move `struct Person` to `src/models.rs`. Give the struct and the fields
    your resolvers read `pub(crate)` visibility.
 2. In `src/main.rs`, declare `mod models;` and `mod resolvers;`. Import
-   `use models::Person;` for the `ModelPerson` binding. Keep `Api`, `mod schema`,
-   `impl schema::Schema for Api`, and the server setup in this file.
+   `use models::Person;` for the `Models::Person` binding. Keep `Api`, `mod schema`,
+   `impl schema::Schema for Api`, `impl schema::Models for Api`, and the server setup in this file.
 3. Create `src/resolvers/mod.rs` with the declaration `mod people;`.
 4. Move the `query::Resolvers` and `person::Resolvers` implementations into
    `src/resolvers/people.rs`. Import `use crate::{Api, models::Person, schema};`

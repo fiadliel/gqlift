@@ -26,7 +26,7 @@ def main():
     (fixture / "schema.graphql").write_text(schema)
     (fixture / "operations.graphql").write_text(operation)
     models = "\n".join(f"struct Model{i}(u32);" for i in range(count))
-    types = "\n".join(f"type ModelObject{i} = Model{i};" for i in range(count))
+    types = "\n".join(f"type Object{i} = Model{i};" for i in range(count))
     fields = "\n".join(f'''async fn resolve_object{i}<'a>(&'a self,
         cx: schema::objects::parent::context::Object{i}<'a, Self>) -> gqlift::Result<Model{i}> {{
         Ok(Model{i}(*cx.parent))
@@ -41,7 +41,10 @@ mod schema {{ include!(concat!(env!("OUT_DIR"), "/schema.rs")); }}
 struct Api;
 {models}
 impl schema::Schema for Api {{
-    type Request = (); type Loaders = (); type ModelParent = u32;
+    type Request = (); type Loaders = ();
+}}
+impl schema::Models for Api {{
+    type Parent = u32;
     {types}
 }}
 impl schema::objects::query::Resolvers for Api {{

@@ -191,7 +191,8 @@ For registration, see [Register custom scalars](../how-to/custom-scalars.md).
 
 | Generated API | Purpose |
 | --- | --- |
-| `schema::Schema` | Application binding trait for `Request`, `Loaders`, `Model<Object>` types, field guards, and introspection hooks. |
+| `schema::Schema` | Application binding trait for `Request`, `Loaders`, field guards, and introspection hooks. |
+| `schema::Models` | Maps each concrete object outside the operation roots to its Rust model. Gqlift implements this trait automatically when there are no mappings. |
 | `schema::TypeInfo` | Object metadata for `visible_in_introspection`, generated with `.introspection_visibility(true)`. |
 | `schema::objects::<object>::Resolvers` | Resolver trait for the object’s ungrouped fields. |
 | `schema::objects::<object>::context::<Field>` | Copyable field context with `parent`, `args`, `request`, `loaders`, `response`, `directives()`, `operation` and `selections()` when the compiler generates `OperationContext`, and optional `lookahead`. |
@@ -295,6 +296,35 @@ For the types on each side of a resolver, see [GraphQL types in Rust](type-mappi
   defaults to `true`. Returning `false` rejects any operation containing
   `__schema` or `__type` before resolvers run (`introspection_disabled`, HTTP 403).
 
+### Model bindings
+
+`schema::Schema` requires `schema::Models` as a supertrait. Implement both
+on the API type. Keep request data, loaders, guards, and introspection hooks
+on `Schema`. In `Models`, provide one associated type for each reachable
+concrete object other than the query, mutation, and subscription roots.
+For a union or interface, bind its concrete members. If there are no model
+bindings, Gqlift implements `Models` automatically. Omit the empty impl.
+
+In `type Person = Person;`, the left side names the generated associated
+type for the GraphQL object. The right side names your Rust type. It can
+also be a handle such as `Loaded<Person>`. The chosen type must implement
+`Send + Sync`. A resolver for a field returning `Person!` can use
+`Self::Person` as its result value type. A resolver on `Person` receives
+`cx.parent` as a reference to that same type.
+
+Gqlift converts model names to UpperCamelCase and escapes names that Rust
+reserves or that begin with digits after conversion. For example, `_1Object`
+stays `_1Object` and `Self` becomes `Self_`. If two object names map to the
+same associated type, generation fails.
+
+If an object is named `Request` or `Loaders`, qualify its model as
+`<Self as schema::Models>::Request` or `<Self as schema::Models>::Loaders`.
+Use `<Self as schema::Schema>::Request` and `<Self as schema::Schema>::Loaders`
+for request resources.
+
+See [Return domain models](../tutorials/domain-models.md#3-bind-the-models-and-resolve-fields)
+for a complete implementation.
+
 ### Input presence
 
 `gqlift::input::Input<T>` distinguishes omitted inputs from explicit nulls.
@@ -325,9 +355,9 @@ only the value.
 | `Int!`, `Float!`, `Boolean!` | `i32`, `f64`, `bool`, respectively. |
 | Enum | The generated `schema::enums` type. |
 | Custom scalar | The configured scalar codec's `Value<'a>`. |
-| `Team!` | `Self::ModelTeam`, as bound in `schema::Schema`. |
-| `Team` | `Option<Self::ModelTeam>`. |
-| `[Team!]!` | `Vec<Self::ModelTeam>`. |
+| `Team!` | `Self::Team`, as bound in `schema::Models`. |
+| `Team` | `Option<Self::Team>`. |
+| `[Team!]!` | `Vec<Self::Team>`. |
 | Union or interface | The generated union or interface enum. |
 
 Nullable levels wrap values in `Option`, and list levels wrap elements in `Vec`.

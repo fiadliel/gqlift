@@ -53,7 +53,7 @@ pub(super) fn generate(cx: &DispatchContext<'_>) -> Generated {
                 cx,
                 owner,
                 &shared,
-                &quote!(<super::__GqliftEventSchema<A> as Schema>),
+                &quote!(super::__GqliftEventSchema<A>),
             ));
             out.parent_debug.push(debug_variant(&shared));
             rows(cx, type_id, owner, true, &mut out);
@@ -152,7 +152,7 @@ fn rows(cx: &DispatchContext<'_>, type_id: usize, owner: &str, shared: bool, out
         format_ident!("project_type_{type_id}")
     };
     let schema_model = if shared {
-        quote!(<super::__GqliftEventSchema<A> as Schema>)
+        quote!(super::__GqliftEventSchema<A>)
     } else {
         quote!(A)
     };

@@ -26,7 +26,10 @@ impl Drop for Guard<'_> {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelNode = u32;
+}
+
+impl schema::Models for Api {
+    type Node = u32;
 }
 impl schema::objects::query::Resolvers for Api {
     fn resolve_link<'a>(

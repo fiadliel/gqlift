@@ -55,8 +55,11 @@ impl Api {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelWide = Arc<Record>;
 @@SCHEMA_METHODS@@
+}
+
+impl schema::Models for Api {
+    type Wide = Arc<Record>;
 }
 impl schema::objects::query::Resolvers for Api {
     fn resolve_row<'a>(&'a self, _: schema::objects::query::context::Row<'a, Self>)

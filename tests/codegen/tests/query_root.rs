@@ -67,11 +67,14 @@ macro_rules! impl_api {
         impl $schema::Schema for Api {
             type Request = State;
             type Loaders = Loader<Records>;
-            type ModelPayload = ();
 
             fn allow_introspection(&self, request: &State) -> bool {
                 !request.deny_introspection
             }
+        }
+
+        impl $schema::Models for Api {
+            type Payload = ();
         }
 
         impl $schema::objects::root::Resolvers for Api {

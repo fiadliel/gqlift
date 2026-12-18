@@ -32,7 +32,7 @@ fn execute(
     storage: &mut schema::dynamic::Storage<Api>,
 ) -> Vec<u8> {
     fn send(_: &impl Send) {}
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let variables = serde_json::json!({});
     let inputs = schema::dynamic::decode(plan, &variables).unwrap();
     let started = api.started.load(Ordering::Relaxed);
@@ -49,7 +49,7 @@ fn execute(
 }
 
 fn cancel(plan: &gqlift::dynamic::Plan, api: &Api, storage: &mut schema::dynamic::Storage<Api>) {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let variables = serde_json::json!({});
     let inputs = schema::dynamic::decode(plan, &variables).unwrap();
     {

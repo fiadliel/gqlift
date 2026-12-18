@@ -54,8 +54,6 @@ impl Api {
 impl schema::Schema for Api {
     type Request = bool;
     type Loaders = ();
-    type ModelPerson = ();
-    type ModelRobot = ();
 
     fn authorize_field(
         &self,
@@ -68,6 +66,11 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Person = ();
+    type Robot = ();
 }
 
 impl schema::objects::query::Resolvers for Api {

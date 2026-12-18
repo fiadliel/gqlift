@@ -1,6 +1,6 @@
 //! Fixed views of the same compiled operations, backend, and request resources.
 
-use axum::{Router, http::request::Parts};
+use axum::Router;
 use gqlift_axum::{EndpointHandler, EndpointRouter, RouteOptions};
 use gqlift_openapi::{Document, EndpointMetadata};
 use schema::operations::{
@@ -12,10 +12,9 @@ use super::{Application, schema};
 pub(super) fn routes(
     options: &RouteOptions,
 ) -> Result<Router<Application>, Box<dyn std::error::Error>> {
-    let handler = EndpointHandler::new(
-        |app: &Application| app.api.as_ref(),
-        |app: &Application, parts: &Parts| Ok::<_, !>(app.context(parts)),
-    );
+    let handler = EndpointHandler::empty()
+        .api(|app: &Application| app.api.as_ref())
+        .context(|app, parts| Ok::<_, !>(app.context(parts)));
     let mut document = Document::new("People API", "1");
     document
         .description(
@@ -680,10 +679,9 @@ mod tests {
             .unwrap();
         // This policy only defines a batch rule. Register the list operation
         // without the demo router's resolver-code filters.
-        let handler = EndpointHandler::new(
-            |app: &Application| app.api.as_ref(),
-            |app: &Application, parts: &Parts| Ok::<_, !>(app.context(parts)),
-        );
+        let handler = EndpointHandler::empty()
+            .api(|app: &Application| app.api.as_ref())
+            .context(|app, parts| Ok::<_, !>(app.context(parts)));
         let mut endpoints = EndpointRouter::builder()
             .document(Document::new("Batch errors", "1"))
             .options(application.options.clone())

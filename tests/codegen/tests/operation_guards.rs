@@ -49,7 +49,6 @@ impl Api {
 impl schema::Schema for Api {
     type Request = bool;
     type Loaders = ();
-    type ModelItem = ();
 
     fn authorize_operation(
         &self,
@@ -100,6 +99,10 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Item = ();
 }
 
 impl schema::objects::query::Resolvers for Api {

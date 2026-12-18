@@ -16,9 +16,8 @@ use std::{
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{Request, StatusCode, request::Parts},
+    http::{Request, StatusCode},
 };
-use gqlift::ResolverContext;
 use gqlift_axum::{EndpointHandler, EndpointRouter, RouteOptions};
 use gqlift_openapi::{
     Binding, Document, Endpoint, EndpointErrorFormat, EndpointErrorPolicy, EndpointProblem, Method,
@@ -86,10 +85,7 @@ fn creation() -> Endpoint<schema::operations::add_book::Op> {
 
 fn router(options: RouteOptions) -> (Router, Arc<Api>) {
     let api = Arc::new(Api::default());
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Books", "1"))
         .options(options)

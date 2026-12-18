@@ -34,7 +34,7 @@ in `schema::inputs`. Resolvers receive validated values from `schema::inputs::va
 ## Resolver results
 
 The table shows the successful value inside `gqlift::Result<T>`. In these
-examples `type ModelPerson = Person;` binds the GraphQL object to a Rust model.
+examples `type Person = Person;` in `schema::Models` binds the GraphQL object to a Rust model.
 
 | GraphQL field type | Rust value |
 | --- | --- |
@@ -119,7 +119,7 @@ and the context. See the full [union](../how-to/add-union.md) and
 
 Each variant takes the model bound to its concrete object. For example,
 `schema::unions::Match::Person(person)` and
-`schema::interfaces::Named::Person(person)` both take `Self::ModelPerson`.
+`schema::interfaces::Named::Person(person)` both take `Self::Person`.
 
 - A union lists object types. You can't use a scalar or an input object as a member.
 - An object that implements an interface must supply its declared fields with

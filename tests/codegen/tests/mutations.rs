@@ -124,7 +124,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = Loads;
-    type ModelPerson = Loaded<Person>;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
 }
 async fn rename(
     id: &str,

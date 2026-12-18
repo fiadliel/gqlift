@@ -59,13 +59,16 @@ impl schema::objects::scalar_result::Resolvers for Api {
     );
 }
 impl schema::Schema for Api {
-    type ModelScalarResult = ScalarResult;
     type Request = ();
     type Loaders = ();
-    type ModelEcho = Echo;
-    type ModelFilterResult = FilterResult;
-    type ModelPerson = Person;
-    type ModelTeam = Team;
+}
+
+impl schema::Models for Api {
+    type ScalarResult = ScalarResult;
+    type Echo = Echo;
+    type FilterResult = FilterResult;
+    type Person = Person;
+    type Team = Team;
 }
 impl schema::objects::echo::Resolvers for Api {
     schema::objects::echo::fields!(
@@ -208,7 +211,7 @@ async fn execute<O>(
 where
     O: gqlift::contract::Execute<Api, Request = (), Loaders = ()>,
 {
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     request.execute(&endpoint, &Api, &context).await
 }
 #[allow(

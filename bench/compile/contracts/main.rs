@@ -18,7 +18,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = AtomicUsize;
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 impl schema::objects::person::Resolvers for Api {
     schema::objects::person::fields!(id, name, note);

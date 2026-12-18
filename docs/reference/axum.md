@@ -344,11 +344,18 @@ uses this path for reads, creation, PATCH, and domain errors.
 Generated endpoints already own the HTTP method, response alternatives, path, bindings, and projection.
 Build the registry with `EndpointRouter::builder().document(document).options(options).build()?`.
 
-For endpoints sharing request setup, configure one `EndpointHandler::new(api,
-context)` and register each with `routes.route_with(endpoint, &handler).call()?`.
-The API accessor borrows services from Axum state. The context callback receives
-`&state` and `&Parts`, returning `Result<ResolverContext<Request, Loaders>, E>`
-with fresh owned request resources; `E: IntoResponse` remains application-owned.
+When Axum state is the API and operations need no request data or loaders,
+use `let handler = EndpointHandler::empty();`. Register each operation with
+`routes.route_with(endpoint, &handler).call()?`.
+
+Use `.api(|app: &Application| app.api.as_ref())` to borrow the API from a
+larger state. Use `.context(|app, parts| Ok::<_, !>(app.context(parts)))`
+to create request data and loaders. You can also supply both callbacks with
+`EndpointHandler::new(api, context)`.
+
+The context callback receives `&state` and `&Parts` and returns
+`Result<ResolverContext<Request, Loaders>, E>` with fresh owned resources.
+The rejection type must implement `IntoResponse`.
 Use `!` when construction cannot fail. The operation type is inferred
 from the endpoint. This path uses the same extraction, policy, budgets, and
 timeouts as `EndpointRequest::execute`.

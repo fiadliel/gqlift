@@ -16,7 +16,10 @@ struct Api;
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelContainer = ();
+}
+
+impl schema::Models for Api {
+    type Container = ();
 }
 
 impl schema::objects::query::Resolvers for Api {

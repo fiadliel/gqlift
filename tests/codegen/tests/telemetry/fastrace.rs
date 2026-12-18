@@ -80,7 +80,7 @@ fn options() -> Options {
 }
 
 async fn run(output: &mut Vec<u8>, variables: &(impl VariableValues + ?Sized)) {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     schema::operations::observed::run_into(&Api, &execution_context, variables, output)
         .await
         .unwrap();
@@ -92,7 +92,7 @@ fn endpoint_execution_traces_binding_through_encoding(capture: &Capture) {
             .unwrap()
             .project("lookup")
             .unwrap();
-    let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let context = gqlift::ResolverContext::empty();
     let mut output = Vec::new();
     let (result, root, spans) = capture.collect(with_options(
         options(),
@@ -170,7 +170,7 @@ fn poll_pending<F: Future>(future: std::pin::Pin<&mut F>) {
     reason = "One process-wide reporter isolates all fastrace scenarios."
 )]
 fn fastrace_scopes_preserve_conventions_context_and_budgets() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     #[cfg(feature = "opentelemetry")]
     let _lock = super::OTEL_LOCK.lock().unwrap();
     let capture = Capture::default();

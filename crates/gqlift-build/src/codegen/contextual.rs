@@ -41,8 +41,8 @@ pub(super) fn runners(bounds: &TokenStream, has_inputs: bool, runtime: bool) -> 
             api: &A, #plan_parameter variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             options: ::gqlift::execution::ExecutionOptions<'_>, output: &mut Vec<u8>, context: F,
         ) -> Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-        where A::Request: Send, A::Loaders: Send,
-            F: for<'input> FnOnce(#prefix OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<A::Request, A::Loaders>> + Send,
+        where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
+            F: for<'input> FnOnce(#prefix OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<<A as Schema>::Request, <A as Schema>::Loaders>> + Send,
         {
             #reject_subscription
             #bind #decode?;
@@ -61,8 +61,8 @@ pub(super) fn runners(bounds: &TokenStream, has_inputs: bool, runtime: bool) -> 
         /// Returns input or encoding failures. Context rejection is encoded as a request error.
         pub async fn run_with_context<A: #bounds, F>(api: &A, #plan_parameter variables: &(impl ::gqlift::input::VariableValues + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, context: F)
             -> Result<::gqlift::operation::EncodedResponse, ::gqlift::operation::Error>
-        where A::Request: Send, A::Loaders: Send,
-            F: for<'input> FnOnce(#prefix OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<A::Request, A::Loaders>> + Send,
+        where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
+            F: for<'input> FnOnce(#prefix OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<<A as Schema>::Request, <A as Schema>::Loaders>> + Send,
         {
             let mut body = Vec::new();
             let result = run_into_with_context(api, #plan_argument variables, options, &mut body, context).await?;
@@ -84,7 +84,7 @@ pub(super) fn endpoint_bridge(bounds: &TokenStream, has_inputs: bool) -> TokenSt
             type OperationContext<'a> = super::super::OperationContext<'a>;
             async fn run_into_with_context<F>(api: &A, variables: &(impl ::gqlift::contract::EndpointInput + ?Sized), options: ::gqlift::execution::ExecutionOptions<'_>, encoding: ::gqlift::contract::EndpointEncoding<'_>, context: F)
                 -> Result<::gqlift::contract::EncodedEndpoint, ::gqlift::contract::ExecutionError>
-            where A::Request: Send, A::Loaders: Send,
+            where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
                 F: for<'input> FnOnce(Self::OperationContext<'input>) -> ::gqlift::Result<::gqlift::ResolverContext<Self::Request, Self::Loaders>> + Send,
             {
                 #bind decode_endpoint(variables)?;

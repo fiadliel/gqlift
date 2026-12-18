@@ -98,20 +98,14 @@ The streaming handler uses an asynchronous resource factory instead.
 ```rust,no_run
 use std::sync::Arc;
 
-use axum::{Extension, Router, extract::State, http::request::Parts, response::IntoResponse};
-use gqlift::ResolverContext;
+use axum::{Extension, Router, extract::State, response::IntoResponse};
 use gqlift_axum::{EndpointHandler, EndpointRequest, EndpointRouter, RouteOptions};
 use gqlift_openapi::{Document, Endpoint};
 use snafu::{ResultExt, WhateverLocal};
 use hello_api::{Api, schema};
 
 fn rest_routes(api: Arc<Api>) -> Result<Router, Box<dyn std::error::Error>> {
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_api: &Arc<Api>, _parts: &Parts| {
-            Ok::<_, !>(ResolverContext::new((), ()))
-        },
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut routes = EndpointRouter::builder()
         .document(Document::new("People API", "1.0.0"))
         .options(RouteOptions::default())
@@ -167,7 +161,7 @@ use `.route(...)` with a custom Axum handler and `EndpointRequest`. Use
 `.route_with(...)` for finite responses with synchronous context setup.
 
 If your routes require sign-in, [protect them with middleware](authenticate-requests.md#protect-graphql-rest-and-mcp-routes-together).
-Read the verified caller from `parts.extensions` in the context factory.
+Use `.context(...)` to read the verified caller from `parts.extensions`.
 OpenAPI security requirements describe the credentials clients need.
 Your application checks them.
 
@@ -319,7 +313,10 @@ impl Default for Api {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type ModelPerson = Person;
+}
+
+impl schema::Models for Api {
+    type Person = Person;
 }
 
 impl person::Resolvers for Api {

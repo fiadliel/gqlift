@@ -76,16 +76,19 @@ use people_source::PeopleSource;
 mod people_source;
 ```
 
-Replace the `schema::Schema` implementation. Use the single loader as
-`Schema::Loaders` and bind `ModelPerson` to its returned handle:
+Replace the `schema::Schema` and `schema::Models` implementations. Use the single loader as
+`Schema::Loaders` and bind `Models::Person` to its returned handle:
 
 <!-- snippet: one-models -->
 ```rust
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = Loader<PeopleSource>;
-    type ModelPerson = Loaded<Person>;
-    type ModelTeam = Team;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
+    type Team = Team;
 }
 ```
 

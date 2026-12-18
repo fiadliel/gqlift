@@ -59,7 +59,7 @@ macro_rules! fixture {
                     std::hint::black_box(schema::dynamic::decode(&plan, &variables).unwrap());
                 });
                 let inputs = schema::dynamic::decode(&plan, &variables).unwrap();
-                let context = gqlift::ResolverContext::new((), ());
+                let context = gqlift::ResolverContext::empty();
                 let mut storage = schema::dynamic::Storage::default();
                 let mut output = Vec::new();
                 let execution = super::measured(|| {

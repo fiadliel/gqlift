@@ -140,7 +140,7 @@ so it still needs memory for the schema when you use separate crates.
 ## Use `fields!` in the application crate
 
 Start with the `api_core`, `api_dispatch`, and application crates above. The
-example uses this shared schema and an existing `Api` whose `ModelPerson`
+example uses this shared schema and an existing `Api` whose `Models::Person`
 has `id: String` and `name: String` members:
 
 <!-- snippet: local-fields-schema -->

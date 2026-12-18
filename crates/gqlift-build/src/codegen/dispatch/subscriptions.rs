@@ -165,11 +165,7 @@ impl Source<'_> {
             codegen::subscriptions::prepare_value_at(schema, ty, &quote!(event), &quote!(super::))
         };
         let models = object_id.map_or(quote!(()), |_| {
-            store_type(
-                schema,
-                output_name,
-                &quote!(<super::__GqliftEventSchema<A> as Schema>),
-            )
+            store_type(schema, output_name, &quote!(super::__GqliftEventSchema<A>))
         });
         let (parents, leaf_complete, leaf_write) = self.topology(cx);
         let reset_models = object_id.map(|_| quote!(self.models.clear();));
@@ -317,11 +313,11 @@ impl Source<'_> {
                 ///
                 /// # Errors
                 /// Returns input, request policy, or source setup failures.
-                pub async fn run<'a, A, F, Fut>(api: &'a A, request: &'a A::Request, inputs: &'a Inputs<'a>, setup_loaders: &A::Loaders, resources: F)
+                pub async fn run<'a, A, F, Fut>(api: &'a A, request: &'a <A as Schema>::Request, inputs: &'a Inputs<'a>, setup_loaders: &<A as Schema>::Loaders, resources: F)
                     -> Result<::gqlift::wiring::subscription::Runner<'a, #module_output, #module_prepared, Execution<'a, A>, F>, ::gqlift::subscription::Error>
-                where A: AllResolvers, A::Request: Send, A::Loaders: Send,
+                where A: AllResolvers, <A as Schema>::Request: Send, <A as Schema>::Loaders: Send,
                     F: FnMut() -> Fut + Send,
-                    Fut: Future<Output = ::gqlift::Result<(A::Request, A::Loaders)>> + Send {
+                    Fut: Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + Send {
                     if inputs.plan.kind() != ::gqlift::operation::Kind::Subscription || inputs.plan.roots().len() != 1 || inputs.plan.execution_selections()[inputs.plan.roots()[0]].field != #index {
                         return Err(::gqlift::subscription::Error::NotSubscription);
                     }
@@ -438,12 +434,12 @@ impl Event {
                 models: #models,
             }
             impl<'a, A: AllResolvers> ::gqlift::wiring::subscription::Executor<#output> for #execution<'_, 'a, A>
-            where A::Request: Send, A::Loaders: Send {
-                type Request = A::Request;
-                type Loaders = A::Loaders;
+            where <A as Schema>::Request: Send, <A as Schema>::Loaders: Send {
+                type Request = <A as Schema>::Request;
+                type Loaders = <A as Schema>::Loaders;
                 type Event = #prepared;
                 fn prepare(event: #output) -> Self::Event { #prepare }
-                async fn execute(&mut self, context: ::gqlift::BorrowedResolverContext<'_, A::Request, A::Loaders>, event: &::gqlift::Result<Self::Event>, budget: Option<&::gqlift::execution::ExecutionBudget>) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
+                async fn execute(&mut self, context: ::gqlift::BorrowedResolverContext<'_, <A as Schema>::Request, <A as Schema>::Loaders>, event: &::gqlift::Result<Self::Event>, budget: Option<&::gqlift::execution::ExecutionBudget>) -> Result<::gqlift::subscription::EncodedResponse, ::gqlift::subscription::Error> {
                     let api = self.api;
                     if self.inputs.plan.uses_introspection() && !api.allow_introspection(context.request) {
                         let mut body = Vec::new();

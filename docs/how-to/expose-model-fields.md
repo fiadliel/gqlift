@@ -62,9 +62,12 @@ Run commands from your application directory. For model setup, follow
    impl schema::Schema for Api {
        type Request = ();
        type Loaders = ();
-       type ModelPerson = Arc<Person>;
-       type ModelTeam = Arc<Team>;
-       type ModelBadge = Badge;
+   }
+
+   impl schema::Models for Api {
+       type Person = Arc<Person>;
+       type Team = Arc<Team>;
+       type Badge = Badge;
    }
    # fn main() {}
    ```
@@ -141,7 +144,7 @@ Run commands from your application directory. For model setup, follow
    #     id: "1".into(), name: "Ada".into(), status: AccountStatus::Retired, team, badge: Badge { rank: 3 },
    #     history: vec![AccountStatus::Retired, AccountStatus::Active, AccountStatus::Retired],
    # }) };
-   # let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+   # let context = gqlift::ResolverContext::empty();
    # let variables = serde_json::json!({});
    # let response = futures::executor::block_on(
    #     schema::operations::fields::run(&api, &context, &variables)
@@ -229,8 +232,11 @@ to implement `Clone`.
    impl schema::Schema for Api {
        type Request = ();
        type Loaders = ();
-       type ModelPerson = Loaded<Person>;
-       type ModelAddress = Projected<Person, Address>;
+   }
+
+   impl schema::Models for Api {
+       type Person = Loaded<Person>;
+       type Address = Projected<Person, Address>;
    }
    impl person::Resolvers for Api {
        person::fields!(

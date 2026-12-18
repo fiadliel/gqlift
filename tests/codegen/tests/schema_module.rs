@@ -48,8 +48,6 @@ struct Api;
 impl core_schema::Schema for Api {
     type Request = bool;
     type Loaders = ();
-    type ModelItem = ItemModel;
-    type ModelNote = NoteModel;
 
     fn authorize_field(
         &self,
@@ -64,6 +62,11 @@ impl core_schema::Schema for Api {
     }
 }
 
+impl core_schema::Models for Api {
+    type Item = ItemModel;
+    type Note = NoteModel;
+}
+
 impl core_schema::objects::query::Resolvers for Api {
     async fn resolve_filter_supplied(
         &self,
@@ -75,7 +78,7 @@ impl core_schema::objects::query::Resolvers for Api {
     async fn resolve_items<'a>(
         &'a self,
         cx: core_schema::objects::query::context::Items<'a, Self>,
-    ) -> Result<Vec<Self::ModelItem>, ResolverError> {
+    ) -> Result<Vec<Self::Item>, ResolverError> {
         let min = match cx.args.filter {
             Input::Value(filter) => match filter.min {
                 Input::Value(score) => score.get(),
@@ -141,7 +144,7 @@ impl core_schema::objects::mutation::Resolvers for Api {
     async fn resolve_rename<'a>(
         &'a self,
         cx: core_schema::objects::mutation::context::Rename<'a, Self>,
-    ) -> Result<Self::ModelItem, ResolverError> {
+    ) -> Result<Self::Item, ResolverError> {
         Ok(ItemModel {
             id: cx.args.id.to_owned(),
             title: cx.args.title.to_owned(),
@@ -429,8 +432,6 @@ fn cross_crate_sharding_compiles_and_rejects_fingerprint_mismatch() {
         impl local_fields::Schema for Api {
             type Request = bool;
             type Loaders = ();
-            type ModelItem = Item;
-            type ModelNote = Note;
 
             fn authorize_field(
                 &self,
@@ -438,6 +439,11 @@ fn cross_crate_sharding_compiles_and_rejects_fingerprint_mismatch() {
                 _: &'static local_fields::FieldInfo,
                 _: &gqlift::ResponsePolicy,
             ) -> gqlift::Result<()> { Ok(()) }
+        }
+
+        impl local_fields::Models for Api {
+            type Item = Item;
+            type Note = Note;
         }
 
         impl local_fields::objects::item::Resolvers for Api {

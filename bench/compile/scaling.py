@@ -61,7 +61,7 @@ impl schema::objects::query::Resolvers for Api {
     }
 }
 fn main() {
-    let context = gqlift::ResolverContext::new((), ());
+    let context = gqlift::ResolverContext::empty();
     CALLS
 }
 '''

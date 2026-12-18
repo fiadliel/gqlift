@@ -181,7 +181,7 @@ This operation has no variables or field arguments.
 
 Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](first::Storage::reset) to release retained models earlier.*/
     pub mod first {
-        use super::super::Schema;
+        use super::super::{Schema, Models};
         /// Typed identifier for selecting this operation on a server resolver.
         pub const OPERATION: super::super::registered::Operation = super::super::registered::__GQLIFT_OPERATION_First;
         fn __gqlift_field_0<
@@ -193,9 +193,9 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            models_0: &'a mut ::std::option::Option<A::ModelItem>,
+            models_0: &'a mut ::std::option::Option<<A as super::super::Models>::Item>,
             ready_parents_0: &'run ::gqlift::wiring::output::ParentValue<
-                ::std::option::Option<&'a A::ModelItem>,
+                ::std::option::Option<&'a <A as Models>::Item>,
             >,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::wiring::output::Column<
@@ -205,7 +205,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
         > + ::std::marker::Send + 'run {
             async move {
                 let value = ::gqlift::wiring::output::publish_single::<
-                    ::gqlift::wiring::output::Object<A::ModelItem>,
+                    ::gqlift::wiring::output::Object<<A as Models>::Item>,
                 >(
                     ::gqlift::wiring::output::map(
                             super::super::objects::query::__gqlift_resolve_item::<
@@ -466,14 +466,16 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
         }
         /// Reusable model columns for this registered operation.
         pub struct Storage<A: Schema> {
-            models_0: ::std::option::Option<A::ModelItem>,
+            models_0: ::std::option::Option<<A as super::super::Models>::Item>,
             response: ::gqlift::ResponsePolicy,
             _types: ::std::marker::PhantomData<fn() -> A>,
         }
         impl<A: Schema> ::std::default::Default for Storage<A> {
             fn default() -> Self {
                 Self {
-                    models_0: <::std::option::Option<A::ModelItem>>::default(),
+                    models_0: <::std::option::Option<
+                        <A as super::super::Models>::Item,
+                    >>::default(),
                     response: ::gqlift::ResponsePolicy::new(),
                     _types: ::std::marker::PhantomData,
                 }
@@ -790,7 +792,11 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
@@ -804,7 +810,7 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             let work = ::gqlift::wiring::output::map(
                 async move {
                     let ready_parents_0: ::gqlift::wiring::output::ParentValue<
-                        ::std::option::Option<&'a A::ModelItem>,
+                        ::std::option::Option<&'a <A as Models>::Item>,
                     > = ::gqlift::wiring::output::ParentValue::new();
                     ::gqlift::wiring::output::join(
                             ::gqlift::wiring::output::join(
@@ -814,33 +820,33 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                             __gqlift_field_0::<
                                                 A,
                                             >(api, context, budget, models_0, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
@@ -849,40 +855,40 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                             ::gqlift::wiring::output::join(
-                                                super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                                super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_0),
-                                                super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                                super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_0),
                                             ),
@@ -894,36 +900,36 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
@@ -932,40 +938,40 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_0),
                                             ::gqlift::wiring::output::join(
-                                                super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                                super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_0),
-                                                super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                                super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_0),
                                             ),
@@ -994,14 +1000,18 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             let budget = context.options.budget;
@@ -1026,15 +1036,19 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 + super::super::objects::query::Resolvers,
         >(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let mut body = ::std::vec::Vec::new();
             let result = run_into(api, context, variables, &mut body).await?;
@@ -1055,7 +1069,11 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
                 + super::super::objects::query::Resolvers,
         >(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -1063,8 +1081,8 @@ Create reusable [`Storage`](first::Storage), call [`execute`](first::execute), t
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             ::gqlift::__gqlift_operation!(
@@ -1085,7 +1103,7 @@ This operation has no variables or field arguments.
 
 Create reusable [`Storage`](second::Storage), call [`execute`](second::execute), then encode the returned response into a caller-owned byte buffer. Keep the API, context, loaders, and storage alive through encoding. Storage retains model capacity between requests; use [`Storage::reset`](second::Storage::reset) to release retained models earlier.*/
     pub mod second {
-        use super::super::Schema;
+        use super::super::{Schema, Models};
         /// Typed identifier for selecting this operation on a server resolver.
         pub const OPERATION: super::super::registered::Operation = super::super::registered::__GQLIFT_OPERATION_Second;
         fn __gqlift_field_0<
@@ -1120,9 +1138,9 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            models_1: &'a mut ::std::option::Option<A::ModelItem>,
+            models_1: &'a mut ::std::option::Option<<A as super::super::Models>::Item>,
             ready_parents_1: &'run ::gqlift::wiring::output::ParentValue<
-                ::std::option::Option<&'a A::ModelItem>,
+                ::std::option::Option<&'a <A as Models>::Item>,
             >,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::wiring::output::Column<
@@ -1132,7 +1150,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
         > + ::std::marker::Send + 'run {
             async move {
                 let value = ::gqlift::wiring::output::publish_single::<
-                    ::gqlift::wiring::output::Object<A::ModelItem>,
+                    ::gqlift::wiring::output::Object<<A as Models>::Item>,
                 >(
                     ::gqlift::wiring::output::map(
                             super::super::objects::query::__gqlift_resolve_item::<
@@ -1397,14 +1415,16 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
         }
         /// Reusable model columns for this registered operation.
         pub struct Storage<A: Schema> {
-            models_1: ::std::option::Option<A::ModelItem>,
+            models_1: ::std::option::Option<<A as super::super::Models>::Item>,
             response: ::gqlift::ResponsePolicy,
             _types: ::std::marker::PhantomData<fn() -> A>,
         }
         impl<A: Schema> ::std::default::Default for Storage<A> {
             fn default() -> Self {
                 Self {
-                    models_1: <::std::option::Option<A::ModelItem>>::default(),
+                    models_1: <::std::option::Option<
+                        <A as super::super::Models>::Item,
+                    >>::default(),
                     response: ::gqlift::ResponsePolicy::new(),
                     _types: ::std::marker::PhantomData,
                 }
@@ -1732,7 +1752,11 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
-            context: ::gqlift::BorrowedResolverContext<'a, A::Request, A::Loaders>,
+            context: ::gqlift::BorrowedResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
@@ -1746,7 +1770,7 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             let work = ::gqlift::wiring::output::map(
                 async move {
                     let ready_parents_1: ::gqlift::wiring::output::ParentValue<
-                        ::std::option::Option<&'a A::ModelItem>,
+                        ::std::option::Option<&'a <A as Models>::Item>,
                     > = ::gqlift::wiring::output::ParentValue::new();
                     ::gqlift::wiring::output::join(
                             ::gqlift::wiring::output::join(
@@ -1759,28 +1783,28 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                             >(api, context, budget, models_1, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
@@ -1789,40 +1813,40 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                             ::gqlift::wiring::output::join(
-                                                super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                                super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
-                                                super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                                super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
                                             ),
@@ -1834,40 +1858,40 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                             ::gqlift::wiring::output::join(
-                                                super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                                super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
-                                                super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                                super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
                                             ),
@@ -1877,40 +1901,40 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                                 ::gqlift::wiring::output::join(
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                     ),
                                     ::gqlift::wiring::output::join(
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
-                                            super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                            super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                         ),
                                         ::gqlift::wiring::output::join(
-                                            super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                            super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                 A,
                                             >(api, context, budget, &ready_parents_1),
                                             ::gqlift::wiring::output::join(
-                                                super::super::objects::item::__gqlift_leaf_a3ad1e93373d4b51::<
+                                                super::super::objects::item::__gqlift_leaf_602d8654f3c21aa4::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
-                                                super::super::objects::item::__gqlift_leaf_2b8bbbe393317d46::<
+                                                super::super::objects::item::__gqlift_leaf_c69c96e214deba90::<
                                                     A,
                                                 >(api, context, budget, &ready_parents_1),
                                             ),
@@ -1939,14 +1963,18 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 + super::super::objects::query::Resolvers,
         >(
             api: &'a A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             storage: &'a mut Storage<A>,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::Response<'a, Data<'a>>,
         > + Send + 'a
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             let budget = context.options.budget;
@@ -1971,15 +1999,19 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 + super::super::objects::query::Resolvers,
         >(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let mut body = ::std::vec::Vec::new();
             let result = run_into(api, context, variables, &mut body).await?;
@@ -2000,7 +2032,11 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
                 + super::super::objects::query::Resolvers,
         >(
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -2008,8 +2044,8 @@ Create reusable [`Storage`](second::Storage), call [`execute`](second::execute),
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             ::gqlift::__gqlift_operation!(
@@ -2080,6 +2116,7 @@ impl ::gqlift::schema::Definition for Definition {
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
 pub mod registered {
+    use super::Schema;
     /// An operation compiled into this schema. Resolve names through [`Operation::by_name`].
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub struct Operation(usize);
@@ -2116,8 +2153,8 @@ pub mod registered {
         }
     }
     impl<A: super::AllResolvers> ::gqlift::schema::Executable<A> for super::Definition {
-        type Request = A::Request;
-        type Loaders = A::Loaders;
+        type Request = <A as Schema>::Request;
+        type Loaders = <A as Schema>::Loaders;
         async fn run_registered_into(
             operation: Self::Operation,
             api: &A,
@@ -2134,8 +2171,8 @@ pub mod registered {
     impl<A: super::AllResolvers> ::gqlift::subscription::Executable<A>
     for super::Definition
     where
-        A::Request: ::std::marker::Send,
-        A::Loaders: ::std::marker::Send,
+        <A as Schema>::Request: ::std::marker::Send,
+        <A as Schema>::Loaders: ::std::marker::Send,
     {
         async fn execute_subscription_with_options<F, Fut, S, SendFut>(
             operation: Self::Operation,
@@ -2177,15 +2214,19 @@ pub mod registered {
         pub async fn run<'a, A: super::AllResolvers>(
             self,
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<
             ::gqlift::operation::EncodedResponse,
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let mut body = ::std::vec::Vec::new();
             let result = self.run_into(api, context, variables, &mut body).await?;
@@ -2201,7 +2242,11 @@ pub mod registered {
         pub async fn run_into<'a, A: super::AllResolvers>(
             self,
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<
+                'a,
+                <A as Schema>::Request,
+                <A as Schema>::Loaders,
+            >,
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
             output: &mut ::std::vec::Vec<u8>,
         ) -> ::std::result::Result<
@@ -2209,8 +2254,8 @@ pub mod registered {
             ::gqlift::operation::Error,
         >
         where
-            A::Request: 'a,
-            A::Loaders: 'a,
+            <A as Schema>::Request: 'a,
+            <A as Schema>::Loaders: 'a,
         {
             let context = context.into_resolver_context();
             match self.0 {
@@ -2684,18 +2729,11 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     <A as Schema>::Request,
     <A as Schema>::Loaders,
 >;
-/// Application binding trait shared by every object's resolver contract.
-///
-/// Implement this trait on your API type to associate request data,
-/// loaders, and model types with the generated resolver contracts.
-///
-/// Keep shared services on the implementing API value (`&self`), request
-/// data in `Request`, and batched read caches in `Loaders`. The caller
-/// chooses their lifetimes; these roles are ownership conventions.
+/// Application types for concrete GraphQL objects other than operation roots.
 #[diagnostic::on_unimplemented(
-    message = "`{Self}` must implement the generated `Schema` trait",
-    label = "missing `Schema` implementation for `{Self}`",
-    note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`, `ModelItem`. Use `()` for `Request` or `Loaders` when unused."
+    message = "`{Self}` must implement the generated `Models` trait",
+    label = "missing `Models` implementation for `{Self}`",
+    note = "Implement `Models` from your generated schema module for `{Self}` and set associated types: `Item`."
 )]
 #[allow(
     dead_code,
@@ -2712,21 +2750,51 @@ pub type __GqliftExecutionContext<'a, A> = ::gqlift::wiring::ExecutionContext<
     clippy::pedantic,
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
-pub trait Schema: ::std::marker::Sync {
+pub trait Models {
+    /// Application-owned model type.
+    type Item: ::std::marker::Send + ::std::marker::Sync;
+}
+/// Application binding trait shared by every object's resolver contract.
+///
+/// Implement this trait on your API type to associate request data,
+/// loaders, and policy hooks with the generated resolver contracts.
+///
+/// Keep shared services on the implementing API value (`&self`), request
+/// data in `Request`, and batched read caches in `Loaders`. The caller
+/// chooses their lifetimes; these roles are ownership conventions.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` must implement the generated `Schema` trait",
+    label = "missing `Schema` implementation for `{Self}`",
+    note = "Implement `Schema` from your generated schema module for `{Self}` and set associated types: `Request`, `Loaders`. Use `()` for `Request` or `Loaders` when unused."
+)]
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unused_imports,
+    unused_macros,
+    unused_mut,
+    unused_variables,
+    clippy::allow_attributes,
+    clippy::style,
+    clippy::complexity,
+    clippy::pedantic,
+    reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
+)]
+pub trait Schema: Models + ::std::marker::Sync {
     /// Request data such as identity, tenant, deadlines, or a transaction.
     type Request: ::std::marker::Sync;
     /// The application's participating loader set.
-    type Loaders: ::gqlift::execution::Serve<Self::Request>;
+    type Loaders: ::gqlift::execution::Serve<<Self as Schema>::Request>;
     /// Permit schema introspection for this request (default: true).
     ///
     /// Checked before resolver execution for operations containing `__schema`
     /// or `__type`, including aliases, fragments, and skipped fields.
     /// `__typename` is unaffected. Requires build-time introspection support.
-    fn allow_introspection(&self, request: &Self::Request) -> bool {
+    fn allow_introspection(&self, request: &<Self as Schema>::Request) -> bool {
         true
     }
-    ///Application-owned model type.
-    type ModelItem: ::std::marker::Send + ::std::marker::Sync;
 }
 /// One resolver trait per concrete GraphQL object.
 #[allow(
@@ -2828,6 +2896,7 @@ pub mod objects {
     pub(crate) use __gqlift_parse_fields;
     /// Resolver contracts, field contexts and argument views for this object.
     pub mod item {
+        use super::super::Models;
         ///Resolvers for the GraphQL object `Item`.
         #[diagnostic::on_unimplemented(
             message = "`{Self}` does not implement resolvers for GraphQL object `Item`",
@@ -2903,15 +2972,15 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 F: __gqlift_tags::__Field,
             > {
                 /// Application model for this row; root fields use `()`.
-                pub parent: &'a A::ModelItem,
+                pub parent: &'a <A as super::super::super::Models>::Item,
                 /// Typed field arguments; argument-free fields use `()`.
                 pub args: F::Args,
                 /// Application-owned request state.
-                pub request: &'a A::Request,
+                pub request: &'a <A as super::super::super::Schema>::Request,
                 /// Response constraints shared by guards and resolvers.
                 pub response: &'a ::gqlift::ResponsePolicy,
                 /// Application-owned loader set served by the operation driver.
-                pub loaders: &'a A::Loaders,
+                pub loaders: &'a <A as super::super::super::Schema>::Loaders,
             }
             impl<
                 A: super::super::super::Schema + ?Sized,
@@ -2952,7 +3021,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            parent: &'a A::ModelItem,
+            parent: &'a <A as Models>::Item,
         ) -> impl ::std::future::Future<
             Output = ::std::result::Result<
                 ::std::borrow::Cow<'a, str>,
@@ -2977,7 +3046,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             api: &'a A,
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
-            parent: &'a A::ModelItem,
+            parent: &'a <A as Models>::Item,
         ) -> impl ::std::future::Future<
             Output = ::std::result::Result<
                 ::std::option::Option<::std::borrow::Cow<'a, str>>,
@@ -3055,7 +3124,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
         /// `fields!(in crate::bindings; id, children = |p| p.children.clone());`.
         #[doc(inline)]
         pub(crate) use __gqlift_fields as fields;
-        pub(in super::super) fn __gqlift_leaf_2b8bbbe393317d46<
+        pub(in super::super) fn __gqlift_leaf_c69c96e214deba90<
             'a: 'run,
             'run,
             A: super::item::Resolvers,
@@ -3064,7 +3133,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             ready_parent: &'run ::gqlift::wiring::output::ParentValue<
-                ::std::option::Option<&'a A::ModelItem>,
+                ::std::option::Option<&'a <A as Models>::Item>,
             >,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::wiring::output::ScalarCell<'a>,
@@ -3077,7 +3146,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 >(
                     ::gqlift::wiring::output::OptionFuture::from(
                             (parents)
-                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_id::<
+                                .map(|parent: &'a <A as Models>::Item| super::super::objects::item::__gqlift_resolve_id::<
                                     A,
                                 >(api, context, budget, parent)),
                         )
@@ -3085,7 +3154,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 )
             }
         }
-        pub(in super::super) fn __gqlift_leaf_a3ad1e93373d4b51<
+        pub(in super::super) fn __gqlift_leaf_602d8654f3c21aa4<
             'a: 'run,
             'run,
             A: super::item::Resolvers,
@@ -3094,7 +3163,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             context: super::super::__GqliftExecutionContext<'a, A>,
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             ready_parent: &'run ::gqlift::wiring::output::ParentValue<
-                ::std::option::Option<&'a A::ModelItem>,
+                ::std::option::Option<&'a <A as Models>::Item>,
             >,
         ) -> impl ::std::future::Future<
             Output = ::gqlift::wiring::output::ScalarCell<'a>,
@@ -3109,7 +3178,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 >(
                     ::gqlift::wiring::output::OptionFuture::from(
                             (parents)
-                                .map(|parent: &'a A::ModelItem| super::super::objects::item::__gqlift_resolve_name::<
+                                .map(|parent: &'a <A as Models>::Item| super::super::objects::item::__gqlift_resolve_name::<
                                     A,
                                 >(api, context, budget, parent)),
                         )
@@ -3120,6 +3189,7 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
     }
     /// Resolver contracts, field contexts and argument views for this object.
     pub mod query {
+        use super::super::Models;
         ///Resolvers for the GraphQL object `Query`.
         #[diagnostic::on_unimplemented(
             message = "`{Self}` does not implement resolvers for GraphQL object `Query`",
@@ -3154,7 +3224,7 @@ Copy this method into `impl schema::objects::query::Resolvers for YourApi` and r
 async fn resolve_item(
     &self,
     cx: schema::objects::query::context::Item<'_, Self>,
-) -> ::gqlift::Result<Self::ModelItem> {
+) -> ::gqlift::Result<<Self as schema::Models>::Item> {
     todo!()
 }
 ```
@@ -3164,7 +3234,10 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 &'a self,
                 cx: context::Item<'a, Self>,
             ) -> impl ::std::future::Future<
-                Output = ::std::result::Result<Self::ModelItem, ::gqlift::ResolverError>,
+                Output = ::std::result::Result<
+                    <Self as super::super::Models>::Item,
+                    ::gqlift::ResolverError,
+                >,
             > + ::std::marker::Send + 'a;
         }
         /// Typed argument views exposed through each field context's `args`.
@@ -3193,11 +3266,11 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
                 /// Typed field arguments; argument-free fields use `()`.
                 pub args: F::Args,
                 /// Application-owned request state.
-                pub request: &'a A::Request,
+                pub request: &'a <A as super::super::super::Schema>::Request,
                 /// Response constraints shared by guards and resolvers.
                 pub response: &'a ::gqlift::ResponsePolicy,
                 /// Application-owned loader set served by the operation driver.
-                pub loaders: &'a A::Loaders,
+                pub loaders: &'a <A as super::super::super::Schema>::Loaders,
             }
             impl<
                 A: super::super::super::Schema + ?Sized,
@@ -3262,7 +3335,10 @@ See the [resolver mapping rules](https://github.com/fiadliel/gqlift/blob/main/do
             budget: ::std::option::Option<&'a ::gqlift::execution::ExecutionBudget>,
             parent: (),
         ) -> impl ::std::future::Future<
-            Output = ::std::result::Result<A::ModelItem, ::gqlift::ResolverError>,
+            Output = ::std::result::Result<
+                <A as super::super::Models>::Item,
+                ::gqlift::ResolverError,
+            >,
         > + ::std::marker::Send + 'a {
             ::gqlift::execution::field_unchecked(
                 budget,

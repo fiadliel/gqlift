@@ -203,10 +203,9 @@ mod tests {
             .options(app.options.clone())
             .build()
             .unwrap();
-        let handler = EndpointHandler::new(
-            |app: &Application| app.api.as_ref(),
-            |app: &Application, parts: &axum::http::request::Parts| Ok::<_, !>(app.context(parts)),
-        );
+        let handler = EndpointHandler::empty()
+            .api(|app: &Application| app.api.as_ref())
+            .context(|app, parts| Ok::<_, !>(app.context(parts)));
         routes
             .route_with(
                 rename_and_set_status::endpoints::transactional().unwrap(),

@@ -36,7 +36,7 @@ fresh directory; use the [HTTP server](http.md#start-the-server) to keep changes
 
 For the first read, follow `run_cli` → `render` → `people::run` →
 `people::execute` → `Api::resolve_people` → `Directory::fetch` in `src/lib.rs`.
-`Schema` maps `ModelPerson` to `Loaded<Person>`, a handle that keeps a fetched
+`Models` maps `Person` to `Loaded<Person>`, a handle that keeps a fetched
 record alive so child resolvers can borrow its fields. The ordinary `Person`
 record implements no GraphQL traits.
 
@@ -95,7 +95,7 @@ give resolvers `Option` arguments, while patch inputs retain three-state `Input`
 
 The [directory implementation](src/directory.rs) selects IDs under the tenant
 scope, then loads selected records together through the request-local loader.
-`PeoplePage` is another ordinary model associated through `Schema::ModelPeoplePage`.
+`PeoplePage` is another ordinary model associated through `Models::PeoplePage`.
 ID cursors keep ordering stable when names change. An empty page has a null
 `endCursor`. Pages and node reads reflect current state; pagination does not
 retain a snapshot across requests. A real backend should perform the filtering,
@@ -177,10 +177,11 @@ Start with [Cargo.toml](Cargo.toml), [build.rs](build.rs), the
 The build script writes bindings to Cargo's output directory. Include those
 bindings in a `schema` module, as [lib.rs](src/lib.rs) does.
 
-Implement `schema::Schema` to choose request data, loaders, and model types. Implement
+Choose request data and loaders in `schema::Schema` and bind model types in
+`schema::Models`. Implement
 `schema::objects::query::Resolvers`, `schema::objects::mutation::Resolvers`,
 `schema::objects::person::Resolvers`, and `schema::objects::people_page::Resolvers` on the API type. The native
-`Person` record has no GraphQL traits. Here `ModelPerson` is `Loaded<Person>`:
+`Person` record has no GraphQL traits. Here `Models::Person` is `Loaded<Person>`:
 storage retains the loaded handles so child resolvers can borrow record fields
 after the backend batch completes. The separate `gqlift-loader` crate supplies
 `Loader`, `Loaded`, `Source`, and `try_rows`, which awaits selected loads together

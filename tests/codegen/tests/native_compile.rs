@@ -185,19 +185,19 @@ fn missing_schema_implementation_explains_request_and_loaders() {
     clippy::unnecessary_debug_formatting,
     reason = "Include paths are Rust string literals."
 )]
-fn missing_schema_implementation_lists_model_types() {
+fn missing_models_implementation_lists_model_types() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("missing_model_schema.rs");
     fs::write(&source, format!(
-        "#![allow(dead_code)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nfn require_schema<T: schema::Schema>() {{}}\nfn main() {{ require_schema::<Api>(); }}\n",
+        "#![allow(dead_code)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); }}\nfn require_schema<T: schema::Schema>() {{}}\nfn main() {{ require_schema::<Api>(); }}\n",
         Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
     )).unwrap();
     let output = compile(&source);
     assert!(!output.status.success());
     assert!(
-        output.diagnostics.contains(
-            "set associated types: `Request`, `Loaders`, `ModelBadge`, `ModelChild`, `ModelPerson`"
-        ),
+        output
+            .diagnostics
+            .contains("set associated types: `Badge`, `Child`, `Person`"),
         "{}",
         output.diagnostics,
     );
@@ -352,7 +352,7 @@ fn field_typos_suggest_the_resolver_without_a_missing_method_error() {
         let name = format!("field_typo_{typo}");
         let source = directory.path().join(format!("{name}.rs"));
         fs::write(&source, format!(
-            "#![allow(dead_code, unused_imports)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ value: String }}\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; }}\nimpl schema::objects::person::Resolvers for Api {{ schema::objects::person::fields!({typo}); }}\nfn main() {{}}\n",
+            "#![allow(dead_code, unused_imports)]\nmod schema {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ value: String }}\nimpl schema::Schema for Api {{ type Request = (); type Loaders = (); }} impl schema::Models for Api {{ type Person = Person; }}\nimpl schema::objects::person::Resolvers for Api {{ schema::objects::person::fields!({typo}); }}\nfn main() {{}}\n",
             Path::new(env!("OUT_DIR")).join("parent-construction.rs"),
         )).unwrap();
         let output = compile(&source);
@@ -401,8 +401,11 @@ fn field_evolution_reports_each_invalid_entry_once() {
             impl schema::Schema for Api {{
                 type Request = ();
                 type Loaders = ();
-                type ModelPerson = ();
-                type ModelBadge = ();
+            }}
+
+            impl schema::Models for Api {{
+                type Person = ();
+                type Badge = ();
             }}
             impl schema::objects::person::Resolvers for Api {{
                 schema::objects::person::fields!({entries});
@@ -447,7 +450,7 @@ fn field_evolution_reports_each_invalid_entry_once() {
 fn write_field_case(out: &Path, name: &str, entries: &str) -> PathBuf {
     let source = out.join(format!("{name}.rs"));
     fs::write(&source, format!(
-        "#![allow(dead_code, unused_imports)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ id: String }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entries}); }}\nfn main() {{}}\n",
+        "#![allow(dead_code, unused_imports)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ id: String }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); }} impl bindings::Models for Api {{ type Person = Person; type Child = (); type Badge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entries}); }}\nfn main() {{}}\n",
         Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
     )).unwrap();
     source
@@ -610,7 +613,7 @@ fn field_member_mismatches_name_the_graphql_field_and_highlight_the_member() {
     ] {
         let source = directory.path().join(format!("{name}.rs"));
         fs::write(&source, format!(
-            "#![allow(dead_code)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ {members} }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); type ModelPerson = Person; type ModelChild = (); type ModelBadge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entry}); }}\nfn main() {{}}\n",
+            "#![allow(dead_code)]\nmod bindings {{ include!({:?}); }}\nstruct Api;\nstruct Person {{ {members} }}\nimpl bindings::Schema for Api {{ type Request = (); type Loaders = (); }} impl bindings::Models for Api {{ type Person = Person; type Child = (); type Badge = (); }}\nimpl Api {{ bindings::objects::person::fields!(in crate::bindings; {entry}); }}\nfn main() {{}}\n",
             Path::new(env!("OUT_DIR")).join("field-helpers.rs"),
         )).unwrap();
         let output = compile(&source);
@@ -703,10 +706,7 @@ fn registered_operations_execute_with_only_their_selected_resolver_traits() {
     use resolver_api::{BareApi, ReadApi, RootOnlyApi, WriteApi, schema};
     use serde_json::{Value, json};
 
-    let context = gqlift::ResolverContext {
-        request: (),
-        loaders: (),
-    };
+    let context = gqlift::ResolverContext::empty();
     macro_rules! run {
         ($operation:ident, $api:expr, $variables:expr, $expected:expr) => {{
             let mut output = Vec::new();
@@ -792,10 +792,7 @@ fn registered_subscriptions_execute_with_only_their_selected_resolver_traits() {
     use resolver_api::{ListenApi, schema};
     use serde_json::{Value, json};
 
-    let context = gqlift::ResolverContext {
-        request: (),
-        loaders: (),
-    };
+    let context = gqlift::ResolverContext::empty();
     block_on(async {
         let mut storage = schema::operations::changed::Storage::default();
         let response = schema::operations::changed::execute_event(
@@ -906,10 +903,10 @@ fn missing_resolvers_report_the_selected_graphql_object() {
         ),
         (
             "missing_model",
-            r"struct Broken; impl schema::Schema for Broken { type Request = (); type Loaders = (); type ModelPerson = String; type ModelOther = (); }",
+            r"struct Broken; impl schema::Schema for Broken { type Request = (); type Loaders = (); } impl schema::Models for Broken { type Person = String; type Other = (); }",
             "E0046",
-            "ModelPeoplePage",
-            "ModelPeoplePage",
+            "PeoplePage",
+            "PeoplePage",
         ),
         (
             "missing_method",
@@ -927,7 +924,7 @@ fn missing_resolvers_report_the_selected_graphql_object() {
         ),
         (
             "incomplete_dynamic",
-            r"async fn interpreted(inputs: &schema::dynamic::Inputs<'_>) { let context = gqlift::ResolverContext { request: (), loaders: () ,}; let mut storage = schema::dynamic::Storage::default(); let _ = schema::dynamic::execute(&ReadApi, &context, inputs, &mut storage).await; }",
+            r"async fn interpreted(inputs: &schema::dynamic::Inputs<'_>) { let context = gqlift::ResolverContext::empty(); let mut storage = schema::dynamic::Storage::default(); let _ = schema::dynamic::execute(&ReadApi, &context, inputs, &mut storage).await; }",
             "E0277",
             "must implement every generated resolver trait",
             "objects::other::Resolvers",

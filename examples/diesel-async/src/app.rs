@@ -67,11 +67,6 @@ fn decode_cursor(token: &str, tenant: i32) -> gqlift::Result<i32> {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loader<Database>;
-    type ModelPerson = Arc<Person>;
-    type ModelTeam = Loaded<Team>;
-    type ModelPersonConnection = PersonConnection;
-    type ModelPersonEdge = Arc<PersonEdge>;
-    type ModelPageInfo = Arc<PageInfo>;
 
     fn authorize_field(
         &self,
@@ -89,6 +84,14 @@ impl schema::Schema for Api {
         }
         Ok(())
     }
+}
+
+impl schema::Models for Api {
+    type Person = Arc<Person>;
+    type Team = Loaded<Team>;
+    type PersonConnection = PersonConnection;
+    type PersonEdge = Arc<PersonEdge>;
+    type PageInfo = Arc<PageInfo>;
 }
 
 impl schema::objects::query::Resolvers for Api {

@@ -68,7 +68,7 @@ pub(in crate::codegen) fn method() -> TokenStream {
         /// An error rejects the entire introspection operation before resolution.
         fn visible_in_introspection(
             &self,
-            request: &Self::Request,
+            request: &<Self as Schema>::Request,
             ty: &'static TypeInfo,
         ) -> ::gqlift::Result<bool>;
     }
@@ -85,7 +85,7 @@ pub(super) fn prepare(graph: &Graph<'_>) -> TokenStream {
     quote! {
         fn __gqlift_prepare_visibility<A: Schema>(
             api: &A,
-            request: &A::Request,
+            request: &<A as Schema>::Request,
             visibility: &mut ::gqlift::wiring::introspection::Visibility,
             response: &::gqlift::ResponsePolicy,
         ) -> ::gqlift::Result<()> {

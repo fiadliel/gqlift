@@ -71,7 +71,8 @@ The generated API contains:
 
 | Item | Purpose |
 | --- | --- |
-| `schema::Schema` | Associate your API with request data, loaders, and model types. |
+| `schema::Schema` | Associate your API with request data and loaders. |
+| `schema::Models` | [Bind non-root objects](../../docs/reference/compiler.md#model-bindings) to Rust types. Gqlift implements this trait automatically for the greeting example. |
 | `schema::objects::query::Resolvers` | Implement the greeting field on your API type. |
 | `schema::operations::greet` | Execute the compiled `Greet` operation. |
 | `schema::Definition` | Connect the schema to `gqlift-server` or `gqlift-axum`. |

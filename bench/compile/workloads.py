@@ -60,7 +60,7 @@ def objects(count, *, add_field=False):
             active: Boolean! rating: Float! status: Status! tags: [String!]!
         }}''')
         models.append(f"struct Model{index} {{ id: String, label: String, index: i32 }}")
-        types.append(f"type ModelObject{index} = Model{index};")
+        types.append(f"type Object{index} = Model{index};")
         query_methods.append(method("query", owner, f"Object{index}", f"Model{index}",
             f'''ready(Ok(Model{index} {{ id: "id{index}".into(), label: "object{index}".into(), index: {index} }}))'''))
         fields = [
@@ -82,7 +82,7 @@ def objects(count, *, add_field=False):
         selected.append(f"object{index} {{ id label score active rating status tags }}")
         expected[owner] = {"id": f"id{index}", "label": f"object{index}", "score": index,
                            "active": True, "rating": 1.5, "status": "READY", "tags": [f"object{index}", "tag"]}
-    source = (HEADER + "\n".join(models) + "impl schema::Schema for Api { type Request=(); type Loaders=();"
+    source = (HEADER + "\n".join(models) + "impl schema::Schema for Api { type Request=(); type Loaders=();} impl schema::Models for Api {"
               + "".join(types) + "}\nimpl schema::objects::query::Resolvers for Api {"
               + "\n".join(query_methods) + "}\n" + "\n".join(impls) + main_source(True))
     operation = "query Q0 { " + " ".join(selected) + " }\n"
@@ -104,13 +104,13 @@ def chain(depth, deep):
         successor = f"next: Node{index + 1}!" if index + 1 < depth else ""
         schema.append(f"type Node{index} {{ value: Int! {successor} }}")
         source.append(f"struct Model{index}(u32);")
-        types.append(f"type ModelNode{index}=Model{index};")
+        types.append(f"type Node{index}=Model{index};")
         fields = [method(f"node{index}", "value", "Value", "i32", "ready(Ok(cx.parent.0 as i32))")]
         if index + 1 < depth:
             fields.append(method(f"node{index}", "next", "Next", f"Model{index + 1}",
                                  f"ready(Ok(Model{index + 1}(cx.parent.0 + 1)))"))
         impls.append(f"impl schema::objects::node{index}::Resolvers for Api {{" + "\n".join(fields) + "}")
-    source.append("impl schema::Schema for Api {type Request=(); type Loaders=();" + "".join(types) + "}")
+    source.append("impl schema::Schema for Api {type Request=(); type Loaders=();} impl schema::Models for Api {" + "".join(types) + "}")
     source.append("impl schema::objects::query::Resolvers for Api {" + method("query", "root", "Root", "Model0", "ready(Ok(Model0(0)))") + "}")
     source.extend(impls)
     source.append(main_source(False))
@@ -135,7 +135,7 @@ def chain(depth, deep):
 def nested(width):
     schema = 'type Query { root: Row! } type Row { value(text: String! = "value"): String! }\n'
     source = HEADER + '''struct Row { label: String }
-impl schema::Schema for Api {type Request=();type Loaders=();type ModelRow=Row;}
+impl schema::Schema for Api {type Request=();type Loaders=();} impl schema::Models for Api {type Row=Row;}
 impl schema::objects::query::Resolvers for Api {''' + method("query", "root", "Root", "Row",
         'ready(Ok(Row { label: "parent".into() }))') + "}\n"
     source += "impl schema::objects::row::Resolvers for Api {" + method("row", "value", "Value", "Cow<'a,str>",

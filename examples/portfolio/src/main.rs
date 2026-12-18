@@ -44,9 +44,12 @@ loaders! {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loaders;
-    type ModelPerson = Loaded<Person>;
-    type ModelTeam = Loaded<Team>;
-    type ModelProject = Project;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
+    type Team = Loaded<Team>;
+    type Project = Project;
 }
 
 impl Api {

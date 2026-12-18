@@ -91,7 +91,10 @@ impl Drop for Pending<'_> {
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = Loader<Records>;
-    type ModelNode = usize;
+}
+
+impl schema::Models for Api {
+    type Node = usize;
 }
 
 #[allow(clippy::unused_async_trait_impl)]
@@ -759,7 +762,7 @@ fn built_in_fields_share_call_and_list_budgets() {
 #[test]
 fn budgets_also_apply_to_bindings_generated_without_runtime_dispatch() {
     for maximum in [2, 3] {
-        let context: ResolverContext = ResolverContext::default();
+        let context = ResolverContext::empty();
         let budget =
             ExecutionBudget::new(ExecutionLimits::builder().max_list_items(maximum).build());
         let mut bytes = vec![];

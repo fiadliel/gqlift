@@ -347,7 +347,7 @@ pub(super) fn operation_policy(enabled: bool) -> (TokenStream, TokenStream) {
         #[non_exhaustive]
         pub struct OperationAuthorizationContext<'a, A: Schema + ?Sized> {
             /// Request resources for this execution.
-            pub request: &'a A::Request,
+            pub request: &'a <A as Schema>::Request,
             /// Selected operation and typed variable annotations.
             pub operation: OperationContext<'a>,
             /// Cache and variation constraints for this response.
@@ -355,7 +355,7 @@ pub(super) fn operation_policy(enabled: bool) -> (TokenStream, TokenStream) {
         }
         impl<'a, A: Schema + ?Sized> OperationAuthorizationContext<'a, A> {
             #[doc(hidden)]
-            pub fn __gqlift_check(api: &A, request: &'a A::Request, response: &'a ::gqlift::ResponsePolicy, operation: OperationContext<'a>) -> ::gqlift::Result<()> {
+            pub fn __gqlift_check(api: &A, request: &'a <A as Schema>::Request, response: &'a ::gqlift::ResponsePolicy, operation: OperationContext<'a>) -> ::gqlift::Result<()> {
                 api.authorize_operation(Self { request, response, operation })
             }
         }
@@ -424,9 +424,9 @@ pub(super) fn async_context(directives: bool) -> TokenStream {
         #[non_exhaustive]
         pub struct AuthorizationContext<'a, A: Schema + ?Sized> {
             /// Verified request data supplied by the application.
-            pub request: &'a A::Request,
+            pub request: &'a <A as Schema>::Request,
             /// This execution's cooperative loaders.
-            pub loaders: &'a A::Loaders,
+            pub loaders: &'a <A as Schema>::Loaders,
             /// Concrete field and its schema annotations.
             pub field: &'static FieldInfo,
             /// Idempotent cache and variation constraints.
@@ -440,8 +440,8 @@ pub(super) fn async_context(directives: bool) -> TokenStream {
             #[doc(hidden)]
             #[must_use]
             pub const fn __gqlift_new(
-                request: &'a A::Request,
-                loaders: &'a A::Loaders,
+                request: &'a <A as Schema>::Request,
+                loaders: &'a <A as Schema>::Loaders,
                 field: &'static FieldInfo,
                 response: &'a ::gqlift::ResponsePolicy,
                 #parameter
@@ -485,7 +485,7 @@ pub(super) fn method(enabled: bool) -> TokenStream {
         /// # Errors
         /// A denial uses ordinary field errors and null bubbling. Subscription setup
         /// denial returns a request error before constructing the source.
-        fn authorize_field(&self, request: &Self::Request, field: &'static FieldInfo, response: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()>;
+        fn authorize_field(&self, request: &<Self as Schema>::Request, field: &'static FieldInfo, response: &::gqlift::ResponsePolicy) -> ::gqlift::Result<()>;
     }
 }
 

@@ -55,11 +55,11 @@ pub(super) fn generate(
             /// Returns variable-coercion or response-encoding failures.
             pub async fn run_into<'a, A: #bounds>(
                 api: &A,
-                context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+                context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
                 variables: &(impl ::gqlift::input::VariableValues + ?Sized),
                 output: &mut ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<::gqlift::operation::ExecutionResult, ::gqlift::operation::Error>
-            where A::Request: 'a, A::Loaders: 'a {
+            where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
                 let context = context.into_resolver_context();
                 ::gqlift::__gqlift_operation!(#operation_kind, ::std::option::Option::Some(#name), {
                 #bind
@@ -109,11 +109,11 @@ pub(super) fn owned_runs(bounds: &TokenStream, target: RunTarget) -> TokenStream
         pub async fn run<'a, A: #bounds>(
             #receiver
             api: &A,
-            context: impl ::gqlift::IntoResolverContext<'a, A::Request, A::Loaders>,
+            context: impl ::gqlift::IntoResolverContext<'a, <A as Schema>::Request, <A as Schema>::Loaders>,
             #plan_parameter
             variables: &(impl ::gqlift::input::VariableValues + ?Sized),
         ) -> ::std::result::Result<::gqlift::operation::EncodedResponse, ::gqlift::operation::Error>
-        where A::Request: 'a, A::Loaders: 'a {
+        where <A as Schema>::Request: 'a, <A as Schema>::Loaders: 'a {
             let mut body = ::std::vec::Vec::new();
             let result = #dispatch run_into(api, context, #plan_argument variables, &mut body).await?;
             Ok(result.with_body(body))

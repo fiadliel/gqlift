@@ -183,6 +183,19 @@ fn invalid_registered_arguments_fail_during_document_validation() {
 }
 
 #[test]
+fn scalar_subscription_uses_the_blanket_models_impl_for_its_event_schema() {
+    let code = generate(
+        "type Query { value: Int! } type Subscription { tick: Int! }",
+        "subscription Ticks { tick }",
+    )
+    .unwrap();
+    assert!(code.contains("pub trait Models {}"));
+    assert!(code.contains("impl<T: ?Sized> Models for T {}"));
+    assert!(code.contains("impl<A: Schema> Schema for __GqliftEventSchema<A>"));
+    assert!(!code.contains("impl<A: Schema> Models for __GqliftEventSchema<A>"));
+}
+
+#[test]
 fn subscriptions_validate_root_selection_before_emission() {
     let schema = "type Query { ping: String } type Subscription { first: Int second: Int }";
     generate(
@@ -377,18 +390,19 @@ fn operation_modules_support_keywords_and_reject_ambiguous_names() {
 #[test]
 fn object_traits_normalize_names_and_share_a_separate_schema_contract() {
     let code = generate(
-            "schema { query: root_query } type root_query { schema: Schema resolvers: Resolvers } type Schema { displayName: String! } type Resolvers { type: String! }",
-            "query Q { schema { displayName } resolvers { type } }",
+            "schema { query: root_query } type root_query { schema: Schema resolvers: Resolvers myself: Self } type Self { id: ID! } type Schema { displayName: String! } type Resolvers { type: String! }",
+            "query Q { schema { displayName } resolvers { type } myself { id } }",
         ).unwrap();
     assert_eq!(
         code.matches("pub trait Resolvers: super::super::Schema")
             .count(),
-        3
+        4
     );
+    assert!(code.contains("type Self_:"));
     assert!(code.contains("pub trait AllResolvers:"));
     assert!(code.contains("impl schema::objects::root_query::Resolvers for YourApi"));
     assert!(code.contains("fn resolve_display_name"));
-    assert!(code.contains("type ModelSchema:"));
+    assert!(code.contains("type Schema:"));
     let file = syn::parse_file(&code).unwrap();
     let compact = quote::quote!(#file).to_string();
     assert!(compact.contains("objects :: schema :: Resolvers > :: resolve_display_name"));

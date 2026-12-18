@@ -12,7 +12,7 @@ use fixture::{Api, expected};
 
 #[test]
 fn wide_abstract_and_list_groups_publish_the_correct_parent_slices() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let api = Api {
         pending: true,
         ..Api::default()
@@ -44,7 +44,7 @@ fn wide_abstract_and_list_groups_publish_the_correct_parent_slices() {
 
 #[test]
 fn cancelling_wide_flat_work_releases_pending_resolvers_and_reuses_storage() {
-    let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let context = gqlift::ResolverContext::empty();
     let api = Api {
         pending: true,
         ..Api::default()
@@ -90,7 +90,7 @@ macro_rules! depth_case {
         #[test]
         fn $test() {
             fn send(_: &impl Send) {}
-            let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+            let execution_context = gqlift::ResolverContext::empty();
             for pending in [false, true] {
                 let api = Api {
                     pending,
@@ -125,7 +125,7 @@ depth_case!(accepted_mutation_depth128, 128, mutation_depth128);
 
 #[test]
 fn cancellation_drops_active_work_and_allows_storage_reuse_at_full_depth() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let api = Api {
         pending: true,
         ..Api::default()
@@ -160,7 +160,7 @@ fn cancellation_drops_active_work_and_allows_storage_reuse_at_full_depth() {
 
 #[test]
 fn deep_completion_keeps_the_full_error_path_and_required_null_bubbling() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let api = Api {
         failed: Some(42),
         ..Api::default()

@@ -71,7 +71,7 @@ fn sparse_destinations_preserve_aliases_and_retained_models() {
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let plan = interpreter.prepare(&query, None).unwrap();
     let api = Api::default();
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     let mut storage = schema::dynamic::Storage::default();
     let mut retained = 0;
     let mut dropped = 0;
@@ -110,7 +110,7 @@ fn sparse_destinations_preserve_aliases_and_retained_models() {
 fn model_columns_change_type_when_storage_is_reused_for_another_plan() {
     let interpreter = gqlift::interpreter::Interpreter::new(&schema::dynamic::METADATA).unwrap();
     let api = Api::default();
-    let context = ResolverContext::new((), ());
+    let context = ResolverContext::empty();
     let mut storage = schema::dynamic::Storage::default();
     let fields = ["item0", "item69", "item0"];
     for (previous, field) in fields.iter().enumerate() {

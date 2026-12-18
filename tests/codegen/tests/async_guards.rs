@@ -54,8 +54,6 @@ macro_rules! fixtures {
         impl schema::Schema for super::Api {
             type Request = Request;
             type Loaders = Loader<Permissions>;
-            type ModelRow = ();
-            type ModelPerson = ();
 
             $($guard)*
 
@@ -71,6 +69,11 @@ macro_rules! fixtures {
                 }
                 Ok(())
             }
+        }
+
+        impl schema::Models for super::Api {
+            type Row = ();
+            type Person = ();
         }
         include!("support/async_guard_resolvers.rs");
     };

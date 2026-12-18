@@ -6,12 +6,7 @@ use super::*;
 async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints() {
     use gqlift_axum::{EndpointHandler, EndpointRouter};
     use gqlift_openapi::{Document, Method};
-    let handler = EndpointHandler::new(
-        |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &axum::http::request::Parts| {
-            Ok::<_, !>(ResolverContext::<(), ()>::default())
-        },
-    );
+    let handler = EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Conditional", "1"))
         .build()
@@ -103,7 +98,7 @@ async fn success_status_preserves_native_and_wrapped_query_cache_constraints() {
         Extension(endpoint): Extension<Arc<Endpoint<Fixed<false>>>>,
         request: EndpointRequest,
     ) -> Result<impl IntoResponse, EndpointError> {
-        let context = ResolverContext::<(), ()>::default();
+        let context = ResolverContext::empty();
         let response = request.execute(&endpoint, api.as_ref(), &context).await?;
         assert_eq!(
             response.status(),
@@ -139,12 +134,7 @@ async fn success_status_preserves_native_and_wrapped_query_cache_constraints() {
             .with_responses(vec![gqlift_openapi::Response::json(203)])
             .unwrap();
         if native {
-            let handler = gqlift_axum::EndpointHandler::new(
-                |api: &Arc<Api>| api.as_ref(),
-                |_: &Arc<Api>, _: &axum::http::request::Parts| {
-                    Ok::<_, !>(ResolverContext::<(), ()>::default())
-                },
-            );
+            let handler = gqlift_axum::EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());
             routes.route_with(endpoint, &handler).call().unwrap();
         } else {
             routes.route(endpoint, wrapped).call().unwrap();

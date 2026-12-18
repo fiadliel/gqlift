@@ -86,8 +86,11 @@ struct Api;
 impl schema::Schema for Api {
     type Request = State;
     type Loaders = Loader<Directory>;
-    type ModelPerson = Loaded<Person>;
-    type ModelOrganization = Organization;
+}
+
+impl schema::Models for Api {
+    type Person = Loaded<Person>;
+    type Organization = Organization;
 }
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_marker<'a>(

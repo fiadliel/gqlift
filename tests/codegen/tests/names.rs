@@ -26,15 +26,39 @@ struct Object {
     scalar_value: NonZeroU32,
 }
 
+struct Models {
+    id: i32,
+}
+
 struct Api;
 
 impl schema::Schema for Api {
     type Request = ();
     type Loaders = ();
-    type Model1Object = Object;
+}
+
+impl schema::Models for Api {
+    type _1Object = Object;
+    type Request = i32;
+    type Loaders = i32;
+    type Models = Models;
 }
 
 impl schema::objects::_1_::Resolvers for Api {
+    async fn resolve_models(
+        &self,
+        _: schema::objects::_1_::context::Models<'_, Self>,
+    ) -> gqlift::Result<Self::Models> {
+        Ok(Models { id: 7 })
+    }
+
+    async fn resolve_request(
+        &self,
+        _: schema::objects::_1_::context::Request<'_, Self>,
+    ) -> gqlift::Result<<Self as schema::Models>::Request> {
+        Ok(42)
+    }
+
     async fn resolve_resolvers(
         &self,
         _: schema::objects::_1_::context::Resolvers<'_, Self>,
@@ -87,6 +111,44 @@ impl schema::objects::_1_::Resolvers for Api {
     }
 }
 
+impl schema::objects::request::Resolvers for Api {
+    async fn resolve_loaders(
+        &self,
+        cx: schema::objects::request::context::Loaders<'_, Self>,
+    ) -> gqlift::Result<<Self as schema::Models>::Loaders> {
+        Ok(*cx.parent)
+    }
+}
+
+impl schema::objects::loaders::Resolvers for Api {
+    async fn resolve_value(
+        &self,
+        cx: schema::objects::loaders::context::Value<'_, Self>,
+    ) -> gqlift::Result<i32> {
+        Ok(*cx.parent)
+    }
+}
+
+impl schema::objects::models::Resolvers for Api {
+    schema::objects::models::fields!(id);
+}
+
+#[test]
+fn model_names_can_match_schema_resources_and_the_models_trait() {
+    let mut output = Vec::new();
+    block_on(schema::operations::collision::run_into(
+        &Api,
+        &ResolverContext::empty(),
+        &json!({}),
+        &mut output,
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output).unwrap(),
+        json!({"data": {"request": {"loaders": {"value": 42}}, "models": {"id": 7}}})
+    );
+}
+
 impl schema::objects::_1_object::Resolvers for Api {
     schema::objects::_1_object::fields!(__, enum_value, scalar_value);
 }
@@ -95,7 +157,7 @@ impl schema::objects::_1_subscription::Resolvers for Api {
     async fn subscribe_1_field<'a>(
         &'a self,
         _: schema::objects::_1_subscription::context::_1Field<'a, Self>,
-        (): &Self::Loaders,
+        (): &<Self as schema::Schema>::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         Ok(Box::pin(futures::stream::empty()))
     }
@@ -103,7 +165,7 @@ impl schema::objects::_1_subscription::Resolvers for Api {
     async fn subscribe_<'a>(
         &'a self,
         _: schema::objects::_1_subscription::context::__<'a, Self>,
-        (): &Self::Loaders,
+        (): &<Self as schema::Schema>::Loaders,
     ) -> gqlift::Result<gqlift::subscription::Source<'a, i32>> {
         Ok(Box::pin(futures::stream::empty()))
     }
@@ -271,7 +333,7 @@ mod runtime_only {
             .unwrap();
         std::assert_matches!(operation, Resolved::Dynamic(_));
         let mut output = Vec::new();
-        block_on(operation.run_into(&Api, &ResolverContext::new((), ()), &json!({}), &mut output))
+        block_on(operation.run_into(&Api, &ResolverContext::empty(), &json!({}), &mut output))
             .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&output).unwrap(),

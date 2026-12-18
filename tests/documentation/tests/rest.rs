@@ -439,7 +439,11 @@ async fn reference_registration_serves_the_endpoint_and_document() {
         request: EndpointRequest,
     ) -> impl IntoResponse {
         request
-            .execute(&endpoint, &Api::default(), &ResolverContext::new((), ()))
+            .execute(
+                &endpoint,
+                &Api::default(),
+                &gqlift::ResolverContext::empty(),
+            )
             .await
     }
 

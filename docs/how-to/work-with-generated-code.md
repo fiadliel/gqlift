@@ -32,7 +32,7 @@ The method's documentation includes an async implementation you can copy.
 | `Person` | The trait `person::Resolvers` |
 | `Person.greeting` | The method `resolve_greeting` |
 | Context for `Person.greeting` | `person::context::Greeting` |
-| Model behind `Person` | `type ModelPerson` in your `impl schema::Schema for Api` |
+| Model behind `Person` | `type Person` in your `impl schema::Models for Api` |
 
 If you need to open the files directly, look in Cargo's build output
 directory (`OUT_DIR`) for your application. By default, `gqlift::include_schema!()`

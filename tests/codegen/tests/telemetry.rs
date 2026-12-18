@@ -26,7 +26,10 @@ macro_rules! implement {
         impl $schema::Schema for Api {
             type Request = ();
             type Loaders = ();
-            type ModelPerson = i32;
+        }
+
+        impl $schema::Models for Api {
+            type Person = i32;
         }
         impl $schema::objects::query::Resolvers for Api {
             fn resolve_person<'a>(
@@ -100,7 +103,7 @@ implement!(baseline);
 
 #[test]
 fn telemetry_selection_preserves_registered_results() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let variables = serde_json::json!({});
     let mut actual = Vec::new();
     let mut expected = Vec::new();
@@ -144,7 +147,7 @@ fn operation_name_api_is_independent_of_tracing_backends() {
 )))]
 #[test]
 fn telemetry_compiled_out_preserves_future_layout() {
-    let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+    let execution_context = gqlift::ResolverContext::empty();
     let variables = serde_json::json!({});
     let selected_inputs = schema::operations::observed::decode(&variables).unwrap();
     let plain_inputs = baseline::operations::observed::decode(&variables).unwrap();
@@ -331,7 +334,7 @@ mod enabled {
         }
     }
     async fn run(output: &mut Vec<u8>, variables: &(impl VariableValues + ?Sized)) {
-        let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+        let execution_context = gqlift::ResolverContext::empty();
         schema::operations::observed::run_into(&Api, &execution_context, variables, output)
             .await
             .unwrap();
@@ -369,7 +372,7 @@ mod enabled {
             .with_span_processor(capture.clone())
             .build();
         global::set_tracer_provider(provider.clone());
-        let context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+        let context = gqlift::ResolverContext::empty();
         for active in [false, true] {
             let variables = serde_json::json!({"active": active});
             let mut actual = Vec::new();
@@ -437,7 +440,7 @@ mod enabled {
         reason = "One process-wide provider keeps the telemetry scenarios isolated from parallel tests."
     )]
     fn telemetry_scopes_select_spans_preserve_context_and_bound_volume() {
-        let execution_context: gqlift::ResolverContext = gqlift::ResolverContext::default();
+        let execution_context = gqlift::ResolverContext::empty();
         let _lock = super::OTEL_LOCK.lock().unwrap();
         let capture = Capture::default();
         let provider = SdkTracerProvider::builder()

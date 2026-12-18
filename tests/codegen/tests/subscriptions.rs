@@ -113,12 +113,15 @@ struct Api {
 impl schema::Schema for Api {
     type Request = Request;
     type Loaders = Loader<Records>;
-    type ModelEvent = Event;
-    type ModelOtherEvent = OtherEvent;
 
     fn allow_introspection(&self, _: &Request) -> bool {
         !self.deny_introspection
     }
+}
+
+impl schema::Models for Api {
+    type Event = Event;
+    type OtherEvent = OtherEvent;
 }
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_latest(

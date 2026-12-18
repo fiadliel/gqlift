@@ -54,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         greeting: "Hello, GraphQL!".into(),
         fail_greeting: false,
     };
-    let context: ResolverContext = ResolverContext::default();
+    let context = ResolverContext::empty();
     let response = futures::executor::block_on(schema::operations::hello::run(
         &api,
         &context,
