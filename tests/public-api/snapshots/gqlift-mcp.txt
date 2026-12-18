@@ -78,15 +78,27 @@ pub fn gqlift_mcp::McpServer<A, C, L>::register_with_context<O, F>(&mut self, gq
 pub fn gqlift_mcp::McpServer<A, C, L>::tools(&self) -> impl core::iter::traits::iterator::Iterator<Item = &gqlift_mcp::ToolDefinition>
 pub fn gqlift_mcp::McpServer<A, C, L>::tools_for(&self, &C) -> impl core::iter::traits::iterator::Iterator<Item = &gqlift_mcp::ToolDefinition>
 pub fn gqlift_mcp::McpServer<A, C, L>::version(&self) -> &str
-pub fn gqlift_mcp::McpServer<A, C, L>::with_cache_scope(self, gqlift_mcp::CacheScope) -> Self
-pub fn gqlift_mcp::McpServer<A, C, L>::with_cache_ttl(self, core::time::Duration) -> Self
-pub fn gqlift_mcp::McpServer<A, C, L>::with_instructions(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn gqlift_mcp::McpServer<A, C, L>::with_tool_visibility(self, impl core::ops::function::Fn(&C, &gqlift_mcp::ToolDefinition) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self
 impl<A, C: core::marker::Sync, L: core::marker::Sync> gqlift_mcp::McpServer<A, C, L>
 pub async fn gqlift_mcp::McpServer<A, C, L>::call_tool<'a>(&self, &str, &dyn gqlift::input::value::VariableValues, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> core::result::Result<gqlift_mcp::ToolOutput, gqlift_mcp::CallError> where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::encode_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome<alloc::vec::Vec<u8>> where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc<'a>(&self, &[u8], &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
+impl<A, C, L> gqlift_mcp::McpServer<A, C, L>
+pub fn gqlift_mcp::McpServer<A, C, L>::builder(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::McpServerBuilder<A, C, L>
+pub struct gqlift_mcp::McpServerBuilder<A, C, L, S: gqlift_mcp::registry::mcp_server_builder::State>
+impl<A, C, L, S: gqlift_mcp::registry::mcp_server_builder::State> gqlift_mcp::McpServerBuilder<A, C, L, S>
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::tool<O>(self, gqlift_mcp::Tool<O>) -> core::result::Result<Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Sync, L: core::marker::Sync, O: gqlift::contract::Execute<A, Request = C, Loaders = L>
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::tool_with_context<O, F>(self, gqlift_mcp::Tool<O>, F) -> core::result::Result<Self, gqlift_mcp::Error> where A: core::marker::Sync, C: core::marker::Send + core::marker::Sync, L: core::marker::Send + core::marker::Sync, O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>, F: for<'a> core::ops::function::Fn(gqlift::context::BorrowedResolverContext<'_, C, L>, <O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<C, L>> + core::marker::Send + core::marker::Sync + 'static
+impl<A, C, L, S: gqlift_mcp::registry::mcp_server_builder::State> gqlift_mcp::McpServerBuilder<A, C, L, S>
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::build(self) -> gqlift_mcp::McpServer<A, C, L> where S: gqlift_mcp::registry::mcp_server_builder::IsComplete
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::cache_scope(self, gqlift_mcp::CacheScope) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetCacheScope<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::CacheScope: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::cache_ttl(self, core::time::Duration) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetCacheTtlMs<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::CacheTtlMs: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::instructions(self, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetInstructions<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::Instructions: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::maybe_cache_scope(self, core::option::Option<gqlift_mcp::CacheScope>) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetCacheScope<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::CacheScope: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::maybe_cache_ttl(self, core::option::Option<core::time::Duration>) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetCacheTtlMs<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::CacheTtlMs: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::maybe_instructions(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetInstructions<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::Instructions: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::maybe_tool_visibility(self, core::option::Option<impl core::ops::function::Fn(&C, &gqlift_mcp::ToolDefinition) -> bool + core::marker::Send + core::marker::Sync + 'static>) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetVisibility<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::Visibility: bon::builder_state::IsUnset
+pub fn gqlift_mcp::McpServerBuilder<A, C, L, S>::tool_visibility(self, impl core::ops::function::Fn(&C, &gqlift_mcp::ToolDefinition) -> bool + core::marker::Send + core::marker::Sync + 'static) -> gqlift_mcp::McpServerBuilder<A, C, L, gqlift_mcp::registry::mcp_server_builder::SetVisibility<S>> where <S as gqlift_mcp::registry::mcp_server_builder::State>::Visibility: bon::builder_state::IsUnset
 #[non_exhaustive] pub struct gqlift_mcp::RequestMetadata<'a>
 pub gqlift_mcp::RequestMetadata::method: core::option::Option<&'a str>
 pub gqlift_mcp::RequestMetadata::name: core::option::Option<&'a str>
@@ -113,17 +125,8 @@ pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::protocol_version(self, &'a str
 pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::require_routing_headers(self, bool) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetRequireRoutingHeaders<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::RequireRoutingHeaders: bon::builder_state::IsUnset
 pub struct gqlift_mcp::Tool<O: gqlift::contract::OperationType>
 impl<O: gqlift::contract::OperationType> gqlift_mcp::Tool<O>
-pub fn gqlift_mcp::Tool<O>::description(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn gqlift_mcp::Tool<O>::destructive(self, bool) -> Self
-pub fn gqlift_mcp::Tool<O>::idempotent(self, bool) -> Self
-pub fn gqlift_mcp::Tool<O>::input_root(self, &str) -> core::result::Result<Self, gqlift_mcp::Error>
-pub fn gqlift_mcp::Tool<O>::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_mcp::Tool<O>::builder<'f1, 'f2>() -> gqlift_mcp::ToolBuilder<'f1, 'f2, O>
 pub fn gqlift_mcp::Tool<O>::new() -> Self
-pub fn gqlift_mcp::Tool<O>::on_null(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn gqlift_mcp::Tool<O>::open_world(self, bool) -> Self
-pub fn gqlift_mcp::Tool<O>::project(self, &str) -> core::result::Result<Self, gqlift_mcp::Error>
-pub fn gqlift_mcp::Tool<O>::read_only(self, bool) -> Self
-pub fn gqlift_mcp::Tool<O>::title(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<O: gqlift::contract::OperationType> core::default::Default for gqlift_mcp::Tool<O>
 pub fn gqlift_mcp::Tool<O>::default() -> Self
 pub struct gqlift_mcp::ToolAnnotations
@@ -144,6 +147,29 @@ pub fn gqlift_mcp::ToolAnnotations::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 impl core::marker::StructuralPartialEq for gqlift_mcp::ToolAnnotations
 impl serde_core::ser::Serialize for gqlift_mcp::ToolAnnotations
 pub fn gqlift_mcp::ToolAnnotations::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub struct gqlift_mcp::ToolBuilder<'f1, 'f2, O: gqlift::contract::OperationType, S: gqlift_mcp::tool::tool_builder::State>
+impl<'f1, 'f2, O: gqlift::contract::OperationType, S: gqlift_mcp::tool::tool_builder::State> gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::build(self) -> core::result::Result<gqlift_mcp::Tool<O>, gqlift_mcp::Error> where S: gqlift_mcp::tool::tool_builder::IsComplete
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::description(self, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetDescription<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Description: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::destructive(self, bool) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetDestructive<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Destructive: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::idempotent(self, bool) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetIdempotent<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Idempotent: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::input_root(self, &'f1 str) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetInputRoot<S>> where <S as gqlift_mcp::tool::tool_builder::State>::InputRoot: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_description(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetDescription<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Description: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_destructive(self, core::option::Option<bool>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetDestructive<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Destructive: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_idempotent(self, core::option::Option<bool>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetIdempotent<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Idempotent: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_input_root(self, core::option::Option<&'f1 str>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetInputRoot<S>> where <S as gqlift_mcp::tool::tool_builder::State>::InputRoot: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_name(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetName<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_on_null(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetOnNull<S>> where <S as gqlift_mcp::tool::tool_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_open_world(self, core::option::Option<bool>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetOpenWorld<S>> where <S as gqlift_mcp::tool::tool_builder::State>::OpenWorld: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_project(self, core::option::Option<&'f2 str>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetProject<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Project: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_read_only(self, core::option::Option<bool>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetReadOnly<S>> where <S as gqlift_mcp::tool::tool_builder::State>::ReadOnly: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::maybe_title(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetTitle<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Title: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::name(self, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetName<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::on_null(self, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetOnNull<S>> where <S as gqlift_mcp::tool::tool_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::open_world(self, bool) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetOpenWorld<S>> where <S as gqlift_mcp::tool::tool_builder::State>::OpenWorld: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::project(self, &'f2 str) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetProject<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Project: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::read_only(self, bool) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetReadOnly<S>> where <S as gqlift_mcp::tool::tool_builder::State>::ReadOnly: bon::builder_state::IsUnset
+pub fn gqlift_mcp::ToolBuilder<'f1, 'f2, O, S>::title(self, impl core::convert::Into<alloc::string::String>) -> gqlift_mcp::ToolBuilder<'f1, 'f2, O, gqlift_mcp::tool::tool_builder::SetTitle<S>> where <S as gqlift_mcp::tool::tool_builder::State>::Title: bon::builder_state::IsUnset
 pub struct gqlift_mcp::ToolDefinition
 pub gqlift_mcp::ToolDefinition::annotations: gqlift_mcp::ToolAnnotations
 pub gqlift_mcp::ToolDefinition::description: core::option::Option<alloc::string::String>

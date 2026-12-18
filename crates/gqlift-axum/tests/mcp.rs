@@ -241,32 +241,26 @@ async fn execute_borrowed<A: Sync, C: Sync, L: Sync>(
     }
 }
 
-fn test_server() -> McpServer<TestApi, TestRequest, ()> {
-    fn register<A: Sync, O: Execute<A>>(
-        server: &mut McpServer<A, O::Request, O::Loaders>,
-        tool: Tool<O>,
-    ) {
-        server.register(tool).unwrap();
-    }
+fn server_builder() -> gqlift_mcp::McpServerBuilder<TestApi, TestRequest, ()> {
+    let greet = |name: &str| {
+        Tool::<GreetOp>::builder()
+            .name(name)
+            .project("greet")
+            .build()
+            .unwrap()
+    };
+    McpServer::builder("test-mcp", "0.1.0")
+        .tool(greet("greet"))
+        .unwrap()
+        .tool(greet("café"))
+        .unwrap()
+}
 
-    let mut mcp = McpServer::new("test-mcp", "0.1.0")
-        .with_instructions("Use greet to say hello.")
-        .with_cache_ttl(Duration::from_secs(60));
-    register(
-        &mut mcp,
-        Tool::<GreetOp>::new()
-            .name("greet")
-            .project("greet")
-            .unwrap(),
-    );
-    register(
-        &mut mcp,
-        Tool::<GreetOp>::new()
-            .name("café")
-            .project("greet")
-            .unwrap(),
-    );
-    mcp
+fn test_server() -> McpServer<TestApi, TestRequest, ()> {
+    server_builder()
+        .instructions("Use greet to say hello.")
+        .cache_ttl(Duration::from_secs(60))
+        .build()
 }
 
 fn build_app_with_api(delay: Duration, options: RouteOptions) -> (Router, Arc<TestApi>) {
@@ -338,14 +332,16 @@ async fn post_mcp(app: Router, body: Value) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn visibility_filters_listings_and_blocks_calls_before_input_binding() {
-    let mcp = test_server()
-        .with_instructions("Say hello.")
-        .with_tool_visibility(|request, tool| match request.tenant.as_str() {
+    let mcp = server_builder()
+        .cache_ttl(Duration::from_secs(60))
+        .instructions("Say hello.")
+        .tool_visibility(|request, tool| match request.tenant.as_str() {
             "acme" => tool.name == "café",
             "staff" => true,
             _ => false,
         })
-        .with_cache_scope(gqlift_mcp::CacheScope::Public);
+        .cache_scope(gqlift_mcp::CacheScope::Public)
+        .build();
     assert_eq!(mcp.tools().count(), 2);
     let context = |tenant: &str| {
         ResolverContext::new(

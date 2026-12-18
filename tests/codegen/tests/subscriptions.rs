@@ -26,6 +26,17 @@ mod schema {
 #[path = "subscriptions/fixed_streams.rs"]
 mod fixed_streams;
 
+#[test]
+fn mcp_tool_builder_rejects_subscriptions_before_registration() {
+    let result = gqlift_mcp::Tool::<schema::operations::ticks::Op>::builder()
+        .name("tick_stream")
+        .build();
+    assert!(matches!(
+        result,
+        Err(gqlift_mcp::Error::UnsupportedOperationKind { operation: "Ticks" })
+    ));
+}
+
 struct Event {
     id: i32,
     label: String,

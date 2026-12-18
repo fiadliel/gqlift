@@ -8,8 +8,8 @@
 //! compiler or select operations with `.contract_operations(...)`. Register
 //! each generated operation with [`McpServer::register`] at startup.
 //!
-//! - Use [`Tool::input_root`] to expose the fields of a single input object as tool arguments.
-//! - Use [`Tool::project`] to return a single result field in `structuredContent`.
+//! - Use [`ToolBuilder::input_root`] to expose the fields of a single input object as tool arguments.
+//! - Use [`ToolBuilder::project`] to return a single result field in `structuredContent`.
 //! - Use [`McpServer::handle_jsonrpc`] to dispatch JSON-RPC messages without HTTP routing headers.
 
 mod arguments;
@@ -25,9 +25,9 @@ pub use protocol::{
     SUPPORTED_PROTOCOL_VERSIONS, UNSUPPORTED_PROTOCOL_VERSION_ERROR,
     unsupported_version_error_body,
 };
-pub use registry::{CacheScope, CallError, McpServer};
+pub use registry::{CacheScope, CallError, McpServer, McpServerBuilder};
 use snafu::Snafu;
-pub use tool::{Tool, ToolAnnotations, ToolDefinition, ToolOutput};
+pub use tool::{Tool, ToolAnnotations, ToolBuilder, ToolDefinition, ToolOutput};
 
 /// Registration or schema-generation failure for an MCP tool.
 #[derive(Debug, Snafu)]

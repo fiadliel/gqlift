@@ -56,7 +56,7 @@ pub enum CallError {
     /// Tool arguments must be a JSON object.
     #[snafu(display("MCP tool arguments must be a JSON object"))]
     InvalidArguments,
-    /// A nullable projection configured with [`Tool::on_null`] returned null.
+    /// A nullable projection configured with [`crate::ToolBuilder::on_null`] returned null.
     #[snafu(display("{message}"))]
     NotFound {
         /// Public message configured at registration.
@@ -91,74 +91,81 @@ type ToolVisibility<C> = Box<dyn Fn(&C, &ToolDefinition) -> bool + Send + Sync>;
 /// application state, use `Arc<McpServer<Api, Request, Loaders>>`. The three
 /// types are your resolver implementation, its request data and its loader set.
 /// Supply fresh request data and loaders for each call.
+#[derive(bon::Builder)]
 pub struct McpServer<A, C, L> {
+    #[builder(start_fn, into)]
     name: String,
+    #[builder(start_fn, into)]
     version: String,
+    #[builder(field)]
+    tools: Tools<A, C, L>,
+    /// Server instructions returned in `server/discover`.
+    #[builder(into)]
     instructions: Option<String>,
+    /// Cache scope for discovery and tool listings. Defaults to public.
+    /// A visibility predicate always forces private caching.
+    #[builder(default)]
     cache_scope: CacheScope,
+    /// Cache lifetime for discovery and tool listings. Defaults to one hour.
+    /// Use `Duration::ZERO` while editing tool definitions.
+    #[builder(default = DEFAULT_CACHE_TTL_MS, setters(name = cache_ttl),
+        with = |ttl: Duration| u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX))]
     cache_ttl_ms: u64,
+    /// Filter tools by caller before listing, binding inputs or creating contexts.
+    /// Hidden tools behave like unknown names. Setting this predicate forces
+    /// private caching regardless of setter order. By default all tools are visible.
+    #[builder(setters(name = tool_visibility),
+        with = |visible: impl Fn(&C, &ToolDefinition) -> bool + Send + Sync + 'static| Box::new(visible))]
     visibility: Option<ToolVisibility<C>>,
-    tools: BTreeMap<String, RegisteredTool<A, C, L>>,
+}
+
+type Tools<A, C, L> = BTreeMap<String, RegisteredTool<A, C, L>>;
+
+impl<A, C, L, S: mcp_server_builder::State> McpServerBuilder<A, C, L, S> {
+    /// Register a compiled tool. Repeat for each operation, in any order.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`McpServer::register`], including duplicate names.
+    pub fn tool<O>(mut self, tool: Tool<O>) -> Result<Self, Error>
+    where
+        A: Sync,
+        C: Sync,
+        L: Sync,
+        O: Execute<A, Request = C, Loaders = L>,
+    {
+        McpServer::register_into(&mut self.tools, tool)?;
+        Ok(self)
+    }
+
+    /// Register a tool with a per-call operation context factory. May be repeated.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`McpServer::register_with_context`].
+    #[cfg(feature = "operation-directives")]
+    pub fn tool_with_context<O, F>(mut self, tool: Tool<O>, context: F) -> Result<Self, Error>
+    where
+        A: Sync,
+        C: Send + Sync,
+        L: Send + Sync,
+        O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>,
+        F: for<'a> Fn(
+                BorrowedResolverContext<'_, C, L>,
+                O::OperationContext<'a>,
+            ) -> gqlift::Result<gqlift::ResolverContext<C, L>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        McpServer::register_with_context_into(&mut self.tools, tool, context)?;
+        Ok(self)
+    }
 }
 
 impl<A, C, L> McpServer<A, C, L> {
-    /// Create a new MCP server with its advertised name and version.
+    /// Create an empty server with the default discovery and caching settings.
     #[must_use]
     pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
-            instructions: None,
-            cache_scope: CacheScope::default(),
-            cache_ttl_ms: DEFAULT_CACHE_TTL_MS,
-            visibility: None,
-            tools: BTreeMap::new(),
-        }
-    }
-
-    /// Attach optional server-level instructions returned in `server/discover`.
-    #[must_use]
-    pub fn with_instructions(mut self, instructions: impl Into<String>) -> Self {
-        self.instructions = Some(instructions.into());
-        self
-    }
-
-    /// Set which tools a caller can list and call. By default all tools are visible.
-    ///
-    /// The predicate receives the base request data and the registered definition.
-    /// It runs once per tool when listing and again for each attempted call to a
-    /// registered tool, before input binding or context factories. A hidden tool
-    /// behaves like an unknown name, including for [`Self::call_tool`].
-    ///
-    /// Installing a predicate forces private caching regardless of builder order.
-    /// Calling this method again replaces the previous predicate.
-    #[must_use]
-    pub fn with_tool_visibility(
-        mut self,
-        visible: impl Fn(&C, &ToolDefinition) -> bool + Send + Sync + 'static,
-    ) -> Self {
-        self.visibility = Some(Box::new(visible));
-        self
-    }
-
-    /// Set the cache scope of both `server/discover` and `tools/list`.
-    /// Use [`CacheScope::Private`] when the registry varies by caller.
-    /// [`Self::with_tool_visibility`] always takes precedence.
-    #[must_use]
-    pub fn with_cache_scope(mut self, scope: CacheScope) -> Self {
-        self.cache_scope = scope;
-        self
-    }
-
-    /// Set how long clients can cache `server/discover` and `tools/list` responses.
-    ///
-    /// Both responses advertise public caching for one hour by default. Use
-    /// `.with_cache_ttl(Duration::ZERO)` while editing tool definitions. The
-    /// server reports the duration in milliseconds as `ttlMs`.
-    #[must_use]
-    pub fn with_cache_ttl(mut self, ttl: Duration) -> Self {
-        self.cache_ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);
-        self
+        Self::builder(name, version).build()
     }
 
     /// Register a compiled GraphQL operation as an MCP tool.
@@ -172,6 +179,47 @@ impl<A, C, L> McpServer<A, C, L> {
     /// # Errors
     /// Returns duplicate-name, projection, unsupported-kind, or schema errors.
     pub fn register<O>(&mut self, tool: Tool<O>) -> Result<&mut Self, Error>
+    where
+        A: Sync,
+        C: Sync,
+        L: Sync,
+        O: Execute<A, Request = C, Loaders = L>,
+    {
+        Self::register_into(&mut self.tools, tool)?;
+        Ok(self)
+    }
+
+    /// Register a tool with a context factory receiving its coerced operation directives.
+    /// The base context supplies transport identity and request metadata. The returned
+    /// request resources belong to this tool call and remain alive through encoding.
+    /// Invalid variables or directive arguments do not invoke the factory.
+    ///
+    /// # Errors
+    /// Returns the same registration failures as [`Self::register`].
+    #[cfg(feature = "operation-directives")]
+    pub fn register_with_context<O, F>(
+        &mut self,
+        tool: Tool<O>,
+        context: F,
+    ) -> Result<&mut Self, Error>
+    where
+        A: Sync,
+        C: Send + Sync,
+        L: Send + Sync,
+        O: gqlift::contract::ContextualExecute<A, Request = C, Loaders = L>,
+        F: for<'a> Fn(
+                BorrowedResolverContext<'_, C, L>,
+                O::OperationContext<'a>,
+            ) -> gqlift::Result<gqlift::ResolverContext<C, L>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        Self::register_with_context_into(&mut self.tools, tool, context)?;
+        Ok(self)
+    }
+
+    fn register_into<O>(tools: &mut Tools<A, C, L>, tool: Tool<O>) -> Result<(), Error>
     where
         A: Sync,
         C: Sync,
@@ -221,22 +269,15 @@ impl<A, C, L> McpServer<A, C, L> {
         });
         #[cfg(not(feature = "operation-directives"))]
         let call = run::<A, C, L, O>;
-        self.insert(tool, call)
+        Self::insert(tools, tool, call)
     }
 
-    /// Register a tool with a context factory receiving its coerced operation directives.
-    /// The base context supplies transport identity and request metadata. The returned
-    /// request resources belong to this tool call and remain alive through encoding.
-    /// Invalid variables or directive arguments do not invoke the factory.
-    ///
-    /// # Errors
-    /// Returns the same registration failures as [`Self::register`].
     #[cfg(feature = "operation-directives")]
-    pub fn register_with_context<O, F>(
-        &mut self,
+    fn register_with_context_into<O, F>(
+        tools: &mut Tools<A, C, L>,
         tool: Tool<O>,
         context: F,
-    ) -> Result<&mut Self, Error>
+    ) -> Result<(), Error>
     where
         A: Sync,
         C: Send + Sync,
@@ -273,22 +314,21 @@ impl<A, C, L> McpServer<A, C, L> {
                 })
             })
         });
-        self.insert(tool, call)
+        Self::insert(tools, tool, call)
     }
 
     fn insert<O: gqlift::contract::OperationType>(
-        &mut self,
+        tools: &mut Tools<A, C, L>,
         tool: Tool<O>,
         call: ErasedCallFn<A, C, L>,
-    ) -> Result<&mut Self, Error> {
+    ) -> Result<(), Error> {
         let crate::tool::ToolParts {
             definition,
             projection,
             on_null,
             input_root,
         } = tool.into_parts()?;
-        let std::collections::btree_map::Entry::Vacant(slot) =
-            self.tools.entry(definition.name.clone())
+        let std::collections::btree_map::Entry::Vacant(slot) = tools.entry(definition.name.clone())
         else {
             return Err(Error::DuplicateTool {
                 name: definition.name,
@@ -303,7 +343,7 @@ impl<A, C, L> McpServer<A, C, L> {
             projection,
             call,
         });
-        Ok(self)
+        Ok(())
     }
 
     /// Advertised MCP server name.

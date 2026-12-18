@@ -19,7 +19,7 @@ For a step-by-step setup guide, see
 | Legacy `initialize` handshake and `Mcp-Session-Id` sessions (`2025-xx`) | Not supported (returns `-32022`) |
 | `stdio` transport, SSE progress/logs, cancellation, tasks, pagination | Not supported |
 | `Mcp-Param-*` (`x-mcp-header` annotations) | Ignored until schema annotations are added |
-| GraphQL subscriptions (`contract::Subscribe`) | Rejected at compile time (`Tool` requires `Execute`) |
+| GraphQL subscriptions (`contract::Subscribe`) | `ToolBuilder::build` rejects subscriptions. Registration requires `Execute`. |
 
 ## Request resources
 
@@ -32,14 +32,22 @@ Storing a server in Axum application state can impose additional lifetime bounds
 
 ## Tool mapping and annotations
 
-Register each compiled query or mutation with `Tool::<operation::Op>::new()`:
+Use `Tool::<operation::Op>::new()` for operation defaults or configure a tool
+with `Tool::<operation::Op>::builder()`. Call `.build()?` to validate the name,
+input root, projection and null handling together.
+
+Start a registry with `McpServer::builder(name, version)`. Repeat `.tool(tool)?`
+or `.tool_with_context(tool, factory)?` (with `operation-directives`) to register
+operations. Each registration generates schemas and rejects duplicate names
+immediately. Finish with `.build()`. You can also use `McpServer::new(name, version)`
+and register tools on a mutable server with `.register(tool)?`.
 
 | MCP field | Default source | Override |
 | --- | --- | --- |
 | `name` | `CONTRACT.name` | `.name(...)` |
 | `title` | None | `.title(...)` |
 | `description` | `CONTRACT.description` (from `operations.graphql`) | `.description(...)` |
-| `inputSchema` | `OperationSchema.variables` (JSON Schema 2020-12, `additionalProperties: false`) | `.input_root("input")?` |
+| `inputSchema` | `OperationSchema.variables` (JSON Schema 2020-12, `additionalProperties: false`) | `.input_root("input")` |
 | `outputSchema` | `OperationSchema.data` (or projected root field via `.project(...)`) | `.project(...)` |
 | `annotations.readOnlyHint` | `true` for queries, `false` for mutations | `.read_only(...)` |
 | `annotations.destructiveHint` | `false` for queries, omitted for mutations | `.destructive(...)` |
@@ -54,14 +62,14 @@ In `tools/call`, omitting `params.arguments` supplies `{}`. If present, it must
 be an object. An explicit `"arguments": null` returns JSON-RPC error `-32602`.
 Fields inside the object can be null when the operation allows it.
 
-For an operation with a single input-object variable, `.input_root("input")?`
+For an operation with a single input-object variable, `.input_root("input")`
 binds the whole arguments object to `$input`. Clients pass `{"title":"Dune"}`
 instead of `{"input":{"title":"Dune"}}`. Discovery, error messages and `inputPath`
 use the flat shape. Empty arguments supply `{}`, so field defaults apply and the
 variable itself is always present. Omit this option to allow omitting or passing
 null for the whole variable.
 
-A projected null is a successful result by default. `Tool::on_null(message)`
+A projected null is a successful result by default. `.on_null(message)`
 requires a nullable root projection and removes null from the success schema.
 A null result then returns `CallError::NotFound` to direct callers and
 `isError: true` with the public message and no `structuredContent` over JSON-RPC.
@@ -69,9 +77,9 @@ A null result then returns `CallError::NotFound` to direct callers and
 All successful `server/discover`, `ping`, `tools/list`, and `tools/call`
 results include `"resultType": "complete"`. `server/discover` and `tools/list`
 default to public caching for one hour (`"cacheScope": "public"`, `"ttlMs": 3600000`).
-Use `McpServer::with_cache_ttl` to change the lifetime. If different callers see
+Use `McpServerBuilder::cache_ttl` to change the lifetime. If different callers see
 different registries or instructions, set
-`.with_cache_scope(gqlift_mcp::CacheScope::Private)` on those servers to limit
+`.cache_scope(gqlift_mcp::CacheScope::Private)` on those servers to limit
 client cache reuse to the caller. The scope is a hint to MCP clients. It does
 not enforce tool permissions or change Axum’s `Cache-Control: no-store` header.
 
@@ -86,10 +94,10 @@ from the request bytes. For direct calls, `McpServer::call_tool` accepts a
 ## Tool visibility
 
 By default, every registered tool is visible. Set
-`McpServer::with_tool_visibility(|request, tool| ...)` to select tools using
+`McpServerBuilder::tool_visibility(|request, tool| ...)` to select tools using
 the base request data and the registered `ToolDefinition`. The predicate is
-synchronous. Load permissions when constructing the request context. Setting
-a second predicate replaces the first.
+synchronous. Load permissions when constructing the request context. The builder accepts
+one predicate. Combine multiple conditions in that predicate.
 
 - `tools/list` and `McpServer::tools_for(&request)` return visible definitions
   in name order. `McpServer::tools()` still returns the complete registry.

@@ -575,16 +575,16 @@ fn rest_and_mcp_factories_receive_typed_operation_directives() {
         serde_json::from_slice::<serde_json::Value>(&output.body).unwrap()["echo"],
         "Read:STRONG:first,variable:none:tag,consistency,tag,options"
     );
-    let mut server = gqlift_mcp::McpServer::new("directives", "1");
-    server
-        .register_with_context(
+    let mut server = gqlift_mcp::McpServer::builder("directives", "1")
+        .tool_with_context(
             gqlift_mcp::Tool::<schema::operations::read::Op>::new(),
             |_, operation| {
                 assert_eq!(operation.directives().tag.len(), 2);
                 Ok(ResolverContext::new(AtomicUsize::new(0), ()))
             },
         )
-        .unwrap();
+        .unwrap()
+        .build();
     assert!(matches!(
         server.register(gqlift_mcp::Tool::<schema::operations::read::Op>::new()),
         Err(gqlift_mcp::Error::DuplicateTool { .. })

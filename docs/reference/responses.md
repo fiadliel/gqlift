@@ -204,7 +204,7 @@ still contain their own data and errors. Keep-alive and shutdown controls affect
 stream delivery. WebSocket execution results are protocol messages; per-result
 HTTP statuses and headers do not apply. See [SSE and WebSocket policy](http.md).
 
-MCP tools can use `Tool::project(...)` to change the structured result's root.
+MCP tools can use `.project(...)` to change the structured result's root.
 Tool annotations describe tool behavior, while the MCP transport owns result
 framing, `isError`, and HTTP/JSON-RPC status mapping. See the
 [MCP reference](mcp.md) for those controls and their defaults.

@@ -44,10 +44,14 @@ impl Backend for Context {
     type Span = ActiveSpan;
 
     fn current() -> Self {
-        if SpanContext::current_local_parent().is_none() {
-            return Self(None);
-        }
-        Self(CURRENT.with(|current| current.borrow().clone()))
+        // Looking up a parent initializes fastrace's per-thread span stack.
+        // Skip that allocation outside a gqlift telemetry scope.
+        Self(CURRENT.with(|current| {
+            let current = current.borrow();
+            let scope = current.as_ref()?;
+            SpanContext::current_local_parent()?;
+            Some(Arc::clone(scope))
+        }))
     }
 
     fn scope(&self) -> Option<&Scope> {

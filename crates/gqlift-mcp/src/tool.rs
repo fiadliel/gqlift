@@ -80,25 +80,35 @@ impl<O: OperationType> Default for Tool<O> {
     }
 }
 
+#[bon::bon]
 impl<O: OperationType> Tool<O> {
-    /// Start configuring an MCP tool from a compiled operation's `CONTRACT`.
+    /// Create an MCP tool from a compiled operation's `CONTRACT`.
+    /// Use [`Self::builder`] to override defaults or validate before registration.
     ///
     /// Defaults the tool name to `O::CONTRACT.name`, description to
     /// `O::CONTRACT.description`, and `read_only_hint` to `true` for queries
     /// and `false` for mutations.
     #[must_use]
     pub fn new() -> Self {
+        Self::from_contract(None, None, None)
+    }
+
+    fn from_contract(
+        name: Option<String>,
+        title: Option<String>,
+        description: Option<String>,
+    ) -> Self {
         let contract = O::CONTRACT;
         let read_only = matches!(contract.kind, Kind::Query);
         Self {
-            name: contract.name.to_owned(),
-            title: None,
-            description: contract.description.map(str::to_owned),
+            name: name.unwrap_or_else(|| contract.name.to_owned()),
+            title: title.clone(),
+            description: description.or_else(|| contract.description.map(str::to_owned)),
             projection: None,
             input_root: None,
             on_null: None,
             annotations: ToolAnnotations {
-                title: None,
+                title,
                 read_only_hint: Some(read_only),
                 destructive_hint: if read_only { Some(false) } else { None },
                 idempotent_hint: if read_only { Some(true) } else { None },
@@ -108,108 +118,77 @@ impl<O: OperationType> Tool<O> {
         }
     }
 
-    /// Override the exposed MCP tool name.
-    #[must_use]
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = name.into();
-        self
+    /// Configure an MCP tool using the defaults of [`Self::new`].
+    /// Setters can be called in any order. Registration generates the JSON Schemas.
+    #[builder(finish_fn(doc {
+        /// Check the tool configuration against the compiled operation.
+        ///
+        /// # Errors
+        /// Rejects subscriptions, empty names, invalid input roots or projections, and
+        /// `on_null` without a nullable projection.
+    }))]
+    pub fn builder(
+        /// Override the MCP tool name.
+        #[builder(into)]
+        name: Option<String>,
+        /// Display title for the tool and its annotations.
+        #[builder(into)]
+        title: Option<String>,
+        /// Override the operation description.
+        #[builder(into)]
+        description: Option<String>,
+        /// Expose the fields of the only input-object variable as tool arguments.
+        /// Omit the `$`. The variable is always present, even for empty arguments.
+        input_root: Option<&str>,
+        /// Return one unconditional root field instead of the full data object.
+        project: Option<&str>,
+        /// Return a `not_found` tool error with this public message for a null
+        /// projection. By default null succeeds.
+        #[builder(into)]
+        on_null: Option<String>,
+        /// Override the `readOnlyHint` annotation.
+        read_only: Option<bool>,
+        /// Override the `destructiveHint` annotation.
+        destructive: Option<bool>,
+        /// Override the `idempotentHint` annotation.
+        idempotent: Option<bool>,
+        /// Set the `openWorldHint` annotation.
+        open_world: Option<bool>,
+    ) -> Result<Self, Error> {
+        let mut tool = Self::from_contract(name, title, description);
+        // Fail early here. Registration must also validate tools from new() and Default.
+        tool.validate_kind_and_name()?;
+        if let Some(variable) = input_root {
+            let root = match O::CONTRACT.variables {
+                [only] if only.name == variable => ObjectInput::new(only),
+                _ => None,
+            };
+            tool.input_root = Some(root.ok_or_else(|| Error::InvalidInputRoot {
+                variable: variable.to_owned(),
+            })?);
+        }
+        tool.projection = project
+            .map(|key| Projection::field(O::CONTRACT, key))
+            .transpose()?;
+        // Report invalid null handling before OperationSchema::for_tool checks it at registration.
+        if on_null.is_some()
+            && !tool
+                .projection
+                .as_ref()
+                .is_some_and(|p| matches!(p.descriptor().ty, gqlift::contract::Type::Nullable(_)))
+        {
+            return Err(gqlift_openapi::Error::OnNullRequiresNullableProjection.into());
+        }
+        tool.on_null = on_null;
+        let hints = &mut tool.annotations;
+        hints.read_only_hint = read_only.or(hints.read_only_hint);
+        hints.destructive_hint = destructive.or(hints.destructive_hint);
+        hints.idempotent_hint = idempotent.or(hints.idempotent_hint);
+        hints.open_world_hint = open_world;
+        Ok(tool)
     }
 
-    /// Set a human-readable display title.
-    #[must_use]
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        let title = title.into();
-        self.title = Some(title.clone());
-        self.annotations.title = Some(title);
-        self
-    }
-
-    /// Override the tool description from `operations.graphql`.
-    #[must_use]
-    pub fn description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
-    }
-
-    /// Expose the fields of one input object as top-level tool arguments.
-    ///
-    /// By default, each GraphQL variable is a tool argument. For an operation
-    /// with `$input: UpdatePersonInput!`, call `.input_root("input")?` to accept
-    /// `{"id":"1","name":"Ada"}` in `params.arguments`. The schema in `tools/list`,
-    /// error messages and `inputPath` use the same field names.
-    ///
-    /// Empty arguments supply `{}`. Field defaults apply, but the variable is
-    /// always present. Keep the default binding if clients need to omit the
-    /// whole variable or pass `null`. To change the output, use [`Self::project`].
-    ///
-    /// # Errors
-    /// Returns [`Error::InvalidInputRoot`] unless `name` matches the operation's
-    /// only variable and that variable has an input object type. Omit the `$`.
-    pub fn input_root(mut self, name: &str) -> Result<Self, Error> {
-        let root = match O::CONTRACT.variables {
-            [variable] if variable.name == name => ObjectInput::new(variable),
-            _ => None,
-        };
-        self.input_root = Some(root.ok_or_else(|| Error::InvalidInputRoot {
-            variable: name.to_owned(),
-        })?);
-        Ok(self)
-    }
-
-    /// Project an unconditional root response key instead of returning the full
-    /// GraphQL data object.
-    ///
-    /// # Errors
-    /// Rejects unknown or conditional root fields.
-    pub fn project(mut self, key: &str) -> Result<Self, Error> {
-        self.projection = Some(Projection::field(O::CONTRACT, key)?);
-        Ok(self)
-    }
-
-    /// Return a `not_found` tool error when a successful projection yields null.
-    ///
-    /// By default, a null result succeeds. Use `.project("person")?.on_null("Person not found.")`
-    /// to return `isError: true` with that public message. Registration fails if
-    /// you omit [`Self::project`] or select a non-nullable field.
-    #[must_use]
-    pub fn on_null(mut self, message: impl Into<String>) -> Self {
-        self.on_null = Some(message.into());
-        self
-    }
-
-    /// Override the `readOnlyHint` annotation.
-    #[must_use]
-    pub fn read_only(mut self, value: bool) -> Self {
-        self.annotations.read_only_hint = Some(value);
-        self
-    }
-
-    /// Set the `destructiveHint` annotation.
-    #[must_use]
-    pub fn destructive(mut self, value: bool) -> Self {
-        self.annotations.destructive_hint = Some(value);
-        self
-    }
-
-    /// Set the `idempotentHint` annotation.
-    #[must_use]
-    pub fn idempotent(mut self, value: bool) -> Self {
-        self.annotations.idempotent_hint = Some(value);
-        self
-    }
-
-    /// Set the `openWorldHint` annotation.
-    #[must_use]
-    pub fn open_world(mut self, value: bool) -> Self {
-        self.annotations.open_world_hint = Some(value);
-        self
-    }
-
-    /// Validate the operation contract and materialize its MCP `ToolDefinition`.
-    ///
-    /// # Errors
-    /// Rejects subscriptions, empty names, or unrepresentable scalar schemas.
-    pub(crate) fn into_parts(self) -> Result<ToolParts, Error> {
+    fn validate_kind_and_name(&self) -> Result<(), Error> {
         let contract = O::CONTRACT;
         if matches!(contract.kind, Kind::Subscription) {
             return Err(Error::UnsupportedOperationKind {
@@ -219,8 +198,17 @@ impl<O: OperationType> Tool<O> {
         if self.name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
+        Ok(())
+    }
+
+    /// Validate the operation contract and materialize its MCP `ToolDefinition`.
+    ///
+    /// # Errors
+    /// Rejects subscriptions, empty names, or unrepresentable scalar schemas.
+    pub(crate) fn into_parts(self) -> Result<ToolParts, Error> {
+        self.validate_kind_and_name()?;
         let schema = OperationSchema::for_tool(
-            contract,
+            O::CONTRACT,
             self.projection.as_ref(),
             self.input_root,
             self.on_null.is_some(),

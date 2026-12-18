@@ -4,6 +4,13 @@
 
 ### Configuration builders (breaking)
 
+- Configure MCP servers with `McpServer::builder(name, version)` and the setters
+  `instructions`, `cache_scope`, `cache_ttl` and `tool_visibility`. Register tools
+  with repeatable `.tool(...)?` or `.tool_with_context(...)?` before `.build()`.
+  Mutable registration remains available after construction.
+- Move MCP tool overrides from `Tool::new()` to `Tool::builder()`. Use `.build()?`
+  to validate input roots, projections and null handling together. Both
+  `Tool::new()` and `McpServer::new(name, version)` still use defaults.
 - Use `Interpreter::builder(metadata).limits(limits).error_disclosure(disclosure).build()?`
   in place of `Interpreter::with_limits` and `.with_error_disclosure(...)`.
   `Interpreter::new(metadata)` still uses the defaults.
@@ -164,18 +171,18 @@ the same.
 ### MCP
 
 - [Limit MCP tools by caller](docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
-  with `McpServer::with_tool_visibility`. Hidden tools behave like unknown
+  with `McpServerBuilder::tool_visibility`. Hidden tools behave like unknown
   names, and discovery and listing automatically use private caching.
 
-- Set `.with_cache_scope(gqlift_mcp::CacheScope::Private)` for caller-specific
+- Set `.cache_scope(gqlift_mcp::CacheScope::Private)` for caller-specific
   discovery and tool listings. The default remains public for one hour.
 - `tools/call` now rejects explicit `"arguments": null` with `-32602`. Omit
   `arguments` or send `{}` when calling a tool without arguments.
 
-- MCP tools with one input-object variable can use `.input_root("input")?`
+- MCP tools with one input-object variable can use `.input_root("input")`
   to accept flat arguments.
 - MCP input errors name tool arguments and list allowed enum values. Use
-  `Tool::on_null("Author not found.")` on a nullable projection to return a
+  `.on_null("Author not found.")` on a nullable projection to return a
   `not_found` tool error when the result is null.
 
 ### Loaders

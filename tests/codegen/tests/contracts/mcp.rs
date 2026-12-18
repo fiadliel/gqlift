@@ -2,6 +2,62 @@
 
 use super::*;
 
+#[test]
+fn mcp_builder_registers_tools_immediately_and_preserves_overrides() {
+    use gqlift_mcp::{CacheScope, Error, McpServer, Tool};
+    use schema::operations::{failed, find};
+    type Server = McpServer<Api, AtomicUsize, ()>;
+
+    let defaults = Server::new("contracts", "1");
+    assert_eq!(defaults.cache_scope(), CacheScope::Public);
+    assert_eq!(defaults.cache_ttl_ms(), 3_600_000);
+    assert!(matches!(
+        Tool::<find::Op>::builder().name(" ").build(),
+        Err(Error::EmptyName)
+    ));
+    assert!(matches!(
+        Tool::<find::Op>::builder().project("unknown").build(),
+        Err(Error::Projection { .. })
+    ));
+    let find = Tool::<find::Op>::builder()
+        .name("lookup")
+        .title("Find")
+        .description("Look up a record")
+        .on_null("Missing")
+        .project("missing")
+        .read_only(false)
+        .destructive(true)
+        .idempotent(false)
+        .open_world(true)
+        .build()
+        .unwrap();
+    let server = Server::builder("contracts", "1")
+        .tool(find)
+        .unwrap()
+        .cache_scope(CacheScope::Public)
+        .tool_visibility(|_, _| true)
+        .cache_ttl(std::time::Duration::ZERO)
+        .tool(Tool::<failed::Op>::new())
+        .unwrap()
+        .build();
+    assert_eq!(server.cache_scope(), CacheScope::Private);
+    assert_eq!(server.cache_ttl_ms(), 0);
+    assert_eq!(server.tools().count(), 2);
+    let lookup = server.tools().find(|t| t.name == "lookup").unwrap();
+    assert_eq!(lookup.title.as_deref(), Some("Find"));
+    assert_eq!(lookup.annotations.title, lookup.title);
+    assert_eq!(lookup.description.as_deref(), Some("Look up a record"));
+    assert_eq!(lookup.annotations.read_only_hint, Some(false));
+    assert_eq!(lookup.annotations.destructive_hint, Some(true));
+    assert_eq!(lookup.annotations.idempotent_hint, Some(false));
+    assert_eq!(lookup.annotations.open_world_hint, Some(true));
+    let duplicate = Server::builder("contracts", "1")
+        .tool(Tool::<find::Op>::new())
+        .unwrap()
+        .tool(Tool::<find::Op>::builder().build().unwrap());
+    assert!(matches!(duplicate, Err(Error::DuplicateTool { .. })));
+}
+
 fn mcp_rpc(
     server: &gqlift_mcp::McpServer<Api, AtomicUsize, ()>,
 ) -> impl Fn(&str, serde_json::Value) -> serde_json::Value + '_ {
@@ -41,15 +97,16 @@ fn mcp_error_call(
     let mut server = McpServer::new("contracts", "1");
     server
         .register(
-            Tool::<find::Op>::new()
+            Tool::<find::Op>::builder()
                 .project("missing")
-                .unwrap()
                 .name("find")
-                .on_null(missing),
+                .on_null(missing)
+                .build()
+                .unwrap(),
         )
         .unwrap();
     server
-        .register(Tool::<failed::Op>::new().name("fail"))
+        .register(Tool::<failed::Op>::builder().name("fail").build().unwrap())
         .unwrap();
     let context = ResolverContext::new(AtomicUsize::new(0), ());
     let id = "a\n\"\\🦀";
@@ -150,12 +207,22 @@ fn mcp_input_root_matches_discovery_execution_and_diagnostics() {
     use serde_json::Value;
 
     let mut server = McpServer::new("contracts", "1");
-    assert!(Tool::<find::Op>::new().input_root("state").is_err());
-    assert!(Tool::<people::Op>::new().input_root("filter").is_err());
-    let search = || Tool::<search_by_title::Op>::new().name("search");
-    assert!(search().input_root("wrong").is_err());
+    assert!(
+        Tool::<find::Op>::builder()
+            .input_root("state")
+            .build()
+            .is_err()
+    );
+    assert!(
+        Tool::<people::Op>::builder()
+            .input_root("filter")
+            .build()
+            .is_err()
+    );
+    let search = || Tool::<search_by_title::Op>::builder().name("search");
+    assert!(search().input_root("wrong").build().is_err());
     server
-        .register(search().input_root("input").unwrap())
+        .register(search().input_root("input").build().unwrap())
         .unwrap();
 
     let rpc = mcp_rpc(&server);
@@ -209,25 +276,25 @@ fn mcp_argument_descriptions_diagnostics_and_nullable_results() {
 
     let mut server = McpServer::new("contracts", "1");
     assert!(
-        server
-            .register(Tool::<find::Op>::new().on_null("Missing"))
+        Tool::<find::Op>::builder()
+            .on_null("Missing")
+            .build()
             .is_err()
     );
     assert!(
-        server
-            .register(
-                Tool::<people::Op>::new()
-                    .project("count")
-                    .unwrap()
-                    .on_null("Missing")
-            )
+        Tool::<people::Op>::builder()
+            .project("count")
+            .on_null("Missing")
+            .build()
             .is_err()
     );
-    let tool = || Tool::<find::Op>::new().project("missing").unwrap();
+    let tool = || Tool::<find::Op>::builder().project("missing");
     server
-        .register(tool().name("find").on_null("No match."))
+        .register(tool().name("find").on_null("No match.").build().unwrap())
         .unwrap();
-    server.register(tool().name("optional")).unwrap();
+    server
+        .register(tool().name("optional").build().unwrap())
+        .unwrap();
     let context = ResolverContext::new(AtomicUsize::new(0), ());
     assert!(matches!(
         block_on(server.call_tool("find", &json!({"state":"ACTIVE"}), &Api, &context)),
@@ -292,7 +359,12 @@ fn flat_tool_schema_preserves_one_of_descriptions_and_named_definitions() {
     use schema::operations::pick_person;
     let mut server: McpServer<Api, AtomicUsize, ()> = McpServer::new("contracts", "1");
     server
-        .register(Tool::<pick_person::Op>::new().input_root("input").unwrap())
+        .register(
+            Tool::<pick_person::Op>::builder()
+                .input_root("input")
+                .build()
+                .unwrap(),
+        )
         .unwrap();
     let schema = &server.tools().next().unwrap().input_schema;
     assert_eq!(schema["type"], "object");

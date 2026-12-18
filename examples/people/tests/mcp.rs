@@ -34,43 +34,63 @@ async fn rpc(
     response
 }
 
+fn server_builder() -> gqlift_mcp::McpServerBuilder<Api, Request, Loader<Directory>> {
+    McpServer::builder("people-directory", "1.0.0")
+        .tool(
+            Tool::<schema::operations::people_directory::Op>::builder()
+                .name("list_people")
+                .project("directory")
+                .build()
+                .unwrap(),
+        )
+        .unwrap()
+        .tool(
+            Tool::<schema::operations::get_person::Op>::builder()
+                .name("get_person")
+                .project("person")
+                .build()
+                .unwrap(),
+        )
+        .unwrap()
+        .tool(
+            Tool::<schema::operations::rename_person::Op>::builder()
+                .name("rename_person")
+                .project("renamePerson")
+                .destructive(false)
+                .idempotent(true)
+                .build()
+                .unwrap(),
+        )
+        .unwrap()
+        .tool(
+            Tool::<schema::operations::update_person::Op>::builder()
+                .name("update_person")
+                .input_root("input")
+                .project("updatePerson")
+                .idempotent(true)
+                .build()
+                .unwrap(),
+        )
+        .unwrap()
+}
+
 fn build_server() -> McpServer<Api, Request, Loader<Directory>> {
-    let mut mcp = McpServer::new("people-directory", "1.0.0")
-        .with_instructions("Query and update the demo people directory.");
-    mcp.register(
-        Tool::<schema::operations::people_directory::Op>::new()
-            .name("list_people")
-            .project("directory")
-            .unwrap(),
-    )
-    .unwrap();
-    mcp.register(
-        Tool::<schema::operations::get_person::Op>::new()
-            .name("get_person")
-            .project("person")
-            .unwrap(),
-    )
-    .unwrap();
-    mcp.register(
-        Tool::<schema::operations::rename_person::Op>::new()
-            .name("rename_person")
-            .project("renamePerson")
-            .unwrap()
-            .destructive(false)
-            .idempotent(true),
-    )
-    .unwrap();
-    mcp.register(
-        Tool::<schema::operations::update_person::Op>::new()
-            .name("update_person")
-            .input_root("input")
-            .unwrap()
-            .project("updatePerson")
-            .unwrap()
-            .idempotent(true),
-    )
-    .unwrap();
-    mcp
+    server_builder()
+        .instructions("Query and update the demo people directory.")
+        .build()
+}
+
+#[test]
+fn registration_rejects_names_already_added_by_the_builder() {
+    let mut mcp = build_server();
+    let duplicate = Tool::<schema::operations::get_person::Op>::builder()
+        .name("get_person")
+        .build()
+        .unwrap();
+    assert!(matches!(
+        mcp.register(duplicate),
+        Err(Error::DuplicateTool { .. })
+    ));
 }
 
 #[tokio::test]
@@ -78,20 +98,7 @@ async fn compiled_people_operations_work_as_mcp_tools() {
     let api = Api {
         directory: Directory::demo(),
     };
-    let mut mcp = build_server();
-
-    // Duplicate tool names are rejected cleanly at registration time.
-    let dup_err = mcp
-        .register(
-            Tool::<schema::operations::get_person::Op>::new()
-                .name("get_person")
-                .project("person")
-                .unwrap(),
-        )
-        .err()
-        .expect("duplicate tool name must be rejected");
-    std::assert_matches!(dup_err, Error::DuplicateTool { .. });
-
+    let mcp = build_server();
     let context = ResolverContext::new(
         Request { tenant: "demo" },
         Loader::new(api.directory.clone()),
@@ -194,9 +201,11 @@ async fn compiled_people_operations_work_as_mcp_tools() {
 
 #[tokio::test]
 async fn private_discovery_and_tool_list_share_the_configured_ttl() {
-    let mcp = build_server()
-        .with_cache_scope(gqlift_mcp::CacheScope::Private)
-        .with_cache_ttl(std::time::Duration::from_secs(30));
+    let mcp = server_builder()
+        .instructions("Query and update the demo people directory.")
+        .cache_scope(gqlift_mcp::CacheScope::Private)
+        .cache_ttl(std::time::Duration::from_secs(30))
+        .build();
     let api = Api {
         directory: Directory::demo(),
     };

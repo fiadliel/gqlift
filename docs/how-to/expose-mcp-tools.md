@@ -49,58 +49,57 @@ use gqlift_mcp::{McpServer, Tool};
 
 type PeopleMcp = McpServer<Api, Request, Loader<Directory>>;
 
-let mut mcp = PeopleMcp::new("people-directory", "1.0.0")
-    .with_instructions("Query and update the people directory.")
-    .with_cache_ttl(Duration::from_secs(300));
+let list = Tool::<schema::operations::people_directory::Op>::builder()
+    .name("list_people")
+    .project("directory")
+    .build()?;
+let update = Tool::<schema::operations::update_person::Op>::builder()
+    .name("update_person")
+    .input_root("input")
+    .project("updatePerson")
+    .idempotent(true)
+    .build()?;
 
-mcp.register(
-    Tool::<schema::operations::people_directory::Op>::new()
-        .name("list_people")
-        .project("directory")?,
-)?;
-mcp.register(
-    Tool::<schema::operations::update_person::Op>::new()
-        .name("update_person")
-        .input_root("input")?
-        .project("updatePerson")?
-        .idempotent(true),
-)?;
-
-let mcp = Arc::new(mcp);
+let builder = PeopleMcp::builder("people-directory", "1.0.0")
+    .instructions("Query and update the people directory.")
+    .cache_ttl(Duration::from_secs(300))
+    .tool(list)?
+    .tool(update)?;
+let mcp = Arc::new(builder.build());
 ```
 
 Store the server in `AppState` as `mcp: Arc<PeopleMcp>`. The three type
 parameters are your API type and its `Schema::Request` and `Schema::Loaders`
 types. The example shortens the public cache lifetime for discovery and
-tool listing from one hour to five minutes. Use `.with_cache_ttl(Duration::ZERO)`
+tool listing from one hour to five minutes. Use `.cache_ttl(Duration::ZERO)`
 while editing tool definitions. If the registry varies by caller, also set
-`.with_cache_scope(gqlift_mcp::CacheScope::Private)`.
+`.cache_scope(gqlift_mcp::CacheScope::Private)`.
 
 - Use `.project("field")` to unwrap an unconditional root field into
   `structuredContent` without a top-level wrapper object.
 - `UpdatePerson` takes one variable, `$input: UpdatePersonInput!`.
-  `.input_root("input")?` exposes its fields directly in `tools/list` and
+  `.input_root("input")` exposes its fields directly in `tools/list` and
   `tools/call`, like REST's `body_root`. Only `id` is required. Omitted
   fields keep their current values and `"note": null` clears the note.
-- For a nullable lookup, use `.project("author")?.on_null("Author not found.")`
+- For a nullable lookup, use `.project("author").on_null("Author not found.")`
   to return a tool error when the resolver finds no match. By default a null
   result succeeds.
-- Subscriptions cannot be registered as finite MCP tools; the compiler rejects
-  them because subscriptions do not implement `Execute`.
+- `ToolBuilder::build` rejects subscriptions. Registration also requires
+  `Execute`, which generated subscriptions do not implement.
 
 ### Limit tools by caller
 
-To give one tenant write access, add a predicate before wrapping the server in
-`Arc`. This example uses the verified tenant from the application's request data.
-New tools stay hidden until you add them to the match.
+To give one tenant write access, replace the final line above with the following
+code. This example uses the verified tenant from the application's request
+data. New tools stay hidden until you add them to the match.
 
 ```rust,ignore
-let mcp = mcp.with_tool_visibility(|request, tool| match tool.name.as_str() {
+let builder = builder.tool_visibility(|request, tool| match tool.name.as_str() {
     "list_people" => true,
     "update_person" => request.tenant == "demo",
     _ => false,
 });
-let mcp = Arc::new(mcp);
+let mcp = Arc::new(builder.build());
 ```
 
 The same predicate filters `tools/list` and runs again on each call, even if

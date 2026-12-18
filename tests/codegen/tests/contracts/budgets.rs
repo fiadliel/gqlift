@@ -20,9 +20,10 @@ fn projected_rest_and_mcp_charge_the_same_execution_work_as_graphql() {
     let mut server = McpServer::new("cards", "1");
     server
         .register(
-            Tool::<shared_cards::Op>::new()
+            Tool::<shared_cards::Op>::builder()
                 .name("cards")
                 .project("first")
+                .build()
                 .unwrap(),
         )
         .unwrap();

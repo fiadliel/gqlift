@@ -8,11 +8,11 @@ resolvers with your request data and loaders.
 Clients that use the legacy `initialize` handshake receive error `-32022`.
 
 `server/discover` and `tools/list` advertise a public one-hour cache lifetime.
-Use `.with_cache_ttl(std::time::Duration::ZERO)` during development so clients
+Use `.cache_ttl(std::time::Duration::ZERO)` during development so clients
 can pick up changes immediately. When different callers see different tools
-or instructions, use `.with_cache_scope(gqlift_mcp::CacheScope::Private)`.
+or instructions, use `.cache_scope(gqlift_mcp::CacheScope::Private)`.
 
-Use [`with_tool_visibility`](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
+Use [`tool_visibility`](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
 to filter listings and calls by request. This automatically selects private
 caching. Use `tools_for(&request)` for caller-facing listings in custom transports.
 
@@ -55,8 +55,11 @@ use gqlift_mcp::{McpServer, Tool};
 use hello_api::{Api, schema::operations::greet};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut mcp = McpServer::new("greetings", "1.0.0");
-    mcp.register(Tool::<greet::Op>::new().name("greet").project("greeting")?)?;
+    let greet = Tool::<greet::Op>::builder()
+        .name("greet")
+        .project("greeting")
+        .build()?;
+    let mcp = McpServer::builder("greetings", "1.0.0").tool(greet)?.build();
     let context = ResolverContext::empty();
     let arguments = serde_json::json!({"name": "Ada"});
     let output =
