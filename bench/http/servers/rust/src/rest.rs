@@ -1,6 +1,6 @@
 //! A fixed REST operation and an idiomatic Axum handler over the same backend.
 
-use std::{borrow::Cow, collections::HashMap, convert::Infallible, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -200,7 +200,7 @@ fn router(mode: &str) -> Result<Router, Box<dyn std::error::Error>> {
                 .build()?;
             let handler = EndpointHandler::new(
                 |api: &Api| api,
-                |_: &Api, _: &Parts| Ok::<_, Infallible>(ResolverContext::<(), ()>::default()),
+                |_: &Api, _: &Parts| Ok::<_, !>(ResolverContext::<(), ()>::default()),
             );
             let mut endpoints = EndpointRouter::builder()
                 .document(Document::new("REST benchmark", "1"))

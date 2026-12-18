@@ -167,7 +167,7 @@ async fn shared_handler_preserves_execution_timeouts() {
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
         |_: &Arc<Api>, _: &axum::http::request::Parts| {
-            Ok::<_, std::convert::Infallible>(ResolverContext::<(), ()>::default())
+            Ok::<_, !>(ResolverContext::<(), ()>::default())
         },
     );
     let mut routes: EndpointRouter<Arc<Api>> = EndpointRouter::builder()

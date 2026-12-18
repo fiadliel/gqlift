@@ -72,7 +72,7 @@ pub(super) fn generate(schema: &Schema, operation_directives: bool) -> Result<To
     }
     // Keep an empty operation-directive family uninhabited while retaining its lifetime.
     if variants.is_empty() {
-        variants.push(quote!(#[doc(hidden)] __GqliftEmpty(::std::convert::Infallible, ::std::marker::PhantomData<&'a ()>),));
+        variants.push(quote!(#[doc(hidden)] __GqliftEmpty(!, ::std::marker::PhantomData<&'a ()>),));
         definitions.push(quote!(Self::__GqliftEmpty(never, _) => match *never {},));
         reborrows.push(quote!(Self::__GqliftEmpty(never, _) => match *never {},));
     }

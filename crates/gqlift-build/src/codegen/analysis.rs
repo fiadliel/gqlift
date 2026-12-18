@@ -247,13 +247,7 @@ pub(super) fn schema_fingerprint(analysis: &SchemaAnalysis<'_>) -> String {
         hasher.update(field.as_bytes());
     }
     analysis.groups.fingerprint(&mut hasher);
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{byte:02x}");
-    }
-    hex
+    hex::encode(hasher.finalize())
 }
 
 fn validate_async_guards(schema: &Schema, names: &[String]) -> Result<(), Error> {

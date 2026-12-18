@@ -120,8 +120,6 @@ supplies a field's value. You'll write the lookup yourself and use
 
 <!-- snippet: rest-main -->
 ```rust,no_run
-use std::convert::Infallible;
-
 use axum::http::request::Parts;
 use gqlift::ResolverContext;
 use gqlift_axum::{EndpointHandler, EndpointRouter, RouteOptions};
@@ -165,7 +163,7 @@ impl query::Resolvers for Api {
 fn router() -> Result<axum::Router, Box<dyn std::error::Error>> {
     let handler = EndpointHandler::new(
         |api: &Api| api,
-        |_: &Api, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
+        |_: &Api, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
     );
     let mut routes = EndpointRouter::builder()
         .document(Document::new("People API", "1.0.0"))

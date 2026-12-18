@@ -1,5 +1,4 @@
 use std::{
-    convert::Infallible,
     ops::ControlFlow,
     pin::Pin,
     sync::Arc,
@@ -223,7 +222,7 @@ impl ResponseStream {
 }
 
 impl Stream for ResponseStream {
-    type Item = Result<Event, Infallible>;
+    type Item = Result<Event, !>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.finished {

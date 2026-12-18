@@ -205,9 +205,7 @@ mod tests {
             .unwrap();
         let handler = EndpointHandler::new(
             |app: &Application| app.api.as_ref(),
-            |app: &Application, parts: &axum::http::request::Parts| {
-                Ok::<_, std::convert::Infallible>(app.context(parts))
-            },
+            |app: &Application, parts: &axum::http::request::Parts| Ok::<_, !>(app.context(parts)),
         );
         routes
             .route_with(

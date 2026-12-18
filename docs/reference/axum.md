@@ -349,7 +349,7 @@ context)` and register each with `routes.route_with(endpoint, &handler).call()?`
 The API accessor borrows services from Axum state. The context callback receives
 `&state` and `&Parts`, returning `Result<ResolverContext<Request, Loaders>, E>`
 with fresh owned request resources; `E: IntoResponse` remains application-owned.
-Use `Infallible` when construction cannot fail. The operation type is inferred
+Use `!` when construction cannot fail. The operation type is inferred
 from the endpoint. This path uses the same extraction, policy, budgets, and
 timeouts as `EndpointRequest::execute`.
 Only mount `EndpointHandler` through `route_with`; it requires the typed endpoint

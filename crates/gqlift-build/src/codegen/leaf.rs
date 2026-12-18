@@ -144,8 +144,8 @@ impl Helpers {
         // Content-derived private names also avoid renumbering unrelated fields.
         let key = signature.to_string();
         let name = self.names.entry(key.clone()).or_insert_with(|| {
-            let hash = format!("{:x}", Sha256::digest(key.as_bytes()));
-            let name = format_ident!("__gqlift_leaf_{}", &hash[..16]);
+            let hash = hex::encode(&Sha256::digest(key.as_bytes())[..8]);
+            let name = format_ident!("__gqlift_leaf_{hash}");
             self.definitions
                 .entry(field.owner.clone())
                 .or_default()

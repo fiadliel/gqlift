@@ -96,7 +96,7 @@ The streaming handler uses an asynchronous resource factory instead.
 
 <!-- snippet: rest-server -->
 ```rust,no_run
-use std::{convert::Infallible, sync::Arc};
+use std::sync::Arc;
 
 use axum::{Extension, Router, extract::State, http::request::Parts, response::IntoResponse};
 use gqlift::ResolverContext;
@@ -109,7 +109,7 @@ fn rest_routes(api: Arc<Api>) -> Result<Router, Box<dyn std::error::Error>> {
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
         |_api: &Arc<Api>, _parts: &Parts| {
-            Ok::<_, Infallible>(ResolverContext::new((), ()))
+            Ok::<_, !>(ResolverContext::new((), ()))
         },
     );
     let mut routes = EndpointRouter::builder()

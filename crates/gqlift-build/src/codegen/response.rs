@@ -20,8 +20,8 @@ impl Helpers {
         }
         // Keep imports in unrelated operation files stable when an earlier
         // selection introduces a new helper. Intern by the full signature.
-        let hash = format!("{:x}", Sha256::digest(key.as_bytes()));
-        let name = format_ident!("__gqlift_response_{}", &hash[..16]);
+        let hash = hex::encode(&Sha256::digest(key.as_bytes())[..8]);
+        let name = format_ident!("__gqlift_response_{hash}");
         self.names.insert(key, name.clone());
         self.definitions.push(quote! {
             #[inline]

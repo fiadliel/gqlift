@@ -323,7 +323,7 @@ impl ResolverError {
                 return Self::builder()
                     .message("Internal server error.")
                     .code("loader_misuse")
-                    .source(LoadError::<std::convert::Infallible>::Misuse(message))
+                    .source(LoadError::<!>::Misuse(message))
                     .build();
             }
             _ => ("The request could not complete.", "loader_error"),

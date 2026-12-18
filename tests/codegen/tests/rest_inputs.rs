@@ -7,7 +7,6 @@
 
 use std::{
     borrow::Cow,
-    convert::Infallible,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -89,7 +88,7 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
     let api = Arc::new(Api::default());
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
+        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
     );
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Books", "1"))

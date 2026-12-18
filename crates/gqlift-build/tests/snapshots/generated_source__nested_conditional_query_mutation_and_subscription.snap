@@ -3419,7 +3419,7 @@ pub trait Schema: ::std::marker::Sync {
     reason = "Generated schema code may expose unused APIs, escaped GraphQL names, and mechanical patterns."
 )]
 pub enum __GqliftEventSchema<A> {
-    __Uninhabited(::std::convert::Infallible, ::std::marker::PhantomData<fn() -> A>),
+    __Uninhabited(!, ::std::marker::PhantomData<fn() -> A>),
 }
 #[allow(
     dead_code,

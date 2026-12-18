@@ -50,7 +50,7 @@ pub(super) fn event_schema(
     quote! {
         #[doc(hidden)]
         pub enum __GqliftEventSchema<A> {
-            __Uninhabited(::std::convert::Infallible, ::std::marker::PhantomData<fn() -> A>),
+            __Uninhabited(!, ::std::marker::PhantomData<fn() -> A>),
         }
         impl<A: Schema> Schema for __GqliftEventSchema<A> {
             type Request = A::Request;

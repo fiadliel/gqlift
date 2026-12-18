@@ -11,7 +11,7 @@ async fn declared_success_statuses_reach_shared_handlers_and_preserve_error_mapp
         let handler = EndpointHandler::new(
             |api: &Arc<Api>| api.as_ref(),
             |_: &Arc<Api>, _: &axum::http::request::Parts| {
-                Ok::<_, std::convert::Infallible>(ResolverContext::<(), ()>::default())
+                Ok::<_, !>(ResolverContext::<(), ()>::default())
             },
         );
         let mut routes = EndpointRouter::builder()

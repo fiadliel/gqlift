@@ -391,9 +391,7 @@ async fn rest_route_allocations() {
     };
     let plain = post(handler.clone());
     let method = endpoint_route(Method::Post, handler);
-    let registered = method
-        .clone()
-        .layer::<_, std::convert::Infallible>(Extension(endpoint));
+    let registered = method.clone().layer::<_, !>(Extension(endpoint));
     let options = registered.clone().layer(Extension(RouteOptions::default()));
     let mount = |route| Router::new().route("/rest", route).with_state(api.clone());
     let mut expected = None;

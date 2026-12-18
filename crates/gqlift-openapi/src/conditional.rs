@@ -280,7 +280,7 @@ fn add_header(headers: &mut Map<String, Value>, name: &str, definition: Value) {
 }
 
 pub(crate) fn etag(body: &[u8]) -> HeaderValue {
-    HeaderValue::from_str(&format!("W/\"{:x}\"", Sha256::digest(body)))
+    HeaderValue::from_str(&format!("W/\"{}\"", hex::encode(Sha256::digest(body))))
         .expect("SHA-256 formats as an entity tag")
 }
 

@@ -170,7 +170,7 @@ fn operation_contracts_leave_execution_and_encoding_identical() {
             }
             syn::Item::Fn(item) => item.sig.ident != "decode_endpoint",
             syn::Item::Struct(item) => item.ident != "Op",
-            syn::Item::Impl(item) => !item.trait_.as_ref().is_some_and(|(_, path, _)| {
+            syn::Item::Impl(item) => !item.trait_.as_ref().is_some_and(|(path, _)| {
                 [
                     "ResponseFields",
                     "OperationType",

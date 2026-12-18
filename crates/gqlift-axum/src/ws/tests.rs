@@ -1,5 +1,4 @@
 use std::{
-    convert::Infallible,
     pin::Pin,
     task::{Context, Poll},
 };
@@ -16,7 +15,7 @@ struct TestSink {
 }
 
 impl Sink<Message> for TestSink {
-    type Error = Infallible;
+    type Error = !;
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         if self.blocked {
             Poll::Pending

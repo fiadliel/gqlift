@@ -9,7 +9,7 @@ async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
         |_: &Arc<Api>, _: &axum::http::request::Parts| {
-            Ok::<_, std::convert::Infallible>(ResolverContext::<(), ()>::default())
+            Ok::<_, !>(ResolverContext::<(), ()>::default())
         },
     );
     let mut routes = EndpointRouter::builder()
@@ -142,7 +142,7 @@ async fn success_status_preserves_native_and_wrapped_query_cache_constraints() {
             let handler = gqlift_axum::EndpointHandler::new(
                 |api: &Arc<Api>| api.as_ref(),
                 |_: &Arc<Api>, _: &axum::http::request::Parts| {
-                    Ok::<_, std::convert::Infallible>(ResolverContext::<(), ()>::default())
+                    Ok::<_, !>(ResolverContext::<(), ()>::default())
                 },
             );
             routes.route_with(endpoint, &handler).call().unwrap();

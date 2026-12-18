@@ -1,7 +1,6 @@
 //! Shared HTTP fixture for transport correctness, allocations and latency.
 use std::{
     borrow::Cow,
-    convert::Infallible,
     sync::{Arc, Mutex},
 };
 
@@ -73,7 +72,7 @@ pub(super) fn app_with_options(
 ) -> Router {
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
+        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
     );
     let mut endpoints = EndpointRouter::builder()
         .document(Document::new("Inputs", "1"))
@@ -192,7 +191,7 @@ pub(super) fn parameters_app(api: &Arc<Api>) -> Router {
     use gqlift_openapi::Binding;
     let handler = EndpointHandler::new(
         |api: &Arc<Api>| api.as_ref(),
-        |_: &Arc<Api>, _: &Parts| Ok::<_, Infallible>(ResolverContext::new((), ())),
+        |_: &Arc<Api>, _: &Parts| Ok::<_, !>(ResolverContext::new((), ())),
     );
     let mut routes = EndpointRouter::builder()
         .document(Document::new("Parameters", "1"))

@@ -311,7 +311,7 @@ fn abstracts(schema: &Schema, reachable: &BTreeSet<String>) -> TokenStream {
             // without introducing an inhabited value, also for empty abstracts.
             variants.push(quote!(
                 #[doc(hidden)]
-                __Uninhabited(::std::convert::Infallible, ::std::marker::PhantomData<fn() -> A>),
+                __Uninhabited(!, ::std::marker::PhantomData<fn() -> A>),
             ));
             clone_cases.push(quote!(Self::__Uninhabited(never, _) => match *never {},));
             debug_cases.push(quote!(Self::__Uninhabited(never, _) => match *never {},));

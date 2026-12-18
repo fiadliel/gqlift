@@ -1,7 +1,5 @@
 //! Fixed views of the same compiled operations, backend, and request resources.
 
-use std::convert::Infallible;
-
 use axum::{Router, http::request::Parts};
 use gqlift_axum::{EndpointHandler, EndpointRouter, RouteOptions};
 use gqlift_openapi::{Document, EndpointMetadata};
@@ -16,7 +14,7 @@ pub(super) fn routes(
 ) -> Result<Router<Application>, Box<dyn std::error::Error>> {
     let handler = EndpointHandler::new(
         |app: &Application| app.api.as_ref(),
-        |app: &Application, parts: &Parts| Ok::<_, Infallible>(app.context(parts)),
+        |app: &Application, parts: &Parts| Ok::<_, !>(app.context(parts)),
     );
     let mut document = Document::new("People API", "1");
     document
@@ -684,7 +682,7 @@ mod tests {
         // without the demo router's resolver-code filters.
         let handler = EndpointHandler::new(
             |app: &Application| app.api.as_ref(),
-            |app: &Application, parts: &Parts| Ok::<_, Infallible>(app.context(parts)),
+            |app: &Application, parts: &Parts| Ok::<_, !>(app.context(parts)),
         );
         let mut endpoints = EndpointRouter::builder()
             .document(Document::new("Batch errors", "1"))

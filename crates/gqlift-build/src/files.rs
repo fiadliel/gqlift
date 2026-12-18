@@ -59,6 +59,7 @@ impl Renderer<'_> {
     fn store(&mut self, path: PathBuf, items: Vec<syn::Item>) -> Result<(), Error> {
         let source = prettyplease::unparse(&syn::File {
             shebang: None,
+            frontmatter: None,
             attrs: vec![],
             items,
         });
@@ -168,8 +169,8 @@ fn filename(group: &str, name: &str) -> PathBuf {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .take(80)
         .collect();
-    let hash = format!("{:x}", Sha256::digest(name.as_bytes()));
-    Path::new(group).join(format!("{prefix}_{}.rs", &hash[..16]))
+    let hash = hex::encode(&Sha256::digest(name.as_bytes())[..8]);
+    Path::new(group).join(format!("{prefix}_{hash}.rs"))
 }
 
 fn render(directory: &Path, mut file: syn::File, split: bool) -> Result<Parts, Error> {
