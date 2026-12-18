@@ -6,8 +6,8 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use gqlift::ResolverContext;
-use gqlift_loader::{LoadError, Loaded, Loader, Source, SourceRows};
+use gqlift::prelude::*;
+use gqlift_loader::{Loaded, Loader, Source, SourceRows};
 use gqlift_server::Resolver;
 use serde_json::json;
 use tower::ServiceExt;
@@ -87,11 +87,7 @@ impl Source for Directory {
 }
 
 async fn lookup(loader: &Loader<Directory>, key: Key) -> gqlift::Result<Option<Loaded<Person>>> {
-    match loader.load(key).await {
-        Ok(person) => Ok(Some(person)),
-        Err(LoadError::MissingRecord) => Ok(None),
-        Err(error) => Err(error.into()),
-    }
+    loader.load(key).await.optional_record()
 }
 
 impl schema::Schema for Api {

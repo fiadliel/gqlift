@@ -43,7 +43,7 @@ Replace `src/main.rs` with this file.
 ```rust,no_run
 use std::sync::{Mutex, MutexGuard};
 
-use gqlift::ResolverError;
+use gqlift::{ResolverError, prelude::*};
 use gqlift_axum::Resolver;
 use schema::objects::{mutation, person, query};
 
@@ -101,7 +101,7 @@ impl mutation::Resolvers for Api {
         let mut people = self.people()?;
         let person = people.iter_mut()
             .find(|person| person.id == input.id.as_ref())
-            .ok_or_else(|| ResolverError::new("Person not found.", "not_found"))?;
+            .resolver_err("Person not found.", "not_found")?;
         person.name = name.to_owned();
         Ok(person.clone())
     }

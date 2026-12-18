@@ -340,6 +340,10 @@ Use `input.into_option()` when both cases should mean no value:
 The conversion moves the provided value. To borrow it, use
 `input.as_ref().into_option()`, which returns `Option<&T>`.
 
+For `T: Deref`, `input.as_deref()` returns `Input<&T::Target>` and preserves
+`Missing` and `Null`. For example, use it to borrow `Input<Cow<'_, str>>` as
+`Input<&str>` without copying the text.
+
 Keep `Input<T>` for patch fields where omission means leaving a value unchanged
 and null means clearing it. If omission is allowed but null must be rejected,
 use `input.reject_null(|| error)` to produce `Result<Option<T>, E>`.

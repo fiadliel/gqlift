@@ -28,7 +28,7 @@ replace its in-memory results with a database or HTTP request in your applicatio
 their results:
 
 ```rust
-use gqlift_loader::{Loader, Source, SourceRows, drive, try_rows};
+use gqlift_loader::{Loader, Source, SourceRows, drive};
 
 struct Users;
 
@@ -49,11 +49,7 @@ impl Source for Users {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let users = Loader::new(Users);
-    let results = futures::executor::block_on(drive(
-        try_rows([1, 2, 1].map(|id| users.load(id))),
-        &users,
-        &(),
-    ))?;
+    let results = futures::executor::block_on(drive(users.load_many([1, 2, 1]), &users, &()))?;
     let names: Vec<_> = results.iter().map(|user| user.as_str()).collect();
     assert_eq!(names, ["User 1", "User 2", "User 1"]);
     println!("{names:?}");
@@ -68,7 +64,7 @@ Fetching 2 users
 ["User 1", "User 2", "User 1"]
 ```
 
-`try_rows` polls the reads concurrently and preserves input order. The repeated
+`load_many` polls the reads concurrently and preserves input order. The repeated
 key `1` shares one result. Each successful read returns a `Loaded<String>`
 handle that dereferences to the stored string. Use `rows` instead when you need
 to handle each read's error separately.

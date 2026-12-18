@@ -109,18 +109,15 @@ See [Different source contexts](../reference/loader.md#different-source-contexts
 
 ## 4. Queue concurrent reads in resolvers
 
-Inside resolvers, queue multiple keys together with `try_rows` (or `rows` when
-handling individual errors) and use `load_ref` for borrowed `str` keys to skip
-temporary `String` allocations:
+Pass the resolver's ID slice to `cx.loaders.users.load_many_ref(cx.args.ids).await?`.
+Use `load_many(ids)` when you own the keys. Both methods return one handle per
+ID in input order. See [Concurrent and borrowed reads](../reference/loader.md#concurrent-and-borrowed-reads)
+for error handling and duplicate IDs.
 
-```rust,ignore
-use gqlift_loader::try_rows;
-
-let users = try_rows(
-    cx.args.ids.iter().map(|id| cx.loaders.users.load_ref(id)),
-)
-.await?;
-```
+For a nullable field, import `gqlift::prelude::*` and return
+`cx.loaders.users.load_ref(cx.args.id).await.optional_record()`. Check that
+an unknown ID returns `null` without a field error and that a backend failure
+still produces an error.
 
 ## 5. Invalidate keys after writes
 

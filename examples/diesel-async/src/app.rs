@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gqlift::{ResolverContext, ResolverError, operation::Registered};
+use gqlift::{ResolverError, operation::Registered, prelude::*};
 use gqlift_loader::{Loaded, Loader};
 use serde_json::Value;
 
@@ -153,7 +153,7 @@ impl schema::objects::mutation::Resolvers for Api {
             .ok()
             .filter(|id| *id > 0)
             .filter(|_| cx.args.id.bytes().all(|b| b.is_ascii_digit()))
-            .ok_or_else(|| ResolverError::new("Invalid person ID.", "invalid_id"))?;
+            .resolver_err("Invalid person ID.", "invalid_id")?;
         let person = self
             .database
             .rename_person_and_team(cx.request.tenant_id, id, cx.args.name, cx.args.team_name)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Resolver and loader helpers
+
+- Use `Loader::load_many` or `Loader::load_many_ref` to [load several keys](docs/reference/loader.md#concurrent-and-borrowed-reads)
+  in input order.
+- Import `gqlift::prelude::*` to call `.resolver_err(message, code)` on an
+  `Option` or `.optional_record()` on a loader result.
+- Use `Input::as_deref()` to borrow a value while preserving omission and null.
+
 ### Resolver output conversions (breaking)
 
 - Import `gqlift::prelude::*` and replace `gqlift::project(&value)` with

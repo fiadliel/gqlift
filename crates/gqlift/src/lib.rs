@@ -111,8 +111,8 @@ mod vary;
 pub use context::{BorrowedResolverContext, IntoResolverContext, ResolverContext};
 pub use disclosure::ErrorDisclosure;
 pub use error::{
-    ExtensionValue, FieldError, IntoResolverError, Location, ResolverError, ResolverErrorBuilder,
-    ResolverResultExt,
+    ExtensionValue, FieldError, IntoResolverError, LoadResultExt, Location, ResolverError,
+    ResolverErrorBuilder, ResolverOptionExt, ResolverResultExt,
 };
 pub use gqlift_macros::ResolverError;
 pub use response_policy::{CachePolicy, CacheScope, ResponsePolicy};
@@ -124,8 +124,9 @@ pub use wiring::output::__member::ToOutput;
 /// Common imports for handwritten resolvers.
 ///
 /// `use gqlift::prelude::*;` brings [`ResolverContext`] into scope and enables
-/// methods from [`crate::ToOutput`] and [`crate::ResolverResultExt`] without
-/// importing the trait names.
+/// methods from [`crate::ToOutput`], [`crate::ResolverOptionExt`],
+/// [`crate::ResolverResultExt`], and [`crate::LoadResultExt`] without importing
+/// the trait names.
 ///
 /// ```
 /// use gqlift::prelude::*;
@@ -138,7 +139,10 @@ pub use wiring::output::__member::ToOutput;
 /// assert_eq!(count("42").unwrap(), 42);
 /// ```
 pub mod prelude {
-    pub use crate::{ResolverContext, ResolverResultExt as _, ToOutput as _};
+    pub use crate::{
+        LoadResultExt as _, ResolverContext, ResolverOptionExt as _, ResolverResultExt as _,
+        ToOutput as _,
+    };
 }
 
 /// A resolver result with a shared [`ResolverError`](struct@ResolverError) failure.

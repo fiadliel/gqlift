@@ -3,6 +3,21 @@
 use super::*;
 
 #[test]
+fn resolver_option_adapter_keeps_values_and_has_no_private_cause() {
+    let mut value = 1;
+    *Some(&mut value)
+        .resolver_err("Missing.", "missing")
+        .unwrap() = 2;
+    assert_eq!(value, 2);
+    let error = None::<u8>
+        .resolver_err(String::from("Missing."), "missing")
+        .unwrap_err();
+    assert_eq!(error.message(), "Missing.");
+    assert_eq!(error.code(), Some("missing"));
+    assert!(std::error::Error::source(&error).is_none());
+}
+
+#[test]
 fn resolver_result_adapters_support_question_mark_and_retain_parse_errors() {
     fn parse_count(text: &str) -> Result<u32> {
         let count = text

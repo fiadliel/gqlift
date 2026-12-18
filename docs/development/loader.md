@@ -192,7 +192,8 @@ implementation share the caller's waker. If the collector uses distinct
 wakers, the loader registers waiters for them.
 
 `try_rows` waits for every outcome and returns the first error in input
-order. `rows_unpin` scans a single vector of movable futures, including
+order. `Loader::load_many` and `Loader::load_many_ref` use `try_rows` to join
+individual loads. `rows_unpin` scans a single vector of movable futures, including
 `Pin<Box<F>>`. All three collectors preserve input order.
 
 ## Composing loader sets

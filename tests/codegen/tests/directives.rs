@@ -8,7 +8,7 @@ use std::{borrow::Cow, sync::Mutex};
 
 use futures::executor::block_on;
 use gqlift::{ResolverContext, ResolverError, input::InputError};
-use gqlift_loader::{self as loading, Loaded, Loader, Source, SourceRows};
+use gqlift_loader::{Loaded, Loader, Source, SourceRows};
 #[path = "support/execution.rs"]
 mod execution;
 
@@ -105,7 +105,7 @@ impl schema::objects::query::Resolvers for Api {
         cx: schema::objects::query::context::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
         cx.request.record("people");
-        Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load(id.to_string()))).await?)
+        Ok(cx.loaders.load_many_ref(cx.args.ids).await?)
     }
     async fn resolve_search<'a>(
         &'a self,

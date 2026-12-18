@@ -490,6 +490,7 @@ pub gqlift::input::Input::Missing
 pub gqlift::input::Input::Null
 pub gqlift::input::Input::Value(T)
 impl<T> gqlift::input::Input<T>
+pub fn gqlift::input::Input<T>::as_deref(&self) -> gqlift::input::Input<&<T as core::ops::deref::Deref>::Target> where T: core::ops::deref::Deref
 pub fn gqlift::input::Input<T>::as_ref(&self) -> gqlift::input::Input<&T>
 pub fn gqlift::input::Input<T>::into_option(self) -> core::option::Option<T>
 pub fn gqlift::input::Input<T>::map<U>(self, impl core::ops::function::FnOnce(T) -> U) -> gqlift::input::Input<U>
@@ -843,7 +844,10 @@ pub fn gqlift::operation::Registered::document(self) -> &'static str
 pub fn gqlift::operation::Registered::kind(self) -> gqlift::operation::Kind
 pub fn gqlift::operation::Registered::name(self) -> &'static str
 pub mod gqlift::prelude
-pub use gqlift::prelude::_
+pub use gqlift::prelude::LoadResultExt as _
+pub use gqlift::prelude::ResolverOptionExt as _
+pub use gqlift::prelude::ResolverResultExt as _
+pub use gqlift::prelude::ToOutput as _
 pub struct gqlift::prelude::ResolverContext<C, L>
 pub gqlift::prelude::ResolverContext::loaders: L
 pub gqlift::prelude::ResolverContext::request: C
@@ -862,12 +866,6 @@ impl<C: core::default::Default, L: core::default::Default> core::default::Defaul
 pub fn gqlift::ResolverContext<C, L>::default() -> Self
 impl<C: core::fmt::Debug, L: core::fmt::Debug> core::fmt::Debug for gqlift::ResolverContext<C, L>
 pub fn gqlift::ResolverContext<C, L>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub trait gqlift::prelude::_<T>: core::marker::Sized
-pub fn gqlift::prelude::_::internal(self) -> gqlift::Result<T>
-pub fn gqlift::prelude::_::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
-impl<T, E> gqlift::ResolverResultExt<T> for core::result::Result<T, E> where E: core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
-pub fn core::result::Result<T, E>::internal(self) -> gqlift::Result<T>
-pub fn core::result::Result<T, E>::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
 pub mod gqlift::scalar
 pub enum gqlift::scalar::Error
 pub gqlift::scalar::Error::At
@@ -1633,6 +1631,14 @@ impl gqlift::IntoResolverError for gqlift::ResolverError
 pub fn gqlift::ResolverError::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
 impl gqlift::IntoResolverError for never
 pub fn never::into_resolver_error(alloc::rcs::arc::Arc<Self>) -> gqlift::ResolverError
+pub trait gqlift::LoadResultExt<T>: core::marker::Sized
+pub fn gqlift::LoadResultExt::optional_record(self) -> gqlift::Result<core::option::Option<T>>
+impl<T, E: gqlift::IntoResolverError> gqlift::LoadResultExt<T> for gqlift_loader::error::LoadResult<T, E>
+pub fn gqlift_loader::error::LoadResult<T, E>::optional_record(self) -> gqlift::Result<core::option::Option<T>>
+pub trait gqlift::ResolverOptionExt<T>: core::marker::Sized
+pub fn gqlift::ResolverOptionExt::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
+impl<T> gqlift::ResolverOptionExt<T> for core::option::Option<T>
+pub fn core::option::Option<T>::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>
 pub trait gqlift::ResolverResultExt<T>: core::marker::Sized
 pub fn gqlift::ResolverResultExt::internal(self) -> gqlift::Result<T>
 pub fn gqlift::ResolverResultExt::resolver_err(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> gqlift::Result<T>

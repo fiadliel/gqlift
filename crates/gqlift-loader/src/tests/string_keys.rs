@@ -1,9 +1,81 @@
 use super::*;
 
+fn assert_send(_: &impl Send) {}
+
+#[test]
+fn load_many_futures_are_send_for_owned_and_borrowed_keys() {
+    let loader = string_loader(true);
+    let keys = vec![String::from("a"), String::from("b")];
+    assert_send(&loader.load_many_ref(keys.as_slice()));
+    assert_send(&loader.load_many_ref(["a", "b"]));
+    assert_send(&loader.load_many(keys));
+}
+
+#[test]
+fn load_many_preserves_order_duplicates_and_cached_rows() {
+    let loader = string_loader(true);
+    let keys = ["b", "a", "b"].map(String::from);
+    let rows = drive(loader.load_many(keys), &loader, &7)
+        .now_or_never()
+        .unwrap()
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(std::ptr::eq(&raw const *rows[0], &raw const *rows[2]));
+    assert!(!std::ptr::eq(&raw const *rows[0], &raw const *rows[1]));
+    let cached = loader
+        .load_many_ref(["a", "b"])
+        .now_or_never()
+        .unwrap()
+        .unwrap();
+    assert_eq!(cached.len(), 2);
+    assert!(std::ptr::eq(&raw const *cached[0], &raw const *rows[1]));
+    assert!(std::ptr::eq(&raw const *cached[1], &raw const *rows[0]));
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn load_many_waits_for_all_keys_and_returns_first_error_in_input_order() {
+    let loader = string_loader(true);
+    let result = drive(
+        loader.load_many_ref(["missing", "failed", "ok"]),
+        &loader,
+        &7,
+    )
+    .now_or_never()
+    .unwrap();
+    std::assert_matches!(result, Err(LoadError::MissingRecord));
+    let cached = loader
+        .load_many(["failed", "missing"].map(String::from))
+        .now_or_never();
+    std::assert_matches!(cached, Some(Err(LoadError::Backend(_))));
+    assert_eq!(*loader.load_ref("ok").now_or_never().unwrap().unwrap(), 8);
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn load_many_empty_inputs_need_no_driver() {
+    let loader = string_loader(true);
+    assert!(
+        loader
+            .load_many([])
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        loader
+            .load_many_ref(std::iter::empty::<&str>())
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(loader.source.calls.load(Ordering::Relaxed), 0);
+}
+
 #[test]
 fn borrowed_string_keys_share_owned_demands_and_cached_outcomes() {
-    fn assert_send(_: &impl Send) {}
-
     let loader = string_loader(true);
     let operation = async {
         futures_util::join!(
@@ -44,12 +116,7 @@ fn cow_ids_share_string_lookups_and_cache_invalidation() {
     let loader = string_loader(true);
     let ids = [Cow::Borrowed("ok"), Cow::Owned("ok".to_owned())];
     let (single, list) = drive(
-        async {
-            futures_util::join!(
-                loader.load_ref("ok"),
-                try_rows(ids.iter().map(|id| loader.load_ref(id)))
-            )
-        },
+        async { futures_util::join!(loader.load_ref("ok"), loader.load_many_ref(&ids)) },
         &loader,
         &7,
     )
@@ -71,8 +138,6 @@ fn cow_ids_share_string_lookups_and_cache_invalidation() {
 
 #[test]
 fn reload_ref_refreshes_cached_values_and_errors() {
-    fn assert_send(_: &impl Send) {}
-
     let loader = string_loader(true);
     let operation = async {
         futures_util::join!(

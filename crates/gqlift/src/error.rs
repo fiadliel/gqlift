@@ -216,6 +216,67 @@ where
     }
 }
 
+/// Turn a missing value into a public resolver error.
+///
+/// ```
+/// use gqlift::prelude::*;
+///
+/// let error = None::<u32>.resolver_err("Count required.", "missing_count").unwrap_err();
+/// assert_eq!(error.code(), Some("missing_count"));
+/// ```
+pub trait ResolverOptionExt<T>: Sized {
+    /// Return the value inside `Some`.
+    ///
+    /// # Errors
+    /// For `None`, return the supplied public message and code without a private cause.
+    fn resolver_err(
+        self,
+        message: impl Into<Cow<'static, str>>,
+        code: impl Into<Cow<'static, str>>,
+    ) -> crate::Result<T>;
+}
+
+impl<T> ResolverOptionExt<T> for Option<T> {
+    fn resolver_err(
+        self,
+        message: impl Into<Cow<'static, str>>,
+        code: impl Into<Cow<'static, str>>,
+    ) -> crate::Result<T> {
+        self.ok_or_else(|| ResolverError::new(message, code))
+    }
+}
+
+/// Adapt a loader lookup for a nullable resolver field.
+///
+/// ```
+/// use gqlift::prelude::*;
+/// use gqlift_loader::{Loaded, Loader, Source};
+///
+/// async fn lookup<S: Source<Error = gqlift::ResolverError>>(
+///     loader: &Loader<S>,
+///     key: S::Key,
+/// ) -> gqlift::Result<Option<Loaded<S::Value>>> {
+///     loader.load(key).await.optional_record()
+/// }
+/// ```
+pub trait LoadResultExt<T>: Sized {
+    /// Return `Some(value)` on success or `None` for [`gqlift_loader::LoadError::MissingRecord`].
+    ///
+    /// # Errors
+    /// Propagates all other failures using the same conversion as `?`.
+    fn optional_record(self) -> crate::Result<Option<T>>;
+}
+
+impl<T, E: IntoResolverError> LoadResultExt<T> for gqlift_loader::LoadResult<T, E> {
+    fn optional_record(self) -> crate::Result<Option<T>> {
+        match self {
+            Ok(value) => Ok(Some(value)),
+            Err(gqlift_loader::LoadError::MissingRecord) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
 /// Translate a shared backend failure into its public resolver representation.
 ///
 /// Implement this on an application's source error type to propagate loader

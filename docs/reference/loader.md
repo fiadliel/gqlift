@@ -6,24 +6,27 @@ For a runnable starting point, use the
 
 ## Concurrent and borrowed reads
 
-The helper functions in this reference run inside an async operation. Use
-`try_rows` when every load must succeed. It returns `Result<Vec<T>, E>`,
-so callers can use `?` to convert the error once:
+Use `load_many` for owned keys and `load_many_ref` for borrowed keys.
+Await the call inside an operation wrapped in `drive`.
 
 ```rust
-use gqlift_loader::{Loaded, Loader, Source, try_rows};
+use gqlift_loader::{LoadResult, Loaded, Loader, Source};
+
 async fn load_users<S: Source>(
     users: &Loader<S>,
     ids: Vec<S::Key>,
-) -> Result<Vec<Loaded<S::Value>>, gqlift_loader::LoadError<S::Error>> {
-    // Await this helper inside an operation wrapped in drive.
-    Ok(try_rows(ids.into_iter().map(|id| users.load(id))).await?)
+) -> LoadResult<Vec<Loaded<S::Value>>, S::Error> {
+    users.load_many(ids).await
 }
 ```
 
-Like `rows`, `try_rows` polls loads concurrently and waits for every outcome.
-It preserves input order on success and returns the first error in input order
-on failure. Keep using `rows` when individual outcomes need separate handling.
+Both methods poll reads concurrently and wait for every outcome. On success
+you get one handle per key in input order. Duplicate keys share a cached
+outcome. Empty input returns an empty vector. If any read fails, you get
+the first error in input order.
+
+Use `try_rows` for the same behavior with arbitrary fallible futures.
+Use `rows` to keep individual outcomes.
 
 For futures that implement `Unpin`, including `Pin<Box<F>>`, `rows_unpin`
 uses a smaller scanning collector with the same ordering and shared-waker
@@ -31,7 +34,7 @@ behavior. It adds no per-row boxes and accepts outputs that are not `Unpin`.
 
 For a loader with `String` keys, `load_ref`, `reload_ref`, and `invalidate` accept
 `&str`, `&String`, and `&Cow<str>`. Pass a single ID as `load_ref(cx.args.id)`
-or use `load_ref(id)` for each item in `cx.args.ids.iter()`.
+or pass a slice of IDs to `load_many_ref(cx.args.ids)`.
 Borrowed lookups skip the temporary `String`
 allocation on cache hits and when joining pending loads. Keep the borrowed key
 alive until its load future ends; use `load(key)` when the future should own its key.
@@ -48,6 +51,11 @@ in any order:
 | Omitted key | `LoadError::MissingRecord`. |
 | Unrequested key | Discarded. |
 | Duplicate result key | The last outcome wins. |
+
+For a nullable resolver, import `gqlift::prelude::*` and call
+`loader.load(key).await.optional_record()`. Only an omitted key becomes
+`Ok(None)`. Apply this to each lookup if individual list entries can be null.
+Calling it on a bulk result makes the whole list nullable.
 
 Only successful values for requested keys enter the retained batch. Don't
 await another load served by the same driver inside `fetch`; express that

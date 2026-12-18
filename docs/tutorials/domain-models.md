@@ -54,12 +54,15 @@ query People {
 ## 2. Create the store
 
 Create `src/store.rs` with plain Rust models and a store seeded with two people
-on the same team. Each lookup returns a model or a `ResolverError`; its `new`
-constructor takes a public message and an error code:
+on the same team. Import the resolver prelude to use `.resolver_err()` on
+the result of each lookup. If the ID is missing, the client receives the
+message and code you supply.
 
 <!-- snippet: loading-store -->
 ```rust
 use std::collections::HashMap;
+
+use gqlift::prelude::*;
 
 #[derive(Clone)]
 pub struct Person {
@@ -83,26 +86,41 @@ impl Store {
     pub fn demo() -> Self {
         let people = [("1", "Ada"), ("2", "Grace")]
             .into_iter()
-            .map(|(id, name)| (id.into(), Person {
-                id: id.into(), name: name.into(), team_id: "research".into(),
-            }))
+            .map(|(id, name)| {
+                (
+                    id.into(),
+                    Person {
+                        id: id.into(),
+                        name: name.into(),
+                        team_id: "research".into(),
+                    },
+                )
+            })
             .collect();
-        let team = Team { id: "research".into(), name: "Research".into() };
-        Self { people, teams: [(team.id.clone(), team)].into() }
+        let team = Team {
+            id: "research".into(),
+            name: "Research".into(),
+        };
+        Self {
+            people,
+            teams: [(team.id.clone(), team)].into(),
+        }
     }
 
     pub fn person(&self, id: &str) -> gqlift::Result<Person> {
         println!("person: {id}");
-        self.people.get(id).cloned().ok_or_else(|| {
-            gqlift::ResolverError::new("Person not found", "missing_record")
-        })
+        self.people
+            .get(id)
+            .cloned()
+            .resolver_err("Person not found", "missing_record")
     }
 
     pub fn team(&self, id: &str) -> gqlift::Result<Team> {
         println!("team: {id}");
-        self.teams.get(id).cloned().ok_or_else(|| {
-            gqlift::ResolverError::new("Team not found", "missing_record")
-        })
+        self.teams
+            .get(id)
+            .cloned()
+            .resolver_err("Team not found", "missing_record")
     }
 }
 ```

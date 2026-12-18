@@ -166,6 +166,41 @@ impl<S: Source> Loader<S> {
         self.load_ref(&key).await
     }
 
+    /// Load owned keys concurrently and return one handle per key in input order.
+    ///
+    /// Repeated keys share a cached outcome. Empty input returns an empty vector.
+    /// Use [`Self::load_many_ref`] to borrow keys or [`crate::rows`] on individual
+    /// loads to handle each outcome separately.
+    ///
+    /// # Errors
+    /// Waits for every load and returns the first [`Self::load`] error in input order.
+    pub async fn load_many(
+        &self,
+        keys: impl IntoIterator<Item = S::Key>,
+    ) -> LoadResult<Vec<Loaded<S::Value>>, S::Error> {
+        crate::try_rows(keys.into_iter().map(|key| self.load(key))).await
+    }
+
+    /// Load borrowed keys concurrently with the ordering and cache behavior of
+    /// [`Self::load_many`]. Each key follows the lookup rules of [`Self::load_ref`].
+    ///
+    /// For a `String` cache, pass a slice of strings, a slice of `Cow<str>` IDs,
+    /// or an iterator that yields `&str`. Keep the keys alive until the call completes.
+    ///
+    /// # Errors
+    /// Waits for every load and returns the first [`Self::load_ref`] error in input order.
+    pub async fn load_many_ref<'a, K, Q>(
+        &self,
+        keys: impl IntoIterator<Item = &'a K>,
+    ) -> LoadResult<Vec<Loaded<S::Value>>, S::Error>
+    where
+        K: KeyRef<S::Key, Q> + Sync + ?Sized + 'a,
+        S::Key: Borrow<Q>,
+        Q: Eq + Hash + ToOwned<Owned = S::Key> + Sync + ?Sized,
+    {
+        crate::try_rows(keys.into_iter().map(|key| self.load_ref(key))).await
+    }
+
     /// Await an outcome using a borrowed key, such as `&str` or `&Cow<str>` for a `String` key.
     /// Keys are copied into owned form only when a new demand must be queued;
     /// cached outcomes and loads joining pending demands need no owned key copy.

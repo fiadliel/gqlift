@@ -96,9 +96,7 @@ impl query::Resolvers for Api {
         &self,
         cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
-        Ok(try_rows(
-            cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)),
-        ).await?)
+        Ok(cx.loaders.people.load_many_ref(cx.args.ids).await?)
     }
 }
 ```

@@ -3,6 +3,31 @@
 use super::*;
 
 #[test]
+fn optional_record_only_suppresses_missing_loader_records() {
+    use loading::{LoadError, LoadResult};
+
+    type Lookup = LoadResult<u8, ResolverError>;
+    assert_eq!(Lookup::Ok(5).optional_record().unwrap(), Some(5));
+    assert_eq!(
+        Lookup::Err(LoadError::MissingRecord)
+            .optional_record()
+            .unwrap(),
+        None
+    );
+    for (failure, code) in [
+        (LoadError::Cancelled, "driver_cancelled"),
+        (LoadError::Misuse("No driver"), "loader_misuse"),
+        (
+            LoadError::Backend(ResolverError::from_code("missing_record").into()),
+            "missing_record",
+        ),
+    ] {
+        let error = Lookup::Err(failure).optional_record().unwrap_err();
+        assert_eq!(error.code(), Some(code));
+    }
+}
+
+#[test]
 fn missing_loader_records_have_readable_messages_and_stable_codes() {
     use futures_util::FutureExt;
     struct Missing;

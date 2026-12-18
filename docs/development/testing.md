@@ -60,7 +60,9 @@ For intentional changes, run `mise run api:update`, review the diff under
 the updated snapshots alongside the change. Rerun `mise run test:api` to verify.
 
 Snapshots include derived implementations and omit blanket and auto-trait
-implementations. They cover the documented surface for the host target.
+implementations. For traits re-exported at the crate root, snapshots list
+anonymous imports as `TraitName as _` and show the methods at the root.
+They cover the documented surface for the host target.
 Keep caller tests for feature-specific availability, methods on types reached
 through private modules, and generated schema APIs. If a toolchain update
 changes the output, review that diff separately from application changes.

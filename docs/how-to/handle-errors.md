@@ -11,22 +11,26 @@ on the server for debugging.
 
 ## Convert an error at the point of failure
 
-Import `gqlift::ResolverResultExt` and call `.resolver_err(message, code)`
+Import `gqlift::prelude::*` and call `.resolver_err(message, code)`
 before `?`. Choose a message and code you can share with clients.
 
 ```rust
-use gqlift::ResolverResultExt;
+use gqlift::prelude::*;
 
-fn parse_count(value: &str) -> gqlift::Result<u32> {
-    let count = value.parse::<u32>()
-        .resolver_err("Count must be an unsigned integer.", "invalid_count")?;
-    Ok(count)
+fn parse_count(value: Option<&str>) -> gqlift::Result<u32> {
+    let text = value.resolver_err("Count is required.", "missing_count")?;
+    text.parse::<u32>()
+        .resolver_err("Count must be an unsigned integer.", "invalid_count")
 }
 
-assert_eq!(parse_count("42").unwrap(), 42);
-let error = parse_count("many").unwrap_err();
+assert_eq!(parse_count(Some("42")).unwrap(), 42);
+assert_eq!(parse_count(None).unwrap_err().code(), Some("missing_count"));
+let error = parse_count(Some("many")).unwrap_err();
 assert_eq!(error.code(), Some("invalid_count"));
 ```
+
+For `None`, the error has no underlying cause. For a failed parse, Gqlift
+keeps the parse error private.
 
 If you parse a generated GraphQL enum, you can use `text.parse()?` directly.
 Gqlift sends the code `enum_value` and names the enum in the message.

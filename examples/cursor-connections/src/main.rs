@@ -1,6 +1,6 @@
 //! Cursor Connections are ordinary SDL objects backed by application models.
 
-use gqlift::{ResolverContext, ResolverError};
+use gqlift::{ResolverError, prelude::*};
 use serde_json::Value;
 
 mod schema {
@@ -25,7 +25,7 @@ fn decode_cursor(cursor: &str) -> gqlift::Result<i32> {
         .strip_prefix("person:v1:")
         .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
         .and_then(|id| id.parse().ok())
-        .ok_or_else(|| ResolverError::new("Invalid person cursor.", "invalid_cursor"))
+        .resolver_err("Invalid person cursor.", "invalid_cursor")
 }
 
 #[derive(Clone)]

@@ -5,8 +5,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use gqlift::{ResolverContext, ResolverError, input::Input};
-use gqlift_loader::{self as loading, Loaded, Loader, Source, SourceRows};
+use gqlift::{ResolverError, input::Input, prelude::*};
+use gqlift_loader::{Loaded, Loader, Source, SourceRows};
 use snafu::Snafu;
 
 /// Generated resolver traits and registered operations.
@@ -126,9 +126,7 @@ impl Directory {
         let person = people
             .iter_mut()
             .find(|person| person.tenant == tenant && person.id == id)
-            .ok_or_else(|| {
-                ResolverError::new("The requested record was not found.", "missing_record")
-            })?;
+            .resolver_err("The requested record was not found.", "missing_record")?;
         name.clone_into(&mut person.name);
         drop(people);
         self.publish(tenant, id);
@@ -146,9 +144,7 @@ impl Directory {
         let person = people
             .iter_mut()
             .find(|person| person.tenant == tenant && person.id == id)
-            .ok_or_else(|| {
-                ResolverError::new("The requested record was not found.", "missing_record")
-            })?;
+            .resolver_err("The requested record was not found.", "missing_record")?;
         if let Some(name) = name {
             name.clone_into(&mut person.name);
         }
@@ -169,9 +165,7 @@ impl Directory {
         let person = people
             .iter_mut()
             .find(|person| person.tenant == tenant && person.id == id)
-            .ok_or_else(|| {
-                ResolverError::new("The requested record was not found.", "missing_record")
-            })?;
+            .resolver_err("The requested record was not found.", "missing_record")?;
         status.clone_into(&mut person.status);
         drop(people);
         self.publish(tenant, id);
@@ -244,7 +238,7 @@ impl query::Resolvers for Api {
         &'a self,
         cx: query::context::People<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
-        Ok(loading::try_rows(cx.args.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
+        Ok(cx.loaders.load_many_ref(cx.args.ids).await?)
     }
 }
 
@@ -263,7 +257,7 @@ impl mutation::Resolvers for Api {
         cx: mutation::context::UpdatePerson<'a, Self>,
     ) -> gqlift::Result<Loaded<Person>> {
         let input = cx.args.input;
-        let name = input.name.as_ref().map(AsRef::as_ref).reject_null(|| {
+        let name = input.name.as_deref().reject_null(|| {
             ResolverError::new("A person's name cannot be cleared.", "person_name_required")
         })?;
         let status = input.status.map(PersonStatus::as_str).reject_null(|| {
@@ -272,7 +266,7 @@ impl mutation::Resolvers for Api {
                 "person_status_required",
             )
         })?;
-        let note = input.note.as_ref().map(AsRef::as_ref);
+        let note = input.note.as_deref();
         cx.loaders
             .source
             .update(cx.request.tenant, &input.id, name, status, note)?;

@@ -42,6 +42,17 @@ impl<T> Input<T> {
             Self::Value(value) => Input::Value(value),
         }
     }
+
+    /// Borrow the dereferenced value, preserving omission and null.
+    ///
+    /// For example, both `Input<String>` and `Input<Cow<'_, str>>` yield `Input<&str>`.
+    pub fn as_deref(&self) -> Input<&T::Target>
+    where
+        T: std::ops::Deref,
+    {
+        self.as_ref().map(std::ops::Deref::deref)
+    }
+
     /// Transform a provided value, preserving omission and null.
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Input<U> {
         match self {

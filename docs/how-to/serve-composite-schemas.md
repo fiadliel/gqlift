@@ -88,8 +88,9 @@ and check the batch keys on stderr. See [Batch backend reads](batch-reads.md)
 for the loader setup and [cache lifetime](../explanation/batching-and-mutations.md)
 for how reads are shared.
 
-The directory omits unknown IDs. Map `LoadError::MissingRecord` to
-`Ok(None)` for nullable lookups. If one record fails, return
+The directory omits unknown IDs. Import `gqlift::prelude::*` and return
+`loader.load(key).await.optional_record()` for nullable lookups. This maps
+`LoadError::MissingRecord` to `Ok(None)`. If one record fails, return
 `(key, Err(error))` for that key from `Directory::fetch`. The failed lookup
 returns `null` with an error at its alias, while successful siblings keep
 their data. Reserve a top-level `Err` for a failure of the entire batch.

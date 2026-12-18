@@ -40,12 +40,13 @@ For the first read, follow `run_cli` → `render` → `people::run` →
 record alive so child resolvers can borrow its fields. The ordinary `Person`
 record implements no GraphQL traits.
 
-The root resolver queues the requested IDs with `Loader::load_ref` and uses
-`gqlift_loader::try_rows` to await them together. The execution driver calls
-`Directory::fetch` with the queued keys as a batch. Awaiting each load in a
-sequential loop would prevent that coalescing. The driver passes `cx.request` to
-the source, which filters records using `request.tenant`; missing or inaccessible
-IDs become field errors.
+The root resolver passes the requested IDs to `Loader::load_many_ref`, which
+returns the records in ID order. The execution driver calls `Directory::fetch`
+with the queued keys in one batch. Awaiting each load in a loop would prevent
+the driver from batching the reads.
+
+The driver passes `cx.request` to the source, which filters records by
+`request.tenant`. Missing or inaccessible IDs become field errors.
 
 Try an overlapping list of IDs:
 
@@ -184,8 +185,7 @@ Choose request data and loaders in `schema::Schema` and bind model types in
 `Person` record has no GraphQL traits. Here `Models::Person` is `Loaded<Person>`:
 storage retains the loaded handles so child resolvers can borrow record fields
 after the backend batch completes. The separate `gqlift-loader` crate supplies
-`Loader`, `Loaded`, `Source`, and `try_rows`, which awaits selected loads together
-and propagates a failed load.
+`Loader`, `Loaded`, and `Source`.
 `Directory` chooses `ResolverError` as its backend error; `LoadError<ResolverError>`
 converts into the resolver error at field boundaries. The operation's driver
 serves the directory loader.
@@ -217,8 +217,8 @@ tests, construct arguments with `person::args::Name::new(...)`.
 Generated argument fields show their borrowing types in rustdoc. A scalar text
 argument such as the defaulted `prefix` uses `Option<&str>`: omission receives
 the default and explicit null becomes `None`. The list argument `ids` is a slice
-of `Cow<str>` items. `load_ref(id)` looks up each borrowed ID and only
-creates an owned string key when needed by the loader.
+of `Cow<str>` items. `load_many_ref(cx.args.ids)` looks up the borrowed IDs
+and creates owned keys only for new requests.
 
 The CLI uses the one-call request path:
 

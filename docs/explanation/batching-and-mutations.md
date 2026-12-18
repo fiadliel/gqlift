@@ -51,7 +51,7 @@ Within one resolver, how you await reads changes the batch:
 
 | Pattern | Result |
 | --- | --- |
-| Queue independent keys with `rows` or `try_rows`. | The keys can enter one batch. |
+| Queue independent keys with `load_many` or `load_many_ref`. | The keys can enter one batch. |
 | Await each key in a loop. | Each read finishes before the next queues, causing separate calls. |
 
 See [Batch backend reads](../how-to/batch-reads.md) for the resolver pattern.

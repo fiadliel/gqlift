@@ -1,6 +1,6 @@
 //! Resolve staff and follow their team memberships.
 
-use gqlift_loader::{Source, SourceRows, try_rows};
+use gqlift_loader::{Source, SourceRows};
 use portfolio_directory::Person;
 
 use crate::{
@@ -38,9 +38,7 @@ impl query::groups::People for Api {
         &self,
         cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Self::Person>> {
-        try_rows(cx.args.ids.iter().map(|id| cx.loaders.people.load_ref(id)))
-            .await
-            .map_err(Into::into)
+        Ok(cx.loaders.people.load_many_ref(cx.args.ids).await?)
     }
 }
 

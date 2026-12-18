@@ -101,16 +101,11 @@ The loader reuses a cached result or queues the key, then returns a
 For one person, the call is `cx.loaders.load_ref("1").await?`. The `?` propagates
 a load error to GraphQL.
 
-The query needs several people. `try_rows` polls the load futures concurrently
-so their keys can enter the same batch. It returns their handles in input order,
-or an error if any read fails. Add its import to `src/lib.rs`:
+The query needs several people. Pass the ID slice to `load_many_ref` to queue
+the reads together. You get one handle per ID in input order, including
+repeated IDs. If any read fails, the resolver returns an error.
 
-<!-- snippet: rows-import -->
-```rust
-use gqlift_loader::try_rows;
-```
-
-Replace the `query::Resolvers` implementation:
+Replace the `query::Resolvers` implementation in `src/lib.rs`.
 
 <!-- snippet: one-query -->
 ```rust
@@ -119,9 +114,7 @@ impl query::Resolvers for Api {
         &self,
         cx: query::context::People<'_, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
-        Ok(try_rows(
-            cx.args.ids.iter().map(|id| cx.loaders.load_ref(id)),
-        ).await?)
+        Ok(cx.loaders.load_many_ref(cx.args.ids).await?)
     }
 }
 ```

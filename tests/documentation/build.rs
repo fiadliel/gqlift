@@ -78,7 +78,6 @@ fn loading_tutorial(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             vec![
                 (tutorial, "one-imports"),
                 (tutorial, "one-models"),
-                (tutorial, "rows-import"),
                 (tutorial, "one-query"),
                 (models, "direct-person"),
                 (models, "team-fields"),
@@ -89,7 +88,6 @@ fn loading_tutorial(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             "two",
             vec![
                 (tutorial, "one-imports"),
-                (tutorial, "rows-import"),
                 (nested, "two-imports"),
                 (nested, "two-models"),
                 (nested, "two-query"),

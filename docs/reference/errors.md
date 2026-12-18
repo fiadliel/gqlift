@@ -53,9 +53,14 @@ error's `Display` text as the public message. For an example, see
 
 For loader errors wrapped in `Arc`, see [Translate backend errors once](../how-to/batch-reads.md#2-translate-backend-errors-once).
 
-## Convert ordinary result errors
+## Convert options, results, and loader outcomes
 
-Import `gqlift::ResolverResultExt` to adapt a `Result<T, E>`:
+Import `gqlift::prelude::*` to enable these methods.
+
+On `Option<T>`, `.resolver_err(message, code)` returns `Ok(value)` for
+`Some(value)` and a public error without a private cause for `None`.
+
+On `Result<T, E>`, `ResolverResultExt` provides two methods.
 
 | Method | Public message and code | Source |
 | --- | --- | --- |
@@ -64,6 +69,11 @@ Import `gqlift::ResolverResultExt` to adapt a `Result<T, E>`:
 
 Both return `gqlift::Result<T>` and leave successful values unchanged. The
 source type must implement `Into<Box<dyn std::error::Error + Send + Sync>>`.
+
+For `LoadResult<T, E>` with `E: IntoResolverError`, `.optional_record()`
+returns `gqlift::Result<Option<T>>`. Only `LoadError::MissingRecord` becomes
+`Ok(None)`. Backend and lifecycle errors use the same conversion as `?`.
+
 For `?` examples and additional extensions, see
 [Return structured errors](../how-to/handle-errors.md).
 

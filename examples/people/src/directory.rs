@@ -1,7 +1,7 @@
 //! Tenant-scoped directory browsing with stable ID cursors and batched records.
 
 use gqlift::ResolverError;
-use gqlift_loader::{Loaded, try_rows};
+use gqlift_loader::Loaded;
 
 use crate::{
     Api, Directory, Person,
@@ -63,7 +63,7 @@ impl schema::objects::people_page::Resolvers for Api {
         &'a self,
         cx: people_page::context::Nodes<'a, Self>,
     ) -> gqlift::Result<Vec<Loaded<Person>>> {
-        Ok(try_rows(cx.parent.ids.iter().map(|id| cx.loaders.load_ref(id))).await?)
+        Ok(cx.loaders.load_many_ref(&cx.parent.ids).await?)
     }
 }
 

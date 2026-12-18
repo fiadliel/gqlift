@@ -3,6 +3,18 @@
 use super::*;
 
 #[test]
+fn input_as_deref_preserves_presence_and_borrows_the_value() {
+    use crate::input::Input;
+
+    assert_eq!(Input::<String>::Missing.as_deref(), Input::Missing);
+    assert_eq!(Input::<String>::Null.as_deref(), Input::Null);
+    let name = Input::Value(Cow::Borrowed("Ada"));
+    assert_eq!(name.as_deref(), Input::Value("Ada"));
+    let bytes = Input::Value(vec![1, 2]);
+    assert_eq!(bytes.as_deref(), Input::Value(&[1, 2][..]));
+}
+
+#[test]
 fn programmatic_nesting_limits_apply_before_binding_and_encoding() {
     use std::result::Result;
 
