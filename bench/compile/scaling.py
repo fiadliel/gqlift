@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 
-from support import (ROOT, Run, cargo_build, invoke, lock_experiment, snapshot_sources,
+from support import (ROOT, Run, bump_mtime, cargo_build, lock_experiment, snapshot_sources,
                      validate_environment, verify_output, write_if_changed, write_json)
 SCHEMA_CFG = '''    if schema.contains("suffix:") {
         println!("cargo:rustc-cfg=schema_edited");
@@ -176,35 +176,46 @@ def run_suite(args, parser):
         for path in sorted(snapshot.rglob("*")) if path.is_file()})
     # Keep source paths stable as well as the target directory across runs, so
     # Cargo's dependency tracking cannot refer to another run's fixture files.
-    fixture = parent / "fixture"
+    workspace = parent / "fixture"
+    fixture = workspace / "incremental"
+    fresh = workspace / "fresh"
     (fixture / "src").mkdir(parents=True, exist_ok=True)
-    (fixture / "Cargo.toml").write_text(f'''
-[package]
-name = "gqlift-compile-scaling-fixture"
-version = "0.0.0"
+    (fresh / "src").mkdir(parents=True, exist_ok=True)
+    (workspace / "Cargo.toml").write_text('''[workspace]
+resolver = "3"
+members = ["incremental", "fresh"]
+
+[profile.dev-fresh]
+inherits = "dev"
+incremental = false
+''')
+    common_deps = f'''version = "0.0.0"
 edition = "2024"
 publish = false
-[workspace]
 [dependencies]
 gqlift = {{ path = {json.dumps(str(snapshot / 'crates/gqlift'))} }}
 futures = "0.3"
-[build-dependencies]
+'''
+    (fixture / "Cargo.toml").write_text(f'''[package]
+name = "gqlift-compile-scaling-fixture"
+{common_deps}[build-dependencies]
 gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
 ''')
-    if not (fixture / "Cargo.lock").exists():
-        shutil.copyfile(ROOT / "Cargo.lock", fixture / "Cargo.lock")
+    (fresh / "Cargo.toml").write_text(f'''[package]
+name = "gqlift-compile-scaling-fresh"
+{common_deps}[lints.rust]
+unexpected_cfgs = {{ level = "allow", check-cfg = ['cfg(schema_edited)'] }}
+''')
+    if not (workspace / "Cargo.lock").exists():
+        shutil.copyfile(ROOT / "Cargo.lock", workspace / "Cargo.lock")
     (fixture / "build.rs").write_text(BUILD_RS.replace(
         "SCHEMA_CFG", "" if args.isolated_edits else SCHEMA_CFG))
-    # Resolve the active compiler once. Direct rustc invocations reuse the exact
-    # libraries reported by Cargo, rather than guessing among cached artifacts.
     rustc = os.environ.get("RUSTC", "rustc")
     version = subprocess.check_output([rustc, "-Vv"], text=True).strip()
-    sysroot = subprocess.check_output([rustc, "--print", "sysroot"], text=True).strip()
-    rustc = str(Path(sysroot) / "bin/rustc")
     target = parent / "cargo-cache"
-    cargo = ["cargo", "build", "--manifest-path", str(fixture / "Cargo.toml"),
-             "--bin", "gqlift-compile-scaling-fixture", "--target-dir", str(target),
-             "--offline", "--message-format=json"]
+    cargo = ["cargo", "build", "--manifest-path", str(workspace / "Cargo.toml"),
+             "-p", "gqlift-compile-scaling-fixture", "--bin", "gqlift-compile-scaling-fixture",
+             "--target-dir", str(target), "--offline", "--message-format=json"]
     cargo_env = os.environ.copy()
     cargo_env["CARGO_LOG"] = ",".join(filter(None, [
         cargo_env.get("CARGO_LOG"), "cargo::core::compiler::fingerprint=info"]))
@@ -212,7 +223,7 @@ gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
                    if args.isolated_edits else ["noop", "resolver", "operation", "schema"])
     manifest = {"rustc": version, "platform": platform.platform(), "cargo": cargo,
                 "profile": "host dev, default compiler limits", "arguments": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
-                "fixture": str(fixture), "source": str(snapshot),
+                "fixture": str(workspace), "source": str(snapshot),
                 "target": str(target),
                 "source_hashes_sha256": hashlib.sha256((out / "source-hashes.json").read_bytes()).hexdigest(),
                 "samples": args.samples, "timeout": args.timeout,
@@ -231,6 +242,14 @@ gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
             return cargo_build(cargo, directory / label, args.timeout, cargo_env, target,
                                "gqlift-compile-scaling-fixture", warmup=label == "warmup")
 
+        def fresh_build(label, directory, subcommand="build", warmup=False):
+            command = ["cargo", subcommand, "--manifest-path", str(workspace / "Cargo.toml"),
+                       "-p", "gqlift-compile-scaling-fresh", "--bin", "gqlift-compile-scaling-fresh",
+                       "--profile", "dev-fresh", "--target-dir", str(target),
+                       "--offline", "--message-format=json"]
+            return cargo_build(command, directory / label, args.timeout, cargo_env, target,
+                               "gqlift-compile-scaling-fresh", warmup=warmup)
+
         if shape_sizes:
             cases = [("types", size, 1) for size in args.object_counts or []]
             cases += [("type-chain", size, 1) for size in args.chain_depths or []]
@@ -247,29 +266,20 @@ gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
         (fixture / "schema.graphql").write_text("type Query { value: String! }\n")
         (fixture / "operations.graphql").write_text(operations(1, 1))
         (fixture / "src/main.rs").write_text(source(1))
-        warm, artifacts = build("warmup", out)
+        write_if_changed(fresh / "src/main.rs", "fn main() {}\n")
+        warm, _ = build("warmup", out)
         manifest["warmup"] = warm
         run.save()
         if warm["exit_code"] != 0:
             raise SystemExit(f"Warmup failed: inspect {out}/warmup.stdout and .stderr")
-        shutil.copyfile(fixture / "Cargo.lock", out / "Cargo.lock")
+        for stage, subcommand in (("check", "check"), ("compile", "build")):
+            fresh_warm, _ = fresh_build(f"warmup-{stage}", out, subcommand=subcommand, warmup=True)
+            manifest[f"warmup_{stage}"] = fresh_warm
+            run.save()
+            if fresh_warm["exit_code"] != 0:
+                raise SystemExit(f"Fresh {stage} warmup failed: inspect {out}/warmup-{stage}.stderr")
+        shutil.copyfile(workspace / "Cargo.lock", out / "Cargo.lock")
         manifest["lockfile_sha256"] = hashlib.sha256((out / "Cargo.lock").read_bytes()).hexdigest()
-        libraries = {}
-        dependency_dirs = {str(target / "debug/deps")}
-        linked_paths = set()
-        for artifact in artifacts:
-            if artifact.get("reason") == "build-script-executed":
-                linked_paths.update(artifact.get("linked_paths", []))
-            if artifact.get("reason") == "compiler-artifact":
-                dependency_dirs.update(str(Path(filename).parent) for filename in artifact["filenames"])
-            if artifact.get("reason") == "compiler-artifact" and artifact["target"]["name"] in ("gqlift", "futures"):
-                for filename in artifact["filenames"]:
-                    if filename.endswith(".rlib"):
-                        libraries[artifact["target"]["name"]] = filename
-        if libraries.keys() != {"gqlift", "futures"}:
-            raise SystemExit("Cargo did not report the required runtime libraries")
-        manifest["libraries"] = libraries
-        manifest["dependency_dirs"] = sorted(dependency_dirs)
 
         # Interleave sizes across rounds to reduce order/temperature bias.
         failed_cases = set()
@@ -299,29 +309,22 @@ gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
                     row["generation"] = base["last_generation"]
                     if (generated / "schema.rs").exists():
                         shutil.copyfile(generated / "schema.rs", directory / "schema.rs")
+                        shutil.copyfile(generated / "schema.rs", fresh / "src/schema.rs")
                 if base["exit_code"] == 0 and not base["contaminated"]:
                     src = spec["source"].replace(
                         'concat!(env!("OUT_DIR"), "/schema.rs")', '"schema.rs"')
                     (directory / "main.rs").write_text(src)
-                    compiler = [rustc, str(directory / "main.rs"), "--edition=2024",
-                                "--crate-name", "compile_scaling", "-C", "opt-level=0",
-                                "-C", "debuginfo=2", "-C", "debug-assertions=yes",
-                                "-C", "codegen-units=256"]
-                    for path in sorted(dependency_dirs):
-                        compiler += ["-L", f"dependency={path}"]
-                    for path in sorted(linked_paths):
-                        compiler += ["-L", path]
-                    for lib, path in libraries.items():
-                        compiler += ["--extern", f"{lib}={path}"]
-                    row["rustc_command"] = compiler
-                    for stage, emit in [("check", "metadata"), ("compile", "link")]:
-                        command = compiler + [f"--emit={emit}", "--out-dir", str(directory)]
-                        row[stage], _ = invoke(command, directory / stage, args.timeout)
+                    fresh_main = fresh / "src/main.rs"
+                    fresh_main.write_text(src)
+                    for stage, subcommand in [("check", "check"), ("compile", "build")]:
+                        bump_mtime(fresh_main)
+                        row[stage], _ = fresh_build(stage, directory, subcommand=subcommand)
                         run.save()
-                        if row[stage]["exit_code"] != 0:
+                        if row[stage]["exit_code"] != 0 or row[stage]["contaminated"]:
                             break
-                    if row.get("compile", {}).get("exit_code") == 0:
-                        row["execute"] = execute(str(directory / "compile_scaling"), directory / "execute", args.timeout, fields, count, expected=spec["expected"])
+                    if (row.get("compile", {}).get("exit_code") == 0
+                            and not row.get("compile", {}).get("contaminated")):
+                        row["execute"] = execute(row["compile"]["executable"], directory / "execute", args.timeout, fields, count, expected=spec["expected"])
                     edits = edit_stages.copy()
                     random.Random(sample).shuffle(edits)
                     edits.remove("noop")
@@ -390,7 +393,7 @@ gqlift-build = {{ path = {json.dumps(str(snapshot / 'crates/gqlift-build'))} }}
                 if failed_stages:
                     print(f"  Failed stages: {', '.join(failed_stages)}; inspect {directory}", flush=True)
 
-        shutil.copytree(fixture, out / "fixture")
+        shutil.copytree(workspace, out / "fixture")
         run.save()
         run.finish()
 

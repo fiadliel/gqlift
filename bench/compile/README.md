@@ -77,8 +77,8 @@ response validation run outside the measured commands.
 | Metric | Measurement |
 | --- | --- |
 | `generation` | Gqlift generation, including schema and query I/O, validation, formatting, and writing |
-| `fresh_check` | Direct `rustc --emit=metadata` with warm dependencies and no incremental cache |
-| `fresh_compile` | Direct `rustc --emit=link`, including code generation and linking, with warm dependencies |
+| `fresh_check` | `cargo check --profile dev-fresh` (`incremental = false`) with warm dependencies and no build script |
+| `fresh_compile` | `cargo build --profile dev-fresh` (`incremental = false`), including code generation and linking, with warm dependencies |
 | `noop_build` | A Cargo build with unchanged inputs |
 | `resolver_edit` | An incremental Cargo build after changing a resolver while preserving its response |
 | `schema_edit` | An incremental Cargo build after adding an optional field argument |

@@ -69,6 +69,14 @@ def write_if_changed(path, content):
         path.write_text(content)
 
 
+def bump_mtime(path):
+    """Advance mtime so Cargo treats the source file as modified."""
+    now = time.time_ns()
+    previous = path.stat().st_mtime_ns
+    target = max(now, previous + 1_000_000)
+    os.utime(path, ns=(target, target))
+
+
 def lock_experiment(parent):
     parent.mkdir(parents=True, exist_ok=True)
     lock = (parent / "run.lock").open("a")
@@ -81,7 +89,7 @@ def lock_experiment(parent):
 
 
 def validate_environment():
-    """Keep direct rustc measurements consistent with the Cargo fixture profile."""
+    """Keep Cargo profile measurements free of external compiler overrides."""
     overrides = [key for key, value in os.environ.items() if value and (
         key in {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET",
                 "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP"}
@@ -154,8 +162,9 @@ def cargo_build(command, log, timeout, env, target, package, warmup=False):
                 record["last_generation"] = json.loads(generation.read_text())
                 record["build_script_ran"] = before.get(str(generation)) != generation.stat().st_mtime_ns
         if message.get("reason") == "compiler-artifact":
-            if message.get("executable") and message["target"]["name"] == package:
-                record["executable"] = message["executable"]
+            if message["target"]["name"] == package:
+                if message.get("executable"):
+                    record["executable"] = message["executable"]
                 record["fixture_recompiled"] = not message["fresh"]
             if not message["fresh"] and package not in message["package_id"]:
                 record["rebuilt_dependencies"].append(message["package_id"])

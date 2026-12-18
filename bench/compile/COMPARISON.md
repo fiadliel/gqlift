@@ -57,17 +57,18 @@ Measurements separate these costs:
 | Stage | Boundary |
 | --- | --- |
 | Generation | Gqlift build-script compiler call, including schema/query file I/O, validation, generation, formatting, and writing. Last baseline generation per sample. |
-| Fresh check | Direct rustc `--emit=metadata`, with the exact libraries reported by Cargo and no incremental cache. |
-| Fresh compile | Direct rustc `--emit=link`, including frontend work, monomorphization, code generation, and linking; no incremental cache. |
+| Fresh check | `cargo check` with `--profile dev-fresh` (`incremental = false`) on a build-script-free crate with warm dependencies. |
+| Fresh compile | `cargo build` with `--profile dev-fresh` (`incremental = false`) on a build-script-free crate, including frontend work, monomorphization, code generation, and linking. |
 | No-op | Complete Cargo build with unchanged inputs. |
 | Resolver edit | Complete incremental Cargo build changing just Object0.label from borrowed to owned text, preserving its response. |
 | Argument edit | Complete incremental Cargo build adding optional `suffix: String` to Object0.label, preserving its response. |
 | Query edit | Rename the first root selection using an alias, preserving its value. Registered gqlift regenerates/recompiles; runtime engines read the new document without recompiling Rust. |
 
-Fresh check/compile exclude dependency compilation, Cargo, and gqlift's build
-script; async-graphql macro expansion is included. Read generation alongside
-fresh compilation when assessing total application costs. These are **warm
-dependency measurements**, not cold builds of either library's dependency graph.
+Fresh check/compile exclude dependency compilation and gqlift's build script
+(Cargo invocation overhead is included equally for every engine); async-graphql
+macro expansion is included. Read generation alongside fresh compilation when
+assessing total application costs. These are **warm dependency measurements**,
+not cold builds of either library's dependency graph.
 They do not measure server startup, runtime performance, LLVM IR size, guarded
 fields, Relay connections, large operation registries, or deep type chains.
 

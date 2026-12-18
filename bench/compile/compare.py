@@ -12,7 +12,7 @@ import shutil
 import subprocess
 
 from comparison_workloads import ENGINES, fixture, schema_signature
-from support import (ROOT, Run, cargo_build, digest, invoke, lock_experiment,
+from support import (ROOT, Run, bump_mtime, cargo_build, digest, invoke, lock_experiment,
                      snapshot_sources, validate_environment, verify_output, write_if_changed, write_json)
 
 
@@ -38,28 +38,34 @@ def prepare(parent):
     snapshot_sources(snapshot)
     workspace = parent / "fixture"
     workspace.mkdir()
-    (workspace / "Cargo.toml").write_text('[workspace]\nresolver = "3"\nmembers = '
-                                         + json.dumps(list(ENGINES)) + '\n')
+    members = [*ENGINES, *(f"fresh-{engine}" for engine in ENGINES)]
+    (workspace / "Cargo.toml").write_text(
+        '[workspace]\nresolver = "3"\nmembers = ' + json.dumps(members)
+        + '\n\n[profile.dev-fresh]\ninherits = "dev"\nincremental = false\n'
+    )
     shutil.copyfile(ROOT / "Cargo.lock", workspace / "Cargo.lock")
     for engine in ENGINES:
         package = workspace / engine
         (package / "src").mkdir(parents=True)
+        fresh = workspace / f"fresh-{engine}"
+        (fresh / "src").mkdir(parents=True)
         if engine in ("object", "simple"):
             deps = 'async-graphql = { version = "=7.2.1", default-features = false }\n'
+            build_deps = ""
         else:
             features = ', features = ["interpreter"]' if engine == "interpreted" else ""
             deps = f'gqlift = {{ path = {json.dumps(str(snapshot / "crates/gqlift"))}{features} }}\n'
-            deps += f'[build-dependencies]\ngqlift-build = {{ path = {json.dumps(str(snapshot / "crates/gqlift-build"))} }}\n'
+            build_deps = f'[build-dependencies]\ngqlift-build = {{ path = {json.dumps(str(snapshot / "crates/gqlift-build"))} }}\n'
             (package / "build.rs").write_text(BUILD.replace("DYNAMIC", str(engine == "interpreted").lower()))
-        (package / "Cargo.toml").write_text(f'''[package]
-name = "compare-{engine}"
-version = "0.0.0"
+        common = '''version = "0.0.0"
 edition = "2024"
 publish = false
 [dependencies]
 futures = "0.3"
 serde_json = "1"
-''' + deps)
+''' + deps
+        (package / "Cargo.toml").write_text(f'[package]\nname = "compare-{engine}"\n' + common + build_deps)
+        (fresh / "Cargo.toml").write_text(f'[package]\nname = "fresh-{engine}"\n' + common)
     return snapshot, workspace
 
 
@@ -106,8 +112,6 @@ def run_suite(args, parser):
     target = parent / "cargo-cache"
     rustc = os.environ.get("RUSTC", "rustc")
     version = subprocess.check_output([rustc, "-Vv"], text=True).strip()
-    sysroot = subprocess.check_output([rustc, "--print", "sysroot"], text=True).strip()
-    rustc = str(Path(sysroot) / "bin/rustc")
     env = os.environ.copy()
     env["CARGO_LOG"] = ",".join(filter(None, [env.get("CARGO_LOG"),
                                               "cargo::core::compiler::fingerprint=info"]))
@@ -135,6 +139,14 @@ def run_suite(args, parser):
             return cargo_build(command, directory / label, args.timeout, env, target,
                                f"compare-{engine}", warmup=warmup)
 
+        def fresh_build(engine, directory, label, subcommand="build", warmup=False):
+            command = ["cargo", subcommand, "--manifest-path", str(workspace / "Cargo.toml"),
+                       "-p", f"fresh-{engine}", "--bin", f"fresh-{engine}",
+                       "--profile", "dev-fresh", "--offline",
+                       "--target-dir", str(target), "--message-format=json"]
+            return cargo_build(command, directory / label, args.timeout, env, target,
+                               f"fresh-{engine}", warmup=warmup)
+
         def verify(binary, directory, label, spec, check_sdl=False):
             query = directory / (label + "-query.graphql")
             query.write_text(spec["query"])
@@ -154,12 +166,20 @@ def run_suite(args, parser):
         # Cargo loads every member manifest, including unselected packages.
         for engine in ENGINES:
             install(workspace / engine, fixture(engine, 1))
+            write_if_changed(workspace / f"fresh-{engine}" / "src/main.rs", "fn main() {}\n")
         for engine in args.engines:
             record, _ = build(engine, out, "warmup-" + engine, warmup=True)
             manifest["warmups"][engine] = record
             save()
             if record["exit_code"] != 0:
                 raise SystemExit(f"Warmup failed for {engine}; inspect {out}")
+            for stage, subcommand in (("check", "check"), ("compile", "build")):
+                fresh_record, _ = fresh_build(engine, out, f"warmup-{engine}-{stage}",
+                                              subcommand=subcommand, warmup=True)
+                manifest["warmups"][f"{engine}_{stage}"] = fresh_record
+                save()
+                if fresh_record["exit_code"] != 0:
+                    raise SystemExit(f"Fresh {stage} warmup failed for {engine}; inspect {out}")
         shutil.copyfile(workspace / "Cargo.lock", out / "Cargo.lock")
         manifest["lockfile_sha256"] = digest(out / "Cargo.lock")
         failed = set()
@@ -191,55 +211,36 @@ def run_suite(args, parser):
                 if base["exit_code"] != 0 or base["contaminated"]:
                     failed.add((engine, size))
                     continue
-                libraries, dirs, linked = {}, {str(target / "debug/deps")}, set()
-                needed = {"futures", "serde_json", "async_graphql" if engine in ("object", "simple") else "gqlift"}
-                for msg in messages:
-                    if msg.get("reason") == "build-script-executed":
-                        linked.update(msg.get("linked_paths", []))
-                    if msg.get("reason") == "compiler-artifact":
-                        dirs.update(str(Path(filename).parent) for filename in msg["filenames"])
-                    if msg.get("reason") == "compiler-artifact" and msg["target"]["name"] in needed:
-                        for filename in msg["filenames"]:
-                            if filename.endswith(".rlib"):
-                                libraries[msg["target"]["name"]] = filename
-                if libraries.keys() != needed:
-                    raise SystemExit(f"Missing dependency artifacts: {needed - libraries.keys()}")
-                compiler = [rustc, str(directory / "main.rs"), "--edition=2024", "--crate-name", "comparison",
-                            "-C", "opt-level=0", "-C", "debuginfo=2", "-C", "debug-assertions=yes",
-                            "-C", "codegen-units=256"]
-                for path in sorted(dirs):
-                    compiler += ["-L", f"dependency={path}"]
-                for path in sorted(linked):
-                    compiler += ["-L", path]
-                for lib, path in sorted(libraries.items()):
-                    compiler += ["--extern", f"{lib}={path}"]
-                compile_env = os.environ.copy()
+                fresh_src = workspace / f"fresh-{engine}" / "src"
+                src = spec["source"]
                 if base.get("out_dir"):
-                    compile_env["OUT_DIR"] = base["out_dir"]
                     generated = Path(base["out_dir"]) / "schema.rs"
-                    shutil.copyfile(generated, directory / "schema.rs")
                     objects = generated.parent / "schema.rs.parts" / "objects.rs"
-                    (directory / "schema.rs.parts").mkdir(exist_ok=True)
-                    shutil.copyfile(objects, directory / "schema.rs.parts" / "objects.rs")
+                    for dest in (directory, fresh_src):
+                        shutil.copyfile(generated, dest / "schema.rs")
+                        (dest / "schema.rs.parts").mkdir(exist_ok=True)
+                        shutil.copyfile(objects, dest / "schema.rs.parts" / "objects.rs")
                     row["objects_sha256"] = digest(objects)
                     # Archive and compile the identical generated bytes without a
                     # mutable OUT_DIR dependency on subsequent incremental edits.
-                    src = spec["source"].replace('concat!(env!("OUT_DIR"), "/schema.rs")', '"schema.rs"')
+                    src = src.replace('concat!(env!("OUT_DIR"), "/schema.rs")', '"schema.rs"')
                     (directory / "main.rs").write_text(src)
                     row["generated_sha256"] = digest(generated)
                     row["generation"] = base["last_generation"]
-                row["compiler"] = compiler
+                fresh_main = fresh_src / "main.rs"
+                fresh_main.write_text(src)
                 row["compiled_source_sha256"] = digest(directory / "main.rs")
-                for stage, emit in (("check", "metadata"), ("compile", "link")):
-                    row[stage], _ = invoke(compiler + [f"--emit={emit}", "--out-dir", str(directory)],
-                                           directory / stage, args.timeout, compile_env)
+                for stage, subcommand in (("check", "check"), ("compile", "build")):
+                    bump_mtime(fresh_main)
+                    row[stage], _ = fresh_build(engine, directory, stage, subcommand=subcommand)
                     save()
-                    if row[stage]["exit_code"] != 0:
+                    if row[stage]["exit_code"] != 0 or row[stage]["contaminated"]:
                         break
-                if row.get("compile", {}).get("exit_code") != 0:
+                if (row.get("compile", {}).get("exit_code") != 0
+                        or row.get("compile", {}).get("contaminated")):
                     failed.add((engine, size))
                     continue
-                row["execute"] = verify(str(directory / "comparison"), directory, "execute", spec,
+                row["execute"] = verify(row["compile"]["executable"], directory, "execute", spec,
                                         engine in ("object", "simple"))
                 if row["execute"]["exit_code"] != 0:
                     failed.add((engine, size))
