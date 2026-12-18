@@ -128,33 +128,33 @@ impl ClientMessage {
     /// Returns `4400` for invalid JSON, message types, or payload field types.
     pub fn decode(text: &str) -> Result<Self, Close> {
         #[derive(Deserialize)]
-        struct Envelope<'a> {
+        struct Envelope<T> {
             #[serde(rename = "type")]
             kind: String,
             id: Option<String>,
-            #[serde(borrow)]
-            payload: Option<&'a RawValue>,
+            payload: Option<T>,
         }
         if !text.trim_start().starts_with('{') {
             return Err(Close::INVALID);
         }
-        let envelope: Envelope<'_> = serde_json::from_str(text).map_err(|_| Close::INVALID)?;
+        let envelope = match serde_json::from_str::<Envelope<&RawValue>>(text) {
+            Ok(envelope) => envelope,
+            // RawValue rejects nested objects that start with Serde's raw
+            // marker. For control messages, validate the envelope separately
+            // so duplicate fields still fail, then decode the JSON as data.
+            Err(error) if error.is_data() => {
+                let envelope: Envelope<serde::de::IgnoredAny> =
+                    serde_json::from_str(text).map_err(|_| Close::INVALID)?;
+                let mut value =
+                    gqlift::input::parse_json(text.as_bytes()).map_err(|_| Close::INVALID)?;
+                return Self::control(&envelope.kind, value["payload"].take());
+            }
+            Err(_) => return Err(Close::INVALID),
+        };
         if !crate::variables::valid_raw_strings_and_depth(text) {
             return Err(Close::INVALID);
         }
-        let object = || {
-            let Some(raw) = envelope.payload else {
-                return Ok(None);
-            };
-            match gqlift::input::parse_json(raw.get().as_bytes()) {
-                Ok(Value::Object(map)) => Ok(Some(map)),
-                _ => Err(Close::INVALID),
-            }
-        };
         let message = match envelope.kind.as_str() {
-            "connection_init" => Self::ConnectionInit { payload: object()? },
-            "ping" => Self::Ping { payload: object()? },
-            "pong" => Self::Pong { payload: object()? },
             "complete" => Self::Complete {
                 id: envelope.id.ok_or(Close::INVALID)?,
             },
@@ -170,7 +170,14 @@ impl ClientMessage {
                     request,
                 })
             }
-            _ => return Err(Close::INVALID),
+            kind => {
+                let payload = match envelope.payload {
+                    Some(raw) => gqlift::input::parse_json(raw.get().as_bytes())
+                        .map_err(|_| Close::INVALID)?,
+                    None => Value::Null,
+                };
+                return Self::control(kind, payload);
+            }
         };
         if matches!(&message, Self::Subscribe(operation) if operation.id.is_empty())
             || matches!(&message, Self::Complete { id } if id.is_empty())
@@ -178,6 +185,20 @@ impl ClientMessage {
             return Err(Close::INVALID);
         }
         Ok(message)
+    }
+
+    fn control(kind: &str, value: Value) -> Result<Self, Close> {
+        let payload = match value {
+            Value::Null => None,
+            Value::Object(map) => Some(map),
+            _ => return Err(Close::INVALID),
+        };
+        match kind {
+            "connection_init" => Ok(Self::ConnectionInit { payload }),
+            "ping" => Ok(Self::Ping { payload }),
+            "pong" => Ok(Self::Pong { payload }),
+            _ => Err(Close::INVALID),
+        }
     }
 }
 

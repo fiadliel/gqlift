@@ -54,6 +54,8 @@ fn validates_client_shapes_and_retains_raw_envelopes() {
         r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","variables":{"\ud800":1}}}"#,
         r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","extensions":false}}"#,
         r#"{"type":"ping","type":"pong"}"#,
+        r#"{"type":"ping","payload":{"$serde_json::private::RawValue":"false"},"payload":{}}"#,
+        r#"{"type":"ping","payload":[{"$serde_json::private::RawValue":"false"}]}"#,
         r#"{"type":"ping","unused":"\ud800"}"#,
         r#"{"type":"complete","id":"1","payload":{"x":"\udc00"}}"#,
         r#"{"type":"subscribe","id":"1","payload":{"query":"{x}","variables":{"x":"\ud800","x":2}}}"#,
