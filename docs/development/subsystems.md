@@ -104,11 +104,18 @@ Key structural properties of the dynamic path:
   by response topology (`Object_N(usize, Column<'a, ResponseShape>)` /
   `Abstract_N(Column<'a, ResponseShape>)`).
 - **Compact row dispatch and dynamic scheduling:** `RowBatch` separates
-  shape-independent admission (`prepare`) from a single `async move` future per
-  shape (and synchronous `resolve_ready` for meta-fields without allocating an
-  async state machine), passes `Rows<T>` (`One` / `Many`) into one
-  `publish_rows` path per shape, and uses function-pointer hooks to bound
-  monomorphization. `dynamic::Storage` holds one typed model-column slot per
+  admission (`prepare`) from resolution. The generated adapter constructs the
+  selected resolver's future for each admitted parent in order before polling
+  any row. Groups of up to 24 fields with the same output shape use an enum
+  to store their futures. Singletons store their futures directly. If the
+  group's future type exceeds 512 bytes, the adapter boxes only the selected
+  resolver's future per row, avoiding space for large unselected variants.
+  Fields with asynchronous guards also use boxed row futures.
+  Multi-row selections pin their slots in a single slice. The initial slot
+  reservation accounts for the first admitted row and the remaining resolver
+  budget. Results are published in parent order through `Rows<T>` (`One` /
+  `Many`). Meta-fields use synchronous `resolve_ready`.
+  `dynamic::Storage` holds one typed model-column slot per
   potential plan selection, with empty slots for leaves. Matching slots retain
   capacity across executions, including inactive selections. A request-bound
   position map routes disjoint borrows into execution order using one

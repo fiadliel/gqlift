@@ -21,7 +21,7 @@ pub type Resolve<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[doc(hidden)]
 pub type AuthorizeFn<C> = fn(C, usize) -> Result<(), ResolverError>;
 
-/// Per-row asynchronous resolver function pointer passed into [`RowBatch::resolve`].
+/// Boxed row resolver retained for [`RowBatch::resolve_guarded`].
 #[doc(hidden)]
 pub type AsyncRowResolver<'a, C, P, A, T> =
     fn(C, P, usize, &'a A) -> Resolve<'a, Result<T, ResolverError>>;
@@ -111,17 +111,43 @@ where
 
     /// Resolve one reached selection with shared admission and result accounting.
     /// Budgeted callers must enclose this work in an operation or mutation-root boundary.
-    pub fn resolve<T, O>(
+    pub fn resolve<T, O, F>(
         self,
-        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        resolver: impl Fn(C, P, usize, &'a A) -> F + Send + 'a,
         hooks: RowHooks<T, D, O>,
     ) -> Resolve<'a, O>
     where
         T: Send + 'a,
         O: Send + 'a,
+        F: Future<Output = crate::Result<T>> + Send + 'a,
     {
         let admission = self.prepare();
         self.resolve_prepared(admission, resolver, hooks)
+    }
+
+    /// Keep a large unselected resolver out of the selected field's storage.
+    /// Both factories invoke the selected resolver immediately. The fallback
+    /// boxes the individual future before it enters the shared enum.
+    pub fn resolve_bounded<T, O, F>(
+        self,
+        inline: impl Fn(C, P, usize, &'a A) -> F + Send + 'a,
+        boxed: impl Fn(C, P, usize, &'a A) -> Resolve<'a, crate::Result<T>> + Send + 'a,
+        hooks: RowHooks<T, D, O>,
+    ) -> Resolve<'a, O>
+    where
+        T: Send + 'a,
+        O: Send + 'a,
+        F: Future<Output = crate::Result<T>> + Send + 'a,
+    {
+        // Common loader futures fit in 256 bytes. Leave headroom for
+        // instrumentation without reserving arbitrary amounts per parent.
+        const MAX_INLINE_BYTES: usize = 512;
+        // A const branch prevents debug builds from instantiating both schedulers.
+        if const { size_of::<F>() > MAX_INLINE_BYTES } {
+            self.resolve(boxed, hooks)
+        } else {
+            self.resolve(inline, hooks)
+        }
     }
 
     /// Run a loader-aware guard once for all reached rows of this selection.
@@ -157,12 +183,15 @@ where
         })
     }
 
-    fn resolve_prepared<T: Send + 'a, O: Send + 'a>(
+    fn resolve_prepared<T: Send + 'a, O: Send + 'a, F>(
         self,
         admission: Admission<'a, A>,
-        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        resolver: impl Fn(C, P, usize, &'a A) -> F + Send + 'a,
         hooks: RowHooks<T, D, O>,
-    ) -> Resolve<'a, O> {
+    ) -> Resolve<'a, O>
+    where
+        F: Future<Output = crate::Result<T>> + Send + 'a,
+    {
         let (arguments, count) = match admission {
             Admission::Ready(arguments, count) => (arguments, count),
             Admission::Empty => {
@@ -181,13 +210,17 @@ where
         Box::pin(self.resolve_rows(arguments, count, resolver, &hooks))
     }
 
-    fn resolve_rows<T: Send + 'a, O: Send + 'a>(
+    fn resolve_rows<T: Send + 'a, O: Send + 'a, F, R>(
         self,
         arguments: &'a A,
         count: usize,
-        resolver: AsyncRowResolver<'a, C, P, A, T>,
+        resolver: R,
         hooks: &RowHooks<T, D, O>,
-    ) -> impl Future<Output = O> + Send + 'a + use<'a, C, P, A, D, T, O> {
+    ) -> impl Future<Output = O> + Send + 'a + use<'a, C, P, A, D, T, O, F, R>
+    where
+        R: Fn(C, P, usize, &'a A) -> F + Send + 'a,
+        F: Future<Output = crate::Result<T>> + Send + 'a,
+    {
         let RowHooks { publish, check } = *hooks;
         let Self {
             context,
@@ -213,17 +246,16 @@ where
                 }
                 publish(crate::wiring::output::Rows::One(result), destination)
             } else {
-                let mut slots = Vec::with_capacity(count);
+                // Row zero is already charged. No budget can admit more
+                // than its remaining calls, even if other fields run first.
+                let capacity = budget.map_or(count, |b| b.row_capacity(count));
+                let mut slots = Vec::with_capacity(capacity);
                 for row in 0..count {
                     if !admit_row(row, budget) {
                         return std::future::pending().await;
                     }
-                    slots.push(crate::execution::FieldSlot::Running(resolver(
-                        context,
-                        parents.clone(),
-                        row,
-                        arguments,
-                    )));
+                    let future = resolver(context, parents.clone(), row, arguments);
+                    slots.push(crate::execution::FieldSlot::Running { future });
                 }
                 let results = crate::execution::join_fields(slots, budget, check).await;
                 publish(crate::wiring::output::Rows::Many(results), destination)

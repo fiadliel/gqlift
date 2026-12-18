@@ -44,12 +44,25 @@ fn assert_bounded_resolver_selectors(dynamic: &[syn::Item]) -> usize {
         }
         _ => None,
     }) {
-        let Some(syn::Stmt::Expr(syn::Expr::Match(select), _)) = function.block.stmts.last() else {
-            panic!("resolver selector match")
+        let Some(syn::Stmt::Expr(expr, _)) = function.block.stmts.last() else {
+            panic!("resolver selector expression")
         };
-        // Keep wide closure inference bodies bounded while sharing the
-        // original routing enums, publication, and row-execution helpers.
-        assert!(select.arms.len() <= 65); // 64 fields plus the chunk fallback.
+        match expr {
+            syn::Expr::Match(select) => assert!(select.arms.len() <= 65),
+            syn::Expr::MethodCall(call) if call.method == "resolve_bounded" => {
+                // Both the inline and oversized paths must stay bounded.
+                for factory in call.args.iter().take(2) {
+                    let syn::Expr::Closure(factory) = factory else {
+                        panic!("row factory")
+                    };
+                    let syn::Expr::Match(select) = &*factory.body else {
+                        panic!("row selector")
+                    };
+                    assert!(select.arms.len() <= 25); // 24 fields and a fallback.
+                }
+            }
+            _ => panic!("unexpected resolver selector"),
+        }
         chunk_helpers += usize::from(function.sig.ident.to_string().contains("_chunk_"));
     }
     chunk_helpers
@@ -151,7 +164,7 @@ fn dynamic_dispatch_shares_shapes_across_fields_and_owners() {
             6
         );
     }
-    assert_eq!(assert_bounded_resolver_selectors(&dynamic), 3); // 182 async Text fields.
+    assert_eq!(assert_bounded_resolver_selectors(&dynamic), 8); // 182 async Text fields.
     let routes = parse_field_routes(&dynamic);
     let shapes: Vec<_> = routes.iter().map(|&(_, shape, _)| shape).collect();
     // Types are ordered Other, Query, Wide; each ends with __typename.
@@ -218,7 +231,7 @@ fn dynamic_dispatch_bounds_ready_and_async_selectors() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(assert_bounded_resolver_selectors(&dynamic), 4);
+    assert_eq!(assert_bounded_resolver_selectors(&dynamic), 5); // 3 async and 2 ready.
     assert_eq!(
             dynamic.iter().filter(|item| matches!(item,
                 syn::Item::Fn(function) if function.sig.ident.to_string().starts_with("ready_field_shape_")

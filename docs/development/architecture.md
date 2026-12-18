@@ -45,7 +45,10 @@ Four choices shape the engine:
    resolvers and share the same coercion, loader driver, completion, and
    encoding code.
 
-The entire workspace enforces `#![forbid(unsafe_code)]`. Performance is treated
+The workspace forbids unsafe code by default. The `gqlift` crate denies it
+with one scoped exception in `execution::PinnedRows::iter_mut`. This projects
+a pinned boxed slice onto disjoint pinned elements. The allocation stays
+fixed until the batch completes or is cancelled. Performance is treated
 as a measurement task that tracks allocation calls, retained memory, future
 layout, execution time, generated source size, binary size, and compilation
 time independently.

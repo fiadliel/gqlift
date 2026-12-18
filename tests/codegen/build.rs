@@ -536,17 +536,23 @@ fn destinations() -> Result<(), Box<dyn std::error::Error>> {
 
 fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR")?);
-    for (name, count) in [("narrow", 1), ("wide", 70)] {
+    for (name, count) in [("narrow", 1), ("shared", 2), ("wide", 70), ("oversized", 2)] {
         let mut schema = String::from(
-            "type Query { item(label: String!): Record0! unused(input: WideInput): Wide! }\ninput WideInput {\n",
+            "type Query { item(label: String!): Record0! items(count: Int!): [Record0!]! unused(input: WideInput): Wide! }\ninput WideInput {\n",
         );
         let mut models = String::new();
         let mut objects = String::new();
         for index in 0..count {
             writeln!(schema, "f{index}: String")?;
             writeln!(models, "type ModelRecord{index} = i32;")?;
+            let body = if name == "oversized" && index == 1 {
+                "super::oversized_value(*cx.parent)"
+            } else {
+                "self.value(*cx.parent)"
+            };
             writeln!(objects, "impl schema::objects::record{index}::Resolvers for Api {{
-                async fn resolve_value(&self, cx: schema::objects::record{index}::context::Value<'_, Self>) -> gqlift::Result<i32> {{ Ok(*cx.parent) }}
+                fn resolve_value<'a>(&'a self, cx: schema::objects::record{index}::context::Value<'a, Self>)
+                    -> impl std::future::Future<Output = gqlift::Result<i32>> + Send + 'a {{ {body} }}
             }}")?;
         }
         schema.push_str("}\n");
@@ -572,6 +578,9 @@ fn dynamic_allocations() -> Result<(), Box<dyn std::error::Error>> {
                     async fn resolve_item(&self, cx: schema::objects::query::context::Item<'_, Self>) -> gqlift::Result<i32> {{
                         assert_eq!(cx.args.label, \"answer\");
                         Ok(42)
+                    }}
+                    async fn resolve_items(&self, cx: schema::objects::query::context::Items<'_, Self>) -> gqlift::Result<Vec<i32>> {{
+                        Ok((0..cx.args.count).collect())
                     }}
                     async fn resolve_unused(&self, _: schema::objects::query::context::Unused<'_, Self>) -> gqlift::Result<schema::unions::Wide<Self>> {{
                         unreachable!(\"unselected resolver\")

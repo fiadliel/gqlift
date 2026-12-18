@@ -140,6 +140,16 @@ impl ExecutionBudget {
             stopped: AtomicBool::new(false),
         }
     }
+    /// Initial storage for a selection whose first row has been admitted.
+    /// Admission still charges each subsequent row against the live counter.
+    pub(crate) fn row_capacity(&self, count: usize) -> usize {
+        count.min(
+            self.remaining_calls
+                .load(Ordering::Relaxed)
+                .saturating_add(1),
+        )
+    }
+
     /// Read the admitted work and stop state.
     #[must_use]
     pub fn stats(&self) -> ExecutionStats {
@@ -695,39 +705,64 @@ pub fn root<
     }
 }
 
-// Keep list accounting outside each boxed resolver future.
-pub(crate) enum FieldSlot<F, T> {
-    Running(F),
-    Done(crate::Result<T>),
-}
-
 pin_project_lite::pin_project! {
-    struct Fields<'a, F, T> {
-        slots: Vec<FieldSlot<F, T>>,
-        budget: Option<&'a ExecutionBudget>,
-        check: fn(&T, &ExecutionBudget) -> bool,
+    #[project = FieldSlotProj]
+    pub(crate) enum FieldSlot<F, T> {
+        Running { #[pin] future: F },
+        Done { result: Option<crate::Result<T>> },
     }
 }
 
-impl<F: Future<Output = crate::Result<T>> + Unpin, T> Future for Fields<'_, F, T> {
+// The slice is finalized before the first poll. Keep pin projection private to
+// this owner so callers can only replace pinned elements through Pin::set.
+struct PinnedRows<T>(Pin<Box<[T]>>);
+
+impl<T> PinnedRows<T> {
+    fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = Pin<&mut T>> {
+        #[expect(
+            unsafe_code,
+            reason = "project a pinned slice onto its disjoint elements"
+        )]
+        // SAFETY: the boxed slice never reallocates or exposes unpinned access.
+        // Each element stays in place until dropped (including on cancellation).
+        // The iterator borrows the owner exclusively and yields each slot once.
+        unsafe {
+            self.0
+                .as_mut()
+                .get_unchecked_mut()
+                .iter_mut()
+                .map(|slot| Pin::new_unchecked(slot))
+        }
+    }
+}
+
+struct Fields<'a, F, T> {
+    slots: PinnedRows<FieldSlot<F, T>>,
+    budget: Option<&'a ExecutionBudget>,
+    check: fn(&T, &ExecutionBudget) -> bool,
+}
+
+impl<F: Future<Output = crate::Result<T>>, T> Future for Fields<'_, F, T> {
     type Output = Vec<crate::Result<T>>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.project();
+        let this = self.get_mut();
         let mut pending = false;
-        for slot in this.slots.iter_mut() {
-            if stopped(*this.budget) {
+        for mut slot in this.slots.iter_mut() {
+            if stopped(this.budget) {
                 return Poll::Pending;
             }
-            if let FieldSlot::Running(future) = slot {
-                match Pin::new(future).poll(cx) {
+            if let FieldSlotProj::Running { future } = slot.as_mut().project() {
+                match future.poll(cx) {
                     Poll::Pending => pending = true,
                     Poll::Ready(result) => {
                         if let Ok(value) = &result
-                            && !check_result(*this.budget, value, *this.check)
+                            && !check_result(this.budget, value, this.check)
                         {
                             return Poll::Pending;
                         }
-                        *slot = FieldSlot::Done(result);
+                        slot.set(FieldSlot::Done {
+                            result: Some(result),
+                        });
                     }
                 }
             }
@@ -735,30 +770,27 @@ impl<F: Future<Output = crate::Result<T>> + Unpin, T> Future for Fields<'_, F, T
         if pending {
             Poll::Pending
         } else {
-            let slots = std::mem::take(this.slots);
+            let slots = this.slots.iter_mut();
             let mut results = Vec::with_capacity(slots.len());
             for slot in slots {
-                if let FieldSlot::Done(result) = slot {
-                    results.push(result);
-                }
+                let FieldSlotProj::Done { result } = slot.project() else {
+                    unreachable!("all rows completed");
+                };
+                results.push(result.take().expect("row result taken once"));
             }
             Poll::Ready(results)
         }
     }
 }
 
-/// Join admitted movable resolver futures with one shared accounting state.
-pub(crate) fn join_fields<
-    'a,
-    T: Send + 'a,
-    F: Future<Output = crate::Result<T>> + Send + Unpin + 'a,
->(
+/// Join admitted resolver futures in one pinned allocation, preserving parent order.
+pub(crate) fn join_fields<'a, T: Send + 'a, F: Future<Output = crate::Result<T>> + Send + 'a>(
     slots: Vec<FieldSlot<F, T>>,
     budget: Option<&'a ExecutionBudget>,
     check: fn(&T, &ExecutionBudget) -> bool,
 ) -> impl Future<Output = Vec<crate::Result<T>>> + Send + 'a {
     Fields {
-        slots,
+        slots: PinnedRows(Box::into_pin(slots.into_boxed_slice())),
         budget,
         check,
     }
@@ -868,6 +900,101 @@ mod tests {
         Charge, ExecutionBudget, ExecutionLimits, SelectionAdmission, admit_selection, ready,
     };
     use crate::{ResolverError, input::InputError};
+
+    #[test]
+    fn row_capacity_includes_only_first_row_and_remaining_admissions() {
+        let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(3).build());
+        assert!(budget.charge(Charge::Resolvers(1)));
+        assert_eq!(budget.row_capacity(2), 2);
+        assert_eq!(budget.row_capacity(100_000), 3);
+        assert!(budget.charge(Charge::Resolvers(2)));
+        assert_eq!(budget.row_capacity(100_000), 1);
+        assert_eq!(budget.stats().resolver_calls, 3);
+        assert!(!budget.stats().stopped);
+    }
+
+    #[test]
+    fn pinned_rows_survive_batch_moves_and_drop_in_place() {
+        use std::{
+            cell::Cell,
+            future::Future,
+            marker::PhantomPinned,
+            pin::Pin,
+            sync::atomic::{AtomicUsize, Ordering},
+            task::{Context, Poll, Waker},
+        };
+
+        struct Row<'a> {
+            index: usize,
+            remaining: Cell<usize>,
+            address: Cell<Option<usize>>,
+            drops: &'a AtomicUsize,
+            _pin: PhantomPinned,
+        }
+
+        impl Future for Row<'_> {
+            type Output = crate::Result<usize>;
+
+            fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+                let address = std::ptr::from_ref(&*self).addr();
+                if let Some(previous) = self.address.replace(Some(address)) {
+                    assert_eq!(previous, address);
+                }
+                if self.remaining.get() == 0 {
+                    return Poll::Ready(Ok(self.index));
+                }
+                self.remaining.set(self.remaining.get() - 1);
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+        }
+
+        impl Drop for Row<'_> {
+            fn drop(&mut self) {
+                assert_eq!(self.address.get(), Some(std::ptr::from_ref(self).addr()));
+                self.drops.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let drops = AtomicUsize::new(0);
+        let make_batch = || {
+            let slots = (0..5)
+                .map(|index| super::FieldSlot::Running {
+                    future: Row {
+                        index,
+                        remaining: Cell::new((4 - index) % 3),
+                        address: Cell::new(None),
+                        drops: &drops,
+                        _pin: PhantomPinned,
+                    },
+                })
+                .collect();
+            super::join_fields(slots, None, |_, _| true)
+        };
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut batch = make_batch();
+        assert!(Pin::new(&mut batch).poll(&mut cx).is_pending());
+        assert_eq!(drops.load(Ordering::Relaxed), 2);
+        {
+            let mut moved = Box::pin(batch);
+            assert!(moved.as_mut().poll(&mut cx).is_pending());
+            let Poll::Ready(results) = moved.as_mut().poll(&mut cx) else {
+                panic!("all rows ready")
+            };
+            assert_eq!(
+                results
+                    .into_iter()
+                    .collect::<crate::Result<Vec<_>>>()
+                    .unwrap(),
+                [0, 1, 2, 3, 4]
+            );
+        }
+        assert_eq!(drops.load(Ordering::Relaxed), 5);
+        let mut cancelled = make_batch();
+        assert!(Pin::new(&mut cancelled).poll(&mut cx).is_pending());
+        drop(cancelled);
+        assert_eq!(drops.load(Ordering::Relaxed), 10);
+    }
 
     fn sample_input_error() -> InputError {
         InputError::invalid("invalid_argument")

@@ -57,6 +57,11 @@ dir = "bench/http/servers/gqlgen"
 env = { GOMODCACHE = "{{config_root}}/target/http-servers/go-mod", GOCACHE = "{{config_root}}/target/http-servers/go-build", GOTOOLCHAIN = "local" }
 run = "go tool gqlgen generate"
 
+[tasks.miri]
+description = "Check row pinning and cancellation under Miri (requires nightly with miri and rust-src)"
+dir = "{{config_root}}"
+run = "cargo +nightly miri test --locked -p gqlift --features interpreter --lib execution::tests::pinned_rows_survive_batch_moves_and_drop_in_place -- --exact"
+
 [tasks.test]
 description = "Run documentation doctests and workspace tests"
 run = [{ task = "test:docs" }, "cargo nextest run --workspace"]

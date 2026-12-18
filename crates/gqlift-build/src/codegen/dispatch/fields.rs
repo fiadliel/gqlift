@@ -343,20 +343,20 @@ impl Field<'_> {
                     &invocation_args,
                     application.instrumented,
                 );
-                (
-                    if async_guard.is_some() {
-                        &mut group.guarded_resolvers
-                    } else {
-                        &mut group.async_resolvers
-                    },
-                    quote!(::std::boxed::Box::pin(#invoke)),
-                )
+                if async_guard.is_some() {
+                    (
+                        &mut group.guarded_resolvers,
+                        quote!(::std::boxed::Box::pin(#invoke)),
+                    )
+                } else {
+                    (&mut group.async_resolvers, invoke)
+                }
             }
         };
         resolvers.push(Invocation {
             async_guard,
             field: index,
-            body: quote!(|adapter, parents, row, arguments| {
+            body: quote!({
                 #select_parent
                 #bind
                 #body

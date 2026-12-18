@@ -395,8 +395,8 @@ fn telemetry_coordinates_select_only_application_resolvers() {
         .unwrap();
     assert_eq!(
         code.matches("__gqlift_resolver!").count(),
-        2,
-        "one registered helper and one dynamic call"
+        3,
+        "one registered helper and the mutually exclusive inline and boxed dynamic calls"
     );
     let compact = code.split_whitespace().collect::<String>();
     assert!(!compact.contains("__gqlift_resolver!(\"Person\",\"name\""));
@@ -404,8 +404,8 @@ fn telemetry_coordinates_select_only_application_resolvers() {
         compact
             .matches("__gqlift_resolver!(\"Person\",\"score\",\"Person.score\",")
             .count(),
-        2,
-        "both tracing calls instrument score; schema metadata also contains uninstrumented coordinates"
+        3,
+        "all three call sites should instrument score"
     );
     for coordinate in [
         "Typo.score",

@@ -19,7 +19,7 @@ or the [batching guide](../how-to/batch-reads.md).
 
 `gqlift-loader` works independently of the GraphQL engine and the async runtime.
 It uses `futures-util` for polling and `gqlift-loader-derive` for named loader
-sets. The workspace forbids unsafe code.
+sets. Both loader crates forbid unsafe code.
 
 Start in [the loader source directory](../../crates/gqlift-loader/src/).
 
