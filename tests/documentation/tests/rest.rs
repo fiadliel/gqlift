@@ -18,20 +18,57 @@ include!(concat!(env!("OUT_DIR"), "/rest-server.rs"));
 #[path = "support/generated.rs"]
 mod generated;
 
+mod quickstart_build {
+    include!(concat!(env!("OUT_DIR"), "/people-rest-build.rs"));
+
+    #[test]
+    fn generates_the_quickstart_schema() {
+        main();
+        super::generated::assert_same_schema(
+            "people-rest",
+            include_str!(concat!(env!("OUT_DIR"), "/people-rest-schema.rs")),
+        );
+    }
+}
+
+mod quickstart {
+    include!(concat!(env!("OUT_DIR"), "/people-rest-main.rs"));
+
+    use super::{StatusCode, get, json, json_response, to_bytes};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn serves_only_the_lookup_and_its_contract() {
+        let app = router().unwrap();
+        assert_eq!(
+            json_response(app.clone(), get("/people/1"), StatusCode::OK).await,
+            json!({"id": "1", "name": "Ada"}),
+        );
+        let missing = app.clone().oneshot(get("/people/2")).await.unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert!(to_bytes(missing.into_body(), 1).await.unwrap().is_empty());
+        let document = json_response(app.clone(), get("/openapi.json"), StatusCode::OK).await;
+        assert_eq!(document["openapi"], "3.1.0");
+        let lookup = &document["paths"]["/people/{id}"]["get"];
+        assert_eq!(lookup["parameters"][0]["name"], "id");
+        assert_eq!(lookup["parameters"][0]["required"], true);
+        assert!(lookup["responses"]["200"].is_object());
+        assert!(lookup["responses"]["404"].is_object());
+        let graphql = app.oneshot(get("/graphql")).await.unwrap();
+        assert_eq!(graphql.status(), StatusCode::NOT_FOUND);
+    }
+}
+
 mod published_build {
     include!(concat!(env!("OUT_DIR"), "/rest-build.rs"));
 
     #[test]
     fn generates_the_schema_used_by_the_server() {
         main();
-        let generated =
-            std::fs::read_to_string(concat!(env!("OUT_DIR"), "/rest-checked-schema.rs")).unwrap();
-        assert_eq!(
-            generated.replace("rest-checked-schema.rs.parts", "rest-schema.rs.parts"),
+        super::generated::assert_same_schema(
+            "rest",
             include_str!(concat!(env!("OUT_DIR"), "/rest-schema.rs")),
-            "The test schema must use the published build configuration.",
         );
-        super::generated::assert_same_parts("rest");
     }
 }
 

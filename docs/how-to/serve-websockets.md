@@ -97,15 +97,20 @@ supports them.
 If your API requires sign-in, authenticate the HTTP handshake through your
 existing middleware or extractors before upgrading. Use `request.parts()` to
 access the headers and extensions. If you use cookies or other browser-supplied
-credentials, configure an explicit allowlist before calling `execute`.
+credentials, add this helper and call `let request = restrict_origins(request);`
+at the start of `graphql_ws`.
 
 ```rust
-let options = gqlift_axum::WebSocketOptions::builder()
-    .origins(gqlift_axum::OriginPolicy::AllowList(vec![
-        "https://app.example.com".into(),
-    ]))
-    .build();
-let request = request.with_options(options);
+use gqlift_axum::{GraphqlWebSocket, OriginPolicy, WebSocketOptions};
+
+fn restrict_origins(request: GraphqlWebSocket) -> GraphqlWebSocket {
+    let options = WebSocketOptions::builder()
+        .origins(OriginPolicy::AllowList(vec![
+            "https://app.example.com".into(),
+        ]))
+        .build();
+    request.with_options(options)
+}
 ```
 
 The WebSocket default allows any origin for compatibility. The allowlist compares

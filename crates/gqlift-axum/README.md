@@ -45,7 +45,7 @@ An inline resolver needs its generated schema type. Pass
 | --- | --- | --- |
 | `sse` | `GraphqlSseRequest` for subscriptions. | [Serve subscriptions](../../docs/how-to/serve-subscriptions.md) |
 | `ws` | `graphql-transport-ws` connections. | [Serve WebSockets](../../docs/how-to/serve-websockets.md) |
-| `openapi` | Fixed JSON endpoints and OpenAPI. | [Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md) |
+| `openapi` | Fixed JSON endpoints and OpenAPI. | [Build a REST API with OpenAPI](../../docs/tutorials/rest-quickstart.md) |
 | `mcp` | Stateless MCP tools. | [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md) |
 | `operation-directives` | Typed operation metadata and context factories. | [Read operation directives](../../docs/how-to/operation-directives.md) |
 

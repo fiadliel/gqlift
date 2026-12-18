@@ -2,19 +2,21 @@
 
 Gqlift is a schema-first GraphQL server and API compiler for Rust.
 
-Define your schema in GraphQL and implement typed resolvers using ordinary
-Rust structs. With Axum, you can serve queries and mutations over HTTP and
-stream subscriptions over SSE or WebSockets.
+Define your schema in GraphQL and implement typed resolvers with Rust structs.
+You can serve a REST API with generated OpenAPI documentation without exposing
+a GraphQL endpoint. The same resolvers can also serve GraphQL and MCP clients.
 
-Compile known operations at build time, accept client queries at runtime,
-or support both. You can also expose compiled operations as REST endpoints
-with generated OpenAPI documents or as MCP tools, using the same resolvers.
+| I want to… | Start here |
+| --- | --- |
+| Build a REST API | [Serve JSON and publish OpenAPI with Axum](docs/tutorials/rest-quickstart.md) |
+| Build a GraphQL API | [Run a GraphQL server with Axum](docs/tutorials/http-quickstart.md) |
+| Serve both from one schema | [Share resolvers across GraphQL and REST](docs/explanation/graphql-and-rest.md) |
 
 Gqlift is under development and requires Rust 1.100 or later.
 
 ## Why Gqlift?
 
-- **[Run a GraphQL server with Axum](docs/tutorials/http-quickstart.md).** Serve
+- **Accept GraphQL queries at runtime.** Serve
   [`application/graphql-response+json`](docs/reference/http.md#graphql-json-requests)
   and [trace operations and resolvers](docs/how-to/add-telemetry.md) with
   OpenTelemetry or Fastrace. By default, Gqlift keeps query responses out of
@@ -69,7 +71,6 @@ limits each lookup to the current tenant's directory.
 
 ## Start here
 
-- **Start an HTTP server:** [Serve GraphQL with Axum](docs/tutorials/http-quickstart.md).
 - **Understand the pieces:** [Follow a query through Gqlift](docs/explanation/how-gqlift-works.md).
 - **Learn step by step:** [Run your first GraphQL query](docs/tutorials/getting-started.md).
 - **Try working code:** Run the command below from a repository checkout.

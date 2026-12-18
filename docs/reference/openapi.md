@@ -3,8 +3,8 @@
 Look up fixed-operation contracts, HTTP bindings, response projection, and
 OpenAPI generation for `gqlift-openapi` and `gqlift-axum/openapi`.
 
-For a step-by-step setup guide, see
-[Expose compiled operations as REST endpoints](../how-to/expose-rest-endpoints.md).
+For a first endpoint, [build a REST API with OpenAPI](../tutorials/rest-quickstart.md).
+To mount existing operations, see [Expose compiled operations as REST endpoints](../how-to/expose-rest-endpoints.md).
 For the full map of schema policy, endpoint outcomes, and HTTP wrapping, see
 [Response customization](responses.md).
 
@@ -62,6 +62,11 @@ wrapper.
 
 Use `response.encode_success_into(&mut buf)` to write the full successful data
 object without projection.
+
+For a nullable projection, `.on_null(Response::empty(404).description("Person not found"))`
+on the build-time endpoint declares an empty HTTP `404` response for a missing
+value. OpenAPI lists that response separately and excludes null from the
+success schema. Resolver errors still follow the endpoint's error policy.
 
 ## HTTP methods and parameter bindings
 

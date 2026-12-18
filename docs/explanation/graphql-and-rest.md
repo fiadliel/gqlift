@@ -1,8 +1,12 @@
 # Serving GraphQL and REST from one schema
 
-You might want flexible GraphQL queries for your app and fixed JSON endpoints
-for external clients. Both can use the same schema and resolvers, so you don't
-have to maintain two sets of validation, authorization, and data-loading logic.
+A GraphQL operation can be part of your server's source code. For a
+[REST-only service](../tutorials/rest-quickstart.md), you choose the fields
+when you write the operation. Clients supply values such as a person ID
+over HTTP. They never need to send a query.
+
+If you also expose a GraphQL route, clients can choose fields themselves.
+Both routes can share validation, authorization, and data-loading logic.
 
 ## How fixed endpoints work
 

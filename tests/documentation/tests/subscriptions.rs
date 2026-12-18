@@ -13,18 +13,10 @@ mod published_build {
     #[test]
     fn generates_the_schema_used_by_the_server() {
         main();
-        let generated =
-            std::fs::read_to_string(concat!(env!("OUT_DIR"), "/subscription-checked-schema.rs"))
-                .unwrap();
-        assert_eq!(
-            generated.replace(
-                "subscription-checked-schema.rs.parts",
-                "subscription-schema.rs.parts"
-            ),
+        super::generated::assert_same_schema(
+            "subscription",
             include_str!(concat!(env!("OUT_DIR"), "/subscription-schema.rs")),
-            "The test schema must use the published build configuration.",
         );
-        super::generated::assert_same_parts("subscription");
     }
 }
 

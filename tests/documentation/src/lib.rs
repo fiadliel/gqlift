@@ -58,6 +58,9 @@ mod documentation {
     #[doc = include_str!(concat!(env!("OUT_DIR"), "/serve-subscriptions.md"))]
     mod serve_subscriptions {}
 
+    #[doc = include_str!(concat!(env!("OUT_DIR"), "/rest-quickstart.md"))]
+    mod rest_quickstart {}
+
     #[doc = include_str!(concat!(env!("OUT_DIR"), "/expose-rest-endpoints.md"))]
     mod expose_rest_endpoints {}
 

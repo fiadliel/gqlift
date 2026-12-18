@@ -1,10 +1,16 @@
 use std::{fs, path::Path};
 
 /// Compare every owned part, including operations and dispatch outside the entry file.
-pub fn assert_same_parts(guide: &str) {
+pub fn assert_same_schema(guide: &str, compiled: &str) {
     let out = Path::new(env!("OUT_DIR"));
+    let actual = out.join("checked");
+    assert_eq!(
+        fs::read_to_string(actual.join(format!("{guide}-schema.rs"))).unwrap(),
+        compiled,
+        "The test schema must use the published build configuration.",
+    );
     let expected = out.join(format!("{guide}-schema.rs.parts"));
-    let checked = out.join(format!("{guide}-checked-schema.rs.parts"));
+    let checked = actual.join(format!("{guide}-schema.rs.parts"));
     let manifest = fs::read_to_string(expected.join("manifest")).unwrap();
     assert_eq!(
         fs::read_to_string(checked.join("manifest")).unwrap(),

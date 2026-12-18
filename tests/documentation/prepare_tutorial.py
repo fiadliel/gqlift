@@ -41,9 +41,16 @@ def main():
     )
     lessons.add_argument("--extend-http", dest="http", action="store_const",
                          const="extend-http-server", help="prepare the extended Axum server")
-    http = parser.parse_args().http
-    tutorial = ROOT / "docs/tutorials" / ("http-quickstart.md" if http else "getting-started.md")
-    prefix = "http" if http else "cli"
+    lessons.add_argument("--rest", action="store_true", help="prepare the REST quickstart")
+    args = parser.parse_args()
+    http = args.http
+    if args.rest:
+        page, prefix, project = "rest-quickstart", "rest", "people-rest"
+    elif http:
+        page, prefix, project = "http-quickstart", "http", "people-api"
+    else:
+        page, prefix, project = "getting-started", "cli", "first-query"
+    tutorial = ROOT / "docs/tutorials" / f"{page}.md"
     manifest = snippet(tutorial, f"{prefix}-manifest")
     manifest, replacements = re.subn(
         r'^([\w-]+) = \{ git = "https://github\.com/fiadliel/gqlift\.git", '
@@ -65,16 +72,19 @@ def main():
     if profile is None:
         raise ValueError("Missing workspace dev profile")
     manifest += "\n[workspace]\n\n" + profile.group(0)
-    # All HTTP lessons build the same package in the same target directory.
+    # The GraphQL HTTP lessons share a package and target directory.
     # Update one source tree so Cargo sees changes when switching lessons.
-    directory = ROOT / "target/documentation" / ("people-api" if http else "first-query")
+    directory = ROOT / "target/documentation" / project
     source = tutorial.with_name(f"{http}.md") if http else tutorial
     files = {
         "Cargo.toml": manifest,
         "schema.graphql": snippet(source, "schema"),
         "build.rs": snippet(tutorial, f"{prefix}-build"),
     }
-    if http:
+    if args.rest:
+        files["operations.graphql"] = snippet(source, "rest-operations")
+        files["src/main.rs"] = snippet(source, "rest-main")
+    elif http:
         files["src/main.rs"] = snippet(source, "http-main")
     else:
         files["src/lib.rs"] = snippet(tutorial, "library")

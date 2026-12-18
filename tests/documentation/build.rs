@@ -181,30 +181,39 @@ fn subscription_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         markdown = replace_once(&markdown, from, to);
     }
     gqlift_build::write_if_changed(out.join("serve-subscriptions.md"), markdown)?;
-    // Execute the published build configuration in a test with separate paths.
-    // The test calls it outside Cargo's build-script environment, so replay
-    // this build's inferred capability explicitly instead of mutating the process
-    // environment in a concurrently running test.
-    let runtime_dispatch =
-        std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1");
-    let output = format!(
-        ".runtime_dispatch({runtime_dispatch}).output(concat!(env!(\"OUT_DIR\"), \"/subscription-checked-schema.rs\")).build()"
+    published_build(
+        out,
+        "subscription",
+        snippet(subscriptions, "subscription-build"),
+        interpreter_enabled(),
+    )
+}
+
+fn interpreter_enabled() -> bool {
+    std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1")
+}
+
+// Run the published build script outside Cargo with the fixture's dispatch
+// setting. Keep the filename identical so formatting of include! paths matches.
+fn published_build(
+    out: &Path,
+    name: &str,
+    mut build: String,
+    runtime_dispatch: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(out.join("checked"))?;
+    let builder = format!(
+        r#"Compiler::builder().runtime_dispatch({runtime_dispatch}).output(concat!(env!("OUT_DIR"), "/checked/{name}-schema.rs"))"#
     );
-    let mut build = snippet(subscriptions, "subscription-build");
-    for (from, to) in [
-        (
-            "\"schema.graphql\"",
-            "concat!(env!(\"OUT_DIR\"), \"/subscription.graphql\")",
-        ),
-        (
-            "\"operations.graphql\"",
-            "concat!(env!(\"OUT_DIR\"), \"/subscription-operations.graphql\")",
-        ),
-        (".build()", output.as_str()),
-    ] {
-        build = replace_once(&build, from, to);
+    build = replace_once(&build, "Compiler::builder()", &builder);
+    for (input, suffix) in [("schema", ""), ("operations", "-operations")] {
+        build = replace_once(
+            &build,
+            &format!(r#""{input}.graphql""#),
+            &format!(r#"concat!(env!("OUT_DIR"), "/{name}{suffix}.graphql")"#),
+        );
     }
-    gqlift_build::write_if_changed(out.join("subscription-build.rs"), build)?;
+    gqlift_build::write_if_changed(out.join(format!("{name}-build.rs")), build)?;
     Ok(())
 }
 
@@ -245,6 +254,43 @@ fn security_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .concat(),
     )?;
     Ok(())
+}
+
+fn rest_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use gqlift_build::endpoints::{Endpoint, Method, Response};
+
+    let page = "../../docs/tutorials/rest-quickstart.md";
+    let schema = out.join("people-rest.graphql");
+    let operations = out.join("people-rest-operations.graphql");
+    gqlift_build::write_if_changed(&schema, snippet(page, "schema"))?;
+    gqlift_build::write_if_changed(&operations, snippet(page, "rest-operations"))?;
+    gqlift_build::Compiler::builder()
+        .schema(&schema)
+        .operations(&operations)
+        .runtime_dispatch(false)
+        .endpoints(vec![
+            Endpoint::builder()
+                .operation("GetPerson")
+                .name("by_id")
+                .method(Method::Get)
+                .path("/people/{id}")
+                .projection("person")
+                .on_null(Response::empty(404).description("Person not found"))
+                .build(),
+        ])
+        .output("people-rest-schema.rs")
+        .build()
+        .compile()?;
+    let server = snippet(page, "rest-main");
+    let adapted = replace_once(
+        &server,
+        "include_schema!()",
+        "include_schema!(\"people-rest-schema.rs\")",
+    );
+    gqlift_build::write_if_changed(out.join("people-rest-main.rs"), &adapted)?;
+    let markdown = replace_once(&fs::read_to_string(page)?, &server, &adapted);
+    gqlift_build::write_if_changed(out.join("rest-quickstart.md"), markdown)?;
+    published_build(out, "people-rest", snippet(page, "rest-build"), false)
 }
 
 fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -309,28 +355,12 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
     gqlift_build::write_if_changed(out.join("expose-rest-endpoints.md"), markdown)?;
 
-    // The test runs this outside Cargo's build-script environment, so replay
-    // the inferred runtime dispatch, as the subscription guide does.
-    let runtime_dispatch =
-        std::env::var_os("DEP_GQLIFT_0_1_INTERPRETER").is_some_and(|value| value == "1");
-    let builder = format!(
-        "    Compiler::builder().runtime_dispatch({runtime_dispatch}).output(concat!(env!(\"OUT_DIR\"), \"/rest-checked-schema.rs\"))"
-    );
-    let mut build = snippet(guide, "rest-build");
-    for (from, to) in [
-        (
-            "\"schema.graphql\"",
-            "concat!(env!(\"OUT_DIR\"), \"/rest.graphql\")",
-        ),
-        (
-            "\"operations.graphql\"",
-            "concat!(env!(\"OUT_DIR\"), \"/rest-operations.graphql\")",
-        ),
-        ("    Compiler::builder()", builder.as_str()),
-    ] {
-        build = replace_once(&build, from, to);
-    }
-    gqlift_build::write_if_changed(out.join("rest-build.rs"), build)?;
+    published_build(
+        out,
+        "rest",
+        snippet(guide, "rest-build"),
+        interpreter_enabled(),
+    )?;
     gqlift_build::write_if_changed(
         out.join("openapi-registration.rs"),
         snippet("../../docs/reference/openapi.md", "openapi-registration"),
@@ -668,6 +698,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     loading_tutorial(out)?;
     subscription_guide(out)?;
     security_guide(out)?;
+    rest_quickstart(out)?;
     rest_guide(out)?;
     local_field_helpers(out)?;
     getting_started(out)?;

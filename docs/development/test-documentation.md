@@ -41,7 +41,7 @@ Don't use `ignore` to hide a broken example.
 | `types` | Schema fragments, resolver methods and responses from the type and mutation guides. |
 | `context_ownership` | Owned and borrowed request contexts preserve resource lifetimes through execution and cancellation. |
 | `loading_tutorial` | Direct reads, one loader, and nested loaders produce the same data through CLI and HTTP. |
-| `rest` | Published build configuration, routing, reads, mutation readback, input errors, SSE, schema metadata lookups, and OpenAPI security requirements. |
+| `rest` | REST quickstart, published build configuration, routing, reads, mutation readback, input errors, SSE, schema metadata lookups, and OpenAPI security requirements. |
 | `subscriptions` | Subscription setup, event delivery, errors, and cancellation. |
 
 Select the affected target, for example:
@@ -82,6 +82,20 @@ cargo run --offline --manifest-path target/documentation/first-query/Cargo.toml 
 
 Expect `{"data":{"greeting":"Hello, Ada!"}}` on standard output and exit status 0.
 This separate manifest intentionally checks a different dependency feature set.
+
+### Check the REST quickstart
+
+From the repository root, assemble the [REST project](../tutorials/rest-quickstart.md)
+with its own dependency features and start it.
+
+```sh
+python3 tests/documentation/prepare_tutorial.py --rest
+cargo run --offline --manifest-path target/documentation/people-rest/Cargo.toml --target-dir target -p people-rest
+```
+
+In another terminal, follow the tutorial's HTTP checks. Verify the record,
+the empty `404` response, and the documented path and responses. Stop the
+server with **Ctrl+C**.
 
 ### Check an HTTP lesson
 

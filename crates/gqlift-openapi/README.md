@@ -4,10 +4,9 @@ Serve compiled operations as fixed JSON endpoints and describe them in
 OpenAPI. HTTP inputs supply the variables, and your existing resolvers handle
 the request. A projection can return one root value without a GraphQL envelope.
 
-This crate executes endpoints and generates documents.
-[gqlift-axum](../gqlift-axum/README.md) adds HTTP extraction and routing. See
-[GraphQL and REST from one schema](../../docs/explanation/graphql-and-rest.md)
-for the design.
+To serve HTTP requests, [build a REST API with OpenAPI](../../docs/tutorials/rest-quickstart.md).
+That tutorial starts from a new project and uses [gqlift-axum](../gqlift-axum/README.md)
+for routing. The example below runs an endpoint directly from Rust.
 
 ## Before you begin
 
@@ -89,20 +88,10 @@ The example also prints the OpenAPI document. Check that it describes a
 required string path parameter named `name` and a string response. The response
 is a string because `.project("greeting")` selects that field directly.
 
-## Serve it over HTTP
-
-For Axum, enable `gqlift-axum`'s `openapi` feature. Follow
-[Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md) to declare
-endpoints in `build.rs`, register generated constructors through `EndpointRouter`,
-and serve the document at `/openapi.json`. The guide also covers PATCH inputs,
-subscription-backed SSE, and errors.
-
-Finite endpoints use OpenAPI 3.1. Registering a streaming subscription upgrades
-the document to OpenAPI 3.2 and adds `itemSchema` descriptions. Fixed subscriptions
-need both `openapi` and `sse` on the Axum adapter.
-
 ## Learn more
 
+- [Expose compiled operations as REST endpoints](../../docs/how-to/expose-rest-endpoints.md)
+  covers PATCH inputs and subscription-backed streams.
 - [Endpoint contract reference](../../docs/reference/openapi.md): bindings,
   projections, status and header declarations, conditional GET, and error mapping.
 - [TypeScript exactly-one inputs](../../docs/how-to/generate-typescript-client.md):

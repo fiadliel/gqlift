@@ -1,6 +1,11 @@
 # Tutorials
 
-## Build an HTTP server
+## Build a REST API
+
+[Build a REST API with OpenAPI](rest-quickstart.md). Start from an empty
+project and serve JSON and an OpenAPI document without a GraphQL endpoint.
+
+## Build a GraphQL server
 
 [Start a GraphQL server with Axum](http-quickstart.md). Then choose a
 lesson to try in `people-api`. Each starts from the original quickstart.
