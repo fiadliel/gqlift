@@ -243,6 +243,7 @@ where
     Ok(finish_output(request, O::CONTRACT.kind, &options, output))
 }
 
+#[derive(Clone, Copy)]
 enum ResponseMode {
     Manual,
     Automatic,

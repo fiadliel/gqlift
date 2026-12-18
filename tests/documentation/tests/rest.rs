@@ -31,6 +31,10 @@ mod quickstart_build {
     }
 }
 
+#[allow(
+    clippy::unused_async_trait_impl,
+    reason = "The quickstart uses an in-memory resolver."
+)]
 mod quickstart {
     include!(concat!(env!("OUT_DIR"), "/people-rest-main.rs"));
 
