@@ -131,12 +131,72 @@ let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
 The example's `--serve` mode listens at
 `http://127.0.0.1:3000/graphql`. Configure the gateway to send one operation
 with a single variables object per [HTTP POST](../reference/http.md#post).
-Gqlift's Axum endpoint does not accept an array of variable sets. If your
-gateway uses variable batching for `@require`, disable it for this source.
-Aliased lookups in one operation can still share a loader batch.
+Gqlift's Axum endpoint rejects both arrays of requests and arrays of variable
+sets. Use aliases to combine lookups in one operation.
+
+For example, we tested Hot Chocolate Fusion 16.8.2 with these
+[batching settings](https://chillicream.com/docs/fusion/batching) under
+`transports.http.capabilities.batching` in the source's `schema-settings.json`.
+
+```json
+{
+  "variableBatching": false,
+  "requestBatching": false,
+  "aliasBatching": true
+}
+```
 
 Keep the source endpoint private and [authenticate callers](authenticate-requests.md).
 The source still resolves fields marked `@internal` for direct callers.
 Before deploying, compose with the sources supplying `Person.region` and
 `Team.name`, then run the client query through your gateway to verify
 the resulting plan.
+
+## 5. Size limits for gateway requests
+
+Measure the operation **the gateway sends to your source** at the largest
+page size you support. A client can select one list field and still produce
+dozens of root fields at the source. Loader deduplication happens after
+Gqlift checks the document.
+
+In a Fusion test with one aliased `personById` per person, Gqlift accepted
+64 lookups. At 65, the source returned HTTP 422 with `query_limit` and
+`root_fields exceeds 64`. The entire JSON body was only 13,901 bytes.
+Increasing the HTTP body limit would have had no effect.
+
+Prefer bounding page sizes or splitting batches at the gateway where possible.
+If the source must accept larger operations, adjust the resolver on the
+authenticated gateway route. For example, to allow up to 128 root fields
+and 128 aliases in total, replace the resolver from step 4 with this one.
+
+```rust,no_run
+# use hello_api::schema;
+# fn main() -> Result<(), gqlift_server::Error> {
+let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+    .runtime_documents(true)
+    .limits(
+        gqlift::interpreter::Limits::builder()
+            .max_root_fields(128)
+            .max_aliases(128)
+            .build(),
+    )
+    .build()?;
+# Ok(())
+# }
+```
+
+These are illustrative ceilings. Other root fields use the same budget,
+and nested aliases count toward the alias limit. Check each layer before
+raising a limit.
+
+| Layer | What to measure |
+| --- | --- |
+| HTTP | The full JSON body, including variables. Axum's `DefaultBodyLimit` defaults to 2 MiB. Check the proxy limit too. |
+| [Preparation](../reference/http.md#query-preparation-limits) | Count root fields (default 64) and aliases (100). Repeated selections can also exhaust the token, expanded selection, plan selection, or 256 KiB query text budget. |
+| [Execution](protect-server.md) | Check resolver calls, list items, response bytes, and latency under concurrent load. Set the source timeout within the gateway's deadline. |
+| [Plan cache](../reference/server.md#document-matching-and-plan-caching) | Watch `Resolver::cache_stats()` and process memory. Changing the number of aliases changes the query text and cache key. Changing only variable values does not. |
+
+The resolver's `.capacity(...)` defaults to 1,024 successful entries.
+Memory use can grow at the same capacity as plans retain larger documents. Check
+for rejected requests before increasing capacity, since failed preparations
+count as misses and never enter the cache.
