@@ -14,6 +14,7 @@ all-features = true
 operation-directives = ["gqlift/operation-directives", "gqlift-openapi/operation-directives"]
 
 [dependencies]
+bon.workspace = true
 gqlift.workspace = true
 gqlift-server.workspace = true
 gqlift-openapi.workspace = true

@@ -25,6 +25,7 @@ pub(super) fn routes(
             "People",
             "Browse and update people in the current tenant's directory.",
         );
+    let metadata = |summary: &str| EndpointMetadata::builder().summary(summary).tag("People");
     let mut routes = EndpointRouter::builder()
         .document(document)
         .default_error_codes(&["missing_record"])
@@ -34,35 +35,26 @@ pub(super) fn routes(
         .route_with(people_directory::endpoints::list()?, &handler)
         .error_codes(&["directory_page_size"])
         .id("ListPeople")
-        .metadata(EndpointMetadata {
-            summary: Some("Browse the current tenant's directory".into()),
-            tags: vec!["People".into()],
-            ..Default::default()
-        })
+        .metadata(metadata("Browse the current tenant's directory").build())
         .call()?;
     routes
         .route_with(rename_person::endpoints::rename()?, &handler)
         .id("RenamePerson")
-        .metadata(EndpointMetadata {
-            summary: Some("Rename a person in the current tenant".into()),
-            tags: vec!["People".into()],
-            request_examples: serde_json::Map::from_iter([(
-                "rename".into(),
-                serde_json::json!({
-                    "summary": "Update a person's display name",
-                    "value": { "name": "Grace Hopper" }
-                }),
-            )]),
-            ..Default::default()
-        })
+        .metadata(
+            metadata("Rename a person in the current tenant")
+                .request_example(
+                    "rename",
+                    serde_json::json!({
+                        "summary": "Update a person's display name",
+                        "value": { "name": "Grace Hopper" }
+                    }),
+                )
+                .build(),
+        )
         .call()?;
     routes
         .route_with(get_person::endpoints::by_id()?, &handler)
-        .metadata(EndpointMetadata {
-            summary: Some("Get a person by ID".into()),
-            tags: vec!["People".into()],
-            ..Default::default()
-        })
+        .metadata(metadata("Get a person by ID").build())
         .call()?;
     routes
         .route_with(create_person::endpoints::create()?, &handler)
@@ -71,18 +63,17 @@ pub(super) fn routes(
             "person_id_required",
             "person_name_required",
         ])
-        .metadata(EndpointMetadata {
-            summary: Some("Create a person in the current tenant".into()),
-            tags: vec!["People".into()],
-            request_examples: serde_json::Map::from_iter([(
-                "create".into(),
-                serde_json::json!({
-                    "summary": "Create a person",
-                    "value": { "id": "grace", "name": "Grace Hopper" }
-                }),
-            )]),
-            ..Default::default()
-        })
+        .metadata(
+            metadata("Create a person in the current tenant")
+                .request_example(
+                    "create",
+                    serde_json::json!({
+                        "summary": "Create a person",
+                        "value": { "id": "grace", "name": "Grace Hopper" }
+                    }),
+                )
+                .build(),
+        )
         .call()?;
     routes
         .route_with(patch_person::endpoints::patch()?, &handler)
@@ -91,11 +82,7 @@ pub(super) fn routes(
             "person_name_required",
             "person_status_required",
         ])
-        .metadata(EndpointMetadata {
-            summary: Some("Update a person's fields".into()),
-            tags: vec!["People".into()],
-            ..Default::default()
-        })
+        .metadata(metadata("Update a person's fields").build())
         .call()?;
     routes
         .route(
@@ -103,11 +90,7 @@ pub(super) fn routes(
             super::transactions::rename_and_set_status,
         )
         .error_codes(&["missing_record", "directory_changed"])
-        .metadata(EndpointMetadata {
-            summary: Some("Rename a person and set a status in one transaction".into()),
-            tags: vec!["People".into()],
-            ..EndpointMetadata::default()
-        })
+        .metadata(metadata("Rename a person and set a status in one transaction").build())
         .call()?;
     Ok(routes.into_router()?)
 }

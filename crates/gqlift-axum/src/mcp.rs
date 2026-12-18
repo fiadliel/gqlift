@@ -320,12 +320,12 @@ impl McpRequest {
                 None,
             );
         };
-        let metadata = RequestMetadata {
-            require_routing_headers: true,
-            protocol_version,
-            method,
-            name,
-        };
+        let metadata = RequestMetadata::builder()
+            .require_routing_headers(true)
+            .maybe_protocol_version(protocol_version)
+            .maybe_method(method)
+            .maybe_name(name)
+            .build();
 
         let options = RouteOptions::from_extensions(&self.parts.extensions);
         let mut fallback = None;

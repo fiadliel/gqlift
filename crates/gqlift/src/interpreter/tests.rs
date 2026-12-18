@@ -66,7 +66,10 @@ static METADATA: dynamic::Metadata = dynamic::Metadata {
 };
 
 fn interpreter(limits: Limits) -> Interpreter {
-    Interpreter::with_limits(&METADATA, limits).unwrap()
+    Interpreter::builder(&METADATA)
+        .limits(limits)
+        .build()
+        .unwrap()
 }
 
 #[test]
@@ -131,7 +134,10 @@ fn validation_reports_field_errors_before_follow_on_unused_variables() {
     use super::ErrorDisclosure;
 
     for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-        let interpreter = interpreter(Limits::default()).with_error_disclosure(disclosure);
+        let interpreter = Interpreter::builder(&METADATA)
+            .error_disclosure(disclosure)
+            .build()
+            .unwrap();
         let Error::Validation { source } = interpreter
             .prepare("query Greet($name: String!) { greting(name: $name) }", None)
             .unwrap_err()
@@ -253,7 +259,10 @@ fn operation_selection_errors_list_available_document_names() {
         super::ErrorDisclosure::Redacted,
         super::ErrorDisclosure::Detailed,
     ] {
-        let schema = interpreter(Limits::default()).with_error_disclosure(disclosure);
+        let schema = Interpreter::builder(&METADATA)
+            .error_disclosure(disclosure)
+            .build()
+            .unwrap();
         for (document, name, expected) in [
             (
                 "query Greet { a }",

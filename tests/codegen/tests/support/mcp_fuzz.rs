@@ -190,12 +190,15 @@ proptest! {
     fn duplicate_fields_keep_the_last_value((ordinary, duplicate) in requests()) {
         let server = mcp_server();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
-        for headers in [RequestMetadata::default(), RequestMetadata {
-            require_routing_headers: true,
-            protocol_version: Some("2026-07-28"),
-            method: Some("tools/call"),
-            name: Some("Inspect"),
-        }] {
+        for headers in [
+            RequestMetadata::default(),
+            RequestMetadata::builder()
+                .require_routing_headers(true)
+                .protocol_version("2026-07-28")
+                .method("tools/call")
+                .name("Inspect")
+                .build(),
+        ] {
             let actual = runtime.block_on(observe(&server, &ordinary, &headers));
             let expected = runtime.block_on(observe(&server, &duplicate, &headers));
             prop_assert_eq!(actual, expected, "headers: {:?}", headers);

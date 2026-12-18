@@ -69,27 +69,27 @@ pub mod fastrace;
 pub mod opentelemetry;
 
 /// Runtime selection within the instrumentation compiled into the application.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, bon::Builder)]
+#[non_exhaustive]
 pub struct Options {
     /// Trace single-response GraphQL and fixed-endpoint execution.
+    #[builder(default = true)]
     pub operations: bool,
     /// Trace runtime parsing, validation, planning, and variable coercion.
+    #[builder(default)]
     pub phases: bool,
     /// Trace application resolvers explicitly selected during schema compilation.
+    #[builder(default)]
     pub resolvers: bool,
     /// Maximum resolver spans started in this scope, including repeated list rows.
     /// A zero budget disables resolver spans before span or attribute construction.
+    #[builder(default = 128)]
     pub max_resolver_spans: usize,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self {
-            operations: true,
-            phases: false,
-            resolvers: false,
-            max_resolver_spans: 128,
-        }
+        Self::builder().build()
     }
 }
 
@@ -408,4 +408,24 @@ fn trace_phase<B: Backend, T, E>(
     };
     span.finish(result.as_ref().err().map(|_| processing));
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Options;
+
+    #[test]
+    fn telemetry_builder_preserves_defaults_and_explicit_zero_budget() {
+        for options in [Options::default(), Options::builder().build()] {
+            assert!(options.operations);
+            assert!(!options.phases);
+            assert!(!options.resolvers);
+            assert_eq!(options.max_resolver_spans, 128);
+        }
+        let options = Options::builder()
+            .resolvers(true)
+            .max_resolver_spans(0)
+            .build();
+        assert_eq!(options.max_resolver_spans, 0);
+    }
 }

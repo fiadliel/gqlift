@@ -11,10 +11,9 @@ DYNAMIC_MAIN = '''fn main() {
     let limits = gqlift::interpreter::Limits::builder()
         .max_root_fields(usize::MAX)
         .build();
-    let interpreter = gqlift::interpreter::Interpreter::with_limits(
-        &schema::dynamic::METADATA,
-        limits,
-    ).unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::builder(&schema::dynamic::METADATA)
+        .limits(limits)
+        .build().unwrap();
     let query = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
     let plan = interpreter.prepare(&query, None).unwrap();
     let variables = serde_json::json!({});

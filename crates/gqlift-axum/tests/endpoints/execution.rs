@@ -45,13 +45,11 @@ async fn shared_handler_uses_injected_context_for_queries_and_mutations() {
             &handler,
         )
         .id("Read")
-        .metadata(EndpointMetadata {
-            responses: serde_json::Map::from_iter([(
-                "401".into(),
-                json!({"description":"Identity missing"}),
-            )]),
-            ..Default::default()
-        })
+        .metadata(
+            EndpointMetadata::builder()
+                .response("401", json!({"description":"Identity missing"}))
+                .build(),
+        )
         .call()
         .unwrap();
     routes

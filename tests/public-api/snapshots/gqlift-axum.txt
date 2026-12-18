@@ -5,6 +5,8 @@ pub use gqlift_axum::EndpointErrorFormat
 pub use gqlift_axum::EndpointErrorPolicy
 pub use gqlift_axum::EndpointPolicyError
 pub use gqlift_axum::EndpointProblem
+pub use gqlift_axum::Resolver
+pub use gqlift_axum::ServerError
 #[non_exhaustive] pub enum gqlift_axum::EndpointConfigurationError
 pub gqlift_axum::EndpointConfigurationError::Method
 pub gqlift_axum::EndpointConfigurationError::Method::declared: gqlift_http_contract::method::Method
@@ -138,7 +140,11 @@ pub fn gqlift_axum::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> 
 impl core::fmt::Display for gqlift_axum::EndpointError
 pub fn gqlift_axum::EndpointError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift_axum::EndpointHandler<GetApi, Context>
+impl gqlift_axum::EndpointHandler<(), ()>
+pub fn gqlift_axum::EndpointHandler<(), ()>::empty<S>() -> gqlift_axum::EndpointHandler<impl core::ops::function::Fn(&S) -> &S + core::clone::Clone, impl core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext, never> + core::clone::Clone>
 impl<GetApi, Context> gqlift_axum::EndpointHandler<GetApi, Context>
+pub fn gqlift_axum::EndpointHandler<GetApi, Context>::api<S, A, B, F>(self, F) -> gqlift_axum::EndpointHandler<F, Context> where GetApi: core::ops::function::Fn(&S) -> &A, F: core::ops::function::Fn(&S) -> &B
+pub fn gqlift_axum::EndpointHandler<GetApi, Context>::context<S, A, C, L, E, F>(self, F) -> gqlift_axum::EndpointHandler<GetApi, F> where GetApi: core::ops::function::Fn(&S) -> &A, F: core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext<C, L>, E>
 pub fn gqlift_axum::EndpointHandler<GetApi, Context>::new<S, A, C, L, E>(GetApi, Context) -> Self where GetApi: for<'a> core::ops::function::Fn(&'a S) -> &'a A, Context: core::ops::function::Fn(&S, &http::request::Parts) -> core::result::Result<gqlift::context::ResolverContext<C, L>, E>
 impl<GetApi: core::clone::Clone, Context: core::clone::Clone> core::clone::Clone for gqlift_axum::EndpointHandler<GetApi, Context>
 pub fn gqlift_axum::EndpointHandler<GetApi, Context>::clone(&self) -> Self

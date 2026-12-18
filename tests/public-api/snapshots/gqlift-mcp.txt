@@ -87,17 +87,30 @@ pub async fn gqlift_mcp::McpServer<A, C, L>::call_tool<'a>(&self, &str, &dyn gql
 pub async fn gqlift_mcp::McpServer<A, C, L>::encode_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome<alloc::vec::Vec<u8>> where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc<'a>(&self, &[u8], &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
 pub async fn gqlift_mcp::McpServer<A, C, L>::handle_jsonrpc_with_metadata<'a>(&self, &[u8], &gqlift_mcp::RequestMetadata<'_>, &A, impl gqlift::context::IntoResolverContext<'a, C, L>) -> gqlift_mcp::JsonRpcOutcome where C: 'a, L: 'a
-pub struct gqlift_mcp::RequestMetadata<'a>
+#[non_exhaustive] pub struct gqlift_mcp::RequestMetadata<'a>
 pub gqlift_mcp::RequestMetadata::method: core::option::Option<&'a str>
 pub gqlift_mcp::RequestMetadata::name: core::option::Option<&'a str>
 pub gqlift_mcp::RequestMetadata::protocol_version: core::option::Option<&'a str>
 pub gqlift_mcp::RequestMetadata::require_routing_headers: bool
+impl core::default::Default for gqlift_mcp::RequestMetadata<'_>
+pub fn gqlift_mcp::RequestMetadata<'_>::default() -> Self
 impl<'a> core::clone::Clone for gqlift_mcp::RequestMetadata<'a>
 pub fn gqlift_mcp::RequestMetadata<'a>::clone(&self) -> Self
-impl<'a> core::default::Default for gqlift_mcp::RequestMetadata<'a>
-pub fn gqlift_mcp::RequestMetadata<'a>::default() -> Self
 impl<'a> core::fmt::Debug for gqlift_mcp::RequestMetadata<'a>
 pub fn gqlift_mcp::RequestMetadata<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> gqlift_mcp::RequestMetadata<'a>
+pub fn gqlift_mcp::RequestMetadata<'a>::builder() -> gqlift_mcp::RequestMetadataBuilder<'a>
+pub struct gqlift_mcp::RequestMetadataBuilder<'a, S: gqlift_mcp::protocol::request_metadata_builder::State>
+impl<'a, S: gqlift_mcp::protocol::request_metadata_builder::State> gqlift_mcp::RequestMetadataBuilder<'a, S>
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::build(self) -> gqlift_mcp::RequestMetadata<'a> where S: gqlift_mcp::protocol::request_metadata_builder::IsComplete
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::maybe_method(self, core::option::Option<&'a str>) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetMethod<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::Method: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::maybe_name(self, core::option::Option<&'a str>) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetName<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::maybe_protocol_version(self, core::option::Option<&'a str>) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetProtocolVersion<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::ProtocolVersion: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::maybe_require_routing_headers(self, core::option::Option<bool>) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetRequireRoutingHeaders<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::RequireRoutingHeaders: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::method(self, &'a str) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetMethod<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::Method: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::name(self, &'a str) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetName<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::Name: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::protocol_version(self, &'a str) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetProtocolVersion<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::ProtocolVersion: bon::builder_state::IsUnset
+pub fn gqlift_mcp::RequestMetadataBuilder<'a, S>::require_routing_headers(self, bool) -> gqlift_mcp::RequestMetadataBuilder<'a, gqlift_mcp::protocol::request_metadata_builder::SetRequireRoutingHeaders<S>> where <S as gqlift_mcp::protocol::request_metadata_builder::State>::RequireRoutingHeaders: bon::builder_state::IsUnset
 pub struct gqlift_mcp::Tool<O: gqlift::contract::OperationType>
 impl<O: gqlift::contract::OperationType> gqlift_mcp::Tool<O>
 pub fn gqlift_mcp::Tool<O>::description(self, impl core::convert::Into<alloc::string::String>) -> Self

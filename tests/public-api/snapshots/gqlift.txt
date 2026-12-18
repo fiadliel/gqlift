@@ -294,6 +294,8 @@ pub gqlift::dynamic::Expr::Null
 pub gqlift::dynamic::Expr::Object(alloc::vec::Vec<(alloc::string::String, gqlift::dynamic::Expr)>)
 pub gqlift::dynamic::Expr::Text(alloc::string::String)
 pub gqlift::dynamic::Expr::Variable(usize)
+impl core::clone::Clone for gqlift::dynamic::Expr
+pub fn gqlift::dynamic::Expr::clone(&self) -> Self
 impl core::fmt::Debug for gqlift::dynamic::Expr
 pub fn gqlift::dynamic::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum gqlift::dynamic::InputType
@@ -337,17 +339,20 @@ pub struct gqlift::dynamic::Plan
 impl gqlift::dynamic::Plan
 pub fn gqlift::dynamic::Plan::arguments<'a>(&'a self, usize, &[gqlift::input::Input<gqlift::input::Value<'a>>]) -> core::result::Result<alloc::vec::Vec<gqlift::input::Input<gqlift::input::Value<'a>>>, gqlift::input::InputError>
 pub fn gqlift::dynamic::Plan::decode_variables<'a>(&'a self, &'a impl gqlift::input::VariableValues + ?core::marker::Sized) -> core::result::Result<alloc::vec::Vec<gqlift::input::Input<gqlift::input::Value<'a>>>, gqlift::input::InputError>
+pub fn gqlift::dynamic::Plan::select(&self, &[gqlift::input::Input<gqlift::input::Value<'_>>]) -> gqlift::dynamic::Selected<'_>
+impl gqlift::dynamic::Plan
 pub fn gqlift::dynamic::Plan::kind(&self) -> gqlift::operation::Kind
-pub fn gqlift::dynamic::Plan::new(&'static gqlift::dynamic::Metadata, gqlift::operation::Kind, alloc::vec::Vec<gqlift::dynamic::Variable>, alloc::vec::Vec<gqlift::dynamic::Selection>, alloc::vec::Vec<usize>, bool) -> core::result::Result<Self, gqlift::dynamic::PlanError>
 pub fn gqlift::dynamic::Plan::operation_directives(&self) -> &[gqlift::dynamic::OperationDirective]
 pub fn gqlift::dynamic::Plan::operation_name(&self) -> core::option::Option<&str>
 pub fn gqlift::dynamic::Plan::roots(&self) -> &[usize]
 pub fn gqlift::dynamic::Plan::schema(&self) -> &'static gqlift::dynamic::Metadata
-pub fn gqlift::dynamic::Plan::select(&self, &[gqlift::input::Input<gqlift::input::Value<'_>>]) -> gqlift::dynamic::Selected<'_>
+pub fn gqlift::dynamic::Plan::selection_locations(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = (&gqlift::dynamic::Selection, &[gqlift::Location])>
 pub fn gqlift::dynamic::Plan::selections(&self) -> &[gqlift::dynamic::Selection]
 pub fn gqlift::dynamic::Plan::uses_introspection(&self) -> bool
-pub fn gqlift::dynamic::Plan::with_operation_directives(self, alloc::vec::Vec<gqlift::dynamic::OperationDirective>) -> core::result::Result<Self, gqlift::dynamic::PlanError>
 pub fn gqlift::dynamic::Plan::with_operation_name(self, core::option::Option<alloc::string::String>) -> Self
+impl gqlift::dynamic::Plan
+pub fn gqlift::dynamic::Plan::new(&'static gqlift::dynamic::Metadata, gqlift::operation::Kind, alloc::vec::Vec<gqlift::dynamic::Variable>, alloc::vec::Vec<gqlift::dynamic::Selection>, alloc::vec::Vec<usize>, bool) -> core::result::Result<Self, gqlift::dynamic::PlanError>
+pub fn gqlift::dynamic::Plan::with_operation_directives(self, alloc::vec::Vec<gqlift::dynamic::OperationDirective>) -> core::result::Result<Self, gqlift::dynamic::PlanError>
 impl core::fmt::Debug for gqlift::dynamic::Plan
 pub fn gqlift::dynamic::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift::dynamic::PlanError
@@ -364,6 +369,10 @@ pub struct gqlift::dynamic::Publication<C, P>
 pub gqlift::dynamic::Publication::column: C
 pub gqlift::dynamic::Publication::parents: core::option::Option<P>
 pub struct gqlift::dynamic::Selected<'a>
+impl<'a> gqlift::dynamic::Selected<'a>
+pub fn gqlift::dynamic::Selected<'a>::execution_fields(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = usize> + '_
+pub fn gqlift::dynamic::Selected<'a>::execution_slot(&self, usize) -> core::option::Option<usize>
+pub fn gqlift::dynamic::Selected<'a>::execution_slots(&self, usize) -> impl core::iter::traits::iterator::Iterator<Item = usize> + '_
 pub struct gqlift::dynamic::Selection
 pub gqlift::dynamic::Selection::arguments: alloc::vec::Vec<gqlift::dynamic::Expr>
 pub gqlift::dynamic::Selection::children: alloc::vec::Vec<usize>
@@ -371,6 +380,8 @@ pub gqlift::dynamic::Selection::field: usize
 pub gqlift::dynamic::Selection::key: alloc::rcs::arc::Arc<str>
 pub gqlift::dynamic::Selection::locations: alloc::rcs::arc::Arc<[gqlift::Location]>
 pub gqlift::dynamic::Selection::occurrences: alloc::vec::Vec<crate::wiring::selection::Occurrence>
+impl core::clone::Clone for gqlift::dynamic::Selection
+pub fn gqlift::dynamic::Selection::clone(&self) -> Self
 impl core::fmt::Debug for gqlift::dynamic::Selection
 pub fn gqlift::dynamic::Selection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift::dynamic::Variable
@@ -695,13 +706,19 @@ impl core::fmt::Display for gqlift::interpreter::Diagnostics
 pub fn gqlift::interpreter::Diagnostics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift::interpreter::Interpreter
 impl gqlift::interpreter::Interpreter
+pub fn gqlift::interpreter::Interpreter::builder(&'static gqlift::dynamic::Metadata) -> gqlift::interpreter::InterpreterBuilder
 pub fn gqlift::interpreter::Interpreter::new(&'static gqlift::dynamic::Metadata) -> core::result::Result<Self, gqlift::interpreter::Error>
 pub fn gqlift::interpreter::Interpreter::parse(&self, &str, core::option::Option<&str>) -> core::result::Result<gqlift::interpreter::ParsedOperation<'_>, gqlift::interpreter::Error>
 pub fn gqlift::interpreter::Interpreter::prepare(&self, &str, core::option::Option<&str>) -> core::result::Result<gqlift::dynamic::Plan, gqlift::interpreter::Error>
-pub fn gqlift::interpreter::Interpreter::with_error_disclosure(self, gqlift::ErrorDisclosure) -> Self
-pub fn gqlift::interpreter::Interpreter::with_limits(&'static gqlift::dynamic::Metadata, gqlift::interpreter::Limits) -> core::result::Result<Self, gqlift::interpreter::Error>
 impl core::fmt::Debug for gqlift::interpreter::Interpreter
 pub fn gqlift::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::interpreter::InterpreterBuilder<S: gqlift::interpreter::interpreter_builder::State>
+impl<S: gqlift::interpreter::interpreter_builder::State> gqlift::interpreter::InterpreterBuilder<S>
+pub fn gqlift::interpreter::InterpreterBuilder<S>::build(self) -> core::result::Result<gqlift::interpreter::Interpreter, gqlift::interpreter::Error> where S: gqlift::interpreter::interpreter_builder::IsComplete
+pub fn gqlift::interpreter::InterpreterBuilder<S>::error_disclosure(self, gqlift::ErrorDisclosure) -> gqlift::interpreter::InterpreterBuilder<gqlift::interpreter::interpreter_builder::SetErrorDisclosure<S>> where <S as gqlift::interpreter::interpreter_builder::State>::ErrorDisclosure: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::InterpreterBuilder<S>::limits(self, gqlift::interpreter::Limits) -> gqlift::interpreter::InterpreterBuilder<gqlift::interpreter::interpreter_builder::SetLimits<S>> where <S as gqlift::interpreter::interpreter_builder::State>::Limits: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::InterpreterBuilder<S>::maybe_error_disclosure(self, core::option::Option<gqlift::ErrorDisclosure>) -> gqlift::interpreter::InterpreterBuilder<gqlift::interpreter::interpreter_builder::SetErrorDisclosure<S>> where <S as gqlift::interpreter::interpreter_builder::State>::ErrorDisclosure: bon::builder_state::IsUnset
+pub fn gqlift::interpreter::InterpreterBuilder<S>::maybe_limits(self, core::option::Option<gqlift::interpreter::Limits>) -> gqlift::interpreter::InterpreterBuilder<gqlift::interpreter::interpreter_builder::SetLimits<S>> where <S as gqlift::interpreter::interpreter_builder::State>::Limits: bon::builder_state::IsUnset
 #[non_exhaustive] pub struct gqlift::interpreter::Limits
 pub gqlift::interpreter::Limits::max_aliases: usize
 pub gqlift::interpreter::Limits::max_depth: usize
@@ -1271,6 +1288,7 @@ pub fn gqlift::scalars::BoundedU64<MIN, MAX>::parse_number<'a>(f64) -> core::res
 pub fn gqlift::scalars::BoundedU64<MIN, MAX>::serialize<'a>(Self) -> core::result::Result<gqlift::scalar::Value<'a>, gqlift::scalar::Error>
 pub type gqlift::scalars::MaxLengthString<const MAX: usize> = gqlift::scalars::BoundedString<0, MAX>
 pub type gqlift::scalars::MinLengthString<const MIN: usize> = gqlift::scalars::BoundedString<MIN, { usize::MAX }>
+pub type gqlift::scalars::String = gqlift::scalars::BoundedString<0, { usize::MAX }>
 pub mod gqlift::schema
 pub trait gqlift::schema::ContextualExecutable<A>: gqlift::schema::Executable<A>
 pub type gqlift::schema::ContextualExecutable::OperationContext<'a>: core::marker::Copy + core::marker::Send + core::marker::Sync
@@ -1358,7 +1376,7 @@ pub fn gqlift::subscription::Executable::execute_subscription_with_options<F, Fu
 pub type gqlift::subscription::Deadline = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = ()> + core::marker::Send)>>
 pub type gqlift::subscription::Source<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item = gqlift::subscription::SourceEvent<T>> + core::marker::Send + 'a)>>
 pub mod gqlift::telemetry
-pub struct gqlift::telemetry::Options
+#[non_exhaustive] pub struct gqlift::telemetry::Options
 pub gqlift::telemetry::Options::max_resolver_spans: usize
 pub gqlift::telemetry::Options::operations: bool
 pub gqlift::telemetry::Options::phases: bool
@@ -1370,6 +1388,19 @@ pub fn gqlift::telemetry::Options::default() -> Self
 impl core::fmt::Debug for gqlift::telemetry::Options
 pub fn gqlift::telemetry::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for gqlift::telemetry::Options
+impl gqlift::telemetry::Options
+pub fn gqlift::telemetry::Options::builder() -> gqlift::telemetry::OptionsBuilder
+pub struct gqlift::telemetry::OptionsBuilder<S: gqlift::telemetry::options_builder::State>
+impl<S: gqlift::telemetry::options_builder::State> gqlift::telemetry::OptionsBuilder<S>
+pub fn gqlift::telemetry::OptionsBuilder<S>::build(self) -> gqlift::telemetry::Options where S: gqlift::telemetry::options_builder::IsComplete
+pub fn gqlift::telemetry::OptionsBuilder<S>::max_resolver_spans(self, usize) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetMaxResolverSpans<S>> where <S as gqlift::telemetry::options_builder::State>::MaxResolverSpans: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::maybe_max_resolver_spans(self, core::option::Option<usize>) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetMaxResolverSpans<S>> where <S as gqlift::telemetry::options_builder::State>::MaxResolverSpans: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::maybe_operations(self, core::option::Option<bool>) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetOperations<S>> where <S as gqlift::telemetry::options_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::maybe_phases(self, core::option::Option<bool>) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetPhases<S>> where <S as gqlift::telemetry::options_builder::State>::Phases: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::maybe_resolvers(self, core::option::Option<bool>) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetResolvers<S>> where <S as gqlift::telemetry::options_builder::State>::Resolvers: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::operations(self, bool) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetOperations<S>> where <S as gqlift::telemetry::options_builder::State>::Operations: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::phases(self, bool) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetPhases<S>> where <S as gqlift::telemetry::options_builder::State>::Phases: bon::builder_state::IsUnset
+pub fn gqlift::telemetry::OptionsBuilder<S>::resolvers(self, bool) -> gqlift::telemetry::OptionsBuilder<gqlift::telemetry::options_builder::SetResolvers<S>> where <S as gqlift::telemetry::options_builder::State>::Resolvers: bon::builder_state::IsUnset
 pub fn gqlift::telemetry::with_options<F: core::future::future::Future>(gqlift::telemetry::Options, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
 pub macro gqlift::include_schema!
 pub enum gqlift::CachePolicy

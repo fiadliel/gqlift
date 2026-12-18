@@ -54,12 +54,11 @@ Instrumentation stays inactive until you wrap request execution in
 use gqlift::telemetry::{self, Options};
 
 # async fn run_request() {
-let options = Options {
-    operations: true,
-    phases: true,
-    resolvers: true,
-    max_resolver_spans: 128,
-};
+let options = Options::builder()
+    .phases(true)
+    .resolvers(true)
+    .max_resolver_spans(128)
+    .build();
 
 telemetry::with_options(options, async {
     // Resolve operation, bind variables, and execute here.

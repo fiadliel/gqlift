@@ -616,9 +616,10 @@ fn variable_type_mismatches_describe_received_kinds_with_either_disclosure_polic
     use gqlift_server::http::MediaType;
 
     for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-        let interpreter = Interpreter::new(&schema::dynamic::METADATA)
-            .unwrap()
-            .with_error_disclosure(disclosure);
+        let interpreter = Interpreter::builder(&schema::dynamic::METADATA)
+            .error_disclosure(disclosure)
+            .build()
+            .unwrap();
         let plan = interpreter
             .prepare("query($n: String!) { echo(text: $n) }", None)
             .unwrap();

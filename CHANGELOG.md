@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Configuration builders (breaking)
+
+- Use `Interpreter::builder(metadata).limits(limits).error_disclosure(disclosure).build()?`
+  in place of `Interpreter::with_limits` and `.with_error_disclosure(...)`.
+  `Interpreter::new(metadata)` still uses the defaults.
+- Construct `EndpointMetadata`, `telemetry::Options`, and MCP `RequestMetadata`
+  with `::builder()` or `::default()`. These structs are now non-exhaustive.
+  Repeat `.tag(...)`, `.response(...)`, and `.request_example(...)` to add
+  entries to `EndpointMetadata`.
+
 ### Trusted Documents (breaking)
 
 - HTTP, SSE, and WebSocket requests now accept `documentId` by default under

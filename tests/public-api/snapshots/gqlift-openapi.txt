@@ -18,6 +18,9 @@ pub gqlift_openapi::Binding::Body::name: &'a str
 pub gqlift_openapi::Binding::Body::variable: &'a str
 pub gqlift_openapi::Binding::BodyRoot
 pub gqlift_openapi::Binding::BodyRoot::variable: &'a str
+pub gqlift_openapi::Binding::Header
+pub gqlift_openapi::Binding::Header::name: &'a str
+pub gqlift_openapi::Binding::Header::variable: &'a str
 pub gqlift_openapi::Binding::Path
 pub gqlift_openapi::Binding::Path::name: &'a str
 pub gqlift_openapi::Binding::Path::variable: &'a str
@@ -145,6 +148,7 @@ pub fn gqlift_openapi::Document::clone(&self) -> Self
 pub struct gqlift_openapi::Endpoint<O: gqlift::contract::OperationType>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::bind<'a>(&'a self, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, core::option::Option<&'a dyn gqlift::input::value::VariableValues>) -> core::result::Result<gqlift_openapi::Variables<'a, O>, gqlift::input::error::InputError>
+pub fn gqlift_openapi::Endpoint<O>::bind_with_headers<'a>(&'a self, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, core::option::Option<&'a http::header::map::HeaderMap>, core::option::Option<&'a dyn gqlift::input::value::VariableValues>) -> core::result::Result<gqlift_openapi::Variables<'a, O>, gqlift::input::error::InputError>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::branch(self, impl core::convert::Into<alloc::string::String>, gqlift_http_contract::response::Response) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::Endpoint<O>::branches(&self) -> &[gqlift_http_contract::branch::Branch]
@@ -168,6 +172,7 @@ pub fn gqlift_openapi::Endpoint<O>::with_request_headers(self, serde_json::map::
 pub fn gqlift_openapi::Endpoint<O>::with_responses(self, alloc::vec::Vec<gqlift_http_contract::response::Response>) -> core::result::Result<Self, gqlift_openapi::Error>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::has_automatic_response(&self) -> bool
+pub fn gqlift_openapi::Endpoint<O>::representation_vary(&self, &gqlift::vary::Vary) -> gqlift::vary::Vary
 pub fn gqlift_openapi::Endpoint<O>::with_conditional_get(self) -> Self
 pub fn gqlift_openapi::Endpoint<O>::with_vary(self, &[&str]) -> core::result::Result<Self, gqlift_openapi::Error>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
@@ -178,7 +183,7 @@ impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::run<'a, A: core::marker::Sync + 'a, I1>(&'a self, &'a A, I1) -> gqlift_openapi::execution::EndpointRunBuilder<'a, O, A, I1> where O: gqlift::contract::Execute<A>, <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a, I1: gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a
 pub fn gqlift_openapi::Endpoint<O>::run_into<'a, A: core::marker::Sync + 'a, I1>(&'a self, &'a A, I1, &'a mut alloc::vec::Vec<u8>) -> gqlift_openapi::execution::EndpointRunIntoBuilder<'a, O, A, I1> where O: gqlift::contract::Execute<A>, <O as gqlift::contract::Execute>::Request: 'a, <O as gqlift::contract::Execute>::Loaders: 'a, I1: gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders> + 'a
 pub fn gqlift_openapi::Endpoint<O>::run_with_context<'a, A: core::marker::Sync + 'a, F>(&'a self, &'a A, F) -> gqlift_openapi::execution::EndpointRunWithContextBuilder<'a, O, A, F> where O: gqlift::contract::ContextualExecute<A>, <O as gqlift::contract::Execute>::Request: core::marker::Send + 'a, <O as gqlift::contract::Execute>::Loaders: core::marker::Send + 'a, F: for<'input> core::ops::function::FnOnce(<O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>> + core::marker::Send + 'a
-pub fn gqlift_openapi::Endpoint<O>::stream<'f1, 'f2, 'f3, 'f4, 'f5, A: core::marker::Sync, F, Fut, S, SendFut>(&'f1 self, &'f2 A, F, S) -> gqlift_openapi::execution::EndpointStreamBuilder<'f1, 'f2, 'f3, 'f4, 'f5, O, A, F, Fut, S, SendFut> where O: gqlift::contract::Subscribe<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<O as gqlift::contract::Subscribe>::Request, <O as gqlift::contract::Subscribe>::Loaders)>> + core::marker::Send, S: core::ops::function::FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
+pub fn gqlift_openapi::Endpoint<O>::stream<'f1, 'f2, 'f3, 'f4, 'f5, 'f6, A: core::marker::Sync, F, Fut, S, SendFut>(&'f1 self, &'f2 A, F, S) -> gqlift_openapi::execution::EndpointStreamBuilder<'f1, 'f2, 'f3, 'f4, 'f5, 'f6, O, A, F, Fut, S, SendFut> where O: gqlift::contract::Subscribe<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<O as gqlift::contract::Subscribe>::Request, <O as gqlift::contract::Subscribe>::Loaders)>> + core::marker::Send, S: core::ops::function::FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
 pub fn gqlift_openapi::Endpoint<O>::stream_headers(&self) -> core::result::Result<http::header::map::HeaderMap, gqlift_openapi::Error>
 pub struct gqlift_openapi::EndpointErrorPolicy
 impl gqlift_openapi::EndpointErrorPolicy
@@ -199,7 +204,7 @@ impl core::default::Default for gqlift_openapi::EndpointErrorPolicy
 pub fn gqlift_openapi::EndpointErrorPolicy::default() -> Self
 impl core::fmt::Debug for gqlift_openapi::EndpointErrorPolicy
 pub fn gqlift_openapi::EndpointErrorPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct gqlift_openapi::EndpointMetadata
+#[non_exhaustive] pub struct gqlift_openapi::EndpointMetadata
 pub gqlift_openapi::EndpointMetadata::deprecated: bool
 pub gqlift_openapi::EndpointMetadata::description: core::option::Option<alloc::string::String>
 pub gqlift_openapi::EndpointMetadata::request_examples: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
@@ -213,6 +218,26 @@ impl core::default::Default for gqlift_openapi::EndpointMetadata
 pub fn gqlift_openapi::EndpointMetadata::default() -> Self
 impl core::fmt::Debug for gqlift_openapi::EndpointMetadata
 pub fn gqlift_openapi::EndpointMetadata::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gqlift_openapi::EndpointMetadata
+pub fn gqlift_openapi::EndpointMetadata::builder() -> gqlift_openapi::EndpointMetadataBuilder
+pub struct gqlift_openapi::EndpointMetadataBuilder<S: gqlift_openapi::document::endpoint_metadata_builder::State>
+impl<S: gqlift_openapi::document::endpoint_metadata_builder::State> gqlift_openapi::EndpointMetadataBuilder<S>
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::request_example(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::request_examples(self, impl core::iter::traits::collect::IntoIterator<Item = (impl core::convert::Into<alloc::string::String>, serde_json::value::Value)>) -> Self
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::response(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::responses(self, impl core::iter::traits::collect::IntoIterator<Item = (impl core::convert::Into<alloc::string::String>, serde_json::value::Value)>) -> Self
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::tag(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::tags(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+impl<S: gqlift_openapi::document::endpoint_metadata_builder::State> gqlift_openapi::EndpointMetadataBuilder<S>
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::build(self) -> gqlift_openapi::EndpointMetadata where S: gqlift_openapi::document::endpoint_metadata_builder::IsComplete
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::deprecated(self, bool) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetDeprecated<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Deprecated: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::description(self, impl core::convert::Into<alloc::string::String>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetDescription<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Description: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::maybe_deprecated(self, core::option::Option<bool>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetDeprecated<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Deprecated: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::maybe_description(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetDescription<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Description: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::maybe_security(self, core::option::Option<gqlift_openapi::SecurityRequirements>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetSecurity<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Security: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::maybe_summary(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetSummary<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Summary: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::security(self, gqlift_openapi::SecurityRequirements) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetSecurity<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Security: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointMetadataBuilder<S>::summary(self, impl core::convert::Into<alloc::string::String>) -> gqlift_openapi::EndpointMetadataBuilder<gqlift_openapi::document::endpoint_metadata_builder::SetSummary<S>> where <S as gqlift_openapi::document::endpoint_metadata_builder::State>::Summary: bon::builder_state::IsUnset
 pub struct gqlift_openapi::EndpointOutput
 pub gqlift_openapi::EndpointOutput::body: alloc::vec::Vec<u8>
 pub gqlift_openapi::EndpointOutput::cache_policy: gqlift::response_policy::CachePolicy

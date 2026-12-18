@@ -95,13 +95,9 @@ fn error_metadata_cannot_claim_success_responses_and_rejection_is_atomic() {
             Method::Post,
             "Success",
             &endpoint,
-            EndpointMetadata {
-                responses: serde_json::Map::from_iter([(
-                    status.into(),
-                    json!({"description":"Override"}),
-                )]),
-                ..EndpointMetadata::default()
-            },
+            EndpointMetadata::builder()
+                .response(status, json!({"description":"Override"}))
+                .build(),
         );
         assert_matches!(result, Err(Error::ResponseOverride { status: rejected }) if rejected == status);
         document
@@ -602,10 +598,9 @@ fn invalid_conditional_policies_fail_on_use_and_cannot_override_derived_response
             .is_err()
     );
     let endpoint = endpoint.with_responses(vec![Response::json(200)]).unwrap();
-    let metadata = EndpointMetadata {
-        responses: serde_json::Map::from_iter([("304".into(), json!({"description":"Override"}))]),
-        ..EndpointMetadata::default()
-    };
+    let metadata = EndpointMetadata::builder()
+        .response("304", json!({"description":"Override"}))
+        .build();
     assert_matches!(document.route(Method::Get, "Conditional", &endpoint, metadata),
         Err(Error::ResponseOverride { status }) if status == "304");
     document
@@ -674,10 +669,9 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
 
     // OpenAPI document assigns each branch's exact schema to its HTTP status.
     let mut document = Document::new("Branches", "1");
-    let conflict_meta = EndpointMetadata {
-        responses: serde_json::Map::from_iter([("409".into(), json!({"description":"Override"}))]),
-        ..EndpointMetadata::default()
-    };
+    let conflict_meta = EndpointMetadata::builder()
+        .response("409", json!({"description":"Override"}))
+        .build();
     assert_matches!(
         document.route(Method::Post, "CreatePerson", &endpoint, conflict_meta),
         Err(Error::ResponseOverride { status }) if status == "409"
@@ -924,10 +918,9 @@ fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_s
 
     // OpenAPI strips top-level null from 200 schema and documents 404 without ETag.
     let mut document = Document::new("OnNull", "1");
-    let conflict_meta = EndpointMetadata {
-        responses: serde_json::Map::from_iter([("404".into(), json!({"description":"Override"}))]),
-        ..EndpointMetadata::default()
-    };
+    let conflict_meta = EndpointMetadata::builder()
+        .response("404", json!({"description":"Override"}))
+        .build();
     assert_matches!(
         document.route(Method::Get, "GetMissing", &endpoint, conflict_meta),
         Err(Error::ResponseOverride { status }) if status == "404"

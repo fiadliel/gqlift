@@ -14,23 +14,92 @@ use crate::Error;
 pub type SecurityRequirements = Vec<BTreeMap<String, Vec<String>>>;
 
 /// `OpenAPI` annotations for one route. These do not change execution or HTTP behavior.
-#[derive(Clone, Debug, Default)]
+///
+/// The builder appends tags in order and merges responses and request examples
+/// by key. Both singular and plural setters accumulate entries. For repeated
+/// keys, the last value wins. All other fields can be set only once.
+#[derive(Clone, Debug, bon::Builder)]
+#[non_exhaustive]
 pub struct EndpointMetadata {
     /// Additional application/middleware Response Objects keyed by status or `default`.
     /// Declared endpoint responses and 2xx keys/ranges cannot be replaced.
+    #[builder(field)]
     pub responses: Map<String, Value>,
+    /// Operation grouping tags.
+    #[builder(field)]
+    pub tags: Vec<String>,
+    /// Named `OpenAPI` Example Objects for the JSON request body.
+    #[builder(field)]
+    pub request_examples: Map<String, Value>,
     /// Short operation summary.
+    #[builder(into)]
     pub summary: Option<String>,
     /// Override the GraphQL operation description, including with an empty string.
+    #[builder(into)]
     pub description: Option<String>,
-    /// Operation grouping tags.
-    pub tags: Vec<String>,
     /// Mark the endpoint deprecated, independently of selected field deprecations.
+    #[builder(default)]
     pub deprecated: bool,
-    /// None inherits document security; an empty list explicitly documents public access.
+    /// None inherits document security. An empty list explicitly documents public access.
     pub security: Option<SecurityRequirements>,
-    /// Named `OpenAPI` Example Objects for the JSON request body.
-    pub request_examples: Map<String, Value>,
+}
+
+impl Default for EndpointMetadata {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}
+
+impl<S: endpoint_metadata_builder::State> EndpointMetadataBuilder<S> {
+    /// Append a grouping tag in declaration order.
+    pub fn tag(mut self, tag: impl Into<String>) -> Self {
+        self.tags.push(tag.into());
+        self
+    }
+
+    /// Append grouping tags in iteration order.
+    pub fn tags(mut self, tags: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.tags.extend(tags.into_iter().map(Into::into));
+        self
+    }
+
+    /// Add an application response, replacing any previous entry for this status.
+    pub fn response(mut self, status: impl Into<String>, response: Value) -> Self {
+        self.responses.insert(status.into(), response);
+        self
+    }
+
+    /// Merge application responses, replacing earlier entries for the same status.
+    pub fn responses(
+        mut self,
+        responses: impl IntoIterator<Item = (impl Into<String>, Value)>,
+    ) -> Self {
+        self.responses.extend(
+            responses
+                .into_iter()
+                .map(|(status, response)| (status.into(), response)),
+        );
+        self
+    }
+
+    /// Add a request body example, replacing any previous example with this name.
+    pub fn request_example(mut self, name: impl Into<String>, example: Value) -> Self {
+        self.request_examples.insert(name.into(), example);
+        self
+    }
+
+    /// Merge request body examples, replacing earlier entries with the same name.
+    pub fn request_examples(
+        mut self,
+        examples: impl IntoIterator<Item = (impl Into<String>, Value)>,
+    ) -> Self {
+        self.request_examples.extend(
+            examples
+                .into_iter()
+                .map(|(name, example)| (name.into(), example)),
+        );
+        self
+    }
 }
 
 /// An `OpenAPI` document for application-owned fixed HTTP routes.

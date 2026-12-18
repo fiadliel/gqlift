@@ -9,7 +9,7 @@ use axum::{Extension, Router};
 use gqlift::{ResolverContext, input::Input};
 use gqlift_axum::{EndpointError, EndpointRequest, EndpointResponse, EndpointRouter};
 use gqlift_openapi::{Binding, Document, Endpoint, EndpointMetadata, Method};
-use serde_json::{Map, json};
+use serde_json::json;
 
 mod schema {
     gqlift::include_schema!();
@@ -239,16 +239,11 @@ fn service() -> Result<Router, Box<dyn std::error::Error>> {
         );
     let mut routes = EndpointRouter::builder().document(document).build()?;
     let metadata = |tag: &str, summary: &str, examples: Vec<(&str, serde_json::Value)>| {
-        let mut request_examples = Map::new();
-        for (name, example) in examples {
-            request_examples.insert(name.into(), example);
-        }
-        EndpointMetadata {
-            summary: Some(summary.into()),
-            tags: vec![tag.into()],
-            request_examples,
-            ..EndpointMetadata::default()
-        }
+        EndpointMetadata::builder()
+            .summary(summary)
+            .tag(tag)
+            .request_examples(examples)
+            .build()
     };
     // Each declaration supplies its path and method once to both the HTTP
     // router and document. No independently maintained route/schema registry.

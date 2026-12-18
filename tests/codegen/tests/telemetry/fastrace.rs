@@ -71,12 +71,15 @@ fn assert_counts(spans: &[SpanRecord], resolvers: usize) {
 }
 
 fn options() -> Options {
-    Options {
-        operations: true,
-        phases: true,
-        resolvers: true,
-        max_resolver_spans: 100,
-    }
+    options_with_budget(100)
+}
+
+fn options_with_budget(max: usize) -> Options {
+    Options::builder()
+        .phases(true)
+        .resolvers(true)
+        .max_resolver_spans(max)
+        .build()
 }
 
 async fn run(output: &mut Vec<u8>, variables: &(impl VariableValues + ?Sized)) {
@@ -183,24 +186,18 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
         spans.is_empty(),
         "a parent alone must not enable instrumentation"
     );
-    block_on(with_options(
-        Options {
-            max_resolver_spans: 1,
-            ..options()
-        },
-        async {
-            run(&mut output, &variables).await;
-            assert!(
-                capture.take().is_empty(),
-                "fastrace needs an application parent span"
-            );
-            // Work without a parent must leave the budget available for later
-            // work with a parent inside this same request scope.
-            run(&mut output, &variables)
-                .in_span(Span::root("request", SpanContext::random()))
-                .await;
-        },
-    ));
+    block_on(with_options(options_with_budget(1), async {
+        run(&mut output, &variables).await;
+        assert!(
+            capture.take().is_empty(),
+            "fastrace needs an application parent span"
+        );
+        // Work without a parent must leave the budget available for later
+        // work with a parent inside this same request scope.
+        run(&mut output, &variables)
+            .in_span(Span::root("request", SpanContext::random()))
+            .await;
+    }));
     assert_counts(&capture.take(), 1);
 
     let ((), root, spans) = capture.collect(with_options(options(), run(&mut output, &variables)));
@@ -260,10 +257,7 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
 
     for budget in [0, 2] {
         let ((), _, spans) = capture.collect(with_options(
-            Options {
-                max_resolver_spans: budget,
-                ..options()
-            },
+            options_with_budget(budget),
             run(&mut output, &variables),
         ));
         assert_eq!(
@@ -276,12 +270,10 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
         );
     }
     let ((), _, spans) = capture.collect(with_options(
-        Options {
-            operations: false,
-            phases: false,
-            resolvers: false,
-            ..options()
-        },
+        Options::builder()
+            .operations(false)
+            .max_resolver_spans(100)
+            .build(),
         run(&mut output, &variables),
     ));
     assert_eq!(spans, []);
@@ -301,24 +293,11 @@ fn fastrace_scopes_preserve_conventions_context_and_budgets() {
         assert_eq!(count(&spans, "resolve"), 1);
 
         // The outer request's exhausted budget survives an independent nested scope.
-        let ((), _, spans) = capture.collect(with_options(
-            Options {
-                max_resolver_spans: 1,
-                ..options()
-            },
-            async {
-                run(&mut output, &variables).await;
-                with_options(
-                    Options {
-                        max_resolver_spans: 2,
-                        ..options()
-                    },
-                    run(&mut output, &variables),
-                )
-                .await;
-                run(&mut output, &variables).await;
-            },
-        ));
+        let ((), _, spans) = capture.collect(with_options(options_with_budget(1), async {
+            run(&mut output, &variables).await;
+            with_options(options_with_budget(2), run(&mut output, &variables)).await;
+            run(&mut output, &variables).await;
+        }));
         assert_eq!(count(&spans, "resolve"), 3);
     }
 

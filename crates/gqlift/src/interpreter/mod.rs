@@ -346,23 +346,35 @@ pub struct Interpreter {
     error_disclosure: ErrorDisclosure,
 }
 
+#[bon::bon]
 impl Interpreter {
     /// Validate generated SDL once and use the default [`Limits`] for query text.
     ///
     /// # Errors
     /// Returns schema diagnostics for invalid metadata.
     pub fn new(metadata: &'static dynamic::Metadata) -> Result<Self, Error> {
-        Self::with_limits(metadata, Limits::default())
+        Self::builder(metadata).build()
     }
 
-    /// Validate generated SDL and configure immutable runtime preparation limits.
-    /// Build-time registered operations are not checked against these limits.
+    /// Configure runtime preparation limits and client-facing error disclosure.
     ///
-    /// # Errors
-    /// Returns schema diagnostics for invalid metadata.
-    pub fn with_limits(
-        metadata: &'static dynamic::Metadata,
+    /// [`InterpreterBuilder::build`] validates the metadata and generated SDL.
+    /// Preparation limits apply only to documents submitted at runtime.
+    #[builder(finish_fn(doc {
+        /// Validate the metadata and generated SDL and create the interpreter.
+        ///
+        /// # Errors
+        /// Returns an error if the metadata or generated SDL is invalid.
+    }))]
+    pub fn builder(
+        #[builder(start_fn)] metadata: &'static dynamic::Metadata,
+        /// Preparation limits for submitted documents.
+        #[builder(default)]
         limits: Limits,
+        /// Client-facing validation detail. Defaults to [`ErrorDisclosure::Redacted`].
+        /// This setting is independent of introspection.
+        #[builder(default)]
+        error_disclosure: ErrorDisclosure,
     ) -> Result<Self, Error> {
         metadata.validate().context(PlanSnafu)?;
         // Collection visits each concrete owner once per sibling group.
@@ -386,19 +398,10 @@ impl Interpreter {
             index: MetadataIndex::new(metadata),
             validated,
             limits,
-            error_disclosure: ErrorDisclosure::default(),
+            error_disclosure,
         })
     }
 
-    /// Choose client-facing validation detail independently of introspection.
-    ///
-    /// Defaults to [`ErrorDisclosure::Redacted`]. Use
-    /// [`ErrorDisclosure::Detailed`] for development or trusted clients.
-    #[must_use]
-    pub fn with_error_disclosure(mut self, disclosure: ErrorDisclosure) -> Self {
-        self.error_disclosure = disclosure;
-        self
-    }
     /// Parse and validate arbitrary runtime operation text, then build an owned plan.
     /// Names, literals, and selection count are supplied by this request.
     ///

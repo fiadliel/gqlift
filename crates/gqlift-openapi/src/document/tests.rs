@@ -1,6 +1,34 @@
 use serde_json::{Value, json};
 
-use super::{Document, references::rewrite};
+use super::{Document, EndpointMetadata, references::rewrite};
+
+#[test]
+fn metadata_builder_accumulates_entries_and_distinguishes_public_security() {
+    let defaults = EndpointMetadata::default();
+    assert!(defaults.security.is_none());
+    assert!(defaults.description.is_none());
+    assert!(!defaults.deprecated);
+    let metadata = EndpointMetadata::builder()
+        .tag("one")
+        .response("401", json!({"description": "old"}))
+        .request_example("first", json!({"value": 1}))
+        .security(vec![])
+        .description("")
+        .tags(["two", "three"])
+        .tag("four")
+        .responses([("403", json!({"description": "denied"}))])
+        .response("401", json!({"description": "updated"}))
+        .request_examples([("second", json!({"value": 2}))])
+        .request_example("first", json!({"value": 3}))
+        .build();
+    assert_eq!(metadata.security, Some(vec![]));
+    assert_eq!(metadata.description.as_deref(), Some(""));
+    assert_eq!(metadata.tags, ["one", "two", "three", "four"]);
+    assert_eq!(metadata.responses["403"]["description"], "denied");
+    assert_eq!(metadata.responses["401"]["description"], "updated");
+    assert_eq!(metadata.request_examples["first"]["value"], 3);
+    assert_eq!(metadata.request_examples["second"]["value"], 2);
+}
 
 #[test]
 fn checked_export_allows_forward_recursive_and_external_references() {

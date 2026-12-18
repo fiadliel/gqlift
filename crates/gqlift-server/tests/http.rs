@@ -320,9 +320,10 @@ fn redacted_document_only_diagnostics_retain_their_explanations() {
     use gqlift::interpreter::ErrorDisclosure;
 
     let redacted = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA).unwrap();
-    let detailed = gqlift::interpreter::Interpreter::new(&ERROR_SCHEMA)
-        .unwrap()
-        .with_error_disclosure(ErrorDisclosure::Detailed);
+    let detailed = gqlift::interpreter::Interpreter::builder(&ERROR_SCHEMA)
+        .error_disclosure(ErrorDisclosure::Detailed)
+        .build()
+        .unwrap();
     for (document, expected) in [
         ("{ greeting(name: $n) { title } }", "$n"),
         (
@@ -421,9 +422,10 @@ fn preparation_diagnostics_disclosure_is_independent_of_introspection() {
     };
     for metadata in [&ERROR_SCHEMA, &HOOK_SCHEMA] {
         for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-            let schema = gqlift::interpreter::Interpreter::new(metadata)
-                .unwrap()
-                .with_error_disclosure(disclosure);
+            let schema = gqlift::interpreter::Interpreter::builder(metadata)
+                .error_disclosure(disclosure)
+                .build()
+                .unwrap();
             for document in [
                 "{ greetin }",
                 "{ greeting { title } }",
@@ -1017,9 +1019,10 @@ fn unknown_operation_names_list_the_operations_in_the_document() {
     use gqlift::interpreter::{ErrorDisclosure, Interpreter};
 
     for disclosure in [ErrorDisclosure::Redacted, ErrorDisclosure::Detailed] {
-        let schema = Interpreter::new(&ERROR_SCHEMA)
-            .unwrap()
-            .with_error_disclosure(disclosure);
+        let schema = Interpreter::builder(&ERROR_SCHEMA)
+            .error_disclosure(disclosure)
+            .build()
+            .unwrap();
         let source = schema
             .parse(
                 "query Greet { greeting(name: \"Ada\") { title } }",

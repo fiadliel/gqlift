@@ -326,12 +326,15 @@ mod enabled {
         );
     }
     fn options() -> Options {
-        Options {
-            operations: true,
-            phases: true,
-            resolvers: true,
-            max_resolver_spans: 100,
-        }
+        options_with_budget(100)
+    }
+
+    fn options_with_budget(max: usize) -> Options {
+        Options::builder()
+            .phases(true)
+            .resolvers(true)
+            .max_resolver_spans(max)
+            .build()
     }
     async fn run(output: &mut Vec<u8>, variables: &(impl VariableValues + ?Sized)) {
         let execution_context = gqlift::ResolverContext::empty();
@@ -525,10 +528,7 @@ mod enabled {
         );
 
         block_on(with_options(
-            Options {
-                max_resolver_spans: 2,
-                ..options()
-            },
+            options_with_budget(2),
             run(&mut output, &variables),
         ));
         assert_eq!(
@@ -540,12 +540,11 @@ mod enabled {
             }
         );
         block_on(with_options(
-            Options {
-                max_resolver_spans: 0,
-                operations: false,
-                phases: false,
-                ..options()
-            },
+            Options::builder()
+                .operations(false)
+                .resolvers(true)
+                .max_resolver_spans(0)
+                .build(),
             run(&mut output, &variables),
         ));
         assert_eq!(capture.take(), []);

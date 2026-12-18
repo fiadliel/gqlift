@@ -447,9 +447,11 @@ impl<S: Definition> Resolver<S> {
         let interpreter = if runtime_documents {
             let schema = S::RUNTIME_SCHEMA.ok_or(Error::DynamicDisabled)?;
             Some(
-                gqlift::interpreter::Interpreter::with_limits(schema, limits)
-                    .context(PreparationSnafu)?
-                    .with_error_disclosure(error_disclosure),
+                gqlift::interpreter::Interpreter::builder(schema)
+                    .limits(limits)
+                    .error_disclosure(error_disclosure)
+                    .build()
+                    .context(PreparationSnafu)?,
             )
         } else {
             None

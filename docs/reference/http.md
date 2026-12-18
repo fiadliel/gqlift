@@ -136,10 +136,16 @@ messages. Both modes omit suggestions, schema excerpts, and terminal formatting.
 Syntax errors retain their request-specific explanations in either mode.
 Disclosure is independent of the [schema introspection settings](schema-metadata.md#introspection-settings).
 
-When using the interpreter directly, call
-`Interpreter::with_error_disclosure(ErrorDisclosure::Detailed)` on the
-`gqlift::interpreter::Interpreter` instance. Full local diagnostic reports remain
-available for server-side reporting in both modes.
+When using the interpreter directly, configure disclosure before building it.
+
+```rust,ignore
+let interpreter = Interpreter::builder(&schema::dynamic::METADATA)
+    .error_disclosure(ErrorDisclosure::Detailed)
+    .build()?;
+```
+
+Use `Interpreter::new(metadata)` for the default limits and redacted errors.
+Full local diagnostic reports remain available for server-side reporting in both modes.
 
 ## Query preparation limits
 

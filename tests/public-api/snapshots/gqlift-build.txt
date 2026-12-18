@@ -14,6 +14,7 @@ pub gqlift_build::endpoints::Binding::variable: alloc::string::String
 impl gqlift_build::endpoints::Binding
 pub fn gqlift_build::endpoints::Binding::body(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::endpoints::Binding::body_root(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn gqlift_build::endpoints::Binding::header(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::endpoints::Binding::path(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::endpoints::Binding::query(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn gqlift_build::endpoints::Binding::query_json(impl core::convert::Into<alloc::string::String>) -> Self

@@ -31,7 +31,7 @@ pub use binding::{
     Binding, Decoded, Endpoint, INPUT_ERROR_CODES, InputDiagnostic, ObjectInput, ParameterPairs,
     Variables, argument_message, input_error_status,
 };
-pub use document::{Document, EndpointMetadata, SecurityRequirements};
+pub use document::{Document, EndpointMetadata, EndpointMetadataBuilder, SecurityRequirements};
 pub use execution::{EndpointOutput, StreamError};
 pub use gqlift::contract::{
     EncodedEndpoint, ExecutionError, Projection, ScalarContract, TextEncoding, TextRepresentation,

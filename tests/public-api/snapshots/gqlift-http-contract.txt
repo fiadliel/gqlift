@@ -177,6 +177,7 @@ impl core::marker::StructuralPartialEq for gqlift_http_contract::ResponseBody
 pub enum gqlift_http_contract::Source
 pub gqlift_http_contract::Source::Body
 pub gqlift_http_contract::Source::BodyRoot
+pub gqlift_http_contract::Source::Header
 pub gqlift_http_contract::Source::Path
 pub gqlift_http_contract::Source::Query
 pub gqlift_http_contract::Source::QueryJson
@@ -249,6 +250,7 @@ pub fn gqlift_http_contract::Response::fmt(&self, &mut core::fmt::Formatter<'_>)
 pub fn gqlift_http_contract::check_declared_method(core::option::Option<gqlift_http_contract::Method>, gqlift_http_contract::Method) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::placeholders(&str) -> core::result::Result<alloc::collections::btree::set::BTreeSet<&str>, gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_body_bindings(impl core::iter::traits::collect::IntoIterator<Item = gqlift_http_contract::Source>) -> core::result::Result<(), gqlift_http_contract::Error>
+pub fn gqlift_http_contract::validate_bound_headers<'a>(impl core::iter::traits::collect::IntoIterator<Item = &'a str>, &serde_json::map::Map<alloc::string::String, serde_json::value::Value>, bool) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_branches(&[gqlift_http_contract::Branch]) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_headers(&serde_json::map::Map<alloc::string::String, serde_json::value::Value>, gqlift_http_contract::HeaderLocation) -> core::result::Result<(), gqlift_http_contract::Error>
 pub fn gqlift_http_contract::validate_method(gqlift_http_contract::Method, gqlift_http_contract::OperationKind, bool) -> core::result::Result<(), gqlift_http_contract::Error>

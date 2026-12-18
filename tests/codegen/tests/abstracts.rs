@@ -559,11 +559,10 @@ fn abstract_planning_cost() {
 fn shared_children_bound_the_plan_but_charge_every_execution_path() {
     use gqlift::interpreter::{Error, Interpreter, Limits};
     let interpreter = |limit| {
-        Interpreter::with_limits(
-            &schema::dynamic::METADATA,
-            Limits::builder().max_plan_selections(limit).build(),
-        )
-        .unwrap()
+        Interpreter::builder(&schema::dynamic::METADATA)
+            .limits(Limits::builder().max_plan_selections(limit).build())
+            .build()
+            .unwrap()
     };
     for depth in 1..=9 {
         let doc = chain(depth);

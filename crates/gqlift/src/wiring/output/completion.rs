@@ -116,7 +116,9 @@ impl Completion<'_> {
         key: impl Into<FieldKey>,
         run: impl FnOnce(&mut Self) -> CompletionStatus,
     ) -> CompletionStatus {
-        self.field_at(key, None, run)
+        // Generated callbacks can capture every descendant column. Keep them
+        // in one frame per field, even in unoptimized builds.
+        run(&mut self.enter_field(key.into(), None))
     }
 
     /// Complete a field with the query positions of all merged occurrences.
@@ -128,11 +130,10 @@ impl Completion<'_> {
         locations: Option<Arc<[Location]>>,
         run: impl FnOnce(&mut Self) -> CompletionStatus,
     ) -> CompletionStatus {
-        self.field_with_locations(
-            key,
+        run(&mut self.enter_field(
+            key.into(),
             locations.map(crate::dynamic::FieldLocations::Known),
-            run,
-        )
+        ))
     }
 
     pub(crate) fn field_with_locations(
@@ -141,13 +142,20 @@ impl Completion<'_> {
         locations: Option<crate::dynamic::FieldLocations>,
         run: impl FnOnce(&mut Self) -> CompletionStatus,
     ) -> CompletionStatus {
-        self.path.push(PathPart::Field(key.into()));
+        run(&mut self.enter_field(key.into(), locations))
+    }
+
+    fn enter_field(
+        &mut self,
+        key: FieldKey,
+        locations: Option<crate::dynamic::FieldLocations>,
+    ) -> impl std::ops::DerefMut<Target = &mut Self> {
+        self.path.push(PathPart::Field(key));
         let previous = std::mem::replace(&mut self.locations, locations);
-        let mut completion = DropGuard::new(self, |cx| {
+        DropGuard::new(self, |cx| {
             cx.locations = previous;
             cx.path.pop();
-        });
-        run(&mut completion)
+        })
     }
 
     pub(super) fn index(

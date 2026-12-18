@@ -105,18 +105,14 @@ fn endpoint_metadata_preserves_defaults_and_security_overrides() {
     ];
     document.security(&requirements).unwrap();
 
-    let metadata = EndpointMetadata {
-        responses: serde_json::Map::new(),
-        summary: Some("List people".into()),
-        description: Some(String::new()),
-        tags: vec!["people".into()],
-        deprecated: true,
-        security: Some(vec![]),
-        request_examples: serde_json::Map::from_iter([(
-            "page".into(),
-            json!({"value":{"limit":1}}),
-        )]),
-    };
+    let metadata = EndpointMetadata::builder()
+        .summary("List people")
+        .description("")
+        .tag("people")
+        .deprecated(true)
+        .security(vec![])
+        .request_example("page", json!({"value":{"limit":1}}))
+        .build();
     let public = Endpoint::<people::Op>::new("/public", &[])
         .unwrap()
         .with_responses(vec![
@@ -134,10 +130,9 @@ fn endpoint_metadata_preserves_defaults_and_security_overrides() {
             Method::Get,
             "Private",
             &private,
-            EndpointMetadata {
-                security: Some(requirements.clone()),
-                ..EndpointMetadata::default()
-            },
+            EndpointMetadata::builder()
+                .security(requirements.clone())
+                .build(),
         )
         .unwrap();
     // Changing defaults after registration must preserve both kinds of override.
@@ -209,10 +204,7 @@ fn endpoint_metadata_errors_leave_registration_available() {
                 Method::Get,
                 "Null",
                 &endpoint,
-                EndpointMetadata {
-                    security: Some(unknown),
-                    ..EndpointMetadata::default()
-                },
+                EndpointMetadata::builder().security(unknown).build(),
             )
             .unwrap_err()
             .to_string(),
@@ -224,13 +216,9 @@ fn endpoint_metadata_errors_leave_registration_available() {
                 Method::Get,
                 "Null",
                 &endpoint,
-                EndpointMetadata {
-                    request_examples: serde_json::Map::from_iter([(
-                        "body".into(),
-                        json!({"value":{}})
-                    )]),
-                    ..EndpointMetadata::default()
-                },
+                EndpointMetadata::builder()
+                    .request_example("body", json!({"value":{}}))
+                    .build(),
             )
             .unwrap_err()
             .to_string(),

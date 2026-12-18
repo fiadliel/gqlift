@@ -43,9 +43,11 @@ pub const UNSUPPORTED_PROTOCOL_VERSION_ERROR: i64 = -32022;
 /// (on every request and notification) and `Mcp-Name` (on `tools/call`) are
 /// required and checked against the JSON-RPC payload. Client responses carry
 /// only the protocol version and have no method or name to mirror.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, bon::Builder)]
+#[non_exhaustive]
 pub struct RequestMetadata<'a> {
     /// Require SEP-2243 HTTP routing headers (`Mcp-Method`, and `Mcp-Name` for `tools/call`).
+    #[builder(default)]
     pub require_routing_headers: bool,
     /// `MCP-Protocol-Version` header value, if supplied.
     pub protocol_version: Option<&'a str>,
@@ -53,6 +55,12 @@ pub struct RequestMetadata<'a> {
     pub method: Option<&'a str>,
     /// `Mcp-Name` header value, if supplied (may use `=?base64?...?=` encoding).
     pub name: Option<&'a str>,
+}
+
+impl Default for RequestMetadata<'_> {
+    fn default() -> Self {
+        Self::builder().build()
+    }
 }
 
 /// Construct a standard `-32022` unsupported-protocol-version JSON-RPC error
@@ -220,6 +228,25 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn request_metadata_builder_accepts_optional_borrowed_headers() {
+        let defaults = RequestMetadata::default();
+        assert!(!defaults.require_routing_headers);
+        assert!(defaults.protocol_version.is_none());
+        assert!(defaults.method.is_none());
+        assert!(defaults.name.is_none());
+
+        let name = String::from("Inspect");
+        let headers = RequestMetadata::builder()
+            .require_routing_headers(true)
+            .protocol_version(PROTOCOL_VERSION)
+            .method("tools/call")
+            .maybe_name(Some(name.as_str()))
+            .build();
+        assert!(headers.require_routing_headers);
+        assert_eq!(headers.name, Some(name.as_str()));
+    }
 
     #[test]
     fn metadata_keeps_last_decoded_key_with_or_without_duplicate_ids() {

@@ -409,12 +409,15 @@ async fn fixed(
 }
 ```
 
-The extension type must match the registered endpoint; Axum rejects a missing
+The extension type must match the registered endpoint. Axum rejects a missing
 extension at request time. Extractors and middleware retain their normal Axum
-behavior. Configure document-wide metadata
-before passing a document with no existing routes to the registry. Use
-`.metadata(EndpointMetadata { ... })` for per-operation annotations and additional
-middleware error responses. Policy-owned responses cannot be overridden.
+behavior.
+
+Configure document-wide metadata before passing a document with no existing
+routes to the registry. Use
+`.metadata(EndpointMetadata::builder().tag("People").build())` for per-operation
+annotations and additional middleware error responses. Policy-owned responses
+cannot be overridden.
 
 ### Endpoint extraction and response selection
 

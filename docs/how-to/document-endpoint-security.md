@@ -179,10 +179,7 @@ fn metadata(contract: &Operation) -> Result<EndpointMetadata, Box<dyn std::error
         scopes.extend(required.iter().cloned());
     }
     let oauth = BTreeMap::from([("oauth".to_owned(), scopes.into_iter().collect())]);
-    Ok(EndpointMetadata {
-        security: Some(vec![oauth]),
-        ..EndpointMetadata::default()
-    })
+    Ok(EndpointMetadata::builder().security(vec![oauth]).build())
 }
 ```
 

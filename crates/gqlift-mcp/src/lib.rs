@@ -21,8 +21,9 @@ mod tool;
 pub use gqlift::contract::{ExecutionError, Projection, ProjectionError};
 pub use jsonrpc::{JsonRpcOutcome, METHOD_NOT_FOUND_ERROR, request_id};
 pub use protocol::{
-    HEADER_MISMATCH_ERROR, PROTOCOL_VERSION, RequestMetadata, SUPPORTED_PROTOCOL_VERSIONS,
-    UNSUPPORTED_PROTOCOL_VERSION_ERROR, unsupported_version_error_body,
+    HEADER_MISMATCH_ERROR, PROTOCOL_VERSION, RequestMetadata, RequestMetadataBuilder,
+    SUPPORTED_PROTOCOL_VERSIONS, UNSUPPORTED_PROTOCOL_VERSION_ERROR,
+    unsupported_version_error_body,
 };
 pub use registry::{CacheScope, CallError, McpServer};
 use snafu::Snafu;

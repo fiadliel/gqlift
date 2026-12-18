@@ -1890,6 +1890,7 @@ dependencies = [
 name = "gqlift-mcp"
 version = "0.1.0"
 dependencies = [
+ "bon",
  "gqlift",
  "gqlift-openapi",
  "gqlift-server",

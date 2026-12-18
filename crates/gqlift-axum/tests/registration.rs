@@ -313,13 +313,9 @@ async fn one_declaration_binds_endpoint_extractors_document_and_combined_methods
         .openapi_path("/spec")
         .build()
         .unwrap();
-    let metadata = EndpointMetadata {
-        responses: serde_json::Map::from_iter([(
-            "401".into(),
-            json!({"description":"Authentication required"}),
-        )]),
-        ..Default::default()
-    };
+    let metadata = EndpointMetadata::builder()
+        .response("401", json!({"description":"Authentication required"}))
+        .build();
     routes
         .route(endpoint::<false>("/items"), handle::<false>)
         .method(Method::Get)
@@ -435,13 +431,9 @@ async fn rejected_registration_does_not_leave_a_route_or_document_entry() {
         .document(Document::new("Atomic", "1"))
         .build()
         .unwrap();
-    let metadata = EndpointMetadata {
-        responses: serde_json::Map::from_iter([(
-            "400".into(),
-            json!({"description":"Wrong body"}),
-        )]),
-        ..Default::default()
-    };
+    let metadata = EndpointMetadata::builder()
+        .response("400", json!({"description":"Wrong body"}))
+        .build();
     let error = routes
         .route(endpoint::<false>("/items"), simple::<false>)
         .method(Method::Get)
@@ -894,11 +886,12 @@ fn router_default_responses_attach_shared_middleware_responses_and_omit_405() {
         .id("Private")
         .call()
         .unwrap();
-    let mut custom = EndpointMetadata::default();
-    custom.responses.insert(
-        "401".into(),
-        json!({"description": "Authentication required by this route"}),
-    );
+    let custom = EndpointMetadata::builder()
+        .response(
+            "401",
+            json!({"description": "Authentication required by this route"}),
+        )
+        .build();
     routes
         .route(endpoint::<false>("/custom"), simple::<false>)
         .method(Method::Get)

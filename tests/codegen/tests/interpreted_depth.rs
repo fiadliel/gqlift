@@ -11,6 +11,8 @@ mod fixture;
 use fixture::{Api, expected};
 
 const PROBE: &str = "GQLIFT_INTERPRETED_DEPTH_PROBE";
+// The final scalar adds one field level below the chain of root/next objects.
+const MAX_NODES: usize = 128 - 1;
 
 fn operation(kind: &str, depth: usize) -> String {
     let mut source = format!("{kind} RuntimeDepth {{ root {{ ");
@@ -70,9 +72,9 @@ fn cancel(plan: &gqlift::dynamic::Plan, api: &Api, storage: &mut schema::dynamic
         eprintln!("Cancelling pending work");
     }
     assert_eq!(api.dropped.load(Ordering::Relaxed), 1);
-    assert_eq!(execute(plan, api, storage), expected(128).as_bytes());
-    assert_eq!(api.started.load(Ordering::Relaxed), 128);
-    assert_eq!(api.dropped.load(Ordering::Relaxed), 128);
+    assert_eq!(execute(plan, api, storage), expected(MAX_NODES).as_bytes());
+    assert_eq!(api.started.load(Ordering::Relaxed), MAX_NODES);
+    assert_eq!(api.dropped.load(Ordering::Relaxed), MAX_NODES);
 }
 
 fn error(bytes: &[u8]) {
@@ -98,14 +100,19 @@ fn interpreted_probe_child() {
         case.split(':').collect::<Vec<_>>().try_into().unwrap();
     let depth: usize = depth.parse().unwrap();
     eprintln!("Preparing {case}");
-    let interpreter = gqlift::interpreter::Interpreter::with_limits(
-        &schema::dynamic::METADATA,
-        gqlift::interpreter::Limits::builder()
-            .max_depth(256)
-            .build(),
-    )
-    .unwrap();
+    let interpreter = gqlift::interpreter::Interpreter::builder(&schema::dynamic::METADATA)
+        .limits(
+            gqlift::interpreter::Limits::builder()
+                .max_depth(256)
+                .build(),
+        )
+        .build()
+        .unwrap();
     let result = interpreter.prepare(&operation(kind, depth), None);
+    if mode == "reject_plan" {
+        std::assert_matches!(result, Err(gqlift::interpreter::Error::Plan { source }) if source.code == "field_depth");
+        return;
+    }
     if mode == "reject" {
         std::assert_matches!(result, Err(gqlift::interpreter::Error::Validation { .. }));
         return;
@@ -140,15 +147,16 @@ fn interpreted_probe_child() {
 fn interpreted_depths_fit_the_default_test_thread_stack() {
     let mut cases = Vec::new();
     for kind in ["query", "mutation"] {
-        for depth in [1, 16, 32, 50, 64, 100, 128] {
+        for depth in [1, 16, 32, 50, 64, 100, MAX_NODES] {
             for pending in ["ready", "pending"] {
                 cases.push(format!("{kind}:{depth}:{pending}:execute"));
             }
         }
-        cases.push(format!("{kind}:128:pending:cancel"));
+        cases.push(format!("{kind}:{MAX_NODES}:pending:cancel"));
         for pending in ["ready", "pending"] {
-            cases.push(format!("{kind}:128:{pending}:error"));
+            cases.push(format!("{kind}:{MAX_NODES}:{pending}:error"));
         }
+        cases.push(format!("{kind}:128:ready:reject_plan"));
         cases.push(format!("{kind}:129:ready:reject"));
     }
     let executable = std::env::current_exe().unwrap();

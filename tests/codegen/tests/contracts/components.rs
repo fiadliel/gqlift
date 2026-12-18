@@ -226,10 +226,9 @@ fn openapi_composition_relocates_recursive_references() {
                 .unwrap()
                 .project(projection.descriptor().name)
                 .unwrap(),
-            gqlift_openapi::EndpointMetadata {
-                responses: errors,
-                ..gqlift_openapi::EndpointMetadata::default()
-            },
+            gqlift_openapi::EndpointMetadata::builder()
+                .responses(errors)
+                .build(),
         )
         .unwrap();
     assert!(
@@ -238,10 +237,7 @@ fn openapi_composition_relocates_recursive_references() {
                 gqlift_openapi::Method::Post,
                 people::CONTRACT.name,
                 &gqlift_openapi::Endpoint::<people::Op>::new("/people", &[]).unwrap(),
-                gqlift_openapi::EndpointMetadata {
-                    responses: serde_json::Map::new(),
-                    ..gqlift_openapi::EndpointMetadata::default()
-                },
+                gqlift_openapi::EndpointMetadata::default(),
             )
             .is_err()
     );
