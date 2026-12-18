@@ -123,6 +123,12 @@ pub enum SemanticNonNullReason {
 #[derive(Debug, Snafu)]
 #[non_exhaustive]
 pub enum ConfigError {
+    /// Invalid persisted document manifest or conflicting registration.
+    #[snafu(display("Invalid document manifest: {reason}"))]
+    DocumentManifest {
+        /// Explanation of the invalid entry or conflict.
+        reason: String,
+    },
     /// An async guard requires a schema directive that applies to field definitions.
     #[snafu(display(
         "Invalid async guard directive {name:?}. Provide a directive declared on FIELD_DEFINITION without the @ prefix."
@@ -545,6 +551,7 @@ impl ConfigError {
             Self::InvalidSchemaGroup { .. } => "invalid_schema_group",
             Self::MissingSchema => "missing_schema",
             Self::MissingOutDir => "missing_out_dir",
+            Self::DocumentManifest { .. } => "invalid_document_manifest",
             Self::MissingOperation { .. } => "registered_operation_missing",
             Self::EnumMapping { .. } => "enum_mapping",
             Self::ScalarBinding { .. } => "scalar_binding",

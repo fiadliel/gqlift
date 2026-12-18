@@ -162,8 +162,8 @@ fn concurrent_executions_share_resources_but_have_independent_policies() {
         .unwrap();
     for dynamic in [false, true] {
         let operation = resolver.resolve(if dynamic {
-            OperationRequest::Document { text: "query RuntimeCache($private:Boolean!){public @include(if:$private) people{labels}}", name: None }
-        } else { OperationRequest::Registered { name: "Cache" } }).unwrap();
+            OperationRequest { document: gqlift_server::Document::Text("query RuntimeCache($private:Boolean!){public @include(if:$private) people{labels}}"), operation_name: None }
+        } else { OperationRequest { document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(schema::operations::cache::OPERATION)), operation_name: None } }).unwrap();
         for budgeted in [false, true] {
             let mut private_output = Vec::new();
             let mut public_output = Vec::new();

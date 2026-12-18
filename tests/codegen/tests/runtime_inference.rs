@@ -23,9 +23,9 @@ fn interpreter_feature_controls_capabilities_without_enabling_server_policy() {
             let enabled = cfg!(feature = "runtime") && !cfg!(feature = "no-dispatch");
             assert_eq!(schema::Definition::RUNTIME_SCHEMA.is_some(), enabled);
             let resolver = Resolver::<schema::Definition>::builder().build().unwrap();
-            assert!(matches!(resolver.resolve(OperationRequest::Registered { name: "Saved" }), Ok(Resolved::Registered(_))));
+            assert!(matches!(resolver.resolve(OperationRequest { document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(schema::operations::saved::OPERATION)), operation_name: None }), Ok(Resolved::Registered(_))));
             for text in ["{ alias: greeting }", "subscription { alias: tick }"] {
-                let result = resolver.resolve(OperationRequest::Document { text, name: None });
+                let result = resolver.resolve(OperationRequest { document: gqlift_server::Document::Text(text), operation_name: None });
                 assert!(matches!(result, Err(Error::DocumentsDisabled)), "{result:?}");
             }
             let subscriptions_only = Resolver::<schema::Definition>::builder().runtime_subscriptions(true).build();
@@ -33,12 +33,12 @@ fn interpreter_feature_controls_capabilities_without_enabling_server_policy() {
             #[cfg(feature = "runtime")]
             if enabled {
                 let queries = Resolver::<schema::Definition>::builder().runtime_documents(true).build().unwrap();
-                assert!(matches!(queries.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Ok(Resolved::Dynamic(_))));
-                assert!(matches!(queries.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Err(Error::RuntimeSubscriptionsDisabled)));
+                assert!(matches!(queries.resolve(OperationRequest { document: gqlift_server::Document::Text("{ alias: greeting }"), operation_name: None }), Ok(Resolved::Dynamic(_))));
+                assert!(matches!(queries.resolve(OperationRequest { document: gqlift_server::Document::Text("subscription { alias: tick }"), operation_name: None }), Err(Error::RuntimeSubscriptionsDisabled)));
                 let subscriptions = Resolver::<schema::Definition>::builder().runtime_documents(true).runtime_subscriptions(true).build().unwrap();
-                assert!(matches!(subscriptions.resolve(OperationRequest::Document { text: "subscription { alias: tick }", name: None }), Ok(Resolved::Dynamic(_))));
+                assert!(matches!(subscriptions.resolve(OperationRequest { document: gqlift_server::Document::Text("subscription { alias: tick }"), operation_name: None }), Ok(Resolved::Dynamic(_))));
                 let registered = Resolver::<schema::Definition>::builder().runtime_documents(false).runtime_subscriptions(false).build().unwrap();
-                assert!(matches!(registered.resolve(OperationRequest::Document { text: "{ alias: greeting }", name: None }), Err(Error::DocumentsDisabled)));
+                assert!(matches!(registered.resolve(OperationRequest { document: gqlift_server::Document::Text("{ alias: greeting }"), operation_name: None }), Err(Error::DocumentsDisabled)));
             } else {
                 assert!(matches!(Resolver::<schema::Definition>::builder().runtime_documents(true).build().err(), Some(Error::DynamicDisabled)));
             }

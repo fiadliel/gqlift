@@ -771,40 +771,57 @@ fn envelope_accepts_optional_null_fields_and_borrows_variables() {
 }
 
 #[test]
-fn registered_name_requests_require_explicit_opt_in() {
-    let options = RequestOptions {
-        allow_registered_names: true,
-        ..Default::default()
-    };
+fn document_policy_and_selection() {
+    use gqlift_server::{Document, DocumentPolicy};
+    let options = RequestOptions::builder()
+        .document_policy(DocumentPolicy::TrustedOnly)
+        .build();
     for media in [MediaType::Graphql, MediaType::Json] {
         for body in [
             r#"{"operationName":"People"}"#,
-            r#"{"query":null,"operationName":"People","variables":null,"extensions":null}"#,
+            r#"{"query":null,"operationName":"People"}"#,
+            r#"{"documentId":"a","query":"{a}"}"#,
+            r#"{"documentId":"a","documentId":"b"}"#,
+            r#"{"documentId":42}"#,
+            r#"{"documentId":""}"#,
+            r#"{"documentId":null}"#,
+            r#"{"query":null,"documentId":null}"#,
+            "{}",
         ] {
-            let response = Request::decode(body.as_bytes(), media).unwrap_err();
-            assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
-            let request = Request::decode_with_options(body.as_bytes(), media, options).unwrap();
+            assert!(Request::decode(body.as_bytes(), media).is_err(), "{body}");
+            assert!(Request::decode_with_options(body.as_bytes(), media, options).is_err());
+        }
+        let body = br#"{"documentId":"x-app:abc","operationName":"People"}"#;
+        for policy in [options, RequestOptions::default()] {
+            let persisted = br#"{"query":null,"documentId":"x-app:abc"}"#;
+            let request = Request::decode_with_options(persisted, media, policy).unwrap();
+            assert_eq!(
+                request.operation().unwrap().document,
+                Document::Id("x-app:abc")
+            );
+            let conflict = br#"{"query":"{a}","documentId":"x-app:abc"}"#;
+            let error = Request::decode_with_options(conflict, media, policy).unwrap_err();
+            let response: serde_json::Value = serde_json::from_slice(&error.body).unwrap();
+            assert_eq!(
+                response["errors"][0]["message"],
+                "Supply exactly one of query or nonempty documentId."
+            );
+            let request = Request::decode_with_options(body, media, policy).unwrap();
             assert_matches!(
                 request.operation().unwrap(),
-                OperationRequest::Registered { name: "People" }
+                OperationRequest {
+                    document: Document::Id("x-app:abc"),
+                    operation_name: Some("People")
+                }
             );
         }
-        for body in ["{}", r#"{"query":null,"operationName":null}"#] {
-            let response =
-                Request::decode_with_options(body.as_bytes(), media, options).unwrap_err();
-            assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
-        }
-        let request = Request::decode_with_options(
-            br#"{"query":"query People {a}","operationName":"People"}"#,
-            media,
-            options,
-        )
-        .unwrap();
+        let text = br#"{"query":"query People {a}","documentId":null,"operationName":"People"}"#;
+        assert!(Request::decode_with_options(text, media, options).is_err());
         assert_matches!(
-            request.operation().unwrap(),
-            OperationRequest::Document {
-                text: "query People {a}",
-                name: Some("People")
+            Request::decode(text, media).unwrap().operation().unwrap(),
+            OperationRequest {
+                document: Document::Text("query People {a}"),
+                operation_name: Some("People")
             }
         );
     }
@@ -987,6 +1004,10 @@ fn errors_use_negotiated_status_rules_and_escape_messages() {
         let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
         assert!(body.get("data").is_none());
         assert_eq!(body["errors"][0]["extensions"]["code"], "unknown_operation");
+        assert_eq!(
+            body["errors"][0]["message"],
+            r#"Operation name "bad\n\"name\"" does not match the document."#
+        );
     }
 }
 

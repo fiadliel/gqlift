@@ -553,9 +553,9 @@ fn cached_dynamic_plans_accept_a_fresh_budget_for_each_request() {
         .runtime_documents(true)
         .build()
         .unwrap();
-    let request = OperationRequest::Document {
-        text: "{ done argument(value:2) }",
-        name: None,
+    let request = OperationRequest {
+        document: gqlift_server::Document::Text("{ done argument(value:2) }"),
+        operation_name: None,
     };
     let first = resolver.resolve(request).unwrap();
     let second = resolver.resolve(request).unwrap();

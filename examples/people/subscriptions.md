@@ -121,7 +121,7 @@ Start the server as above, then keep this request open in one terminal:
 curl -N http://127.0.0.1:3000/graphql/stream \
   -H 'Content-Type: application/json' \
   -H 'Accept: text/event-stream' \
-  --data '{"operationName":"PersonChanged","variables":{"id":"1"}}'
+  --data '{"documentId":"sha256:cb8853adb992813a48158d446b819f1e1e9b484e4d8d4bbb836d56856135257d","variables":{"id":"1"}}'
 ```
 
 Rename the person from a second terminal:
@@ -129,7 +129,7 @@ Rename the person from a second terminal:
 ```sh
 curl http://127.0.0.1:3000/graphql \
   -H 'Content-Type: application/json' \
-  --data '{"operationName":"RenamePerson","variables":{"id":"1","name":"Augusta"}}'
+  --data '{"documentId":"sha256:22026ce012faf9f0e52209aa5f891dbc43a05fb8758865dfe2c79b01926c9229","variables":{"id":"1","name":"Augusta"}}'
 ```
 
 The streaming terminal receives a `next` event containing a GraphQL JSON response.
@@ -144,7 +144,7 @@ it at `/graphql/stream`. Send the registered subscription document from
 `operations.graphql` with `operationName: "PersonChanged"` and variables. Ordinary
 query documents and arbitrary subscription selections are accepted too; the
 example explicitly enables runtime subscriptions on its resolver.
-The name-only extension demonstrated by curl is optional and specific to gqlift.
+The curl examples use the IDs exported in `documents.json`.
 
 This route uses GraphQL-over-SSE distinct-connections POST mode. For browser
 clients with several subscriptions, use a streaming-capable HTTP/2 or HTTP/3

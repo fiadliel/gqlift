@@ -1,6 +1,5 @@
 //! Setup, timeouts and per-event budgets across subscription transports.
 
-use super::*;
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -10,6 +9,8 @@ use axum::{
 use gqlift_axum::{GraphqlSseRequest, RouteOptions};
 use gqlift_server::Resolver;
 use tower::ServiceExt;
+
+use super::*;
 
 fn graphql_router<F, Fut>(runtime_subscriptions: bool, resources: F) -> Router
 where
@@ -68,7 +69,7 @@ async fn graphql_body(app: Router, envelope: serde_json::Value) -> String {
 }
 
 #[tokio::test]
-async fn operation_selection_restricts_sse_names_and_normalized_documents() {
+async fn operation_selection_restricts_sse_ids_and_normalized_documents() {
     use schema::operations::{events, ticks};
     let resolver = Resolver::<schema::Definition>::builder()
         .registered_operations([ticks::OPERATION])
@@ -77,14 +78,11 @@ async fn operation_selection_restricts_sse_names_and_normalized_documents() {
         .unwrap();
     let app = graphql_router_with_resolver(Arc::new(resolver), || async {
         Ok((Request::default(), Loader::new(Records)))
-    })
-    .layer(Extension(
-        RouteOptions::default().with_registered_names(true),
-    ));
+    });
     for (envelope, code) in [
         (
-            serde_json::json!({"operationName":"Events"}),
-            "unknown_operation",
+            serde_json::json!({"documentId":events::OPERATION.document_id()}),
+            "unknown_document",
         ),
         (
             serde_json::json!({"query":events::OPERATION.document()}),
@@ -98,12 +96,25 @@ async fn operation_selection_restricts_sse_names_and_normalized_documents() {
         let body = graphql_body(app.clone(), envelope).await;
         assert!(body.contains(code), "{body}");
     }
-    let body = graphql_body(app, serde_json::json!({"operationName":"Ticks"})).await;
+    let app = app.layer(Extension(
+        RouteOptions::default().with_document_policy(gqlift_axum::DocumentPolicy::TrustedOnly),
+    ));
+    let rejected = graphql_body(
+        app.clone(),
+        serde_json::json!({"query":ticks::OPERATION.document()}),
+    )
+    .await;
+    assert!(rejected.contains("invalid_request"), "{rejected}");
+    let body = graphql_body(
+        app,
+        serde_json::json!({"documentId":ticks::OPERATION.document_id()}),
+    )
+    .await;
     assert!(body.contains(r#""ticks":"#), "{body}");
 }
 
 #[rstest::rstest]
-#[case::registered(serde_json::json!({"operationName":"OptionalLabels"}))]
+#[case::registered(serde_json::json!({"documentId":gqlift::operation::Registered::document_id(schema::operations::optional_labels::OPERATION)}))]
 #[case::dynamic(serde_json::json!({"query":"subscription { optional { label } }"}))]
 #[tokio::test]
 async fn graphql_sse_recovers_after_an_oversized_event(#[case] envelope: serde_json::Value) {
@@ -115,12 +126,7 @@ async fn graphql_sse_recovers_after_an_oversized_event(#[case] envelope: serde_j
     let app = graphql_router(true, || async {
         Ok((Request::default(), Loader::new(Records)))
     })
-    .layer(Extension(
-        RouteOptions::builder()
-            .allow_registered_names(true)
-            .limits(limits)
-            .build(),
-    ));
+    .layer(Extension(RouteOptions::builder().limits(limits).build()));
     let body = graphql_body(app, envelope).await;
     let mut frames = body.split_terminator("\n\n");
     let first = frames
@@ -210,8 +216,10 @@ async fn graphql_sse_default_route_options_enforce_timeout_unless_disabled(
 
 #[tokio::test(start_paused = true)]
 async fn subscription_per_event_timeout_ignores_idle_wait_and_cancels_slow_event() {
-    use gqlift::subscription::{SourceEvent, Timeout};
-    use gqlift::wiring::subscription::{Executor, Runner};
+    use gqlift::{
+        subscription::{SourceEvent, Timeout},
+        wiring::subscription::{Executor, Runner},
+    };
 
     struct SlowOnSecond {
         calls: Arc<AtomicUsize>,

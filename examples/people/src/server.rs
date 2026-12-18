@@ -72,7 +72,6 @@ impl Application {
                     .build()?,
             ),
             options: RouteOptions::builder()
-                .allow_registered_names(true)
                 .endpoint_errors(
                     EndpointErrorPolicy::builder()
                         .resolver_error("missing_record", missing)
@@ -220,6 +219,7 @@ mod tests {
         response::{IntoResponse, Response},
     };
     use futures::poll;
+    use gqlift::operation::Registered as _;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -295,7 +295,7 @@ mod tests {
         ] {
             let registered = json_request(
                 &router,
-                serde_json::json!({"operationName":"PeopleDirectory","variables":variables}),
+                serde_json::json!({"documentId":schema::operations::people_directory::OPERATION.document_id(),"variables":variables}),
             )
             .await;
             let mut dynamic = json_request(
@@ -309,7 +309,7 @@ mod tests {
             assert_eq!(dynamic, registered);
         }
         for body in [
-            serde_json::json!({"operationName":"PeopleDirectory","variables":{"first":0}}),
+            serde_json::json!({"documentId":schema::operations::people_directory::OPERATION.document_id(),"variables":{"first":0}}),
             serde_json::json!({"query":query,"variables":{"first":0}}),
         ] {
             let (status, response) = json_request(&router, body).await;
@@ -326,14 +326,14 @@ mod tests {
         let router = application().router().unwrap();
         let before = json_request(
             &router,
-            serde_json::json!({"operationName":"PeopleDirectory"}),
+            serde_json::json!({"documentId":schema::operations::people_directory::OPERATION.document_id()}),
         )
         .await;
         assert_eq!(before.1["data"]["directory"]["nodes"][0]["name"], "Ada");
-        let mutation = json_request(&router, serde_json::json!({"operationName":"UpdatePerson","variables":{"input":{"id":"1","name":"Augusta","status":"ARCHIVED"}}})).await;
+        let mutation = json_request(&router, serde_json::json!({"documentId":schema::operations::update_person::OPERATION.document_id(),"variables":{"input":{"id":"1","name":"Augusta","status":"ARCHIVED"}}})).await;
         assert_eq!(mutation.0, StatusCode::OK);
         for request in [
-            serde_json::json!({"operationName":"PeopleDirectory","variables":{"search":"AUG","status":"ARCHIVED"}}),
+            serde_json::json!({"documentId":schema::operations::people_directory::OPERATION.document_id(),"variables":{"search":"AUG","status":"ARCHIVED"}}),
             serde_json::json!({"query":"{ directory(search: \"AUG\", status: ARCHIVED) { nodes { id name status note } endCursor hasNextPage } }"}),
         ] {
             let (status, mut response) = json_request(&router, request).await;
@@ -362,7 +362,6 @@ mod tests {
                 .route("/graphql", axum::routing::post(graphql).get(graphql))
                 .layer(Extension(
                     RouteOptions::builder()
-                        .allow_registered_names(true)
                         .limits(
                             ExecutionLimits::builder()
                                 .max_resolver_calls(maximum)
@@ -374,7 +373,7 @@ mod tests {
                 .with_state(application.clone());
             for _ in 0..2 {
                 for body in [
-                    serde_json::json!({"operationName":"People", "variables":{"ids":["1"]}}),
+                    serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(), "variables":{"ids":["1"]}}),
                     serde_json::json!({"query":"{ people(ids:[\"1\"]) { id name status } }"}),
                 ] {
                     let (status, body) = json_request(&router, body).await;
@@ -389,7 +388,7 @@ mod tests {
             }
             if maximum == 0 {
                 for body in [
-                    serde_json::json!({"operationName":"RenamePerson", "variables":{"id":"1", "name":"Unexpected"}}),
+                    serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(), "variables":{"id":"1", "name":"Unexpected"}}),
                     serde_json::json!({"query":"mutation { renamePerson(id:\"1\",name:\"Unexpected\") { id } }"}),
                 ] {
                     let (status, body) = json_request(&router, body).await;
@@ -479,7 +478,7 @@ mod tests {
             assert!(poll!(waiting.as_mut()).is_pending());
             assert_eq!(directory.1.lock().unwrap().len(), 1);
             let mutation = router.clone().oneshot(post("/graphql", "application/graphql-response+json",
-                &serde_json::json!({"operationName":"RenamePerson","variables":{"id":"1","name":name}}),
+                &serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(),"variables":{"id":"1","name":name}}),
             )).await.unwrap();
             assert_eq!(mutation.status(), StatusCode::OK);
             let _ = mutation.into_body().collect().await.unwrap();
@@ -494,7 +493,7 @@ mod tests {
     #[tokio::test]
     async fn sse_mutations_deliver_fresh_events_and_disconnect_unregisters() {
         assert_subscription_refreshes_and_unregisters(
-            serde_json::json!({"operationName":"PersonChanged","variables":{"id":"1"}}),
+            serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"1"}}),
             "/data/personChanged/person/name",
         )
         .await;
@@ -516,16 +515,16 @@ mod tests {
         let router = app.router().unwrap();
         for (request, code) in [
             (
-                serde_json::json!({"operationName":"PersonChanged"}),
+                serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id()}),
                 "input_required",
             ),
             (
-                serde_json::json!({"operationName":"PersonChanged","variables":{"id":"3"}}),
+                serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"3"}}),
                 "missing_record",
             ),
             (
-                serde_json::json!({"operationName":"Unknown"}),
-                "unknown_operation",
+                serde_json::json!({"documentId":"Unknown"}),
+                "unknown_document",
             ),
             (
                 serde_json::json!({"query":"subscription {"}),
@@ -549,11 +548,10 @@ mod tests {
 
     #[tokio::test]
     async fn sse_single_results_and_normalized_registered_subscriptions() {
-        use gqlift::operation::Registered;
         let app = application();
         let directory = app.api.directory.clone();
         let router = app.router().unwrap();
-        let mut body = stream(&router, serde_json::json!({"operationName":"RenamePerson","variables":{"id":"1","name":"SSE write"}})).await.into_body();
+        let mut body = stream(&router, serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(),"variables":{"id":"1","name":"SSE write"}})).await.into_body();
         assert_eq!(
             result(&frame(&mut body).await)["data"]["renamePerson"]["name"],
             "SSE write"
@@ -601,7 +599,7 @@ mod tests {
         let router = app.router().unwrap();
         let mut body = stream(
             &router,
-            serde_json::json!({"operationName":"PersonChanged","variables":{"id":"1"}}),
+            serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"1"}}),
         )
         .await
         .into_body();
@@ -722,11 +720,10 @@ mod tests {
             let mut raw = post(
                 "/graphql/stream",
                 "text/event-stream",
-                &serde_json::json!({"operationName":"People","variables":{"ids":["1"],"prefix":""}}),
+                &serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(),"variables":{"ids":["1"],"prefix":""}}),
             );
             raw.extensions_mut().insert(
                 RouteOptions::builder()
-                    .allow_registered_names(true)
                     .cache_policy(CachePolicy::public(Duration::from_secs(60)))
                     .timeout(Duration::ZERO)
                     .limits(ExecutionLimits::builder().max_resolver_calls(0).build())
@@ -794,7 +791,7 @@ mod tests {
             let mut waiting = Box::pin(body.frame());
             assert!(poll!(waiting.as_mut()).is_pending());
             let mutation = router.clone().oneshot(post("/graphql", "application/graphql-response+json",
-                &serde_json::json!({"operationName":"RenamePerson","variables":{"id":"1","name":name}}))).await.unwrap();
+                &serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(),"variables":{"id":"1","name":name}}))).await.unwrap();
             let _ = mutation.into_body().collect().await.unwrap();
             let data = waiting.await.unwrap().unwrap().into_data().unwrap();
             let response = result(std::str::from_utf8(&data).unwrap());
@@ -859,7 +856,7 @@ mod tests {
         let app = application();
         let directory = app.api.directory.clone();
         let router = app.router().unwrap();
-        let request = serde_json::json!({"operationName":"PersonChanged","variables":{"id":"1"}});
+        let request = serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"1"}});
         let response = stream(&router, request.clone()).await;
         drop(response);
         assert_eq!(directory.1.lock().unwrap().len(), 0);
@@ -943,7 +940,7 @@ mod tests {
             socket
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .unwrap();
-            let body = r#"{"operationName":"PersonChanged","variables":{"id":"1"}}"#;
+            let body = serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"1"}}).to_string();
             write!(socket, "POST /graphql/stream HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
             let mut received = String::new();
             let mut buffer = [0; 4096];
@@ -984,7 +981,7 @@ mod tests {
         let router = app.router().unwrap();
         let mut body = stream(
             &router,
-            serde_json::json!({"operationName":"PersonChanged","variables":{"id":"1"}}),
+            serde_json::json!({"documentId":schema::operations::person_changed::OPERATION.document_id(),"variables":{"id":"1"}}),
         )
         .await
         .into_body();

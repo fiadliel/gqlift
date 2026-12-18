@@ -5,6 +5,7 @@ fn main() {
         .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
+        .export_document_manifest("documents.json")
         .contract_operations(["UpdatePerson"])
         .endpoints(endpoints())
         .build()

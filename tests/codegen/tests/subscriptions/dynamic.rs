@@ -453,9 +453,9 @@ fn runtime_source_dispatch_supports_all_event_shapes() {
             ),
         ] {
             let operation = resolver
-                .resolve(gqlift_server::OperationRequest::Document {
-                    text: document,
-                    name: None,
+                .resolve(gqlift_server::OperationRequest {
+                    document: gqlift_server::Document::Text(document),
+                    operation_name: None,
                 })
                 .unwrap();
             std::assert_matches!(operation, gqlift_server::Resolved::Dynamic(_));
@@ -496,10 +496,17 @@ fn subscription_budgets_reset_per_event_for_both_dispatch_paths() {
         // The same source has successes separated by a field error. A fresh
         // budget lets the final event execute after either success or exhaustion.
         for selected in [
-            gqlift_server::OperationRequest::Registered { name: "Events" },
-            gqlift_server::OperationRequest::Document {
-                text: "subscription ($id: Int!) { events(id: $id) { label fresh } }",
-                name: None,
+            gqlift_server::OperationRequest {
+                document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(
+                    schema::operations::events::OPERATION,
+                )),
+                operation_name: None,
+            },
+            gqlift_server::OperationRequest {
+                document: gqlift_server::Document::Text(
+                    "subscription ($id: Int!) { events(id: $id) { label fresh } }",
+                ),
+                operation_name: None,
             },
         ] {
             let operation = resolver.resolve(selected).unwrap();
@@ -547,9 +554,9 @@ fn subscription_budgets_reset_per_event_for_both_dispatch_paths() {
             }
         }
         let operation = resolver
-            .resolve(gqlift_server::OperationRequest::Document {
-                text: "subscription { matrix { label } }",
-                name: None,
+            .resolve(gqlift_server::OperationRequest {
+                document: gqlift_server::Document::Text("subscription { matrix { label } }"),
+                operation_name: None,
             })
             .unwrap();
         let mut responses = Vec::new();
@@ -654,22 +661,25 @@ fn runtime_subscriptions_require_explicit_opt_in() {
         // Compiled subscriptions still work with runtime subscriptions disabled.
         for text in ["subscription Ticks { ticks }", "subscription Ticks{ticks}"] {
             std::assert_matches!(
-                restricted.resolve(OperationRequest::Document { text, name: None }),
+                restricted.resolve(OperationRequest {
+                    document: gqlift_server::Document::Text(text),
+                    operation_name: None
+                }),
                 Ok(Resolved::Registered(_))
             );
         }
         assert!(
             restricted
-                .resolve(OperationRequest::Document {
-                    text: "{ alias: ping }",
-                    name: None
+                .resolve(OperationRequest {
+                    document: gqlift_server::Document::Text("{ alias: ping }"),
+                    operation_name: None
                 })
                 .is_ok()
         );
         for _ in 0..2 {
-            let request = OperationRequest::Document {
-                text: "subscription { alias: ticks }",
-                name: None,
+            let request = OperationRequest {
+                document: gqlift_server::Document::Text("subscription { alias: ticks }"),
+                operation_name: None,
             };
             std::assert_matches!(
                 restricted.resolve(request),
@@ -692,10 +702,15 @@ fn subscription_max_response_bytes_emits_execution_limit_and_continues() {
             .unwrap();
         let api = Api::default();
         for selected in [
-            OperationRequest::Registered { name: "Ticks" },
-            OperationRequest::Document {
-                text: "subscription { ticks }",
-                name: None,
+            OperationRequest {
+                document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(
+                    schema::operations::ticks::OPERATION,
+                )),
+                operation_name: None,
+            },
+            OperationRequest {
+                document: gqlift_server::Document::Text("subscription { ticks }"),
+                operation_name: None,
             },
         ] {
             let operation = resolver.resolve(selected).unwrap();
@@ -751,11 +766,19 @@ fn operation_selection_allows_excluded_subscriptions_only_through_runtime_opt_in
             .build()
             .unwrap();
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Registered { name: "Ticks" }),
-            Err(Error::UnknownOperation { .. })
+            resolver.resolve(OperationRequest {
+                document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(
+                    schema::operations::ticks::OPERATION
+                )),
+                operation_name: None
+            }),
+            Err(Error::UnknownDocument)
         );
         for text in [ticks::OPERATION.document(), "subscription Ticks{ticks}"] {
-            let result = resolver.resolve(OperationRequest::Document { text, name: None });
+            let result = resolver.resolve(OperationRequest {
+                document: gqlift_server::Document::Text(text),
+                operation_name: None,
+            });
             if enabled {
                 std::assert_matches!(result, Ok(Resolved::Dynamic(plan)) if plan.kind() == gqlift::operation::Kind::Subscription);
             } else {

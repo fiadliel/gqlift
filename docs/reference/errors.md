@@ -88,7 +88,8 @@ These statuses describe GraphQL HTTP responses. For fixed REST endpoints, see
 | --- | --- | --- |
 | `document_parse` | `400` | Invalid GraphQL syntax in the submitted document. |
 | `invalid_operation` | `422` | Document validation or operation selection failure. |
-| `unknown_operation` | `422` | Unknown registered operation name in a name-only request. |
+| `unknown_operation` | `422` | Operation name does not match the selected document. |
+| `unknown_document` | `422` | No persisted document with this ID is registered on the resolver. |
 | `documents_disabled` | `422` | Unrecognized document sent to a resolver without runtime documents enabled. |
 | `runtime_subscriptions_disabled` | `422` / SSE | Unregistered subscription sent to a resolver with `.runtime_subscriptions(false)`. |
 | `query_limit` | `422` | Runtime document exceeded `gqlift::interpreter::Limits`. |

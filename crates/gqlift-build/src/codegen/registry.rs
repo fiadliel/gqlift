@@ -21,11 +21,13 @@ pub(super) struct Definition {
 )]
 pub(super) fn generate(
     document: &ExecutableDocument,
+    manifest: &mut crate::manifest::Manifest,
     operations: &[Definition],
     runtime_dispatch: bool,
     operation_directives: bool,
 ) -> Result<TokenStream, Error> {
     let mut names_cases = Vec::new();
+    let mut document_id_cases = Vec::new();
     let mut document_cases = Vec::new();
     let mut query_ids = Vec::new();
     let mut mutation_ids = Vec::new();
@@ -53,6 +55,8 @@ pub(super) fn generate(
             OperationType::Subscription => subscription_ids.push(id),
         }
         names_cases.push(quote!(#id => #name,));
+        let document_id = manifest.register(name, &normalized)?;
+        document_id_cases.push(quote!(#id => #document_id,));
         document_cases.push(quote!(#id => #normalized,));
         if definition.kind == OperationType::Subscription {
             subscriptions.push(quote! {
@@ -124,6 +128,7 @@ pub(super) fn generate(
             impl ::gqlift::operation::Registered for Operation {
                 const ALL: &'static [Self] = &[#(#identifiers),*];
                 fn name(self) -> &'static str { match self.0 { #(#names_cases)* _ => unreachable!("registered operation") } }
+                fn document_id(self) -> &'static str { match self.0 { #(#document_id_cases)* _ => unreachable!("registered operation") } }
                 fn document(self) -> &'static str { match self.0 { #(#document_cases)* _ => unreachable!("registered operation") } }
                 fn kind(self) -> ::gqlift::operation::Kind { match self.0 { #(#kind_cases)* _ => unreachable!("registered operation") } }
             }
@@ -278,6 +283,7 @@ mod tests {
                 .unwrap();
         let result = generate(
             &document,
+            &mut crate::manifest::Manifest::default(),
             &[Definition {
                 name: "Missing".to_owned(),
                 kind: OperationType::Query,

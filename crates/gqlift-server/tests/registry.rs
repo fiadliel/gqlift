@@ -3,7 +3,7 @@
 #[cfg(gqlift_interpreter)]
 use gqlift::dynamic;
 use gqlift::operation::{self, Registered};
-use gqlift_server::{Error, OperationRequest, Resolved, Resolver};
+use gqlift_server::{Document, Error, OperationRequest, Resolved, Resolver};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Saved {
@@ -18,6 +18,9 @@ impl Registered for Saved {
             Self::Query => "Saved",
             Self::Ordered => "Ordered",
         }
+    }
+    fn document_id(self) -> &'static str {
+        self.name()
     }
     fn document(self) -> &'static str {
         match self {
@@ -42,25 +45,38 @@ impl<const RUNTIME: bool> gqlift::schema::Definition for TestSchema<RUNTIME> {
 }
 
 #[test]
-fn registered_names_need_no_document_parser_or_cache_entry() {
+fn registered_ids_need_no_document_parser_or_cache_entry() {
     let resolver = Resolver::<TestSchema>::builder()
         .capacity(1)
         .build()
         .unwrap();
     std::assert_matches!(
-        resolver.resolve(OperationRequest::Registered { name: "Saved" }),
-        Ok(Resolved::Registered(Saved::Query))
-    );
-    std::assert_matches!(
-        resolver.resolve(OperationRequest::Registered { name: "saved" }),
-        Err(Error::UnknownOperation { .. })
-    );
-    std::assert_matches!(
-        resolver.resolve(OperationRequest::Document {
-            text: "query Saved { a }",
-            name: None
+        resolver.resolve(OperationRequest {
+            document: Document::Id("Saved"),
+            operation_name: None
         }),
         Ok(Resolved::Registered(Saved::Query))
+    );
+    std::assert_matches!(
+        resolver.resolve(OperationRequest {
+            document: Document::Id("saved"),
+            operation_name: None
+        }),
+        Err(Error::UnknownDocument)
+    );
+    std::assert_matches!(
+        resolver.resolve(OperationRequest {
+            document: Document::Text("query Saved { a }"),
+            operation_name: None
+        }),
+        Ok(Resolved::Registered(Saved::Query))
+    );
+    std::assert_matches!(
+        resolver.resolve(OperationRequest {
+            document: Document::Id("Saved"),
+            operation_name: Some("Other")
+        }),
+        Err(Error::UnknownOperation { .. })
     );
     assert_eq!(resolver.cache_stats().entries, 0);
     assert_eq!(resolver.cache_stats().hits, 0);
@@ -79,8 +95,9 @@ fn operation_selection_is_local_to_both_indexes_of_each_resolver() {
         .unwrap();
     let default = Resolver::<TestSchema>::builder().build().unwrap();
     for &operation in Saved::ALL {
-        let named = OperationRequest::Registered {
-            name: operation.name(),
+        let named = OperationRequest {
+            document: Document::Id(operation.document_id()),
+            operation_name: None,
         };
         for (resolver, allowed) in [
             (&default, true),
@@ -90,12 +107,12 @@ fn operation_selection_is_local_to_both_indexes_of_each_resolver() {
             if allowed {
                 std::assert_matches!(resolver.resolve(named), Ok(Resolved::Registered(op)) if op == operation);
             } else {
-                std::assert_matches!(resolver.resolve(named), Err(Error::UnknownOperation { .. }));
+                std::assert_matches!(resolver.resolve(named), Err(Error::UnknownDocument));
             }
             for name in [None, Some(operation.name())] {
-                let request = OperationRequest::Document {
-                    text: operation.document(),
-                    name,
+                let request = OperationRequest {
+                    document: Document::Text(operation.document()),
+                    operation_name: name,
                 };
                 if allowed {
                     std::assert_matches!(resolver.resolve(request), Ok(Resolved::Registered(op)) if op == operation);
@@ -116,19 +133,16 @@ fn registered_documents_require_exact_text_and_matching_operation_selection() {
             .unwrap();
         for name in [None, Some("Saved")] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text: "query Saved { a }",
-                    name,
+                resolver.resolve(OperationRequest {
+                    document: Document::Text("query Saved { a }"),
+                    operation_name: name
                 }),
                 Ok(Resolved::Registered(Saved::Query))
             );
         }
         for name in ["Missing", "saved", ""] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text: "query Saved { a }",
-                    name: Some(name),
-                }),
+                resolver.resolve(OperationRequest { document: Document::Text("query Saved { a }"), operation_name: Some(name) }),
                 Err(Error::UnknownOperation { name: actual }) if actual == name
             );
         }
@@ -142,9 +156,9 @@ fn registered_documents_require_exact_text_and_matching_operation_selection() {
             "",
         ] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text,
-                    name: Some("Saved")
+                resolver.resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: Some("Saved")
                 }),
                 Err(Error::DocumentsDisabled),
                 "{text}"
@@ -186,9 +200,9 @@ fn runtime_options_compile_without_the_interpreter_and_name_the_feature() {
         .build()
         .unwrap();
     std::assert_matches!(
-        resolver.resolve(OperationRequest::Document {
-            text: "{ a }",
-            name: None
+        resolver.resolve(OperationRequest {
+            document: Document::Text("{ a }"),
+            operation_name: None
         }),
         Err(Error::DocumentsDisabled)
     );
@@ -247,9 +261,9 @@ mod interpreter {
                 .build()
                 .unwrap();
             let error = resolver
-                .resolve(OperationRequest::Document {
-                    text: "{\n  missing\n}",
-                    name: None,
+                .resolve(OperationRequest {
+                    document: Document::Text("{\n  missing\n}"),
+                    operation_name: None,
                 })
                 .unwrap_err();
             let response = MediaType::Graphql.resolution_error(&error);
@@ -269,9 +283,9 @@ mod interpreter {
         }
         // Omitting the builder option keeps the default redacted policy.
         let error = resolver(1)
-            .resolve(OperationRequest::Document {
-                text: "{ missing }",
-                name: None,
+            .resolve(OperationRequest {
+                document: Document::Text("{ missing }"),
+                operation_name: None,
             })
             .unwrap_err();
         let response = MediaType::Graphql.resolution_error(&error);
@@ -284,7 +298,10 @@ mod interpreter {
 
     fn dynamic_plan(resolver: &Resolver<TestSchema<true>>, text: &str) -> Arc<dynamic::Plan> {
         let Resolved::Dynamic(plan) = resolver
-            .resolve(OperationRequest::Document { text, name: None })
+            .resolve(OperationRequest {
+                document: Document::Text(text),
+                operation_name: None,
+            })
             .unwrap()
         else {
             panic!("expected dynamic plan for {text}");
@@ -302,8 +319,11 @@ mod interpreter {
                 .build()
                 .unwrap();
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Registered { name: "Saved" }),
-                Err(Error::UnknownOperation { .. })
+                resolver.resolve(OperationRequest {
+                    document: Document::Id("Saved"),
+                    operation_name: None
+                }),
+                Err(Error::UnknownDocument)
             );
             for _ in 0..2 {
                 for text in [
@@ -312,17 +332,17 @@ mod interpreter {
                     "query Saved { a } query Other { a }",
                 ] {
                     std::assert_matches!(
-                        resolver.resolve(OperationRequest::Document {
-                            text,
-                            name: Some("Saved")
+                        resolver.resolve(OperationRequest {
+                            document: Document::Text(text),
+                            operation_name: Some("Saved")
                         }),
                         Ok(Resolved::Dynamic(_))
                     );
                 }
                 std::assert_matches!(
-                    resolver.resolve(OperationRequest::Document {
-                        text: "query Ordered{first:a second:a}",
-                        name: None,
+                    resolver.resolve(OperationRequest {
+                        document: Document::Text("query Ordered{first:a second:a}"),
+                        operation_name: None
                     }),
                     Ok(Resolved::Registered(Saved::Ordered))
                 );
@@ -343,9 +363,9 @@ mod interpreter {
             .runtime_documents(true)
             .build()
             .unwrap();
-        let request = OperationRequest::Document {
-            text: "query Saved{a}",
-            name: None,
+        let request = OperationRequest {
+            document: Document::Text("query Saved{a}"),
+            operation_name: None,
         };
         for _ in 0..2 {
             std::assert_matches!(
@@ -359,13 +379,16 @@ mod interpreter {
             assert_eq!((stats.entries, stats.hits, stats.misses), (1, 1, 1));
         }
         std::assert_matches!(
-            dynamic_only.resolve(OperationRequest::Registered { name: "Saved" }),
-            Err(Error::UnknownOperation { .. })
+            dynamic_only.resolve(OperationRequest {
+                document: Document::Id("Saved"),
+                operation_name: None
+            }),
+            Err(Error::UnknownDocument)
         );
         std::assert_matches!(
-            dynamic_only.resolve(OperationRequest::Document {
-                text: Saved::Query.document(),
-                name: None,
+            dynamic_only.resolve(OperationRequest {
+                document: Document::Text(Saved::Query.document()),
+                operation_name: None
             }),
             Ok(Resolved::Dynamic(_))
         );
@@ -378,9 +401,9 @@ mod interpreter {
         let formatted = "# client comment\nquery Saved{a}";
         for text in [document, document, formatted, formatted] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text,
-                    name: Some("Saved"),
+                resolver.resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: Some("Saved")
                 }),
                 Ok(Resolved::Registered(Saved::Query))
             );
@@ -399,7 +422,10 @@ mod interpreter {
             ("query Saved { a } query Invalid { missing }", Some("Saved")),
         ] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document { text, name }),
+                resolver.resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: name
+                }),
                 Err(Error::Preparation { .. }),
                 "{text}, {name:?}"
             );
@@ -504,16 +530,16 @@ mod interpreter {
             .build()
             .unwrap();
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "query Saved { a }",
-                name: None,
+            resolver.resolve(OperationRequest {
+                document: Document::Text("query Saved { a }"),
+                operation_name: None
             }),
             Ok(Resolved::Registered(Saved::Query))
         );
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "{ alias: a }",
-                name: None,
+            resolver.resolve(OperationRequest {
+                document: Document::Text("{ alias: a }"),
+                operation_name: None
             }),
             Ok(Resolved::Dynamic(_))
         );
@@ -531,14 +557,17 @@ mod interpreter {
         );
         for text in ["{ alias: a }", "subscription { alias: a }"] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document { text, name: None }),
+                resolver.resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: None
+                }),
                 Err(Error::DocumentsDisabled)
             );
         }
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "query Saved { a }",
-                name: None,
+            resolver.resolve(OperationRequest {
+                document: Document::Text("query Saved { a }"),
+                operation_name: None
             }),
             Ok(Resolved::Registered(Saved::Query))
         );
@@ -553,9 +582,9 @@ mod interpreter {
             .build()
             .unwrap();
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "{ alias: a }",
-                name: None,
+            resolver.resolve(OperationRequest {
+                document: Document::Text("{ alias: a }"),
+                operation_name: None
             }),
             Err(Error::DocumentsDisabled)
         );
@@ -577,21 +606,24 @@ mod interpreter {
             .unwrap();
         for name in [None, Some("Saved")] {
             std::assert_matches!(
-                resolver.resolve(OperationRequest::Document {
-                    text: "query Saved { a }",
-                    name,
+                resolver.resolve(OperationRequest {
+                    document: Document::Text("query Saved { a }"),
+                    operation_name: name
                 }),
                 Ok(Resolved::Registered(Saved::Query))
             );
         }
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Registered { name: "Saved" }),
+            resolver.resolve(OperationRequest {
+                document: Document::Id("Saved"),
+                operation_name: None
+            }),
             Ok(Resolved::Registered(Saved::Query))
         );
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "query Saved { a }",
-                name: Some("Other"),
+            resolver.resolve(OperationRequest {
+                document: Document::Text("query Saved { a }"),
+                operation_name: Some("Other")
             }),
             Err(Error::UnknownOperation { .. })
         );
@@ -600,9 +632,9 @@ mod interpreter {
         // A formatting variant still requires parsing even though it could
         // eventually match the registered operation after normalization.
         std::assert_matches!(
-            resolver.resolve(OperationRequest::Document {
-                text: "query Saved{a}",
-                name: None,
+            resolver.resolve(OperationRequest {
+                document: Document::Text("query Saved{a}"),
+                operation_name: None
             }),
             Err(Error::Preparation {
                 source: gqlift::interpreter::Error::LimitExceeded {
@@ -629,9 +661,9 @@ mod interpreter {
             let text = "query Saved{a} query Other{x:a y:a}";
             for _ in 0..2 {
                 std::assert_matches!(
-                    resolver.resolve(OperationRequest::Document {
-                        text,
-                        name: Some("Saved"),
+                    resolver.resolve(OperationRequest {
+                        document: Document::Text(text),
+                        operation_name: Some("Saved")
                     }),
                     Err(Error::Preparation {
                         source: gqlift::interpreter::Error::LimitExceeded {
@@ -644,10 +676,16 @@ mod interpreter {
             }
             let text = "{ alias:a }";
             let first = resolver
-                .resolve(OperationRequest::Document { text, name: None })
+                .resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: None,
+                })
                 .unwrap();
             let second = resolver
-                .resolve(OperationRequest::Document { text, name: None })
+                .resolve(OperationRequest {
+                    document: Document::Text(text),
+                    operation_name: None,
+                })
                 .unwrap();
             let (Resolved::Dynamic(first), Resolved::Dynamic(second)) = (first, second) else {
                 panic!("dynamic plans");

@@ -10,7 +10,7 @@
 //! request's HTTP extensions, then call [`GraphqlRequest::execute`]. The context
 //! stays an application-defined type; authentication and resolver authorization
 //! belong to the application. Attach one `Extension<RouteOptions>` to configure
-//! registered names, cache policy, execution limits, and timeouts together.
+//! document policy, cache policy, execution limits, and timeouts together.
 //!
 //! # Optional features
 //!
@@ -62,14 +62,14 @@ pub use endpoint::{
 };
 use gqlift::{IntoResolverContext, ResolverContext, schema::Executable};
 use gqlift_server::http::{MediaType, Request as HttpRequest, Response as HttpResponse};
-pub use gqlift_server::{Error as ServerError, Resolver};
+pub use gqlift_server::{DocumentPolicy, Error as ServerError, Resolver};
 #[cfg(feature = "mcp")]
 pub use mcp::{McpHostPolicy, McpRequest, McpResponse};
+pub use options::RouteOptions;
 #[cfg(feature = "mcp")]
 pub use origin::OriginPolicy as McpOriginPolicy;
 #[cfg(any(feature = "mcp", feature = "ws"))]
 pub use origin::OriginPolicy;
-pub use options::RouteOptions;
 #[cfg(feature = "sse")]
 pub use sse::{GraphqlSseRequest, GraphqlSseResponse};
 #[cfg(feature = "ws")]
@@ -145,8 +145,7 @@ where
 /// Axum routes HEAD through GET and strips the final body, retaining response headers.
 /// Decoding happens in
 /// [`Self::decode`] or [`Self::execute`], avoiding self-referential storage.
-/// Requests require `query` by default. Add an Axum `Extension<RouteOptions>`
-/// to explicitly enable the non-standard registered-name request extension.
+/// Set `DocumentPolicy::TrustedOnly` on `RouteOptions` to require document IDs.
 #[derive(Debug)]
 pub struct GraphqlRequest {
     parts: Parts,

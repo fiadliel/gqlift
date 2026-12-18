@@ -39,6 +39,9 @@ impl Registered for Saved {
             Self::Mutation => "Write",
         }
     }
+    fn document_id(self) -> &'static str {
+        self.name()
+    }
     fn document(self) -> &'static str {
         match self {
             Self::Query => "query Saved { value }",
@@ -409,9 +412,9 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
         };
         ResolverContext::new(Context { name }, ())
     })
-    .layer(Extension(
-        RouteOptions::default().with_registered_names(true),
-    ))
+    .layer(Extension(RouteOptions::default().with_document_policy(
+        gqlift_axum::DocumentPolicy::TrustedOnly,
+    )))
     .layer(DefaultBodyLimit::max(128));
 
     let rejected = router
@@ -421,7 +424,7 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
         .unwrap();
     assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
     for (user, expected) in [("ada", "Ada: hello!"), ("grace", "Grace: hello!")] {
-        let body = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;
+        let body = r#"{"documentId":"Saved","variables":{"value":"hello"}}"#;
         let mut request = request(body);
         request
             .headers_mut()
@@ -432,7 +435,7 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
 }
 
 #[tokio::test]
-async fn operation_selection_restricts_http_names_and_documents() {
+async fn operation_selection_restricts_http_ids_and_documents() {
     static CALLS: AtomicUsize = AtomicUsize::new(0);
     let resolver = Resolver::<TestSchema>::builder()
         .registered_operations([Saved::Query])
@@ -445,12 +448,9 @@ async fn operation_selection_restricts_http_names_and_documents() {
         },
         resolver,
         |_, _| ResolverContext::new(Context { name: "Ada" }, ()),
-    )
-    .layer(Extension(
-        RouteOptions::default().with_registered_names(true),
-    ));
+    );
     for (body, code) in [
-        (r#"{"operationName":"Write"}"#, "unknown_operation"),
+        (r#"{"documentId":"Write"}"#, "unknown_document"),
         (
             r#"{"query":"mutation Write { value }"}"#,
             "documents_disabled",
@@ -466,7 +466,7 @@ async fn operation_selection_restricts_http_names_and_documents() {
     assert_eq!(CALLS.load(Ordering::Relaxed), 0);
     let response = router
         .oneshot(request(
-            r#"{"operationName":"Saved","variables":{"value":"hello"}}"#,
+            r#"{"documentId":"Saved","variables":{"value":"hello"}}"#,
         ))
         .await
         .unwrap();
@@ -474,11 +474,11 @@ async fn operation_selection_restricts_http_names_and_documents() {
 }
 
 #[tokio::test]
-async fn registered_names_require_route_opt_in_and_standard_documents_work_by_default() {
+async fn trusted_only_requires_ids_and_standard_accepts_text_or_ids() {
     let (router, calls) = app(1024);
-    let named = r#"{"operationName":"Saved","variables":{"value":"hello"}}"#;
+    let named = r#"{"documentId":"Saved","variables":{"value":"hello"}}"#;
     for body in [
-        named,
+        r#"{"operationName":"Saved"}"#,
         r#"{"query":null,"operationName":"Saved","variables":{"value":"hello"}}"#,
     ] {
         let response = router.clone().oneshot(request(body)).await.unwrap();
@@ -498,21 +498,37 @@ async fn registered_names_require_route_opt_in_and_standard_documents_work_by_de
         assert_eq!(json(response).await["data"]["value"], "Ada: hello!");
     }
     let opted_in = router.layer(Extension(
-        RouteOptions::builder().allow_registered_names(true).build(),
+        RouteOptions::builder()
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
+            .build(),
     ));
+    let rejected = opted_in
+        .clone()
+        .oneshot(request(r#"{"query":"query Saved { value }"}"#))
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let response = opted_in.clone().oneshot(request(named)).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json(response).await["data"]["value"], "Ada: hello!");
     let response = opted_in
-        .oneshot(request(r#"{"operationName":"Unknown"}"#))
+        .clone()
+        .oneshot(get(
+            "documentId=%53aved&operationName=&variables=%7B%22value%22%3A%22hello%22%7D",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(json(response).await["data"]["value"], "Ada: hello!");
+    let response = opted_in
+        .oneshot(request(r#"{"documentId":"Unknown"}"#))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(
-        json(response).await["errors"][0]["extensions"]["code"],
-        "unknown_operation"
-    );
-    assert_eq!(calls.load(Ordering::Relaxed), 3);
+    let body = json(response).await;
+    assert_eq!(body["errors"].as_array().unwrap().len(), 1);
+    assert_eq!(body["errors"][0]["extensions"]["code"], "unknown_document");
+    assert!(body.get("data").is_none());
+    assert_eq!(calls.load(Ordering::Relaxed), 4);
 }
 
 #[tokio::test]
@@ -669,11 +685,8 @@ async fn subscription_selection_rejects_transport_before_variable_coercion() {
         for variables in ["{}", "{\"value\":null}", "{\"value\":\"hello\"}", "null"] {
             for named in [false, true] {
                 let (app, calls) = app(4096);
-                let app = app.layer(Extension(
-                    RouteOptions::builder().allow_registered_names(true).build(),
-                ));
                 let query = if named {
-                    ""
+                    "\"documentId\":\"Watch\","
                 } else {
                     "\"query\":\"subscription Watch { value }\","
                 };
@@ -773,6 +786,13 @@ async fn get_queries_decode_url_parameters_and_apply_response_policy() {
 #[tokio::test]
 async fn get_rejects_mutations_before_binding_or_execution() {
     let (router, calls) = app(1024);
+    let response = router
+        .clone()
+        .oneshot(get("documentId=Write&operationName=Write"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(response.headers()[header::ALLOW], "POST");
     // Missing required variables must not hide the method rejection.
     let response = router
         .oneshot(get("query=mutation+Write+%7B+value+%7D"))
@@ -788,6 +808,8 @@ async fn get_rejects_mutations_before_binding_or_execution() {
 async fn get_rejects_bad_parameters_and_streams_without_executing() {
     let (router, calls) = app(1024);
     for parameters in [
+        "documentId=Saved&document%49d=Write",
+        "documentId=Saved&query=x",
         "query=x&%71uery=y",
         "query=x&variables=%7B",
         "query=x&variables=%5B%5D",
@@ -1168,7 +1190,7 @@ async fn configured_timeouts_preserve_success_errors_cache_policy_and_method_che
     let (router, calls) = app(1024);
     let router = router.layer(Extension(
         RouteOptions::builder()
-            .allow_registered_names(true)
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
             .cache_policy(gqlift::CachePolicy::PrivateOnly)
             .timeout(Duration::from_secs(1))
             .limits(gqlift::execution::ExecutionLimits::default())
@@ -1176,7 +1198,7 @@ async fn configured_timeouts_preserve_success_errors_cache_policy_and_method_che
     ));
     for (body, expected) in [
         (
-            r#"{"operationName":"Saved","variables":{"value":"public"}}"#,
+            r#"{"documentId":"Saved","variables":{"value":"public"}}"#,
             StatusCode::OK,
         ),
         (
@@ -1196,10 +1218,7 @@ async fn configured_timeouts_preserve_success_errors_cache_policy_and_method_che
             }
         );
     }
-    let response = router
-        .oneshot(get("query=mutation+Write+%7B+value+%7D"))
-        .await
-        .unwrap();
+    let response = router.oneshot(get("documentId=Write")).await.unwrap();
     assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(response.headers()[header::ALLOW], "POST");
     assert_eq!(calls.load(Ordering::Relaxed), 1);

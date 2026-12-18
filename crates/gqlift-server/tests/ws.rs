@@ -159,3 +159,19 @@ fn frame_payloads_require_one_complete_value() {
     assert!(errors(br#"{"errors":null}"#).is_err());
     assert!(errors(br#"{"errors":[],"errors":[]}"#).is_err());
 }
+
+#[test]
+fn persisted_subscriptions_follow_document_policy() {
+    let options = gqlift_server::http::RequestOptions::builder()
+        .document_policy(gqlift_server::DocumentPolicy::TrustedOnly)
+        .build();
+    let message = r#"{"type":"subscribe","id":"1","payload":{"documentId":"x-app:1"}}"#;
+    let ClientMessage::Subscribe(op) =
+        ClientMessage::decode_with_options(message, options).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(op.request().document_id.as_deref(), Some("x-app:1"));
+    let text = r#"{"type":"subscribe","id":"1","payload":{"query":"{x}"}}"#;
+    assert!(ClientMessage::decode_with_options(text, options).is_err());
+}

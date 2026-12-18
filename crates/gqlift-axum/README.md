@@ -60,9 +60,9 @@ Attach `Extension<RouteOptions>` to change limits, timeouts, cache constraints,
 or fixed-endpoint errors. Defaults apply without an extension: 30 seconds,
 10,000 resolver calls, 100,000 list items, and 16 MiB of response bytes.
 
-Requests require a query document by default. See
+Requests accept `query` or `documentId` by default. See
 [Accept only registered operations](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/registered-operations.md)
-for exact-document and name-only requests.
+for exact document matching and ID-only routes.
 
 Use [Set server limits](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/protect-server.md) for configuration,
 the [HTTP reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/http.md) for defaults, and the

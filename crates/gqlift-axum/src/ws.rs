@@ -139,9 +139,7 @@ impl GraphqlWebSocket {
     /// or a public close rejection. `resources` receives a clone of that state and
     /// the operation envelope, once per query/mutation, subscription setup, and
     /// subscription event. Return fresh loaders and refresh authorization there.
-    /// Standard query documents are required, even when the HTTP registered-name
-    /// extension is enabled. Registered document matching and runtime policy still
-    /// come from the shared resolver.
+    /// Subscribe payloads follow the route's document policy and shared resolver.
     ///
     /// A connection owns its operation futures without spawning per-operation
     /// tasks. Operation output has a fixed 16-message queue, one sending frame,
@@ -424,10 +422,12 @@ async fn serve<A, R, C, Auth, AuthFut, F, Fut>(
             };
 
             let message = match frame {
-                Message::Text(text) => match ClientMessage::decode(text.as_str()) {
-                    Ok(message) => message,
-                    Err(close) => break Some(close),
-                },
+                Message::Text(text) => {
+                    match ClientMessage::decode_with_options(text.as_str(), route.http_options()) {
+                        Ok(message) => message,
+                        Err(close) => break Some(close),
+                    }
+                }
                 Message::Close(_) => break None,
                 // Tungstenite queues a pong and flushes it on the next socket
                 // read/write/flush. A manual pong can duplicate it.

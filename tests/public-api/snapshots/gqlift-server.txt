@@ -30,6 +30,7 @@ pub fn gqlift_server::http::InvalidVaryHeader::fmt(&self, &mut core::fmt::Format
 impl core::fmt::Display for gqlift_server::http::InvalidVaryHeader
 pub fn gqlift_server::http::InvalidVaryHeader::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct gqlift_server::http::Request<'a>
+pub gqlift_server::http::Request::document_id: core::option::Option<alloc::borrow::Cow<'a, str>>
 pub gqlift_server::http::Request::on_error: gqlift::execution::ErrorBehavior
 pub gqlift_server::http::Request::operation_name: core::option::Option<alloc::borrow::Cow<'a, str>>
 pub gqlift_server::http::Request::query: core::option::Option<alloc::borrow::Cow<'a, str>>
@@ -49,8 +50,8 @@ pub fn gqlift_server::http::Request<'static>::transform(&'yoke self) -> &'yoke S
 pub fn gqlift_server::http::Request<'static>::transform_mut<F>(&'yoke mut self, F) where F: 'static + for<'_yoke> core::ops::function::FnOnce(&'_yoke mut Self::Output)
 pub fn gqlift_server::http::Request<'static>::transform_owned(self) -> Self::Output
 pub struct gqlift_server::http::RequestOptions
-pub gqlift_server::http::RequestOptions::allow_registered_names: bool
 pub gqlift_server::http::RequestOptions::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_server::http::RequestOptions::document_policy: gqlift_server::DocumentPolicy
 impl gqlift_server::http::RequestOptions
 pub fn gqlift_server::http::RequestOptions::constrain_response(self, &http::header::map::HeaderMap, &mut gqlift::operation::ExecutionResult)
 pub fn gqlift_server::http::RequestOptions::constrain_response_with(self, &http::header::map::HeaderMap, &mut gqlift::operation::ExecutionResult, impl core::ops::function::FnOnce() -> bool)
@@ -65,11 +66,11 @@ impl gqlift_server::http::RequestOptions
 pub fn gqlift_server::http::RequestOptions::builder() -> gqlift_server::http::RequestOptionsBuilder
 pub struct gqlift_server::http::RequestOptionsBuilder<S: gqlift_server::http::request_options_builder::State>
 impl<S: gqlift_server::http::request_options_builder::State> gqlift_server::http::RequestOptionsBuilder<S>
-pub fn gqlift_server::http::RequestOptionsBuilder<S>::allow_registered_names(self, bool) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetAllowRegisteredNames<S>> where <S as gqlift_server::http::request_options_builder::State>::AllowRegisteredNames: bon::builder_state::IsUnset
 pub fn gqlift_server::http::RequestOptionsBuilder<S>::build(self) -> gqlift_server::http::RequestOptions where S: gqlift_server::http::request_options_builder::IsComplete
 pub fn gqlift_server::http::RequestOptionsBuilder<S>::cache_policy(self, gqlift::response_policy::CachePolicy) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetCachePolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::CachePolicy: bon::builder_state::IsUnset
-pub fn gqlift_server::http::RequestOptionsBuilder<S>::maybe_allow_registered_names(self, core::option::Option<bool>) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetAllowRegisteredNames<S>> where <S as gqlift_server::http::request_options_builder::State>::AllowRegisteredNames: bon::builder_state::IsUnset
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::document_policy(self, gqlift_server::DocumentPolicy) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetDocumentPolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::DocumentPolicy: bon::builder_state::IsUnset
 pub fn gqlift_server::http::RequestOptionsBuilder<S>::maybe_cache_policy(self, core::option::Option<gqlift::response_policy::CachePolicy>) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetCachePolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::CachePolicy: bon::builder_state::IsUnset
+pub fn gqlift_server::http::RequestOptionsBuilder<S>::maybe_document_policy(self, core::option::Option<gqlift_server::DocumentPolicy>) -> gqlift_server::http::RequestOptionsBuilder<gqlift_server::http::request_options_builder::SetDocumentPolicy<S>> where <S as gqlift_server::http::request_options_builder::State>::DocumentPolicy: bon::builder_state::IsUnset
 pub struct gqlift_server::http::Response
 pub gqlift_server::http::Response::allow: core::option::Option<&'static str>
 pub gqlift_server::http::Response::body: alloc::vec::Vec<u8>
@@ -105,6 +106,7 @@ pub gqlift_server::ws::ClientMessage::Pong::payload: core::option::Option<serde_
 pub gqlift_server::ws::ClientMessage::Subscribe(gqlift_server::ws::Operation)
 impl gqlift_server::ws::ClientMessage
 pub fn gqlift_server::ws::ClientMessage::decode(&str) -> core::result::Result<Self, gqlift_server::ws::Close>
+pub fn gqlift_server::ws::ClientMessage::decode_with_options(&str, gqlift_server::http::RequestOptions) -> core::result::Result<Self, gqlift_server::ws::Close>
 impl core::fmt::Debug for gqlift_server::ws::ClientMessage
 pub fn gqlift_server::ws::ClientMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum gqlift_server::ws::ServerMessage<'a>
@@ -177,6 +179,32 @@ pub fn gqlift_server::ws::Payload<'a>::fmt(&self, &mut core::fmt::Formatter<'_>)
 impl<'a> core::marker::Copy for gqlift_server::ws::Payload<'a>
 pub const gqlift_server::ws::PROTOCOL: &str
 pub fn gqlift_server::ws::errors(&[u8]) -> serde_json::error::Result<gqlift_server::ws::Payload<'_>>
+#[non_exhaustive] pub enum gqlift_server::Document<'a>
+pub gqlift_server::Document::Id(&'a str)
+pub gqlift_server::Document::Text(&'a str)
+impl<'a> core::clone::Clone for gqlift_server::Document<'a>
+pub fn gqlift_server::Document<'a>::clone(&self) -> Self
+impl<'a> core::cmp::Eq for gqlift_server::Document<'a>
+impl<'a> core::cmp::PartialEq for gqlift_server::Document<'a>
+pub fn gqlift_server::Document<'a>::eq(&self, &Self) -> bool
+impl<'a> core::fmt::Debug for gqlift_server::Document<'a>
+pub fn gqlift_server::Document<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_server::Document<'a>
+impl<'a> core::marker::StructuralPartialEq for gqlift_server::Document<'a>
+#[non_exhaustive] pub enum gqlift_server::DocumentPolicy
+pub gqlift_server::DocumentPolicy::Standard
+pub gqlift_server::DocumentPolicy::TrustedOnly
+impl core::clone::Clone for gqlift_server::DocumentPolicy
+pub fn gqlift_server::DocumentPolicy::clone(&self) -> Self
+impl core::cmp::Eq for gqlift_server::DocumentPolicy
+impl core::cmp::PartialEq for gqlift_server::DocumentPolicy
+pub fn gqlift_server::DocumentPolicy::eq(&self, &Self) -> bool
+impl core::default::Default for gqlift_server::DocumentPolicy
+pub fn gqlift_server::DocumentPolicy::default() -> Self
+impl core::fmt::Debug for gqlift_server::DocumentPolicy
+pub fn gqlift_server::DocumentPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for gqlift_server::DocumentPolicy
+impl core::marker::StructuralPartialEq for gqlift_server::DocumentPolicy
 pub enum gqlift_server::Error
 pub gqlift_server::Error::DocumentsDisabled
 pub gqlift_server::Error::DynamicDisabled
@@ -184,6 +212,7 @@ pub gqlift_server::Error::Preparation
 pub gqlift_server::Error::Preparation::source: gqlift::interpreter::Error
 pub gqlift_server::Error::RuntimeSubscriptionsDisabled
 pub gqlift_server::Error::RuntimeSubscriptionsRequireDocuments
+pub gqlift_server::Error::UnknownDocument
 pub gqlift_server::Error::UnknownOperation
 pub gqlift_server::Error::UnknownOperation::name: alloc::string::String
 impl core::error::Error for gqlift_server::Error where Self: core::fmt::Debug + core::fmt::Display
@@ -194,17 +223,6 @@ impl core::fmt::Display for gqlift_server::Error
 pub fn gqlift_server::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl snafu::ErrorCompat for gqlift_server::Error
 pub fn gqlift_server::Error::backtrace(&self) -> core::option::Option<&std::backtrace::Backtrace>
-pub enum gqlift_server::OperationRequest<'a>
-pub gqlift_server::OperationRequest::Document
-pub gqlift_server::OperationRequest::Document::name: core::option::Option<&'a str>
-pub gqlift_server::OperationRequest::Document::text: &'a str
-pub gqlift_server::OperationRequest::Registered
-pub gqlift_server::OperationRequest::Registered::name: &'a str
-impl<'a> core::clone::Clone for gqlift_server::OperationRequest<'a>
-pub fn gqlift_server::OperationRequest<'a>::clone(&self) -> Self
-impl<'a> core::fmt::Debug for gqlift_server::OperationRequest<'a>
-pub fn gqlift_server::OperationRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<'a> core::marker::Copy for gqlift_server::OperationRequest<'a>
 pub enum gqlift_server::Resolved<S: gqlift::schema::Definition>
 pub gqlift_server::Resolved::Dynamic(alloc::rcs::arc::Arc<gqlift::dynamic::plan::Plan>)
 pub gqlift_server::Resolved::Registered(<S as gqlift::schema::Definition>::Operation)
@@ -256,6 +274,14 @@ impl<'a> core::default::Default for gqlift_server::JsonVariables<'a>
 pub fn gqlift_server::JsonVariables<'a>::default() -> Self
 impl<'a> core::fmt::Debug for gqlift_server::JsonVariables<'a>
 pub fn gqlift_server::JsonVariables<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift_server::OperationRequest<'a>
+pub gqlift_server::OperationRequest::document: gqlift_server::Document<'a>
+pub gqlift_server::OperationRequest::operation_name: core::option::Option<&'a str>
+impl<'a> core::clone::Clone for gqlift_server::OperationRequest<'a>
+pub fn gqlift_server::OperationRequest<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for gqlift_server::OperationRequest<'a>
+pub fn gqlift_server::OperationRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for gqlift_server::OperationRequest<'a>
 pub struct gqlift_server::Resolver<S: gqlift::schema::Definition>
 impl<S: gqlift::schema::Definition> gqlift_server::Resolver<S>
 pub fn gqlift_server::Resolver<S>::builder() -> gqlift_server::ResolverBuilder<S>

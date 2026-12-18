@@ -1,21 +1,23 @@
 //! Real PostgreSQL checks, isolated in a unique schema per test.
 
-use crate::{
-    app::{self, Api, Request},
-    db::{Database, tables},
-};
-use diesel::{ExpressionMethods, QueryDsl};
-use diesel_async::{
-    AsyncConnection, AsyncPgConnection, SimpleAsyncConnection,
-    pooled_connection::{AsyncDieselConnectionManager, ManagerConfig, bb8::Pool},
-};
-use serde_json::{Value, json};
 use std::{
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
+};
+
+use diesel::{ExpressionMethods, QueryDsl};
+use diesel_async::{
+    AsyncConnection, AsyncPgConnection, SimpleAsyncConnection,
+    pooled_connection::{AsyncDieselConnectionManager, ManagerConfig, bb8::Pool},
+};
+use serde_json::{Value, json};
+
+use crate::{
+    app::{self, Api, Request},
+    db::{Database, tables},
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -559,15 +561,17 @@ async fn cancelling_between_writes_rolls_back_and_recovers_the_single_connection
 
 #[cfg(feature = "server")]
 mod http_tests {
-    use super::*;
-    use crate::{
-        auth::test_support::{self, Tokens},
-        server,
-    };
     use axum::{
         Router,
         body::Body,
         http::{Request as HttpRequest, StatusCode, header},
+    };
+    use gqlift::operation::Registered as _;
+
+    use super::*;
+    use crate::{
+        auth::test_support::{self, Tokens},
+        server,
     };
 
     async fn invoke<S>(mut service: S, request: HttpRequest<Body>) -> Result<S::Response, S::Error>
@@ -629,7 +633,7 @@ mod http_tests {
         {
             let response = invoke(
                 router.clone(),
-                post(token, &json!({"operationName":"People"})),
+                post(token, &json!({"documentId":crate::app::schema::operations::people::OPERATION.document_id()})),
             )
             .await?;
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
@@ -641,7 +645,7 @@ mod http_tests {
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         }
         for body in [
-            json!({"operationName":"People","variables":{"first":1,"withEmail":true}}),
+            json!({"documentId":crate::app::schema::operations::people::OPERATION.document_id(),"variables":{"first":1,"withEmail":true}}),
             json!({"query":"query HttpPeople { people(first:1) { edges { node { id name email team { name } } } } }"}),
         ] {
             let (reader, editor, other) = tokio::join!(
@@ -674,7 +678,7 @@ mod http_tests {
                 "Other team"
             );
         }
-        let mutation = json!({"operationName":"RenamePersonAndTeam", "variables":{"id":"1","name":"HTTP person","teamName":"HTTP team"}});
+        let mutation = json!({"documentId":crate::app::schema::operations::rename_person_and_team::OPERATION.document_id(), "variables":{"id":"1","name":"HTTP person","teamName":"HTTP team"}});
         let denied = send(&router, &tokens.reader, &mutation).await;
         assert_eq!(denied.0.as_u16(), 294);
         assert_eq!(denied.1["errors"][0]["extensions"]["code"], "forbidden");
@@ -684,7 +688,12 @@ mod http_tests {
             allowed.1["data"]["renamePersonAndTeam"]["team"]["name"],
             "HTTP team"
         );
-        let fresh = send(&router, &tokens.reader, &json!({"operationName":"People"})).await;
+        let fresh = send(
+            &router,
+            &tokens.reader,
+            &json!({"documentId":crate::app::schema::operations::people::OPERATION.document_id()}),
+        )
+        .await;
         assert_eq!(fresh.0, StatusCode::OK);
         assert_eq!(
             fresh.1["data"]["people"]["edges"][0]["node"]["name"],
@@ -705,7 +714,7 @@ mod http_tests {
         let mut fixture = Fixture::new().await;
         fixture.install_write_gate().await?;
         for body in [
-            json!({"operationName":"RenamePersonAndTeam", "variables":{"id":"1","name":"Timed out person","teamName":"Timed out team"}}),
+            json!({"documentId":crate::app::schema::operations::rename_person_and_team::OPERATION.document_id(), "variables":{"id":"1","name":"Timed out person","teamName":"Timed out team"}}),
             json!({"query":"mutation { renamePersonAndTeam(id:\"1\", name:\"Timed out person\", teamName:\"Timed out team\") { id name team { id name } } }"}),
         ] {
             fixture.hold_write_gate().await?;
@@ -725,7 +734,7 @@ mod http_tests {
             let recovered = send(
                 &router,
                 &tokens.reader,
-                &json!({"operationName":"People","variables":{"first":1}}),
+                &json!({"documentId":crate::app::schema::operations::people::OPERATION.document_id(),"variables":{"first":1}}),
             )
             .await;
             assert_eq!(recovered.0, StatusCode::OK);

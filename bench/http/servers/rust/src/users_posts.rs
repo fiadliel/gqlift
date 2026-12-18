@@ -104,7 +104,7 @@ impl<'env> schema::Schema for Api<'env> {
     type Loaders = Loaders<'env>;
 }
 
-impl<'env> schema::Models for Api<'env> {
+impl schema::Models for Api<'_> {
     type User = User;
     type Post = Post;
 }
@@ -184,6 +184,9 @@ impl Registered for DynamicOnly {
     const ALL: &'static [Self] = &[];
     fn name(self) -> &'static str {
         match self {}
+    }
+    fn document_id(self) -> &'static str {
+        self.name()
     }
     fn document(self) -> &'static str {
         match self {}
@@ -276,9 +279,9 @@ impl Application {
                 return Reply::Failed(error.to_string());
             }
         } else {
-            let plan = match self.resolver.resolve(OperationRequest::Document {
-                text: &request.query,
-                name: None,
+            let plan = match self.resolver.resolve(OperationRequest {
+                document: gqlift_server::Document::Text(&request.query),
+                operation_name: None,
             }) {
                 Ok(Resolved::Dynamic(plan)) => plan,
                 Ok(Resolved::Registered(impossible)) => match impossible {},

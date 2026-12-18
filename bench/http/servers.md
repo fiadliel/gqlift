@@ -121,7 +121,7 @@ warm a document, mutate data, repeat the document, and supply invalid variables
 to check that neither results nor variable validation are reused.
 
 Use `document.json` or `dynamic.json` for both engines. `registered.json` uses a
-Gqlift operation-name extension and is rejected by the async-graphql runner.
+persisted document ID and is rejected by the async-graphql runner.
 The default async-graphql cache policy is `none`; the manifest and report retain
 the selected policy. Labels also identify the loader and its batching delay.
 
@@ -421,7 +421,7 @@ python3 bench/http/run.py run --start-external graphql-java --no-build \
 
 | Fixture | People execution path | Cross-server use |
 | --- | --- | --- |
-| `workloads/registered.json` | Compiled lookup by operation name, no query document | Requires equivalent operation registration |
+| `workloads/registered.json` | Compiled lookup by document ID, no query document | Requires equivalent operation registration |
 | `workloads/document.json` | Cached document lookup, then compiled execution | Ordinary GraphQL request; document is registered in Gqlift |
 | `workloads/dynamic.json` | Cached interpreted execution; differs from registered documents | Ordinary GraphQL request |
 

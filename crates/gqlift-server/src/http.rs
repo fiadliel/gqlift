@@ -2,8 +2,7 @@
 //!
 //! Framework adapters own body limits, connection handling, timeouts, and request
 //! context construction. This module has no dependency on an HTTP server/runtime.
-//! Omitting `query` and supplying `operationName` requires explicitly enabling
-//! the non-standard registered-operation extension through [`RequestOptions`].
+//! Use [`RequestOptions`] to require persisted document IDs.
 
 use std::{borrow::Cow, fmt};
 
@@ -13,7 +12,7 @@ use ::http::{
 };
 
 use crate::{
-    Error, JsonVariables, OperationRequest, Resolved, Resolver,
+    Document, DocumentPolicy, Error, JsonVariables, OperationRequest, Resolved, Resolver,
     variables::{Text, unique_fields},
 };
 
@@ -96,6 +95,7 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
         let name = decode_parameter(name, media)?;
         let key = match name.as_ref() {
             "query" => "query",
+            "documentId" => "documentId",
             "operationName" => "operationName",
             "onError" => "onError",
             "variables" => "variables",
@@ -106,7 +106,7 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
             return Err(media.invalid_request("Duplicate GraphQL URL parameter."));
         }
         let value = decode_parameter(value, media)?;
-        if key != "query" && key != "onError" && value.is_empty() {
+        if key != "query" && key != "documentId" && key != "onError" && value.is_empty() {
             continue;
         }
         if body.len() > 1 {
@@ -132,10 +132,9 @@ pub fn get_envelope(parameters: &str, media: MediaType) -> Result<Vec<u8>, Respo
 /// Configure with [`Self::builder`] and attach through the framework adapter.
 #[derive(Clone, Copy, Debug, Default, bon::Builder)]
 pub struct RequestOptions {
-    /// Accept `operationName` without `query` as an exact registered-name lookup.
-    /// This non-standard GraphQL-over-HTTP extension is disabled by default.
+    /// Choose which document representations are accepted.
     #[builder(default)]
-    pub allow_registered_names: bool,
+    pub document_policy: DocumentPolicy,
     /// API-wide cache constraints joined with the completed execution policy.
     /// Fields cannot relax them.
     /// Defaults to no contribution. `PrivateOnly` restricts scope without granting
@@ -179,9 +178,11 @@ impl RequestOptions {
 /// A decoded request whose variable values can borrow the request body.
 #[derive(Debug, yoke::Yokeable)]
 pub struct Request<'a> {
-    /// Document, required unless the registered-name extension is enabled.
+    /// Query text, mutually exclusive with `document_id`.
     pub query: Option<Cow<'a, str>>,
-    /// Operation selection within a document, or an exact registered name.
+    /// Persisted document identifier.
+    pub document_id: Option<Cow<'a, str>>,
+    /// Operation selection within the document.
     pub operation_name: Option<Cow<'a, str>>,
     /// Variables; omission and null both select an empty object.
     pub variables: JsonVariables<'a>,
@@ -197,10 +198,11 @@ struct Envelope<'a> {
 
 impl<'a> Envelope<'a> {
     fn parse(text: &'a str) -> Option<Self> {
-        let [query, name, variables, on_error, extensions] = unique_fields(
+        let [query, document_id, name, variables, on_error, extensions] = unique_fields(
             text,
             [
                 "query",
+                "documentId",
                 "operationName",
                 "variables",
                 "onError",
@@ -223,6 +225,7 @@ impl<'a> Envelope<'a> {
         Some(Self {
             request: Request {
                 query: string(query)?,
+                document_id: string(document_id)?,
                 operation_name: string(name)?,
                 variables: JsonVariables::default(),
                 on_error: on_error
@@ -244,7 +247,7 @@ impl<'a> Envelope<'a> {
 }
 
 fn malformed_request(media: MediaType) -> Response {
-    media.invalid_request("Expected a JSON request object with string query and operationName fields, object variables, and onError PROPAGATE or NULL.")
+    media.invalid_request("Expected a JSON object with either query or documentId as a string, optional string operationName, object variables and extensions, and onError PROPAGATE or NULL.")
 }
 
 fn decode_envelope(body: &[u8], media: MediaType) -> Result<Envelope<'_>, Response> {
@@ -280,7 +283,7 @@ impl<'a> Request<'a> {
     ///
     /// # Errors
     /// Returns a malformed-request response for invalid JSON or envelope fields,
-    /// including a missing query when registered names are disabled.
+    /// including a document rejected by the configured policy.
     pub fn decode_with_options(
         body: &'a [u8],
         media: MediaType,
@@ -295,10 +298,13 @@ impl<'a> Request<'a> {
 
     // The full WebSocket frame, including this raw payload, has already
     // passed the Unicode and depth checks.
-    pub(crate) fn decode_subscription(payload: &'a str) -> Result<Self, ()> {
+    pub(crate) fn decode_subscription(
+        payload: &'a str,
+        options: RequestOptions,
+    ) -> Result<Self, ()> {
         let request = Envelope::parse(payload).ok_or(())?.into_request()?;
         request
-            .validate_operation(MediaType::Graphql, RequestOptions::default())
+            .validate_operation(MediaType::Graphql, options)
             .map_err(|_| ())?;
         Ok(request)
     }
@@ -308,8 +314,8 @@ impl<'a> Request<'a> {
         media: MediaType,
         options: RequestOptions,
     ) -> Result<(), Response> {
-        if self.query.is_none() && !options.allow_registered_names {
-            return Err(media.invalid_request("Supply query."));
+        if options.document_policy == DocumentPolicy::TrustedOnly && self.document_id.is_none() {
+            return Err(media.invalid_request("Supply documentId."));
         }
         self.operation()
             .map_err(|message| media.invalid_request(message))?;
@@ -385,13 +391,17 @@ impl<'a> Request<'a> {
     /// Identify the operation independently of HTTP and variable representation.
     ///
     /// # Errors
-    /// Returns a message if neither a document nor registered name is provided.
+    /// Returns a message unless exactly one representation was provided.
     pub fn operation(&self) -> Result<OperationRequest<'_>, &'static str> {
-        match (self.query.as_deref(), self.operation_name.as_deref()) {
-            (Some(text), name) => Ok(OperationRequest::Document { text, name }),
-            (None, Some(name)) => Ok(OperationRequest::Registered { name }),
-            (None, None) => Err("Supply query or a registered operationName."),
-        }
+        let document = match (self.query.as_deref(), self.document_id.as_deref()) {
+            (Some(text), None) => Document::Text(text),
+            (None, Some(id)) if !id.is_empty() => Document::Id(id),
+            _ => return Err("Supply exactly one of query or nonempty documentId."),
+        };
+        Ok(OperationRequest {
+            document,
+            operation_name: self.operation_name.as_deref(),
+        })
     }
 }
 
@@ -718,6 +728,7 @@ impl MediaType {
                     "The server schema does not support runtime dispatch.",
                 );
             }
+            Error::UnknownDocument => ("unknown_document", error.to_string()),
             Error::UnknownOperation { .. } => ("unknown_operation", error.to_string()),
             Error::DocumentsDisabled => ("documents_disabled", error.to_string()),
             Error::RuntimeSubscriptionsDisabled => {

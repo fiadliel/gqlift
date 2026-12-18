@@ -841,6 +841,7 @@ impl core::marker::StructuralPartialEq for gqlift::operation::ExecutionResult
 pub trait gqlift::operation::Registered: core::marker::Copy + core::marker::Send + core::marker::Sync + 'static
 pub const gqlift::operation::Registered::ALL: &'static [Self]
 pub fn gqlift::operation::Registered::document(self) -> &'static str
+pub fn gqlift::operation::Registered::document_id(self) -> &'static str
 pub fn gqlift::operation::Registered::kind(self) -> gqlift::operation::Kind
 pub fn gqlift::operation::Registered::name(self) -> &'static str
 pub mod gqlift::prelude

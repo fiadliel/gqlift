@@ -50,21 +50,34 @@ use snafu::ResultExt;
 use snafu::Snafu;
 pub use variables::{IndexedJson, JsonVariables, validate_json};
 
-/// The ways a caller can identify an operation, independently of HTTP.
+/// Text supplied by the caller or an exact persisted document identifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Document<'a> {
+    /// Original GraphQL source.
+    Text(&'a str),
+    /// Look up a compiled operation without interpreting the identifier.
+    Id(&'a str),
+}
+
+/// A document and optional operation selection, independent of transport.
 #[derive(Clone, Copy, Debug)]
-pub enum OperationRequest<'a> {
-    /// Look up an exact registered name without a query document.
-    Registered {
-        /// Exact GraphQL operation name.
-        name: &'a str,
-    },
-    /// Select an operation from a supplied document.
-    Document {
-        /// Original query text, including formatting.
-        text: &'a str,
-        /// Operation to select, required for multi-operation documents.
-        name: Option<&'a str>,
-    },
+pub struct OperationRequest<'a> {
+    /// Document to execute.
+    pub document: Document<'a>,
+    /// Required for multi-operation text. Must match when supplied with an ID.
+    pub operation_name: Option<&'a str>,
+}
+
+/// Document representations accepted by a transport.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DocumentPolicy {
+    /// Accept either query text or a persisted document ID.
+    #[default]
+    Standard,
+    /// Require a persisted document ID even if runtime interpretation is enabled.
+    TrustedOnly,
 }
 
 /// A resolved operation; each request still binds inputs and executes resolvers.
@@ -319,8 +332,11 @@ pub enum Error {
         "Setting .runtime_subscriptions(true) requires .runtime_documents(true) on the same resolver."
     ))]
     RuntimeSubscriptionsRequireDocuments,
-    /// No operation has this registered name.
-    #[snafu(display("Unknown registered operation {name:?}."))]
+    /// The identifier is absent from this resolver's registry.
+    #[snafu(display("Unknown document ID."))]
+    UnknownDocument,
+    /// The operation name does not match the selected document.
+    #[snafu(display("Operation name {name:?} does not match the document."))]
     UnknownOperation {
         /// Requested name.
         name: String,
@@ -344,7 +360,7 @@ pub enum Error {
     },
 }
 
-/// Local cache counters. Registered names and exact documents bypass this cache.
+/// Local cache counters. Document IDs and exact documents bypass this cache.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheStats {
     /// Exact-text document cache hits.
@@ -364,7 +380,7 @@ pub struct CacheStats {
 /// Concurrent misses can prepare independently; no lock is held during parsing,
 /// planning, binding, execution, or encoding. Invalid requests are not cached.
 pub struct Resolver<S: Definition> {
-    names: HashMap<&'static str, S::Operation>,
+    document_ids: HashMap<&'static str, S::Operation>,
     documents: HashMap<&'static str, S::Operation>,
     #[cfg(gqlift_interpreter)]
     interpreter: Option<gqlift::interpreter::Interpreter>,
@@ -398,7 +414,7 @@ impl<S: Definition> Resolver<S> {
     #[builder]
     pub fn new(
         #[builder(default = 1024)] capacity: usize,
-        /// Register only these compiled operations for name, exact document and
+        /// Register only these compiled operations for ID, exact document and
         /// normalized document lookup. Omit to register all, or pass `[]` for none.
         /// Duplicate entries have no effect. With runtime documents enabled,
         /// unselected documents can still execute as dynamic plans.
@@ -447,9 +463,9 @@ impl<S: Definition> Resolver<S> {
         }
         let operations = registered_operations.map_or(Cow::Borrowed(S::Operation::ALL), Cow::Owned);
         Ok(Self {
-            names: operations
+            document_ids: operations
                 .iter()
-                .map(|&operation| (operation.name(), operation))
+                .map(|&operation| (operation.document_id(), operation))
                 .collect(),
             documents: operations
                 .iter()
@@ -463,37 +479,36 @@ impl<S: Definition> Resolver<S> {
         })
     }
 
-    /// Resolve a registered name or supplied document without binding variables.
+    fn select(operation: S::Operation, name: Option<&str>) -> Result<Resolved<S>, Error> {
+        if let Some(name) = name
+            && name != operation.name()
+        {
+            return Err(Error::UnknownOperation {
+                name: name.to_owned(),
+            });
+        }
+        Ok(Resolved::Registered(operation))
+    }
+
+    /// Resolve a persisted ID or supplied document without binding variables.
     /// Exact registered documents with a matching optional operation name bypass
     /// parsing, preparation limits, and the cache, with or without an interpreter.
     /// Other text requires an interpreter; text and operation selection identify a cache
     /// entry. Normalization happens only on a miss, after whole-document validation.
     ///
     /// # Errors
-    /// Returns unknown-name, unregistered-document, or interpreter diagnostics.
+    /// Returns an unknown ID, selection, registration or interpreter error.
     pub fn resolve(&self, request: OperationRequest<'_>) -> Result<Resolved<S>, Error> {
-        let (text, name) = match request {
-            OperationRequest::Registered { name } => {
-                return self
-                    .names
-                    .get(name)
-                    .copied()
-                    .map(Resolved::Registered)
-                    .ok_or_else(|| Error::UnknownOperation {
-                        name: name.to_owned(),
-                    });
+        let name = request.operation_name;
+        let text = match request.document {
+            Document::Id(id) => {
+                let &operation = self.document_ids.get(id).ok_or(Error::UnknownDocument)?;
+                return Self::select(operation, name);
             }
-            OperationRequest::Document { text, name } => (text, name),
+            Document::Text(text) => text,
         };
         if let Some(&registered) = self.documents.get(text) {
-            if let Some(name) = name
-                && name != registered.name()
-            {
-                return Err(Error::UnknownOperation {
-                    name: name.to_owned(),
-                });
-            }
-            return Ok(Resolved::Registered(registered));
+            return Self::select(registered, name);
         }
         if !self.interpretation_enabled() {
             return Err(Error::DocumentsDisabled);

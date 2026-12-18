@@ -39,6 +39,7 @@ mod enum_mapping;
 mod error;
 mod files;
 mod generation;
+mod manifest;
 mod sources;
 
 use std::{
@@ -89,6 +90,16 @@ pub struct Compiler {
     /// tracked but contribute no definitions.
     #[builder(setters(name = operation_files), with = |paths: impl IntoIterator<Item = impl Into<PathBuf>>| paths.into_iter().map(Into::into).collect())]
     operations: Option<Vec<PathBuf>>,
+    /// Import a JSON map of persisted IDs to single named GraphQL operations.
+    /// Each entry is validated independently. IDs with a `sha256:` prefix must
+    /// hash the exact UTF-8 source. Custom IDs are unprefixed or use
+    /// `x-application:payload` with a nonempty application name and payload.
+    #[builder(into)]
+    document_manifest: Option<PathBuf>,
+    /// Export the complete ID-to-source map. Relative paths use Cargo's `OUT_DIR`.
+    /// Operations from GraphQL files get `sha256:` IDs over their exported text.
+    #[builder(into)]
+    export_document_manifest: Option<PathBuf>,
     /// Check registered operation shapes against a version-controlled text file.
     ///
     /// Relative paths resolve from the working directory, like schema inputs.
@@ -354,14 +365,35 @@ impl Compiler {
             .schema
             .iter()
             .chain(self.schema_groups.iter().map(|(_, path)| path));
-        for path in paths.clone().chain(operations) {
+        let inputs = paths
+            .clone()
+            .chain(operations)
+            .chain(&self.document_manifest);
+        for path in inputs.clone() {
             println!("cargo:rerun-if-changed={}", path.display());
         }
         let mut snapshot = self.operation_snapshot.as_ref().map(|_| String::new());
-        let file = self.options().generate(
+        let export = self
+            .export_document_manifest
+            .as_ref()
+            .map(|path| output_path(path, std::env::var_os("OUT_DIR")))
+            .transpose()?;
+        if let Some(path) = &export {
+            let mut other_paths = inputs.chain(&self.operation_snapshot).chain([&output]);
+            let canonical = path.canonicalize().ok();
+            if other_paths.any(|other| {
+                other == path || (canonical.is_some() && other.canonicalize().ok() == canonical)
+            }) {
+                return Err(manifest::invalid("export must have a distinct output path"));
+            }
+        }
+        let mut manifest = manifest::Manifest::default();
+        let file = self.options().generate_with_manifest(
             sources::read(paths)?,
             sources::read(operations)?,
             snapshot.as_mut(),
+            self.document_manifest.as_deref(),
+            &mut manifest,
         )?;
         if let (Some(path), Some(text)) = (&self.operation_snapshot, snapshot) {
             println!("cargo:rerun-if-changed={}", path.display());
@@ -369,7 +401,11 @@ impl Compiler {
             let update = std::env::var_os("GQLIFT_UPDATE_SNAPSHOTS").is_some_and(|v| v == "1");
             files::snapshot::check(path, &text, update)?;
         }
-        files::write(&output, file, self.split_files)
+        files::write(&output, file, self.split_files)?;
+        if let Some(path) = export {
+            files::write_manifest(&path, &manifest.json()?)?;
+        }
+        Ok(())
     }
 }
 

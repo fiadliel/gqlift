@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Trusted Documents (breaking)
+
+- HTTP, SSE, and WebSocket requests now accept `documentId` by default under
+  `DocumentPolicy::Standard`. IDs select only operations registered on the
+  resolver. Use `DocumentPolicy::TrustedOnly` to reject query text.
+- Replace requests that supply only `operationName` with `documentId` or
+  `query`. The optional `operationName` selects within the document.
+  Remove calls to `allow_registered_names` and `with_registered_names`.
+- Construct `OperationRequest { document, operation_name }` with
+  `Document::Id(id)` or `Document::Text(text)`. Custom implementations of
+  `Registered` must provide `document_id()`.
+- [Import or export a document manifest](docs/how-to/registered-operations.md#import-or-export-a-manifest)
+  at build time with `.document_manifest(...)` or `.export_document_manifest(...)`.
+
 ### Borrowed JSON inputs and WebSocket frames (breaking)
 
 - GraphQL HTTP, WebSocket, and MCP requests preserve JSON objects whose

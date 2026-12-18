@@ -1,4 +1,5 @@
 pub mod gqlift_axum
+pub use gqlift_axum::DocumentPolicy
 pub use gqlift_axum::EndpointErrorDetails
 pub use gqlift_axum::EndpointErrorFormat
 pub use gqlift_axum::EndpointErrorPolicy
@@ -250,8 +251,8 @@ pub fn gqlift_axum::McpResponse::into_response(self) -> axum_core::response::Res
 impl core::fmt::Debug for gqlift_axum::McpResponse
 pub fn gqlift_axum::McpResponse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct gqlift_axum::RouteOptions
-pub gqlift_axum::RouteOptions::allow_registered_names: bool
 pub gqlift_axum::RouteOptions::cache_policy: gqlift::response_policy::CachePolicy
+pub gqlift_axum::RouteOptions::document_policy: gqlift_server::DocumentPolicy
 pub gqlift_axum::RouteOptions::endpoint_errors: gqlift_openapi::problem::EndpointErrorPolicy
 pub gqlift_axum::RouteOptions::limits: core::option::Option<gqlift::execution::ExecutionLimits>
 pub gqlift_axum::RouteOptions::mcp_hosts: gqlift_axum::McpHostPolicy
@@ -261,12 +262,12 @@ pub gqlift_axum::RouteOptions::timeout: core::option::Option<core::time::Duratio
 impl gqlift_axum::RouteOptions
 pub const gqlift_axum::RouteOptions::DEFAULT_TIMEOUT: core::time::Duration
 pub fn gqlift_axum::RouteOptions::with_cache_policy(self, gqlift::response_policy::CachePolicy) -> Self
+pub fn gqlift_axum::RouteOptions::with_document_policy(self, gqlift_server::DocumentPolicy) -> Self
 pub fn gqlift_axum::RouteOptions::with_endpoint_errors(self, gqlift_openapi::problem::EndpointErrorPolicy) -> Self
 pub fn gqlift_axum::RouteOptions::with_limits(self, impl core::convert::Into<core::option::Option<gqlift::execution::ExecutionLimits>>) -> Self
 pub fn gqlift_axum::RouteOptions::with_mcp_hosts(self, gqlift_axum::McpHostPolicy) -> Self
 pub fn gqlift_axum::RouteOptions::with_mcp_origins(self, gqlift_axum::McpOriginPolicy) -> Self
 pub fn gqlift_axum::RouteOptions::with_private_cache_when(self, core::option::Option<fn(&http::request::Parts) -> bool>) -> Self
-pub fn gqlift_axum::RouteOptions::with_registered_names(self, bool) -> Self
 pub fn gqlift_axum::RouteOptions::with_timeout(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
 pub fn gqlift_axum::RouteOptions::without_limits_and_timeout() -> Self
 impl core::clone::Clone for gqlift_axum::RouteOptions

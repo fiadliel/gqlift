@@ -114,9 +114,8 @@ When a request arrives over HTTP (`gqlift-axum` and `gqlift-server`):
    - **Exact registered document text** matches immediately and bypasses
      parsing, preparation limits, and the plan cache—even when the interpreter
      is enabled.
-   - **Registered operation names** (when explicitly enabled via
-     `allow_registered_names`) resolve directly from the registry without query
-     text or an interpreter.
+   - **Persisted document IDs** resolve directly from the registry without
+     query text or an interpreter.
    - **Unregistered query text** follows the `interpreter` Cargo feature through
      dependency build metadata, generated dispatch, and resolver defaults.
      Explicit compiler or resolver overrides can disable it. The resolver looks up

@@ -232,9 +232,9 @@ fn cached_registered_and_dynamic_operations_do_not_cache_request_permissions() {
     ] {
         for allowed in [true, false, true] {
             let operation = resolver
-                .resolve(OperationRequest::Document {
-                    text: document,
-                    name: None,
+                .resolve(OperationRequest {
+                    document: gqlift_server::Document::Text(document),
+                    operation_name: None,
                 })
                 .unwrap();
             assert_eq!(matches!(operation, Resolved::Registered(_)), registered);
@@ -647,8 +647,9 @@ fn rejected_responses_retain_the_execution_budget() {
 #[test]
 #[ignore = "release timing probe, run alone with --ignored --nocapture --test-threads=1"]
 fn cached_introspection() {
-    use schema::operations::introspection_query as registered;
     use std::{hint::black_box, time::Instant};
+
+    use schema::operations::introspection_query as registered;
 
     let request = Request::default();
     let variables = json!({});

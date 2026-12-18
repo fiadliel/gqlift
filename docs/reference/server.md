@@ -28,14 +28,14 @@ resolver. To also accept unregistered subscriptions, set
 | `Resolver::builder().runtime_documents(true)` | Accept runtime queries and mutations; requires the interpreter and generated dispatch. |
 | `Resolver::builder().runtime_subscriptions(true)` | Also accept unregistered subscriptions; runtime documents must be enabled. |
 
-With the default resolver, exact registered documents and registered names
+With the default resolver, exact registered documents and document IDs
 remain available without a runtime parser. Another dependency enabling the
 `interpreter` feature doesn't change which documents that resolver accepts.
 
 ## Operation lookup
 
 `Resolver::<schema::Definition>::builder().build()?` connects to a generated
-schema and builds name and document indexes for its registered operations.
+schema and builds ID and document indexes for its registered operations.
 `schema::Definition` supplies metadata and execution dispatch;
 `schema::registered::Operation` identifies one actual compiled operation.
 By default both indexes include every compiled operation. Use
@@ -45,28 +45,23 @@ to supply an iterator of this schema's operation identifiers, such as
 Repeating an identifier has no effect. The generated `Operation::by_name`
 lookup and direct Rust calls still see the full compiled set.
 
-The selection applies to registered names, exact documents and normalized
-matches. Excluded names return `UnknownOperation`. Excluded documents follow
+The selection applies to document IDs, exact documents and normalized
+matches. Excluded IDs return `UnknownDocument`. Excluded documents follow
 the same policy as unregistered documents. With runtime documents disabled,
 they return `DocumentsDisabled`. Otherwise the interpreter can prepare a dynamic
 plan, subject to runtime subscription policy. This setting does not restrict
 schema visibility or field access.
 
-`OperationRequest::Registered { name }` resolves a compiled operation directly,
-without a query document or interpreter. `OperationRequest::Document { text, name }`
-also works without an interpreter when the text exactly matches a registered
-operation's `document()` and the optional name matches that operation. Whitespace
-and comments must match exactly. Other documents are rejected.
+Pass `OperationRequest { document, operation_name }` to the resolver.
+`Document::Id(id)` looks up a compiled operation directly, even with no
+interpreter. An unknown ID never falls back to the interpreter.
+`Document::Text(text)` first checks for an exact match to the registered
+operation's `document()`. Whitespace and comments must match exactly.
+The optional operation name must match the selected operation in either case.
 
-Over HTTP, supplying `operationName` without `query` is a non-standard
-registered-operation extension to GraphQL-over-HTTP, disabled by default.
-`http::Request::decode` requires `query`. Controlled clients can opt in through
-`Request::decode_with_options` with options built using
-`RequestOptions::builder().allow_registered_names(true).build()`.
-The extension looks up a compiled operation by its exact registered name.
-Standard requests supply `query` and use `operationName` only to select an
-operation within that document. Direct Rust registered-name lookup is independent
-of this HTTP policy.
+Use `RequestOptions::builder().document_policy(DocumentPolicy::TrustedOnly)`
+to require IDs in a transport. See [Trusted Documents](../how-to/registered-operations.md)
+for manifest configuration.
 
 | Runtime setting | Contract |
 | --- | --- |

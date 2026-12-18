@@ -17,16 +17,14 @@ requests, so writes remain visible until the server restarts. Each request gets
 fresh loader caches. This example supplies the fixed `demo` tenant; applications
 should construct the tenant identity from their authentication layer.
 
-This controlled demo explicitly enables name-only requests with the
-`RouteOptions` builder's `.allow_registered_names(true)`, attached through an
-Axum `Extension`. The adapter requires `query` by default. Send a compiled
-operation by its exact GraphQL name, without query text:
+The build exports `documents.json` in Cargo's `OUT_DIR`. The requests below
+use IDs from that manifest. Rebuild and refresh the IDs after editing the operations.
 
 ```sh
 curl http://127.0.0.1:3000/graphql \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/graphql-response+json' \
-  --data '{"operationName":"People","variables":{"ids":["1","2"],"prefix":""}}'
+  --data '{"documentId":"sha256:a6d03c2e9d7e812dfcc05fa33eb79dffa98d3e515c8a81165f5d91033e107c1a","variables":{"ids":["1","2"],"prefix":""}}'
 ```
 
 Execute an arbitrary dynamic query with the same resolvers:
@@ -44,13 +42,11 @@ Change a name, then repeat either read to see the updated state:
 curl http://127.0.0.1:3000/graphql \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/graphql-response+json' \
-  --data '{"operationName":"RenamePerson","variables":{"id":"1","name":"Augusta"}}'
+  --data '{"documentId":"sha256:22026ce012faf9f0e52209aa5f891dbc43a05fb8758865dfe2c79b01926c9229","variables":{"id":"1","name":"Augusta"}}'
 ```
 
-When query text is supplied, `operationName` selects within that document.
-Supplying `operationName` without `query` is a non-standard registered-operation
-extension to GraphQL-over-HTTP; it looks up the registered operation directly.
-Unknown registered names fail instead of falling back to a dynamic operation.
+Supply either `documentId` or `query`. An optional `operationName` selects
+within that document. An unknown ID returns one `unknown_document` error.
 Variables may be omitted or null to supply an empty object, and all declared
 variables are coerced before resolvers start.
 
@@ -66,7 +62,7 @@ belongs in resolvers. There is no framework authentication model.
 Runtime interpretation is enabled explicitly with the resolver builder's
 `.runtime_documents(true)` setter. Omitting it keeps an endpoint
 limited to exact registered documents even when interpreter support is compiled in.
-The name-only request option is independent of this setter.
+The route can require IDs with `DocumentPolicy::TrustedOnly`.
 
 The example sets `.error_disclosure(ErrorDisclosure::Detailed)` so validation
 errors explain mistyped fields and incorrect argument types. For production,

@@ -24,8 +24,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{
-        Message, client::IntoClientRequest, protocol::CloseFrame,
-        protocol::frame::coding::CloseCode,
+        Message,
+        client::IntoClientRequest,
+        protocol::{CloseFrame, frame::coding::CloseCode},
     },
 };
 
@@ -43,6 +44,9 @@ impl Registered for Saved {
             Self::Write => "Write",
             Self::Watch => "Watch",
         }
+    }
+    fn document_id(self) -> &'static str {
+        self.name()
     }
     fn document(self) -> &'static str {
         match self {
@@ -527,6 +531,26 @@ async fn rejects_unauthorized_duplicate_and_invalid_messages_with_protocol_codes
     subscribe(&mut client, "a", Saved::Read).await;
     assert_eq!(close_code(&mut client).await, 4409);
     wait_live(&server.app.api, 0).await;
+}
+
+#[tokio::test]
+async fn trusted_websocket_accepts_ids_and_rejects_text() {
+    let server = server_with_route(
+        WebSocketOptions::default(),
+        RouteOptions::default().with_document_policy(gqlift_axum::DocumentPolicy::TrustedOnly),
+    )
+    .await;
+    let mut client = connect(&server).await;
+    initialize(&mut client).await;
+    send(
+        &mut client,
+        json!({"type":"subscribe","id":"read","payload":{"documentId":Saved::Read.document_id()}}),
+    )
+    .await;
+    assert_eq!(json(&mut client).await["type"], "next");
+    assert_eq!(json(&mut client).await["type"], "complete");
+    subscribe(&mut client, "text", Saved::Read).await;
+    assert_eq!(close_code(&mut client).await, 4400);
 }
 
 #[tokio::test]

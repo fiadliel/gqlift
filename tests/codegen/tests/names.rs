@@ -314,9 +314,9 @@ mod runtime_only {
         use gqlift_server::{OperationRequest, Resolved, Resolver};
         let disabled = Resolver::<schema::Definition>::builder().build().unwrap();
         std::assert_matches!(
-            disabled.resolve(OperationRequest::Document {
-                text: "{ _ }",
-                name: None,
+            disabled.resolve(OperationRequest {
+                document: gqlift_server::Document::Text("{ _ }"),
+                operation_name: None
             }),
             Err(gqlift_server::Error::DocumentsDisabled)
         );
@@ -326,9 +326,9 @@ mod runtime_only {
             .build()
             .unwrap();
         let operation = resolver
-            .resolve(OperationRequest::Document {
-                text: "{ _ }",
-                name: None,
+            .resolve(OperationRequest {
+                document: gqlift_server::Document::Text("{ _ }"),
+                operation_name: None,
             })
             .unwrap();
         std::assert_matches!(operation, Resolved::Dynamic(_));

@@ -28,13 +28,18 @@ use crate::GraphqlResponse;
 ///
 /// use gqlift_axum::RouteOptions;
 ///
-/// let options = RouteOptions::builder().allow_registered_names(true).build();
+/// let options = RouteOptions::builder()
+///     .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
+///     .build();
 /// let faster = options.clone().with_timeout(Duration::from_secs(2));
-/// assert!(faster.allow_registered_names);
+/// assert_eq!(
+///     faster.document_policy,
+///     gqlift_axum::DocumentPolicy::TrustedOnly
+/// );
 /// // Attach `faster` to the route that needs the shorter timeout.
 /// ```
 ///
-/// SSE reads the registered-name policy, execution limits, and timeout (for
+/// SSE reads the document policy, execution limits, and timeout (for
 /// queries, mutations, subscription setup, and per-event execution). Unlike
 /// per-event limit exhaustion (which emits an event error and continues), a
 /// subscription setup or per-event timeout terminates the stream. Idle time
@@ -62,11 +67,9 @@ pub struct RouteOptions {
     /// request budget or `GraphqlSseRequest::with_limits` overrides this setting.
     #[builder(required, default = Some(ExecutionLimits::default()), into)]
     pub limits: Option<ExecutionLimits>,
-    /// Accept `operationName` without `query` as an exact registered-name lookup.
-    /// Disabled by default. Applies to GraphQL JSON and SSE envelopes; fixed
-    /// endpoints already identify their operation through their route.
+    /// Document representations accepted for HTTP, SSE and WebSocket requests.
     #[builder(default)]
-    pub allow_registered_names: bool,
+    pub document_policy: crate::DocumentPolicy,
     /// Route-wide cache floor joined with completed execution policy.
     /// Fields cannot relax it. By default, an `Authorization` or `Cookie` header restricts
     /// storage to private caches without granting a lifetime. Streams use no-store.
@@ -165,10 +168,10 @@ impl RouteOptions {
         self
     }
 
-    /// Choose whether an operation name alone can select a registered operation.
+    /// Choose which document representations the route accepts.
     #[must_use]
-    pub fn with_registered_names(mut self, allow_registered_names: bool) -> Self {
-        self.allow_registered_names = allow_registered_names;
+    pub fn with_document_policy(mut self, document_policy: crate::DocumentPolicy) -> Self {
+        self.document_policy = document_policy;
         self
     }
 
@@ -216,7 +219,7 @@ impl RouteOptions {
 
     pub(crate) fn http_options(&self) -> gqlift_server::http::RequestOptions {
         gqlift_server::http::RequestOptions {
-            allow_registered_names: self.allow_registered_names,
+            document_policy: self.document_policy,
             cache_policy: self.cache_policy,
         }
     }
@@ -292,7 +295,7 @@ mod tests {
         let uncapped = RouteOptions::without_limits_and_timeout();
         assert_eq!(uncapped.timeout, None);
         assert!(uncapped.limits.is_none());
-        assert!(!uncapped.allow_registered_names);
+        assert_eq!(uncapped.document_policy, crate::DocumentPolicy::Standard);
         assert_eq!(uncapped.cache_policy, default.cache_policy);
 
         let custom = RouteOptions::builder()
@@ -310,7 +313,7 @@ mod tests {
     #[test]
     fn local_overrides_preserve_other_policies_and_the_original() {
         let base = RouteOptions::default()
-            .with_registered_names(true)
+            .with_document_policy(crate::DocumentPolicy::TrustedOnly)
             .with_cache_policy(gqlift::CachePolicy::NoStore)
             .with_limits(ExecutionLimits::builder().max_list_items(10).build());
         let local = base.clone().with_timeout(Duration::from_secs(2));
@@ -320,7 +323,7 @@ mod tests {
         let cleared = local.with_limits(None).with_timeout(None);
         assert!(cleared.limits.is_none());
         assert!(cleared.timeout.is_none());
-        assert!(cleared.allow_registered_names);
+        assert_eq!(cleared.document_policy, crate::DocumentPolicy::TrustedOnly);
         assert_eq!(cleared.cache_policy, gqlift::CachePolicy::NoStore);
     }
 

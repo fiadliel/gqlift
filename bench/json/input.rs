@@ -30,7 +30,7 @@ const VARIABLES: &[Variable] = &[
 #[serde(rename_all = "camelCase")]
 struct TypedRequest {
     query: Option<String>,
-    operation_name: Option<String>,
+    document_id: Option<String>,
     variables: TypedVariables,
 }
 #[derive(Debug, Deserialize, PartialEq)]
@@ -46,20 +46,13 @@ struct TypedVariables {
 #[serde(rename_all = "camelCase")]
 struct BasicRequest {
     query: Option<String>,
-    operation_name: Option<String>,
+    document_id: Option<String>,
     variables: serde_json::Value,
 }
 
 fn serde_raw_binding(bytes: &[u8]) {
-    let request = Request::decode_with_options(
-        bytes,
-        MediaType::Graphql,
-        RequestOptions {
-            allow_registered_names: true,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let request =
+        Request::decode_with_options(bytes, MediaType::Graphql, RequestOptions::default()).unwrap();
     black_box(input::decode_variables(VARIABLES, &request.variables).unwrap());
     black_box(request);
 }
@@ -72,14 +65,14 @@ fn serde_typed(bytes: &[u8]) {
 }
 fn serde_binding(bytes: &[u8]) {
     let request: BasicRequest = serde_json::from_slice(bytes).unwrap();
-    assert!(request.query.is_some() || request.operation_name.is_some());
+    assert!(request.query.is_some() || request.document_id.is_some());
     black_box(input::decode_variables(VARIABLES, &request.variables).unwrap());
     black_box(request);
 }
 
 fn benchmarks(c: &mut Criterion) {
     let query = "query People($ids: [ID!]!, $prefix: String, $withNote: Boolean! = false) { people(ids: $ids) { id name(prefix: $prefix) note @include(if: $withNote) } }";
-    let named = serde_json::json!({"operationName":"People","variables":{"ids":["1"]}}).to_string();
+    let named = serde_json::json!({"documentId":"People","variables":{"ids":["1"]}}).to_string();
     let typical =
         serde_json::json!({"query":query,"variables":{"ids":["1","2","3","4"],"prefix":"Hi, "}})
             .to_string();
@@ -101,15 +94,9 @@ fn benchmarks(c: &mut Criterion) {
             serde_json::from_slice::<TypedRequest>(bytes).unwrap()
         );
         let basic: BasicRequest = serde_json::from_slice(bytes).unwrap();
-        let raw = Request::decode_with_options(
-            bytes,
-            MediaType::Graphql,
-            RequestOptions {
-                allow_registered_names: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let raw =
+            Request::decode_with_options(bytes, MediaType::Graphql, RequestOptions::default())
+                .unwrap();
         let expected = format!(
             "{:?}",
             input::decode_variables(VARIABLES, &basic.variables).unwrap()

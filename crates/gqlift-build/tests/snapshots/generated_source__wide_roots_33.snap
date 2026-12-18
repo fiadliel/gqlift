@@ -1384,6 +1384,14 @@ pub mod registered {
                 _ => unreachable!("registered operation"),
             }
         }
+        fn document_id(self) -> &'static str {
+            match self.0 {
+                0usize => {
+                    "sha256:dab9fe450e470febcd34453dfb4d85f839c58dd2ee2bd4d5ae9a7cefdeae5b02"
+                }
+                _ => unreachable!("registered operation"),
+            }
+        }
         fn document(self) -> &'static str {
             match self.0 {
                 0usize => {

@@ -121,11 +121,22 @@ pub enum ClientMessage {
 }
 
 impl ClientMessage {
-    /// Decode a protocol message, requiring standard query-document envelopes.
+    /// Decode a protocol message, accepting query text or persisted IDs.
     ///
     /// # Errors
     /// Returns `4400` for invalid JSON, message types, or payload field types.
     pub fn decode(text: &str) -> Result<Self, Close> {
+        Self::decode_with_options(text, crate::http::RequestOptions::default())
+    }
+
+    /// Decode with the route's document policy.
+    ///
+    /// # Errors
+    /// Returns `4400` for malformed messages or disallowed document representations.
+    pub fn decode_with_options(
+        text: &str,
+        options: crate::http::RequestOptions,
+    ) -> Result<Self, Close> {
         let [kind, id, payload] = crate::variables::unique_fields(text, ["type", "id", "payload"])
             .ok_or(Close::INVALID)?;
         let crate::variables::Text(kind) =
@@ -147,7 +158,7 @@ impl ClientMessage {
                 let payload = payload.ok_or(Close::INVALID)?;
                 let request = Yoke::<Request<'static>, _>::try_attach_to_cart(
                     Box::<str>::from(payload),
-                    |raw| Request::decode_subscription(raw),
+                    |raw| Request::decode_subscription(raw, options),
                 )
                 .map_err(|()| Close::INVALID)?;
                 Self::Subscribe(Operation {

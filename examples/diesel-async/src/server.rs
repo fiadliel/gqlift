@@ -38,10 +38,7 @@ pub(crate) fn router(
         ),
     };
     let auth = ValidatorLayer::builder().validator(validator).build();
-    let options = RouteOptions::builder()
-        .allow_registered_names(true)
-        .timeout(timeout)
-        .build();
+    let options = RouteOptions::builder().timeout(timeout).build();
     Ok(Router::new()
         .route("/graphql", post(graphql))
         .layer(Extension(options))

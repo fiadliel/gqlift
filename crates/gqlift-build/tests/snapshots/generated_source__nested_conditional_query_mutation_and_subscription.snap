@@ -2843,6 +2843,23 @@ pub mod registered {
                 _ => unreachable!("registered operation"),
             }
         }
+        fn document_id(self) -> &'static str {
+            match self.0 {
+                0usize => {
+                    "sha256:2d0be36de0e1ca4b7d571bd8d19139f625a7d447ae7ca8d355ff01823f8b0815"
+                }
+                1usize => {
+                    "sha256:a6feb61ef282b3d04555dfacefa7d29ac305d204e1e4eb7341c05663a49a64ae"
+                }
+                2usize => {
+                    "sha256:2811664bef686903f155f11e1d34a66d23a49bb99efe633c0baf24a6bcf55d7f"
+                }
+                3usize => {
+                    "sha256:4f4bb527512ee79bafa7bc7e2e10cb26ee5b19b6aa8a51a83c783e1a596bbf97"
+                }
+                _ => unreachable!("registered operation"),
+            }
+        }
         fn document(self) -> &'static str {
             match self.0 {
                 0usize => {

@@ -29,12 +29,16 @@ Create `examples/resolve.rs` in `hello-api`:
 
 ```rust
 use gqlift::ResolverContext;
-use gqlift_server::{OperationRequest, Resolver};
+use gqlift::operation::Registered;
+use gqlift_server::{Document, OperationRequest, Resolver};
 use hello_api::{Api, schema};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resolver = Resolver::<schema::Definition>::builder().build()?;
-    let operation = resolver.resolve(OperationRequest::Registered { name: "Greet" })?;
+    let operation = resolver.resolve(OperationRequest {
+        document: Document::Id(schema::operations::greet::OPERATION.document_id()),
+        operation_name: None,
+    })?;
     let context = ResolverContext::empty();
     let variables = serde_json::json!({"name": "Ada"});
     let response = futures::executor::block_on(operation.run(&Api, &context, &variables))?;
@@ -63,8 +67,8 @@ its generated `run` function directly instead.
 
 | Input | Requirements |
 | --- | --- |
-| A registered operation name, such as `Greet` | `OperationRequest::Registered`; no interpreter required. |
-| An exact registered document | `OperationRequest::Document`; text and any supplied operation name must match the registered operation. |
+| A persisted document ID | `Document::Id(id)` selects a compiled operation directly. |
+| An exact registered document | `Document::Text(text)` and any supplied operation name must match the registered operation. |
 | Arbitrary query text or formatting variants | Enable the `interpreter` Cargo feature and set `.runtime_documents(true)`; code generation infers dispatch. |
 | An unregistered subscription | Also set `.runtime_subscriptions(true)` on the resolver. |
 
@@ -72,8 +76,9 @@ Runtime documents and subscriptions both default to off, regardless of Cargo
 feature unification. Enabling the interpreter in another dependency does not
 change which operations a default resolver accepts.
 
-Direct Rust name lookup is separate from HTTP policy. Over HTTP, `operationName`
-without `query` is a Gqlift extension disabled by default; adapters must opt in.
+HTTP, SSE and WebSocket requests accept either `query` or `documentId`.
+Use `DocumentPolicy::TrustedOnly` to require IDs. An optional `operationName`
+must match the identified operation.
 
 With runtime documents enabled, the resolver caches successful preparation
 results (1,024 entries by default). It binds variables again on every execution;

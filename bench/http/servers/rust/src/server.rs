@@ -1,4 +1,4 @@
-//! JSON POST server supporting registered names and dynamic query documents.
+//! JSON POST server supporting persisted IDs and dynamic query documents.
 
 use std::{
     sync::{Arc, Mutex},
@@ -62,7 +62,6 @@ impl Application {
 
     fn router(self) -> Router {
         let options = RouteOptions::builder()
-            .allow_registered_names(true)
             .timeout(Duration::from_secs(10))
             .build();
         Router::new()
@@ -232,15 +231,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn named_and_document_requests_share_persistent_backend_but_fresh_loaders() {
+    async fn persisted_and_document_requests_share_persistent_backend_but_fresh_loaders() {
         let application = Application::new().unwrap();
         let router = application.router();
-        let read =
-            serde_json::json!({"operationName":"People","variables":{"ids":["1"],"prefix":""}});
+        let read = serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(),"variables":{"ids":["1"],"prefix":""}});
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../workloads/registered.json")).unwrap();
+        assert_eq!(fixture["request"]["documentId"], read["documentId"]);
         let (status, first) = send(&router, read.clone()).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(first["data"]["people"][0]["name"], "Ada");
-        let (status, changed) = send(&router, serde_json::json!({"operationName":"RenamePerson","variables":{"id":"1","name":"Augusta\n\"Ada\" 🦀"}})).await;
+        let (status, changed) = send(&router, serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(),"variables":{"id":"1","name":"Augusta\n\"Ada\" 🦀"}})).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             changed["data"]["renamePerson"]["name"],
@@ -308,7 +309,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn formatted_documents_and_named_requests_execute_the_same_operation() {
+    async fn formatted_documents_and_persisted_requests_execute_the_same_operation() {
         let application = Application::new().unwrap();
         let registered = schema::registered::Operation::by_name("People").unwrap();
         let document = registered.document();
@@ -316,7 +317,7 @@ mod tests {
         let router = application.router();
         let (_, named) = send(
             &router,
-            serde_json::json!({"operationName":"People", "variables":{"ids":["1"]}}),
+            serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(), "variables":{"ids":["1"]}}),
         )
         .await;
         let (_, document) = send(
@@ -337,11 +338,11 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
             (
-                serde_json::json!({"operationName":"Missing"}),
+                serde_json::json!({"documentId":"Missing"}),
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
             (
-                serde_json::json!({"operationName":"RenamePerson", "variables":{"id":"1","name":null}}),
+                serde_json::json!({"documentId":schema::operations::rename_person::OPERATION.document_id(), "variables":{"id":"1","name":null}}),
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
             (
@@ -360,7 +361,7 @@ mod tests {
         }
         let (status, error) = send(
             &router,
-            serde_json::json!({"operationName":"People", "variables":{"ids":["3"]}}),
+            serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(), "variables":{"ids":["3"]}}),
         )
         .await;
         assert_eq!(status.as_u16(), 294);
@@ -368,7 +369,7 @@ mod tests {
         assert_eq!(error["errors"][0]["path"], serde_json::json!(["people"]));
         let (_, data) = send(
             &router,
-            serde_json::json!({"operationName":"People", "variables":{"ids":["1"],"prefix":""}}),
+            serde_json::json!({"documentId":schema::operations::people::OPERATION.document_id(), "variables":{"ids":["1"],"prefix":""}}),
         )
         .await;
         assert_eq!(data["data"]["people"][0]["name"], "Ada");
@@ -387,9 +388,9 @@ mod tests {
         for &expected in schema::registered::Operation::ALL {
             let name = expected.name();
             let Resolved::Registered(actual) = resolver
-                .resolve(OperationRequest::Document {
-                    text: document,
-                    name: Some(name),
+                .resolve(OperationRequest {
+                    document: gqlift_server::Document::Text(document),
+                    operation_name: Some(name),
                 })
                 .unwrap()
             else {
@@ -422,7 +423,7 @@ mod tests {
         let router = Application::new().unwrap().router();
         let (status, response) = send(
             &router,
-            serde_json::json!({"operationName":"UpdatePerson","variables":{"input":{"id":"1","note":null,"name":"A\nB"}}}),
+            serde_json::json!({"documentId":schema::operations::update_person::OPERATION.document_id(),"variables":{"input":{"id":"1","note":null,"name":"A\nB"}}}),
         )
         .await;
         assert_eq!(status, StatusCode::OK);

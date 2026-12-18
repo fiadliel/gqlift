@@ -92,6 +92,8 @@ pub trait Registered: Copy + Send + Sync + 'static {
     const ALL: &'static [Self];
     /// Exact, case-sensitive GraphQL operation name.
     fn name(self) -> &'static str;
+    /// Unique persisted document identifier assigned at build time.
+    fn document_id(self) -> &'static str;
     /// Canonical selected operation and its reachable fragment definitions.
     fn document(self) -> &'static str;
     /// Root execution policy.

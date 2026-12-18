@@ -119,6 +119,23 @@ impl Options<'_> {
         operations: Sources<'_>,
         snapshot: Option<&mut String>,
     ) -> Result<syn::File, Error> {
+        self.generate_with_manifest(
+            schema,
+            operations,
+            snapshot,
+            None,
+            &mut crate::manifest::Manifest::default(),
+        )
+    }
+
+    pub(crate) fn generate_with_manifest(
+        self,
+        schema: Sources<'_>,
+        operations: Sources<'_>,
+        snapshot: Option<&mut String>,
+        import: Option<&Path>,
+        manifest: &mut crate::manifest::Manifest,
+    ) -> Result<syn::File, Error> {
         let mut group_paths = std::collections::BTreeSet::new();
         for (_, path) in self.schema_groups {
             if !group_paths.insert(path) {
@@ -141,8 +158,11 @@ impl Options<'_> {
                 .transpose()?,
         };
         let schema = sources::schema(schema)?;
-        let document = sources::operations(&schema, operations)?;
-        codegen::generate(&schema, &document, snapshot, self, &paths)
+        let mut document = sources::operations(&schema, operations)?.into_inner();
+        if let Some(path) = import {
+            manifest.import(path, &schema, &mut document)?;
+        }
+        codegen::generate(&schema, &document, snapshot, self, &paths, manifest)
     }
 }
 

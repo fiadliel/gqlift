@@ -688,6 +688,7 @@ pub(super) fn generate(
     snapshot: Option<&mut String>,
     options: Options<'_>,
     paths: &ModulePaths,
+    manifest: &mut crate::manifest::Manifest,
 ) -> Result<syn::File, Error> {
     let analysis = SchemaAnalysis::analyze(schema, document, paths, options)?;
     let schema = analysis.schema;
@@ -743,6 +744,7 @@ pub(super) fn generate(
     let shared_response_helpers = shared_response_helpers.definitions();
     let registry = registry::generate(
         document,
+        manifest,
         &registered,
         analysis.options.runtime_dispatch,
         analysis.options.operation_context(),

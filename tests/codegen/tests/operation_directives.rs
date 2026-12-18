@@ -746,10 +746,13 @@ fn operation_selection_accepts_mixed_generated_identifiers() {
         assert_eq!(expected.name(), name);
         assert_eq!(expected.kind(), kind);
         for request in [
-            OperationRequest::Registered { name },
-            OperationRequest::Document {
-                text: expected.document(),
-                name: Some(name),
+            OperationRequest {
+                document: gqlift_server::Document::Id(expected.document_id()),
+                operation_name: None,
+            },
+            OperationRequest {
+                document: gqlift_server::Document::Text(expected.document()),
+                operation_name: Some(name),
             },
         ] {
             std::assert_matches!(resolver.resolve(request), Ok(Resolved::Registered(actual)) if actual == expected);

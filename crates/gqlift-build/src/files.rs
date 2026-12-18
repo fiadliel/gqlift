@@ -26,6 +26,14 @@ pub(super) fn optional_io<T>(path: &Path, result: io::Result<T>) -> Result<Optio
     }
 }
 
+pub(super) fn write_manifest(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+    publish::regular(path)?;
+    if optional_io(path, std::fs::read(path))?.as_deref() != Some(bytes) {
+        publish::atomic_write(path, bytes, None)?;
+    }
+    Ok(())
+}
+
 pub(super) fn write(output: &Path, file: syn::File, split: bool) -> Result<(), Error> {
     let name = output
         .file_name()

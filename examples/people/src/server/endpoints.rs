@@ -119,7 +119,7 @@ mod tests {
         body::Body,
         http::{HeaderMap, Request as HttpRequest, StatusCode, header},
     };
-    use gqlift::{CachePolicy, execution::ExecutionLimits};
+    use gqlift::{CachePolicy, execution::ExecutionLimits, operation::Registered as _};
     use gqlift_axum::EndpointErrorPolicy;
     use http_body_util::BodyExt;
     use serde_json::{Value, json};
@@ -265,7 +265,7 @@ mod tests {
             &router,
             post(
                 "/graphql",
-                &json!({"operationName":"GetPerson","variables":{"id":"4"}}),
+                &json!({"documentId":schema::operations::get_person::OPERATION.document_id(),"variables":{"id":"4"}}),
             ),
         )
         .await;
@@ -366,7 +366,7 @@ mod tests {
             post(
                 "/graphql",
                 &json!({
-                    "operationName":"PeopleDirectory", "variables":{"first":1},
+                    "documentId":schema::operations::people_directory::OPERATION.document_id(), "variables":{"first":1},
                 }),
             ),
         )
@@ -390,7 +390,7 @@ mod tests {
             post(
                 "/graphql",
                 &json!({
-                    "operationName":"PeopleDirectory", "variables":{"first":1},
+                    "documentId":schema::operations::people_directory::OPERATION.document_id(), "variables":{"first":1},
                 }),
             ),
         )
@@ -402,7 +402,7 @@ mod tests {
             post(
                 "/graphql",
                 &json!({
-                    "operationName":"RenamePerson", "variables":{"id":"2","name":"Amazing Grace"},
+                    "documentId":schema::operations::rename_person::OPERATION.document_id(), "variables":{"id":"2","name":"Amazing Grace"},
                 }),
             ),
         )
@@ -444,7 +444,10 @@ mod tests {
         let router = Application::new().unwrap().router().unwrap();
         for request in [
             get("/people"),
-            post("/graphql", &json!({"operationName":"PeopleDirectory"})),
+            post(
+                "/graphql",
+                &json!({"documentId":schema::operations::people_directory::OPERATION.document_id()}),
+            ),
         ] {
             let mut request = request;
             request.extensions_mut().insert(Tenant("other"));
@@ -458,7 +461,7 @@ mod tests {
         }
         let mut request = post(
             "/graphql/stream",
-            &json!({"operationName":"PeopleDirectory"}),
+            &json!({"documentId":schema::operations::people_directory::OPERATION.document_id()}),
         );
         request
             .headers_mut()
@@ -488,7 +491,7 @@ mod tests {
             post(
                 "/graphql",
                 &json!({
-                    "operationName":"RenamePerson", "variables":{"id":"3","name":"Hidden"},
+                    "documentId":schema::operations::rename_person::OPERATION.document_id(), "variables":{"id":"3","name":"Hidden"},
                 }),
             ),
         )
@@ -511,7 +514,10 @@ mod tests {
         for _ in 0..2 {
             for request in [
                 get("/people"),
-                post("/graphql", &json!({"operationName":"PeopleDirectory"})),
+                post(
+                    "/graphql",
+                    &json!({"documentId":schema::operations::people_directory::OPERATION.document_id()}),
+                ),
             ] {
                 let (status, headers, _) = response(&router, request).await;
                 assert_eq!(status, StatusCode::OK);
@@ -524,7 +530,10 @@ mod tests {
         for (request, expected) in [
             (get("/people"), 500),
             (
-                post("/graphql", &json!({"operationName":"PeopleDirectory"})),
+                post(
+                    "/graphql",
+                    &json!({"documentId":schema::operations::people_directory::OPERATION.document_id()}),
+                ),
                 294,
             ),
         ] {
@@ -715,7 +724,7 @@ mod tests {
         );
         let (status, _, graphql) = response(
             &router,
-            post("/graphql", &json!({"operationName":"PeopleDirectory"})),
+            post("/graphql", &json!({"documentId":schema::operations::people_directory::OPERATION.document_id()})),
         )
         .await;
         assert_eq!(status.as_u16(), 294);

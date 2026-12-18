@@ -96,6 +96,7 @@ pub struct EndpointHandler<GetApi, Context> {
 
 impl EndpointHandler<(), ()> {
     /// Use the Axum state as the API with no request data or loaders.
+    #[must_use]
     pub fn empty<S>() -> EndpointHandler<
         impl Fn(&S) -> &S + Clone,
         impl Fn(&S, &Parts) -> Result<ResolverContext, !> + Clone,

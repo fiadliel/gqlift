@@ -72,7 +72,7 @@ let router = Router::new()
     .with_state(app);
 ```
 
-GET takes form-encoded `query`, `operationName`, `variables`, and `extensions`
+GET takes form-encoded `query` or `documentId`, `operationName`, `variables`, and `extensions`
 URL parameters. Mutations selected through GET return 405 with `Allow: POST`
 before binding or execution. HEAD executes the same query path as GET; Axum
 retains status and headers and removes the body. Configure URI size limits in the HTTP server or
@@ -110,27 +110,25 @@ Use middleware or an extractor to [authenticate the caller](../how-to/authentica
 Use [field guards](../how-to/authorize-fields.md) for field permissions
 and resolvers for record access.
 
-Requests require `query` by default, with `operationName` selecting an operation
-within that document. Controlled clients can opt into gqlift's non-standard
-registered-operation extension to GraphQL-over-HTTP on a route:
+Requests accept either `query` or `documentId`. To require persisted IDs
+on a route, set the document policy on its extension.
 
 ```rust,ignore
 let app = axum::Router::new()
     .route("/graphql", axum::routing::post(graphql))
     .layer(axum::Extension(
         gqlift_axum::RouteOptions::builder()
-            .allow_registered_names(true)
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
             .build(),
     ));
 ```
 
-That option permits `operationName` without `query`. Enabling an interpreter
-does not enable this extension.
+The same policy applies to SSE and WebSocket operations.
 
 Configure a resolver once and share it in application state:
 
 ```rust,ignore
-// Exact registered query documents only, regardless of enabled Cargo features.
+// Accept compiled operations by ID or exact text, regardless of Cargo features.
 let resolver = gqlift_axum::Resolver::<schema::Definition>::builder()
     .runtime_documents(false)
     .build()?;
@@ -151,7 +149,7 @@ Runtime plans and registered operations share the generated
 `gqlift::schema::Executable` bridge; applications do not implement it manually.
 Interpreter preparation limits are configured on the resolver.
 
-Configure names, cache policy, limits, and JSON timeouts together with a
+Configure document policy, cache policy, limits, and JSON timeouts together with a
 Bon-built `RouteOptions` and one Axum extension:
 
 ```rust,ignore
@@ -160,7 +158,7 @@ use gqlift::execution::ExecutionLimits;
 use gqlift_axum::RouteOptions;
 
 let options = RouteOptions::builder()
-    .allow_registered_names(true)
+    .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
     .cache_policy(gqlift::CachePolicy::PrivateOnly)
     .timeout(Duration::from_secs(10))
     .limits(ExecutionLimits::builder()
@@ -519,7 +517,7 @@ empty error bodies, including extraction and method fallback errors.
 `Result<EndpointRequest, EndpointError>` to customize extraction failures too.
 Response components use document-wide `EndpointError{code}` names; separate policies
 must agree on schemas for shared statuses. Use `options.clone().with_timeout(duration)`
-to retain the error policy and registered-name setting on a route with its own timeout.
+to retain the error policy and document policy on a route with its own timeout.
 See [error definitions and matching](openapi.md#error-definitions-and-matching).
 
 ## Model Context Protocol (MCP)

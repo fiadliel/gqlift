@@ -134,7 +134,13 @@ In `graphql_ws`, adapt the two callbacks passed to `request.execute` to your app
 Return `Ok((request_state, loaders))` from the resource callback. Use fresh
 loaders each time so events read current data.
 
-Keep your resolver's existing document policy. To accept unregistered
+The default `DocumentPolicy::Standard` accepts either `query` or `documentId`
+in each `subscribe` payload. If you set `DocumentPolicy::TrustedOnly` on the
+route, sending query text closes the entire connection with code `4400`,
+ending all active operations. An unknown `documentId` returns an `error`
+message for that operation and leaves the connection open.
+
+To accept unregistered
 subscriptions, enable the `interpreter` feature and set both
 `.runtime_documents(true)` and `.runtime_subscriptions(true)` on your resolver.
 Both policy settings default to `false`, regardless of Cargo feature unification. See
@@ -146,7 +152,8 @@ for the other resolver settings.
 From `hello-api`, run `cargo run -p hello-api` and leave that terminal open. The following check assumes the tutorial's `greeting` query and a listener
 at `127.0.0.1:3000`. For another schema or address, change the query or set
 `GQLIFT_WS_URL`. If your resolver accepts only registered documents, use a
-registered document in the check.
+registered document in the check. On a `TrustedOnly` route, replace `query`
+in the payload with the corresponding `documentId`.
 
 1. In another terminal, from your JavaScript client project, install the client:
 
@@ -202,8 +209,7 @@ registered document in the check.
    ```
 
 The check runs two operations, closing and reconnecting between them through
-the client's default lazy mode. Send query documents even if your HTTP route
-accepts name-only requests.
+the client's default lazy mode. The example sends query text. Clients that support `documentId` can also send persisted IDs.
 
 For a check that also sends a mutation and observes a subscription event on the
 same socket, [run the People WebSocket client](../../examples/people/subscriptions.md#graphql-over-websockets).

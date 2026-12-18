@@ -31,7 +31,7 @@ runtime documents and, separately, runtime subscriptions. See
 | Runtime subscriptions | `Resolver::builder().runtime_subscriptions(bool)` | `false` | Resolver instance |
 | Preparation limits | `Resolver::builder().limits(...)` | `Limits::default()` | Runtime parsing, validation, planning |
 | Plan cache capacity | `Resolver::builder().capacity(n)` | `1,024` | Resolver instance (`0` disables cache) |
-| Name-only requests | `RouteOptions::builder().allow_registered_names(true)` | `false` | GraphQL JSON and SSE routes |
+| Document policy | `RouteOptions::builder().document_policy(...)` | `DocumentPolicy::Standard` | GraphQL JSON, SSE and WebSockets |
 | Cache floor | `RouteOptions::builder().cache_policy(...)` | `Unspecified` | GraphQL JSON and fixed endpoints |
 | [Private caching](#cache-control-finalization) | `RouteOptions::builder().private_cache_when(...)` | Checks for `Cookie` unless `Authorization` is present | GraphQL JSON and fixed endpoints |
 | Execution budget | `RouteOptions::builder().limits(...)` | `Some(ExecutionLimits::default())` | JSON/REST per request; SSE/WebSockets per event/retry |
@@ -58,8 +58,9 @@ handshakes.
 
 | Envelope field | Type | Behavior |
 | --- | --- | --- |
-| `query` | String | GraphQL document; required unless `allow_registered_names(true)` is enabled. |
-| `operationName` | String | Selects an operation in `query`, or selects a registered name when `query` is omitted. |
+| `query` | String | GraphQL source. Supply exactly one of `query` and `documentId`. JSON `null` counts as omitted for either field. |
+| `documentId` | String | Nonempty, case-sensitive persisted ID. Required under `DocumentPolicy::TrustedOnly`. |
+| `operationName` | String | Selects within the document. Must match if sent with an ID. |
 | `variables` | Object | Operation variables. Omission or `null` supplies an empty object. |
 | `extensions` | Object | Accepted and ignored (APQ is not implemented). |
 | `onError` | String | Experimental `PROPAGATE` (default) or `NULL`; see [error behavior](errors.md#client-selected-error-behavior-onerror). |
@@ -80,7 +81,7 @@ would produce a whole number.
 
 Mount GET and POST on the same handler with `post(graphql).get(graphql)`.
 
-- Reads form-encoded `query`, `operationName`, `variables` (JSON object), and
+- Reads form-encoded `query` or `documentId`, `operationName`, `variables` (JSON object), and
   `extensions` (JSON object) from the URL query string.
 - Rejects invalid UTF-8 in decoded parameter names and GraphQL parameter values.
 - Rejects mutations with HTTP 405 and `Allow: POST` before any resolver runs.
@@ -162,7 +163,7 @@ literal values, while cached or in use. The first field error or explicit
 Use variables for sensitive values and account for query size when setting
 cache capacity.
 
-Exact registered documents and registered-name lookups bypass preparation
+Exact registered documents and ID lookups bypass preparation
 limits. Exceeding any limit returns HTTP 422 with `extensions.code = "query_limit"`
 and no `data`.
 
@@ -277,7 +278,7 @@ it succeeds. Operation requests before acknowledgement close the connection
 with `4401`.
 
 Each `subscribe` message requires an ID and a GraphQL request payload containing
-a query document. Queries and mutations produce one `next` message followed by
+either `query` or `documentId`. Queries and mutations produce one `next` message followed by
 `complete`. Subscriptions produce zero or more `next` messages followed by
 `complete`. Terminal failures produce `error` with a GraphQL error array and no
 subsequent `complete`. Field errors remain in `next` results. HTTP status codes,
@@ -287,7 +288,9 @@ The adapter reads `RouteOptions::limits` and `RouteOptions::timeout`. Queries
 and mutations receive one execution budget. Subscriptions receive fresh budgets
 for each event; timeouts apply to source setup and each event's execution, as
 with SSE. The shared resolver controls document matching and runtime execution.
-The HTTP `allow_registered_names` extension does not apply to WebSockets.
+The adapter enforces `RouteOptions::document_policy` on each subscribe payload.
+Under `TrustedOnly`, sending query text closes the connection with `4400`.
+An unknown ID produces an operation error and leaves the connection open.
 
 `GraphqlWebSocket::with_options` sets connection policy:
 

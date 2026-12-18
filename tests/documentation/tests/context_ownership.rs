@@ -139,7 +139,12 @@ fn defaults_own_non_clone_resources_through_static_and_dynamic_encoding() {
         .build()
         .unwrap();
     let operation = resolver
-        .resolve(gqlift_server::OperationRequest::Registered { name: "Greet" })
+        .resolve(gqlift_server::OperationRequest {
+            document: gqlift_server::Document::Id(gqlift::operation::Registered::document_id(
+                schema::operations::greet::OPERATION,
+            )),
+            operation_name: None,
+        })
         .unwrap();
     output.clear();
     block_on(operation.run_into(&Api, &context, &variables, &mut output)).unwrap();
