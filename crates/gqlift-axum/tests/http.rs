@@ -412,9 +412,11 @@ async fn context_router_builds_fresh_resources_after_extraction_and_honors_route
         };
         ResolverContext::new(Context { name }, ())
     })
-    .layer(Extension(RouteOptions::default().with_document_policy(
-        gqlift_axum::DocumentPolicy::TrustedOnly,
-    )))
+    .layer(Extension(
+        RouteOptions::builder()
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
+            .build(),
+    ))
     .layer(DefaultBodyLimit::max(128));
 
     let rejected = router

@@ -53,7 +53,7 @@ impl Timeout {
     }
 }
 
-/// Execution limits and timeouts for a subscription stream.
+/// Error behavior, execution limits and timeouts for a subscription stream.
 #[derive(Clone, Debug, Default, bon::Builder)]
 #[non_exhaustive]
 pub struct Options {
@@ -62,7 +62,8 @@ pub struct Options {
     pub on_error: crate::execution::ErrorBehavior,
     /// Fresh resolver-call and returned-list-item limits for each event and retry.
     pub limits: Option<crate::execution::ExecutionLimits>,
-    /// Fresh timeout for source setup and each event's execution (not idle waits).
+    /// Fresh timeout for each event execution and retry, excluding idle waits.
+    /// Stream entry points also apply a separate timeout to source setup.
     pub timeout: Option<Timeout>,
 }
 

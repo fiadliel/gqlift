@@ -441,10 +441,8 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 .await??;
                 drop(setup_deadline);
                 let execution = EndpointExecution { api, #endpoint_inputs storage: Storage::default(), projection };
-                let mut runner = ::gqlift::wiring::subscription::Runner::new(source, execution, resources);
-                runner = runner.with_on_error(options.on_error);
-                if let Some(limits) = options.limits { runner = runner.with_limits(limits); }
-                if let Some(timeout) = options.timeout { runner = runner.with_timeout(timeout); }
+                let runner = ::gqlift::wiring::subscription::Runner::new(source, execution, resources);
+                let mut runner = runner.with_options(options);
                 drop(setup_loaders);
                 if send(::gqlift::contract::SubscriptionEvent::Ready).await.is_break() { return Ok(()); }
                 while let Some(response) = runner.next().await? {
@@ -462,15 +460,13 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 )
                 .await?
                 .map_err(|source| ::gqlift::subscription::Error::Context { source })?;
-                let mut subscription = ::gqlift::wiring::subscription::with_deadline(
+                let subscription = ::gqlift::wiring::subscription::with_deadline(
                     &mut setup_deadline,
                     run(api, &request, #stream_input &setup_loaders, resources),
                 )
                 .await??;
                 drop(setup_deadline);
-                subscription = subscription.with_on_error(options.on_error);
-                if let Some(limits) = options.limits { subscription = subscription.with_limits(limits); }
-                if let Some(timeout) = options.timeout { subscription = subscription.with_timeout(timeout); }
+                let mut subscription = subscription.with_options(options);
                 drop(setup_loaders);
                 while let Some(response) = subscription.next().await? {
                     if send(response).await.is_break() { break; }
@@ -615,22 +611,12 @@ pub(super) fn generate(sub: Subscription<'_>) -> Result<TokenStream, Error> {
                 F: FnMut() -> Fut + ::std::marker::Send,
                 Fut: ::std::future::Future<Output = ::gqlift::Result<(<A as Schema>::Request, <A as Schema>::Loaders)>> + ::std::marker::Send,
             {
-                /// Select GraphQL error behavior for every event and retry.
+                /// Replace all options for subsequent events and retries.
+                /// Only event execution is timed here. Use `stream_with_options` to
+                /// time setup too. Idle waits for source events are always excluded.
                 #[must_use]
-                pub fn with_on_error(mut self, on_error: ::gqlift::execution::ErrorBehavior) -> Self {
-                    self.0 = self.0.with_on_error(on_error);
-                    self
-                }
-                /// Apply fresh execution limits to every event and retry.
-                #[must_use]
-                pub fn with_limits(mut self, limits: ::gqlift::execution::ExecutionLimits) -> Self {
-                    self.0 = self.0.with_limits(limits);
-                    self
-                }
-                /// Apply a fresh per-event execution timeout (not applied while awaiting source events).
-                #[must_use]
-                pub fn with_timeout(mut self, timeout: ::gqlift::subscription::Timeout) -> Self {
-                    self.0 = self.0.with_timeout(timeout);
+                pub fn with_options(mut self, options: ::gqlift::subscription::Options) -> Self {
+                    self.0 = self.0.with_options(options);
                     self
                 }
                 /// Await one source item, create fresh resources, execute, and encode.

@@ -281,15 +281,13 @@ impl Source<'_> {
                 )
                 .await?
                 .map_err(|source| ::gqlift::subscription::Error::Context { source })?;
-                let mut runner = ::gqlift::wiring::subscription::with_deadline(
+                let runner = ::gqlift::wiring::subscription::with_deadline(
                     &mut setup_deadline,
                     #module::run(api, &request, &inputs, &setup_loaders, resources),
                 )
                 .await??;
                 drop(setup_deadline);
-                runner = runner.with_on_error(options.on_error);
-                if let Some(limits) = options.limits { runner = runner.with_limits(limits); }
-                if let Some(timeout) = options.timeout { runner = runner.with_timeout(timeout); }
+                let mut runner = runner.with_options(options);
                 drop(setup_loaders);
                 while let Some(response) = runner.next().await? {
                     if send(response).await.is_break() { break; }

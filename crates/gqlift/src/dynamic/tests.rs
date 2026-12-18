@@ -78,7 +78,11 @@ fn checked_plans_bound_adapter_depth_before_execution() {
         let fields = (0..depth)
             .map(|index| selection(0, ((index + 1)..depth).take(1).collect()))
             .collect();
-        let result = Plan::new(&RECURSIVE, Kind::Query, vec![], fields, vec![0], false);
+        let result = Plan::builder(&RECURSIVE, Kind::Query)
+            .selections(fields)
+            .roots(vec![0])
+            .introspection(false)
+            .build();
         if depth == 128 {
             let plan = result.unwrap();
             assert_eq!(plan.select(&[]).execution_fields().len(), depth);
@@ -90,7 +94,11 @@ fn checked_plans_bound_adapter_depth_before_execution() {
     field
         .arguments
         .push((0..129).fold(Expr::Null, |v, _| Expr::List(vec![v])));
-    let result = Plan::new(&SCHEMA, Kind::Query, vec![], vec![field], vec![0], false);
+    let result = Plan::builder(&SCHEMA, Kind::Query)
+        .selections(vec![field])
+        .roots(vec![0])
+        .introspection(false)
+        .build();
     assert_eq!(result.unwrap_err().code, "expression_depth");
 }
 
@@ -110,42 +118,33 @@ fn checked_plans_validate_mutation_root_presence_and_ownership() {
         fields: SCHEMA.fields,
     };
     assert_eq!(
-        Plan::new(
-            &SCHEMA,
-            Kind::Mutation,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            false
-        )
-        .err()
-        .unwrap()
-        .code,
+        Plan::builder(&SCHEMA, Kind::Mutation)
+            .selections(Vec::new())
+            .roots(Vec::new())
+            .introspection(false)
+            .build()
+            .err()
+            .unwrap()
+            .code,
         "missing_mutation_root"
     );
     assert!(
-        Plan::new(
-            &MUTATION_SCHEMA,
-            Kind::Mutation,
-            Vec::new(),
-            vec![selection(1, vec![])],
-            vec![0],
-            false,
-        )
-        .is_ok()
+        Plan::builder(&MUTATION_SCHEMA, Kind::Mutation)
+            .selections(vec![selection(1, vec![])])
+            .roots(vec![0])
+            .introspection(false)
+            .build()
+            .is_ok()
     );
     assert_eq!(
-        Plan::new(
-            &MUTATION_SCHEMA,
-            Kind::Mutation,
-            Vec::new(),
-            vec![selection(2, vec![])],
-            vec![0],
-            false,
-        )
-        .err()
-        .unwrap()
-        .code,
+        Plan::builder(&MUTATION_SCHEMA, Kind::Mutation)
+            .selections(vec![selection(2, vec![])])
+            .roots(vec![0])
+            .introspection(false)
+            .build()
+            .err()
+            .unwrap()
+            .code,
         "field_owner"
     );
 }
@@ -173,33 +172,29 @@ fn checked_plan_validates_conditions_and_preserves_synthetic_root_order() {
             })
             .collect();
         assert_eq!(
-            Plan::new(
-                &SCHEMA,
-                Kind::Query,
-                variables,
-                vec![conditioned()],
-                vec![0],
-                false,
-            )
-            .err()
-            .unwrap()
-            .code,
+            Plan::builder(&SCHEMA, Kind::Query)
+                .variables(variables)
+                .selections(vec![conditioned()])
+                .roots(vec![0])
+                .introspection(false)
+                .build()
+                .err()
+                .unwrap()
+                .code,
             "condition_variable"
         );
     }
-    let plan = Plan::new(
-        &SCHEMA,
-        Kind::Query,
-        vec![Variable {
+    let plan = Plan::builder(&SCHEMA, Kind::Query)
+        .variables(vec![Variable {
             name: "flag".into(),
             ty: InputType::Scalar(input::Scalar::Boolean),
             default: Expr::Missing,
-        }],
-        vec![conditioned()],
-        vec![0],
-        false,
-    )
-    .unwrap();
+        }])
+        .selections(vec![conditioned()])
+        .roots(vec![0])
+        .introspection(false)
+        .build()
+        .unwrap();
     assert_eq!(
         plan.select(&[Input::Value(input::Value::Boolean(false))])
             .order
@@ -214,29 +209,24 @@ fn checked_plan_validates_conditions_and_preserves_synthetic_root_order() {
     );
     let mut second = selection(2, vec![]);
     second.key = "other".into();
-    let plan = Plan::new(
-        &SCHEMA,
-        Kind::Query,
-        vec![],
-        vec![selection(2, vec![]), second],
-        vec![1, 0],
-        false,
-    )
-    .unwrap();
+    let plan = Plan::builder(&SCHEMA, Kind::Query)
+        .selections(vec![selection(2, vec![]), second])
+        .roots(vec![1, 0])
+        .introspection(false)
+        .build()
+        .unwrap();
     assert_eq!(plan.select(&[]).order.fields(0), &[1, 0]);
 }
 
 #[test]
 fn checked_plan_requires_non_null_directive_variables_from_any_adapter() {
-    let plan = Plan::new(
-        &SCHEMA,
-        Kind::Query,
-        vec![Variable {
+    let plan = Plan::builder(&SCHEMA, Kind::Query)
+        .variables(vec![Variable {
             name: "flag".into(),
             ty: InputType::Nullable(Box::new(InputType::Scalar(input::Scalar::Boolean))),
             default: Expr::Boolean(true),
-        }],
-        vec![Selection {
+        }])
+        .selections(vec![Selection {
             occurrences: vec![crate::wiring::selection::Occurrence {
                 tests: vec![crate::wiring::selection::Test {
                     variable: 0,
@@ -246,11 +236,11 @@ fn checked_plan_requires_non_null_directive_variables_from_any_adapter() {
                 location: None,
             }],
             ..selection(2, vec![])
-        }],
-        vec![0],
-        false,
-    )
-    .unwrap();
+        }])
+        .roots(vec![0])
+        .introspection(false)
+        .build()
+        .unwrap();
     let json = crate::wiring::serde_json::json!({"flag": null});
     let error = plan.decode_variables(&json).unwrap_err();
     assert_eq!(error.code(), "input_non_null");
@@ -311,7 +301,11 @@ fn checked_plan_rejects_malformed_parser_output_before_dispatch() {
     ];
     for (selections, roots, expected) in cases {
         assert_eq!(
-            Plan::new(&SCHEMA, Kind::Query, Vec::new(), selections, roots, false)
+            Plan::builder(&SCHEMA, Kind::Query)
+                .selections(selections)
+                .roots(roots)
+                .introspection(false)
+                .build()
                 .err()
                 .unwrap()
                 .code,
@@ -319,52 +313,60 @@ fn checked_plan_rejects_malformed_parser_output_before_dispatch() {
         );
     }
     assert!(
-        Plan::new(
-            &SCHEMA,
-            Kind::Query,
-            Vec::new(),
-            vec![selection(0, vec![1]), selection(1, vec![])],
-            vec![0],
-            false,
-        )
-        .is_ok()
+        Plan::builder(&SCHEMA, Kind::Query)
+            .selections(vec![selection(0, vec![1]), selection(1, vec![])])
+            .roots(vec![0])
+            .introspection(false)
+            .build()
+            .is_ok()
     );
 }
 
 #[test]
 fn subscription_plans_require_a_subscription_root() {
-    let error = Plan::new(
-        &SCHEMA,
-        Kind::Subscription,
-        vec![],
-        vec![selection(0, vec![1]), selection(1, vec![])],
-        vec![0],
-        false,
-    )
-    .expect_err("schema without a subscription root must reject subscription plans");
+    let error = Plan::builder(&SCHEMA, Kind::Subscription)
+        .selections(vec![selection(0, vec![1]), selection(1, vec![])])
+        .roots(vec![0])
+        .introspection(false)
+        .build()
+        .expect_err("schema without a subscription root must reject subscription plans");
     assert_eq!(error.code, "missing_subscription_root");
 }
 
 #[cfg(feature = "operation-directives")]
 #[test]
 fn malformed_operation_directive_variables_are_rejected_before_evaluation() {
-    let plan = Plan::new(
-        &SCHEMA,
-        Kind::Query,
-        vec![],
-        vec![selection(2, vec![])],
-        vec![0],
-        false,
-    )
-    .unwrap();
-    let result = plan.with_operation_directives(vec![OperationDirective {
-        name: "options".into(),
-        arguments: vec![Expr::Object(vec![(
-            "values".into(),
-            Expr::List(vec![Expr::Variable(0)]),
-        )])],
-    }]);
+    let result = Plan::builder(&SCHEMA, Kind::Query)
+        .selections(vec![selection(2, vec![])])
+        .roots(vec![0])
+        .introspection(false)
+        .operation_directives(vec![OperationDirective {
+            name: "options".into(),
+            arguments: vec![Expr::Object(vec![(
+                "values".into(),
+                Expr::List(vec![Expr::Variable(0)]),
+            )])],
+        }])
+        .build();
     assert_eq!(result.unwrap_err().code, "directive_variable_id");
+}
+
+#[cfg(feature = "operation-directives")]
+#[test]
+fn build_bounds_field_and_directive_arguments_before_returning_errors() {
+    let deep = || (0..20_000).fold(Expr::Null, |v, _| Expr::List(vec![v]));
+    let mut field = selection(3, vec![]);
+    field.arguments.push(deep());
+    let result = Plan::builder(&SCHEMA, Kind::Query)
+        .selections(vec![field])
+        .roots(vec![0])
+        .introspection(false)
+        .operation_directives(vec![OperationDirective {
+            name: "options".into(),
+            arguments: vec![deep()],
+        }])
+        .build();
+    assert_eq!(result.unwrap_err().code, "expression_depth");
 }
 
 #[test]
@@ -375,15 +377,12 @@ fn bound_schedule_orders_noncontiguous_selection_slots() {
         ..SCHEMA
     };
     for kind in [Kind::Query, Kind::Mutation, Kind::Subscription] {
-        let plan = Plan::new(
-            &ROOTS,
-            kind,
-            vec![],
-            vec![selection(1, vec![]), selection(0, vec![0])],
-            vec![1],
-            false,
-        )
-        .unwrap();
+        let plan = Plan::builder(&ROOTS, kind)
+            .selections(vec![selection(1, vec![]), selection(0, vec![0])])
+            .roots(vec![1])
+            .introspection(false)
+            .build()
+            .unwrap();
         let selected = plan.select(&[]);
         assert_eq!(selected.execution_fields().collect::<Vec<_>>(), [1, 0]);
         assert_eq!(

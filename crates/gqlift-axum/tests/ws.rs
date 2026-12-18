@@ -537,7 +537,9 @@ async fn rejects_unauthorized_duplicate_and_invalid_messages_with_protocol_codes
 async fn trusted_websocket_accepts_ids_and_rejects_text() {
     let server = server_with_route(
         WebSocketOptions::default(),
-        RouteOptions::default().with_document_policy(gqlift_axum::DocumentPolicy::TrustedOnly),
+        RouteOptions::builder()
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
+            .build(),
     )
     .await;
     let mut client = connect(&server).await;

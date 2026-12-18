@@ -181,7 +181,11 @@ fn mapped_error_statuses_remain_when_the_transport_default_does_not_apply() {
         )
         .build()
         .unwrap();
-    let options = RouteOptions::without_limits_and_timeout().with_endpoint_errors(policy);
+    let options = RouteOptions::builder()
+        .timeout(None)
+        .limits(None)
+        .endpoint_errors(policy)
+        .build();
     for (codes, expected) in [
         (None, vec!["200", "400", "403", "422", "500", "504"]),
         (

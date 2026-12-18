@@ -703,6 +703,11 @@ subscriptions, insert `&plan` immediately after `&api`.
 | `stream_with_options(&api, &vars, options, resources, send)` | Applies `gqlift::subscription::Options` during setup and event execution. |
 | `stream_with_context(&api, &vars, options, resources, send)` | Passes the operation context to the resource factory when the compiler generates `OperationContext`. |
 
+Build options with `gqlift::subscription::Options::builder()`. On a runner
+returned by `run`, `.with_options(options)` replaces all settings for subsequent
+events and retries. Use `stream_with_options` to cover setup with the timeout too.
+Idle waits for source events do not count toward the timeout.
+
 The resource factory runs for setup and each event. The stream awaits each
 `send` callback before polling for the next event. Return `ControlFlow::Break(())`
 to stop. For manual control, a registered subscription's `run` returns a runner

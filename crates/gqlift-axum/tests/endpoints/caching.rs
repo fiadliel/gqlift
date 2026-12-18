@@ -162,20 +162,16 @@ async fn fixed_endpoints_use_the_private_cache_predicate() {
     #[derive(Clone)]
     struct VerifiedClaims;
 
-    let options = RouteOptions::default().with_private_cache_when(Some(|parts| {
-        parts.extensions.get::<VerifiedClaims>().is_some()
-    }));
+    let options = RouteOptions::builder()
+        .private_cache_when(|parts| parts.extensions.get::<VerifiedClaims>().is_some())
+        .build();
     let app = Router::new()
         .route("/fixed", any(execute::<false>))
         .with_state(Arc::new(Api::default()));
     for (claims, options, expected) in [
         (false, options.clone(), "public, max-age=60"),
-        (true, options.clone(), "private, max-age=60"),
-        (
-            false,
-            options.with_private_cache_when(None),
-            "private, max-age=60",
-        ),
+        (true, options, "private, max-age=60"),
+        (false, RouteOptions::default(), "private, max-age=60"),
     ] {
         let mut request = Request::get("/fixed").header(header::COOKIE, "theme=dark");
         if claims {

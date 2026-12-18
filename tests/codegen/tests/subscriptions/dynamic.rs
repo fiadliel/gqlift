@@ -618,9 +618,13 @@ fn runtime_abstract_events_retry_without_cloning_application_models() {
         )
         .await
         .unwrap()
-        .with_limits(
-            gqlift::execution::ExecutionLimits::builder()
-                .max_resolver_calls(6)
+        .with_options(
+            gqlift::subscription::Options::builder()
+                .limits(
+                    gqlift::execution::ExecutionLimits::builder()
+                        .max_resolver_calls(6)
+                        .build(),
+                )
                 .build(),
         );
         let mut next = Box::pin(subscription.next());

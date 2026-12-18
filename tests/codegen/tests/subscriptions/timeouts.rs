@@ -97,7 +97,9 @@ async fn operation_selection_restricts_sse_ids_and_normalized_documents() {
         assert!(body.contains(code), "{body}");
     }
     let app = app.layer(Extension(
-        RouteOptions::default().with_document_policy(gqlift_axum::DocumentPolicy::TrustedOnly),
+        RouteOptions::builder()
+            .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
+            .build(),
     ));
     let rejected = graphql_body(
         app.clone(),
@@ -274,9 +276,13 @@ async fn subscription_per_event_timeout_ignores_idle_wait_and_cancels_slow_event
         },
         || std::future::ready(Ok(((), ()))),
     )
-    .with_timeout(Timeout::new(|| {
-        tokio::time::sleep(std::time::Duration::from_secs(1))
-    }));
+    .with_options(
+        gqlift::subscription::Options::builder()
+            .timeout(Timeout::new(|| {
+                tokio::time::sleep(std::time::Duration::from_secs(1))
+            }))
+            .build(),
+    );
 
     // First event succeeds despite 5s idle wait before it.
     let first = runner.next().await.unwrap().unwrap();

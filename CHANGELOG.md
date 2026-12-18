@@ -4,6 +4,16 @@
 
 ### Configuration builders (breaking)
 
+- Replace `RouteOptions` setters such as `.with_timeout(duration)` with
+  `RouteOptions::builder().timeout(duration).build()`. For a route-specific
+  override, clone the existing options and set `local.timeout = Some(duration)`.
+- Replace `Plan::new` with `Plan::builder(schema, kind)`. Set `selections`, `roots`
+  and `introspection` explicitly and supply variables as needed before `.build()?`.
+  The `operation_name` setter requires `telemetry-operations` or `operation-directives`.
+  The `operation_directives` setter requires `operation-directives`.
+- Replace subscription runner setters `with_limits`, `with_timeout` and
+  `with_on_error` with `.with_options(options)`. Configure all three together
+  with `gqlift::subscription::Options::builder()`.
 - Configure runtime OpenAPI endpoints with `Endpoint::builder(path, bindings)`.
   Move projection and HTTP settings before `.build()?`, which now validates the
   whole contract. This replaces the `with_*` setters and `validate_http()`.

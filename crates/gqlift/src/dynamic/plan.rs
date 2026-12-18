@@ -2,6 +2,7 @@
 
 mod binding;
 mod validation;
+pub use validation::PlanBuilder;
 
 use std::sync::Arc;
 
@@ -294,7 +295,7 @@ fn copy_children(selections: &mut Vec<Selection>, parent: usize) {
 impl Plan {
     // Only the interpreter can link variants. Each target is an empty
     // composite sibling of its source with exactly the same possible owners.
-    // Attaching after forest construction preserves Plan::new's tree contract.
+    // Attaching after forest construction preserves the builder's tree contract.
     #[cfg(feature = "interpreter")]
     pub(crate) fn share_children(mut self, shared: Vec<(usize, usize)>) -> Self {
         if !shared.is_empty() {
@@ -327,14 +328,6 @@ impl Plan {
     pub fn kind(&self) -> Kind {
         self.kind
     }
-    /// Retain the validated operation name. Anonymous operations use `None`.
-    #[must_use]
-    #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
-    pub fn with_operation_name(mut self, name: Option<String>) -> Self {
-        self.operation_name = name;
-        self
-    }
-
     /// The validated document's selected operation name, when provided by the adapter.
     #[must_use]
     #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]

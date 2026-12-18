@@ -67,59 +67,107 @@ fn check_expr(expr: &Expr, count: usize) -> bool {
     }
 }
 
+#[bon::bon]
 impl Plan {
-    /// Check a parser-produced selection forest against its generated schema.
-    /// This checks execution structure, not GraphQL language validation or
-    /// field/argument compatibility. The adapter must perform those checks first.
-    ///
-    /// `introspection` must describe whether the original selected operation contains
-    /// `__schema` or `__type`, including reachable fragments and fields removed by
-    /// pruning. The adapter must compute it before pruning; this constructor does
-    /// not infer it from the remaining selections.
-    ///
-    /// # Errors
-    /// Rejects bad IDs, owners, child shapes, argument slots, variable references,
-    /// duplicate occurrences, cycles, and unreachable selections. Selection paths
-    /// and nested expression containers are limited to 128 levels each.
-    pub fn new(
-        schema: &'static Metadata,
-        kind: Kind,
+    /// Configure a selection forest produced by a parser adapter.
+    /// The adapter must validate GraphQL syntax and field and argument compatibility.
+    #[builder(finish_fn(doc {
+        /// Check the plan against its generated schema.
+        ///
+        /// # Errors
+        /// Rejects invalid metadata, IDs, owners, child shapes, argument slots,
+        /// variable references, duplicate occurrences, cycles and unreachable selections.
+        /// Selection paths and nested expression containers are limited to 128 levels.
+    }))]
+    pub fn builder(
+        #[builder(start_fn)] schema: &'static Metadata,
+        #[builder(start_fn)] kind: Kind,
+        #[cfg(feature = "interpreter")]
+        #[builder(field)]
+        from_interpreter: bool,
+        /// Variable slots in declaration order. Defaults to no variables.
+        #[builder(default)]
         mut variables: Vec<Variable>,
+        /// All selections indexed by their IDs.
         mut selections: Vec<Selection>,
+        /// Top-level selection IDs in execution order.
         roots: Vec<usize>,
+        /// Whether the original operation contains `__schema` or `__type`, including
+        /// reachable fragments. Compute this before pruning any selections.
         introspection: bool,
+        #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
+        /// The validated name of the selected operation. Omit for anonymous operations.
+        /// To pass an explicit absence, use `.maybe_operation_name(None::<String>)`.
+        #[builder(into)]
+        operation_name: Option<String>,
+        #[cfg(feature = "operation-directives")]
+        /// Validated operation directives in source order.
+        #[builder(default)]
+        mut operation_directives: Vec<OperationDirective>,
     ) -> Result<Self, PlanError> {
-        Self::bound_inputs(&mut variables, &mut selections)?;
-        let mut plan = Self::assemble(schema, kind, variables, selections, roots, introspection);
-        schema.validate()?;
-        plan.validate_structure()?;
+        #[cfg(not(feature = "interpreter"))]
+        let from_interpreter = false;
+        let check_inputs = !from_interpreter || cfg!(any(debug_assertions, test));
+        // Drain every excessively deep tree before returning any validation error.
+        #[cfg(feature = "operation-directives")]
+        let directive_depth = bound_expressions(
+            operation_directives
+                .iter_mut()
+                .flat_map(|d| &mut d.arguments),
+        );
+        if check_inputs {
+            Self::bound_inputs(&mut variables, &mut selections)?;
+        }
+        #[cfg(feature = "operation-directives")]
+        directive_depth?;
+        let mut plan = Self {
+            #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
+            operation_name,
+            #[cfg(feature = "operation-directives")]
+            directives: operation_directives,
+            #[cfg(feature = "operation-directives")]
+            executable: ExecutableDirectives::default(),
+            schema,
+            kind,
+            variables,
+            selections,
+            #[cfg(feature = "interpreter")]
+            query: None,
+            #[cfg(feature = "interpreter")]
+            inspected: std::sync::OnceLock::new(),
+            shared: Vec::new(),
+            branch_roots: Vec::new(),
+            roots,
+            introspection,
+        };
+        if !from_interpreter {
+            schema.validate()?;
+        }
+        // Subscription root restrictions go beyond Apollo validation.
+        if check_inputs || kind == Kind::Subscription {
+            plan.validate_structure()?;
+        }
+        #[cfg(feature = "operation-directives")]
+        if !plan
+            .directives
+            .iter()
+            .flat_map(|d| &d.arguments)
+            .all(|expr| check_expr(expr, plan.variables.len()))
+        {
+            return Err(PlanError {
+                code: "directive_variable_id",
+            });
+        }
         Ok(plan)
     }
 
-    // Interpreter construction checks the metadata. Apollo validates variables,
-    // operation_variables strengthens condition types, and collect groups keys
-    // per owner and builds a depth-bounded forest with fresh selection IDs.
+    // The interpreter validates metadata at construction and collects a bounded
+    // forest from a validated document. Recheck it in debug and unit test builds.
     #[cfg(feature = "interpreter")]
-    pub(crate) fn from_interpreter(
-        schema: &'static Metadata,
-        kind: Kind,
-        variables: Vec<Variable>,
-        selections: Vec<Selection>,
-        roots: Vec<usize>,
-        introspection: bool,
-    ) -> Result<Self, PlanError> {
-        let mut plan = Self::assemble(schema, kind, variables, selections, roots, introspection);
-        // Run the adapter checks in release unit tests too. Integration tests
-        // exercise the production path with the public validator as an oracle.
-        if cfg!(any(debug_assertions, test)) {
-            Self::bound_inputs(&mut plan.variables, &mut plan.selections)?;
-        }
-        // Subscription root restrictions are execution rules beyond Apollo's
-        // validation. Keep them fallible even in optimized builds.
-        if cfg!(any(debug_assertions, test)) || kind == Kind::Subscription {
-            plan.validate_structure()?;
-        }
-        Ok(plan)
+    pub(crate) fn from_interpreter(schema: &'static Metadata, kind: Kind) -> PlanBuilder {
+        let mut builder = Self::builder(schema, kind);
+        builder.from_interpreter = true;
+        builder
     }
 
     fn bound_inputs(
@@ -232,59 +280,6 @@ impl Plan {
         Ok(())
     }
 
-    fn assemble(
-        schema: &'static Metadata,
-        kind: Kind,
-        variables: Vec<Variable>,
-        selections: Vec<Selection>,
-        roots: Vec<usize>,
-        introspection: bool,
-    ) -> Self {
-        Self {
-            #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
-            operation_name: None,
-            #[cfg(feature = "operation-directives")]
-            directives: Vec::new(),
-            #[cfg(feature = "operation-directives")]
-            executable: ExecutableDirectives::default(),
-            schema,
-            kind,
-            variables,
-            selections,
-            #[cfg(feature = "interpreter")]
-            query: None,
-            #[cfg(feature = "interpreter")]
-            inspected: std::sync::OnceLock::new(),
-            shared: Vec::new(),
-            branch_roots: Vec::new(),
-            roots,
-            introspection,
-        }
-    }
-
-    /// Attach validated operation directives from the parser adapter.
-    ///
-    /// # Errors
-    /// Rejects expressions referring to undeclared variable slots.
-    #[cfg(feature = "operation-directives")]
-    pub fn with_operation_directives(
-        mut self,
-        mut directives: Vec<OperationDirective>,
-    ) -> Result<Self, PlanError> {
-        bound_expressions(directives.iter_mut().flat_map(|d| &mut d.arguments))?;
-        if !directives.iter().all(|directive| {
-            directive
-                .arguments
-                .iter()
-                .all(|expr| check_expr(expr, self.variables.len()))
-        }) {
-            return Err(PlanError {
-                code: "directive_variable_id",
-            });
-        }
-        self.directives = directives;
-        Ok(self)
-    }
     #[cfg(all(feature = "operation-directives", feature = "interpreter"))]
     pub(crate) fn with_executable_directives(
         mut self,

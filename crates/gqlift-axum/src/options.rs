@@ -20,8 +20,8 @@ use crate::GraphqlResponse;
 /// [`Self::without_limits_and_timeout`] is attached.
 /// More local extensions replace the complete configuration.
 ///
-/// Each `with_*` method changes one setting and preserves all other policies.
-/// Clone the options first to keep the original configuration for other routes.
+/// To override one setting for a route, clone the existing options and update
+/// that field. This preserves the other policies and leaves the original intact.
 ///
 /// ```
 /// use std::time::Duration;
@@ -31,7 +31,8 @@ use crate::GraphqlResponse;
 /// let options = RouteOptions::builder()
 ///     .document_policy(gqlift_axum::DocumentPolicy::TrustedOnly)
 ///     .build();
-/// let faster = options.clone().with_timeout(Duration::from_secs(2));
+/// let mut faster = options.clone();
+/// faster.timeout = Some(Duration::from_secs(2));
 /// assert_eq!(
 ///     faster.document_policy,
 ///     gqlift_axum::DocumentPolicy::TrustedOnly
@@ -154,65 +155,6 @@ impl RouteOptions {
         Self::builder().timeout(None).limits(None).build()
     }
 
-    /// Set the execution timeout or pass `None` to disable it.
-    #[must_use]
-    pub fn with_timeout(mut self, timeout: impl Into<Option<Duration>>) -> Self {
-        self.timeout = timeout.into();
-        self
-    }
-
-    /// Set route execution limits or pass `None` to disable them.
-    #[must_use]
-    pub fn with_limits(mut self, limits: impl Into<Option<ExecutionLimits>>) -> Self {
-        self.limits = limits.into();
-        self
-    }
-
-    /// Choose which document representations the route accepts.
-    #[must_use]
-    pub fn with_document_policy(mut self, document_policy: crate::DocumentPolicy) -> Self {
-        self.document_policy = document_policy;
-        self
-    }
-
-    /// Set the route-wide cache floor.
-    #[must_use]
-    pub fn with_cache_policy(mut self, cache_policy: gqlift::CachePolicy) -> Self {
-        self.cache_policy = cache_policy;
-        self
-    }
-
-    /// Replace the cookie check for private caching. Pass `None` to restore it.
-    #[must_use]
-    pub fn with_private_cache_when(mut self, predicate: Option<fn(&Parts) -> bool>) -> Self {
-        self.private_cache_when = predicate;
-        self
-    }
-
-    /// Set the fixed endpoint error policy.
-    #[cfg(feature = "openapi")]
-    #[must_use]
-    pub fn with_endpoint_errors(mut self, endpoint_errors: crate::EndpointErrorPolicy) -> Self {
-        self.endpoint_errors = endpoint_errors;
-        self
-    }
-
-    /// Set the MCP origin policy.
-    #[cfg(feature = "mcp")]
-    #[must_use]
-    pub fn with_mcp_origins(mut self, mcp_origins: crate::McpOriginPolicy) -> Self {
-        self.mcp_origins = mcp_origins;
-        self
-    }
-
-    /// Set the MCP host policy.
-    #[cfg(feature = "mcp")]
-    #[must_use]
-    pub fn with_mcp_hosts(mut self, mcp_hosts: crate::McpHostPolicy) -> Self {
-        self.mcp_hosts = mcp_hosts;
-        self
-    }
-
     pub(crate) fn from_extensions(extensions: &axum::http::Extensions) -> Self {
         extensions.get::<Self>().cloned().unwrap_or_default()
     }
@@ -312,30 +254,31 @@ mod tests {
 
     #[test]
     fn local_overrides_preserve_other_policies_and_the_original() {
-        let base = RouteOptions::default()
-            .with_document_policy(crate::DocumentPolicy::TrustedOnly)
-            .with_cache_policy(gqlift::CachePolicy::NoStore)
-            .with_limits(ExecutionLimits::builder().max_list_items(10).build());
-        let local = base.clone().with_timeout(Duration::from_secs(2));
+        let base = RouteOptions::builder()
+            .document_policy(crate::DocumentPolicy::TrustedOnly)
+            .cache_policy(gqlift::CachePolicy::NoStore)
+            .limits(ExecutionLimits::builder().max_list_items(10).build())
+            .build();
+        let mut local = base.clone();
+        local.timeout = Some(Duration::from_secs(2));
         assert_eq!(base.timeout, Some(RouteOptions::DEFAULT_TIMEOUT));
         assert_eq!(local.timeout, Some(Duration::from_secs(2)));
         assert_eq!(local.limits.unwrap().max_list_items, 10);
-        let cleared = local.with_limits(None).with_timeout(None);
-        assert!(cleared.limits.is_none());
-        assert!(cleared.timeout.is_none());
-        assert_eq!(cleared.document_policy, crate::DocumentPolicy::TrustedOnly);
-        assert_eq!(cleared.cache_policy, gqlift::CachePolicy::NoStore);
+        assert_eq!(local.document_policy, crate::DocumentPolicy::TrustedOnly);
+        assert_eq!(local.cache_policy, gqlift::CachePolicy::NoStore);
     }
 
     #[cfg(feature = "mcp")]
     #[test]
-    fn mcp_overrides_survive_timeout_changes() {
+    fn builder_applies_mcp_policies_without_timeout() {
         use crate::{McpHostPolicy, McpOriginPolicy};
 
-        let options = RouteOptions::default()
-            .with_mcp_hosts(McpHostPolicy::LoopbackOnly)
-            .with_mcp_origins(McpOriginPolicy::AllowAny)
-            .with_timeout(None);
+        let options = RouteOptions::builder()
+            .mcp_hosts(McpHostPolicy::LoopbackOnly)
+            .mcp_origins(McpOriginPolicy::AllowAny)
+            .timeout(None)
+            .build();
+        assert_eq!(options.timeout, None);
         assert!(matches!(options.mcp_hosts, McpHostPolicy::LoopbackOnly));
         assert!(matches!(options.mcp_origins, McpOriginPolicy::AllowAny));
     }

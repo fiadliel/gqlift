@@ -236,8 +236,9 @@ Use `ExecutionOptions::default()` for standard propagation, or
 The same builder accepts `.budget(&budget)` for execution and encoding.
 `GraphqlRequest::execute_with_context` reads that choice from the request envelope.
 
-For subscription runners, use `.with_on_error(ErrorBehavior::Null)` or set
-`subscription::Options::builder().on_error(ErrorBehavior::Null)`. Fixed
+Build subscription options with
+`subscription::Options::builder().on_error(ErrorBehavior::Null).build()`
+and pass them to `stream_with_options` or `runner.with_options(options)`. Fixed
 REST/OpenAPI and MCP endpoints continue to reject responses containing field
 errors; their successful response contracts remain unchanged.
 

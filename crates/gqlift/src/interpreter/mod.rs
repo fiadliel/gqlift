@@ -513,23 +513,29 @@ impl Interpreter {
             1,
             &mut output,
         )?;
-        let plan = Plan::from_interpreter(
-            self.metadata,
-            kind,
-            variables,
-            output.selections,
-            roots,
-            introspection,
-        )
-        .context(PlanSnafu)?
-        .share_children(output.shared);
+        let builder = Plan::from_interpreter(self.metadata, kind)
+            .variables(variables)
+            .selections(output.selections)
+            .roots(roots)
+            .introspection(introspection);
+        #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
+        let builder =
+            builder.maybe_operation_name(operation.name.as_ref().map(ToString::to_string));
+        #[cfg(feature = "operation-directives")]
+        let builder = builder.operation_directives(executable_directives(
+            &self.validated,
+            &names,
+            operation.directives.iter(),
+        )?);
+        let plan = builder
+            .build()
+            .context(PlanSnafu)?
+            .share_children(output.shared);
         // The interpreter parses a single query file. Retain just its shared
         // text, independent of the schema, document AST and validation data.
         let file = operation.location().expect("parsed operation").file_id();
         let query = &document.sources[&file];
         let plan = plan.with_offsets(Arc::clone(query), output.offsets);
-        #[cfg(any(feature = "telemetry-operations", feature = "operation-directives"))]
-        let plan = plan.with_operation_name(operation.name.as_ref().map(ToString::to_string));
         #[cfg(feature = "operation-directives")]
         let plan = {
             for (index, variable) in operation.variables.iter().enumerate() {
@@ -539,10 +545,7 @@ impl Interpreter {
                     output.executable.variables.push((index, directives));
                 }
             }
-            let directives =
-                executable_directives(&self.validated, &names, operation.directives.iter())?;
-            plan.with_operation_directives(directives)
-                .and_then(|plan| plan.with_executable_directives(output.executable))
+            plan.with_executable_directives(output.executable)
                 .context(PlanSnafu)?
         };
         Ok(plan)

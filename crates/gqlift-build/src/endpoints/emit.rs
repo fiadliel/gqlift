@@ -46,15 +46,13 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
     let conditional_get = endpoint
         .conditional_get
         .then(|| quote!(.conditional_get(true)));
-    let request_headers = if endpoint.request_headers.is_empty() {
-        quote!(::gqlift::wiring::serde_json::Map::new())
-    } else {
+    let request_headers = (!endpoint.request_headers.is_empty()).then(|| {
         let entries = endpoint.request_headers.iter().map(|(name, definition)| {
             let definition = json_expression(definition);
             quote!((#name.into(), #definition))
         });
-        quote!(::gqlift::wiring::serde_json::Map::from_iter([#(#entries),*]))
-    };
+        quote!(.request_headers(::gqlift::wiring::serde_json::Map::from_iter([#(#entries),*])))
+    });
     let method = match endpoint.method {
         Method::Get => quote!(Get),
         Method::Post => quote!(Post),
@@ -91,7 +89,7 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
                 .method(::gqlift_openapi::Method::#method)
                 .responses([#(#responses),*])
                 #on_null
-                .request_headers(#request_headers)
+                #request_headers
                 #vary
                 #conditional_get
                 .build()

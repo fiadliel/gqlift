@@ -12,7 +12,7 @@ use snafu::ResultExt;
 
 use crate::{
     BorrowedResolverContext,
-    subscription::{Deadline, EncodedResponse, Error, Source, SourceEvent, Timeout},
+    subscription::{Deadline, EncodedResponse, Error, Options, Source, SourceEvent, Timeout},
 };
 
 /// Race `work` against an optional deadline, dropping `work` if the deadline fires first.
@@ -69,9 +69,7 @@ pub struct Runner<'a, T, P, E, F> {
     pending: Option<crate::Result<P>>,
     executor: E,
     event_context: F,
-    limits: Option<crate::execution::ExecutionLimits>,
-    timeout: Option<Timeout>,
-    on_error: crate::execution::ErrorBehavior,
+    options: Options,
 }
 
 impl<'a, T, E: Executor<T>, F> Runner<'a, T, E::Event, E, F> {
@@ -81,27 +79,16 @@ impl<'a, T, E: Executor<T>, F> Runner<'a, T, E::Event, E, F> {
             pending: None,
             executor,
             event_context,
-            limits: None,
-            timeout: None,
-            on_error: crate::execution::ErrorBehavior::default(),
+            options: Options::default(),
         }
     }
-    /// Select error behavior for every event and retry.
+
+    /// Replace all options for subsequent events and retries.
+    /// Only event execution is timed here. Use `stream_with_options` to
+    /// time setup too. Idle waits for source events are always excluded.
     #[must_use]
-    pub fn with_on_error(mut self, on_error: crate::execution::ErrorBehavior) -> Self {
-        self.on_error = on_error;
-        self
-    }
-    /// Set fresh per-event limits, including each retry after cancellation.
-    #[must_use]
-    pub fn with_limits(mut self, limits: crate::execution::ExecutionLimits) -> Self {
-        self.limits = Some(limits);
-        self
-    }
-    /// Set a fresh per-event execution timeout (not applied while awaiting the next source event).
-    #[must_use]
-    pub fn with_timeout(mut self, timeout: Timeout) -> Self {
-        self.timeout = Some(timeout);
+    pub fn with_options(mut self, options: Options) -> Self {
+        self.options = options;
         self
     }
 }
@@ -139,7 +126,7 @@ where
                     }
                 }
             }
-            let mut deadline = self.timeout.as_ref().map(Timeout::start);
+            let mut deadline = self.options.timeout.as_ref().map(Timeout::start);
             let mut executed = false;
             let response = with_deadline(&mut deadline, async {
                 let (request, loaders) = (self.event_context)()
@@ -149,11 +136,14 @@ where
                 // dropping the request and loaders they were resolved with.
                 executed = true;
                 let mut executor = DropGuard::new(&mut self.executor, <E as Executor<T>>::reset);
-                let budget = self.limits.map(crate::execution::ExecutionBudget::new);
+                let budget = self
+                    .options
+                    .limits
+                    .map(crate::execution::ExecutionBudget::new);
                 executor
                     .execute(
                         crate::ResolverContext::borrowed(&request, &loaders)
-                            .with_on_error(self.on_error),
+                            .with_on_error(self.options.on_error),
                         self.pending.as_ref().expect("received event"),
                         budget.as_ref(),
                     )

@@ -228,7 +228,7 @@ fn abstract_enums_select_associated_models_and_allow_request_borrows() {
     struct BorrowedApi<'env> {
         _lifetime: std::marker::PhantomData<&'env ()>,
     }
-    impl<'env> schema::Schema for BorrowedApi<'env> {
+    impl schema::Schema for BorrowedApi<'_> {
         type Request = ();
         type Loaders = ();
     }
@@ -575,15 +575,12 @@ fn shared_children_bound_the_plan_but_charge_every_execution_path() {
         }
         // Use the public adapter validator as an independent oracle even
         // when release-mode interpreter construction skips its forest walk.
-        let checked = gqlift::dynamic::Plan::new(
-            plan.schema(),
-            plan.kind(),
-            vec![],
-            plan.selections().to_vec(),
-            plan.roots().to_vec(),
-            plan.uses_introspection(),
-        )
-        .unwrap();
+        let checked = gqlift::dynamic::Plan::builder(plan.schema(), plan.kind())
+            .selections(plan.selections().to_vec())
+            .roots(plan.roots().to_vec())
+            .introspection(plan.uses_introspection())
+            .build()
+            .unwrap();
         assert_eq!(checked.selections().len(), visits);
         assert!(
             plan.select(&[])

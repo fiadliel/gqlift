@@ -110,19 +110,17 @@ fn variable_errors_have_readable_messages_across_binding_paths() {
         ty: Type::Scalar(Scalar::String),
         default: Expr::Missing,
     }];
-    let plan = dynamic::Plan::new(
-        &ERROR_SCHEMA,
-        Kind::Query,
-        vec![dynamic::Variable {
+    let plan = dynamic::Plan::builder(&ERROR_SCHEMA, Kind::Query)
+        .variables(vec![dynamic::Variable {
             name: "n".to_owned(),
             ty: dynamic::InputType::Scalar(Scalar::String),
             default: dynamic::Expr::Missing,
-        }],
-        vec![],
-        vec![],
-        false,
-    )
-    .unwrap();
+        }])
+        .selections(vec![])
+        .roots(vec![])
+        .introspection(false)
+        .build()
+        .unwrap();
     for (variables, code, message, reason) in [
         (
             serde_json::json!({}),

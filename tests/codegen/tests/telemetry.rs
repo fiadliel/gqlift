@@ -133,9 +133,19 @@ fn operation_name_api_is_independent_of_tracing_backends() {
         .unwrap();
     assert_eq!(named.operation_name(), Some("Named"));
 
-    let named = named.with_operation_name(Some("AdapterName".to_owned()));
-    assert_eq!(named.operation_name(), Some("AdapterName"));
-    assert_eq!(named.with_operation_name(None).operation_name(), None);
+    let adapter = || {
+        gqlift::dynamic::Plan::builder(named.schema(), named.kind())
+            .selections(named.selections().to_vec())
+            .roots(named.roots().to_vec())
+            .introspection(named.uses_introspection())
+    };
+    let renamed = adapter().operation_name("AdapterName").build().unwrap();
+    assert_eq!(renamed.operation_name(), Some("AdapterName"));
+    let unnamed = adapter()
+        .maybe_operation_name(None::<String>)
+        .build()
+        .unwrap();
+    assert_eq!(unnamed.operation_name(), None);
 
     let anonymous = interpreter.prepare("{ lookup(id: 7) }", None).unwrap();
     assert_eq!(anonymous.operation_name(), None);

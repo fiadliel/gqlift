@@ -474,7 +474,8 @@ where
 # use std::time::Duration;
 # use gqlift_axum::RouteOptions;
 # let options = RouteOptions::default();
-let faster = options.clone().with_timeout(Duration::from_secs(2));
+let mut faster = options.clone();
+faster.timeout = Some(Duration::from_secs(2));
 // Attach `Extension(faster)` to the route with the shorter timeout.
 ```
 

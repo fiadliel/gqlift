@@ -89,7 +89,7 @@ By default, requests with `Authorization` or `Cookie` also receive a
 `PrivateOnly` constraint. Use `RouteOptions::builder().private_cache_when(...)`
 to [replace the cookie check](http.md#cache-control-finalization).
 Pass a function or noncapturing closure. On existing options,
-`with_private_cache_when(None)` restores the default check.
+`options.private_cache_when = None` restores the default check.
 
 Errors, mutations, streams, and policies without a lifetime use `no-store`.
 
@@ -519,8 +519,9 @@ empty error bodies, including extraction and method fallback errors.
 `error.kind()` retains the original failures. Accept
 `Result<EndpointRequest, EndpointError>` to customize extraction failures too.
 Response components use document-wide `EndpointError{code}` names; separate policies
-must agree on schemas for shared statuses. Use `options.clone().with_timeout(duration)`
-to retain the error policy and document policy on a route with its own timeout.
+must agree on schemas for shared statuses. To change one route’s timeout while
+preserving the error and document policies, clone the options and set
+`local.timeout = Some(duration)` on the clone.
 See [error definitions and matching](openapi.md#error-definitions-and-matching).
 
 ## Model Context Protocol (MCP)

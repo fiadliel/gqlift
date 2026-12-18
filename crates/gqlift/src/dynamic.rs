@@ -21,7 +21,9 @@ pub use pin_project_lite::pin_project;
 pub use execute::{
     Column, Data, Dispatch, Publication, Resolve, RowBatch, RowHooks, execute, execute_event,
 };
-pub use plan::{Expr, Field, InputType, Metadata, Plan, PlanError, Selected, Selection, Variable};
+pub use plan::{
+    Expr, Field, InputType, Metadata, Plan, PlanBuilder, PlanError, Selected, Selection, Variable,
+};
 
 #[cfg(test)]
 mod tests;

@@ -198,6 +198,9 @@ impl Case {
         let resources = Resources::default();
         let create = || resources.create(self.show);
         let variables = json!({"id":1, "prefix":self.prefix, "show":self.show});
+        let options = gqlift::subscription::Options::builder()
+            .limits(limits)
+            .build();
         if interpreted {
             let inputs = schema::dynamic::decode(&PLAN, &variables).unwrap();
             let mut runner = schema::dynamic::subscription_events::run(
@@ -205,7 +208,7 @@ impl Case {
             )
             .await
             .unwrap()
-            .with_limits(limits);
+            .with_options(options);
             self.drive(&api, &resources, async || runner.next().await)
                 .await
         } else {
@@ -214,7 +217,7 @@ impl Case {
             let mut runner = events::run(&api, &request, &inputs, &loaders, create)
                 .await
                 .unwrap()
-                .with_limits(limits);
+                .with_options(options);
             self.drive(&api, &resources, async || runner.next().await)
                 .await
         }
@@ -289,16 +292,19 @@ fn list_event_budget_boundaries() {
         let dynamic = schema::dynamic::decode(&plan, &variables).unwrap();
         for items in 0..=2 {
             let limits = ExecutionLimits::builder().max_list_items(items).build();
+            let options = gqlift::subscription::Options::builder()
+                .limits(limits)
+                .build();
             let mut left = matrix::run(&api, &request, &inputs, &loaders, create)
                 .await
                 .unwrap()
-                .with_limits(limits);
+                .with_options(options.clone());
             let mut right = schema::dynamic::subscription_matrix::run(
                 &api, &request, &dynamic, &loaders, create,
             )
             .await
             .unwrap()
-            .with_limits(limits);
+            .with_options(options);
             for event in [
                 left.next().await.unwrap().unwrap(),
                 right.next().await.unwrap().unwrap(),

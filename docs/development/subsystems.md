@@ -90,7 +90,7 @@ Key structural properties of the dynamic path:
   skipped fields, and repeated fragment expansions without materializing a
   tree), and concrete plan entries. Exceeding a limit returns `LimitExceeded`
   (HTTP 422 `query_limit`) before any resolver runs.
-- **Checked plan boundary (`Plan::new`):** Alternative parser adapters can
+- **Checked plan boundary (`Plan::builder`):** Alternative parser adapters can
   construct a `Plan` through its validated constructor, which verifies field
   IDs, owners, output shapes, argument counts, variable references, unique
   response keys per concrete owner, acyclic tree structure, and schema

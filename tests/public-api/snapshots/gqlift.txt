@@ -341,6 +341,8 @@ pub fn gqlift::dynamic::Plan::arguments<'a>(&'a self, usize, &[gqlift::input::In
 pub fn gqlift::dynamic::Plan::decode_variables<'a>(&'a self, &'a impl gqlift::input::VariableValues + ?core::marker::Sized) -> core::result::Result<alloc::vec::Vec<gqlift::input::Input<gqlift::input::Value<'a>>>, gqlift::input::InputError>
 pub fn gqlift::dynamic::Plan::select(&self, &[gqlift::input::Input<gqlift::input::Value<'_>>]) -> gqlift::dynamic::Selected<'_>
 impl gqlift::dynamic::Plan
+pub fn gqlift::dynamic::Plan::builder(&'static gqlift::dynamic::Metadata, gqlift::operation::Kind) -> gqlift::dynamic::PlanBuilder
+impl gqlift::dynamic::Plan
 pub fn gqlift::dynamic::Plan::kind(&self) -> gqlift::operation::Kind
 pub fn gqlift::dynamic::Plan::operation_directives(&self) -> &[gqlift::dynamic::OperationDirective]
 pub fn gqlift::dynamic::Plan::operation_name(&self) -> core::option::Option<&str>
@@ -349,12 +351,20 @@ pub fn gqlift::dynamic::Plan::schema(&self) -> &'static gqlift::dynamic::Metadat
 pub fn gqlift::dynamic::Plan::selection_locations(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = (&gqlift::dynamic::Selection, &[gqlift::Location])>
 pub fn gqlift::dynamic::Plan::selections(&self) -> &[gqlift::dynamic::Selection]
 pub fn gqlift::dynamic::Plan::uses_introspection(&self) -> bool
-pub fn gqlift::dynamic::Plan::with_operation_name(self, core::option::Option<alloc::string::String>) -> Self
-impl gqlift::dynamic::Plan
-pub fn gqlift::dynamic::Plan::new(&'static gqlift::dynamic::Metadata, gqlift::operation::Kind, alloc::vec::Vec<gqlift::dynamic::Variable>, alloc::vec::Vec<gqlift::dynamic::Selection>, alloc::vec::Vec<usize>, bool) -> core::result::Result<Self, gqlift::dynamic::PlanError>
-pub fn gqlift::dynamic::Plan::with_operation_directives(self, alloc::vec::Vec<gqlift::dynamic::OperationDirective>) -> core::result::Result<Self, gqlift::dynamic::PlanError>
 impl core::fmt::Debug for gqlift::dynamic::Plan
 pub fn gqlift::dynamic::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct gqlift::dynamic::PlanBuilder<S: gqlift::dynamic::plan::validation::plan_builder::State>
+impl<S: gqlift::dynamic::plan::validation::plan_builder::State> gqlift::dynamic::PlanBuilder<S>
+pub fn gqlift::dynamic::PlanBuilder<S>::build(self) -> core::result::Result<gqlift::dynamic::Plan, gqlift::dynamic::PlanError> where S: gqlift::dynamic::plan::validation::plan_builder::IsComplete
+pub fn gqlift::dynamic::PlanBuilder<S>::introspection(self, bool) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetIntrospection<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::Introspection: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::maybe_operation_directives(self, core::option::Option<alloc::vec::Vec<gqlift::dynamic::OperationDirective>>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetOperationDirectives<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::OperationDirectives: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::maybe_operation_name(self, core::option::Option<impl core::convert::Into<alloc::string::String>>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetOperationName<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::OperationName: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::maybe_variables(self, core::option::Option<alloc::vec::Vec<gqlift::dynamic::Variable>>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetVariables<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::Variables: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::operation_directives(self, alloc::vec::Vec<gqlift::dynamic::OperationDirective>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetOperationDirectives<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::OperationDirectives: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::operation_name(self, impl core::convert::Into<alloc::string::String>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetOperationName<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::OperationName: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::roots(self, alloc::vec::Vec<usize>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetRoots<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::Roots: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::selections(self, alloc::vec::Vec<gqlift::dynamic::Selection>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetSelections<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::Selections: bon::builder_state::IsUnset
+pub fn gqlift::dynamic::PlanBuilder<S>::variables(self, alloc::vec::Vec<gqlift::dynamic::Variable>) -> gqlift::dynamic::PlanBuilder<gqlift::dynamic::plan::validation::plan_builder::SetVariables<S>> where <S as gqlift::dynamic::plan::validation::plan_builder::State>::Variables: bon::builder_state::IsUnset
 pub struct gqlift::dynamic::PlanError
 pub gqlift::dynamic::PlanError::code: &'static str
 impl core::error::Error for gqlift::dynamic::PlanError where Self: core::fmt::Debug + core::fmt::Display
