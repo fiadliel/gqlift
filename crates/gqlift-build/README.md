@@ -2,10 +2,10 @@
 
 Generate Rust contracts from your GraphQL schema and named operations. Add
 this crate to your Cargo build script, then implement the generated traits
-with [gqlift](../gqlift/README.md).
+with [gqlift](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift/README.md).
 
 You edit the schema and your resolvers; Cargo regenerates the bindings. For a
-guided application, use the [first-query tutorial](../../docs/tutorials/getting-started.md).
+guided application, use the [first-query tutorial](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/getting-started.md).
 
 ## Add the dependencies
 
@@ -72,13 +72,13 @@ The generated API contains:
 | Item | Purpose |
 | --- | --- |
 | `schema::Schema` | Associate your API with request data and loaders. |
-| `schema::Models` | [Bind non-root objects](../../docs/reference/compiler.md#model-bindings) to Rust types. Gqlift implements this trait automatically for the greeting example. |
+| `schema::Models` | [Bind non-root objects](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#model-bindings) to Rust types. Gqlift implements this trait automatically for the greeting example. |
 | `schema::objects::query::Resolvers` | Implement the greeting field on your API type. |
 | `schema::operations::greet` | Execute the compiled `Greet` operation. |
 | `schema::Definition` | Connect the schema to `gqlift-server` or `gqlift-axum`. |
 
-Continue with [Implement the resolver](../../docs/tutorials/getting-started.md#4-implement-the-resolver)
-and [Compile an operation](../../docs/tutorials/compiled-operations.md) to
+Continue with [Implement the resolver](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/getting-started.md#4-implement-the-resolver)
+and [Compile an operation](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/compiled-operations.md) to
 supply field values and execute the generated code.
 
 ## Add capabilities as needed
@@ -88,13 +88,13 @@ supply field values and execute the generated code.
   in with `.runtime_documents(true)` and, for unregistered subscriptions,
   `.runtime_subscriptions(true)`. Use `.runtime_dispatch(false)` for an explicit
   compiled-only schema.
-- For [domain enum mappings](../../docs/reference/compiler.md#domain-enum-mappings),
+- For [domain enum mappings](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md#domain-enum-mappings),
   use `.enum_mapping("Status", "crate::domain::Status")` to generate exhaustive
   conversions and project domain values directly with `fields!`.
 - For fixed REST endpoints, declare `.endpoints(...)`; see
-  [Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md).
+  [Expose REST endpoints](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-rest-endpoints.md).
 - For MCP tools or manually constructed endpoint contracts, set
-  `.operation_contracts(true)`; see [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md).
+  `.operation_contracts(true)`; see [Expose MCP tools](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-mcp-tools.md).
 
-The [compiler reference](../../docs/reference/compiler.md) lists all options,
+The [compiler reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/compiler.md) lists all options,
 defaults, generated modules, custom scalars, guards, and shared-schema builds.

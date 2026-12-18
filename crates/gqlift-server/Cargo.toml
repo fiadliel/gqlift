@@ -1,10 +1,14 @@
 [package]
 name = "gqlift-server"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Operation resolution and HTTP policy for gqlift servers"
-license = "MIT OR Apache-2.0"
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 operation-directives = ["gqlift/operation-directives"]
@@ -28,7 +32,7 @@ harness = false
 [dependencies]
 bon.workspace = true
 bytes = "1"
-gqlift = { path = "../gqlift" }
+gqlift.workspace = true
 http = "1"
 indexmap = "2"
 memchr = "2"

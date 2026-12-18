@@ -5,7 +5,7 @@ This crate handles compiled-operation lookup, optional runtime preparation,
 and HTTP, SSE, and WebSocket protocol helpers.
 
 Use it to build a transport adapter or embed request handling. For Axum,
-start with [gqlift-axum](../gqlift-axum/README.md). Your application supplies the
+start with [gqlift-axum](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-axum/README.md). Your application supplies the
 listener and async runtime.
 
 ## Add the dependency
@@ -19,7 +19,7 @@ gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main
 ```
 
 You also need an API with generated bindings and resolver implementations. The
-following example continues from [Compile an operation](../../docs/tutorials/compiled-operations.md),
+following example continues from [Compile an operation](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/compiled-operations.md),
 using that lesson's `hello_api::{Api, schema}`, `Greet` operation, `futures`, and
 `serde_json` dependencies.
 
@@ -78,7 +78,7 @@ without `query` is a Gqlift extension disabled by default; adapters must opt in.
 With runtime documents enabled, the resolver caches successful preparation
 results (1,024 entries by default). It binds variables again on every execution;
 the cache contains no identities, loader caches, or response data. See
-[Registered and runtime operations](../../docs/explanation/operations-and-caching.md)
+[Registered and runtime operations](https://github.com/fiadliel/gqlift/blob/main/docs/explanation/operations-and-caching.md)
 for matching, caching, and configuration choices.
 
 ## Build a transport adapter
@@ -96,12 +96,12 @@ for matching, caching, and configuration choices.
 Your adapter supplies body and method limits, authentication, execution budgets,
 timeouts, and response transport. Execution metadata determines HTTP status
 without parsing the response body. The
-[Axum adapter source](../gqlift-axum/src/lib.rs) demonstrates this integration.
+[Axum adapter source](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-axum/src/lib.rs) demonstrates this integration.
 
 ## Learn more
 
-- [Operation resolution and HTTP policy](../../docs/reference/server.md): exact
+- [Operation resolution and HTTP policy](https://github.com/fiadliel/gqlift/blob/main/docs/reference/server.md): exact
   matching, normalization, cache lifetime, input borrowing, and streaming execution.
-- [HTTP transport reference](../../docs/reference/http.md): configuration,
+- [HTTP transport reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/http.md): configuration,
   status codes, limits, cache headers, and streaming protocols.
-- [People server example](../../examples/people/http.md#start-the-server).
+- [People server example](https://github.com/fiadliel/gqlift/blob/main/examples/people/http.md#start-the-server).

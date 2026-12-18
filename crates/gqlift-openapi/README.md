@@ -4,14 +4,14 @@ Serve compiled operations as fixed JSON endpoints and describe them in
 OpenAPI. HTTP inputs supply the variables, and your existing resolvers handle
 the request. A projection can return one root value without a GraphQL envelope.
 
-To serve HTTP requests, [build a REST API with OpenAPI](../../docs/tutorials/rest-quickstart.md).
-That tutorial starts from a new project and uses [gqlift-axum](../gqlift-axum/README.md)
+To serve HTTP requests, [build a REST API with OpenAPI](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/rest-quickstart.md).
+That tutorial starts from a new project and uses [gqlift-axum](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-axum/README.md)
 for routing. The example below runs an endpoint directly from Rust.
 
 ## Before you begin
 
 Use Rust 1.100 or later. Complete
-[Compile an operation](../../docs/tutorials/compiled-operations.md), keeping that
+[Compile an operation](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/compiled-operations.md), keeping that
 lesson's greeting API and `Greet` operation. Add this dependency to the existing
 `[dependencies]` table in `hello-api/Cargo.toml`:
 
@@ -90,11 +90,11 @@ is a string because `.project("greeting")` selects that field directly.
 
 ## Learn more
 
-- [Expose compiled operations as REST endpoints](../../docs/how-to/expose-rest-endpoints.md)
+- [Expose compiled operations as REST endpoints](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-rest-endpoints.md)
   covers PATCH inputs and subscription-backed streams.
-- [Endpoint contract reference](../../docs/reference/openapi.md): bindings,
+- [Endpoint contract reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/openapi.md): bindings,
   projections, status and header declarations, conditional GET, and error mapping.
-- [TypeScript exactly-one inputs](../../docs/how-to/generate-typescript-client.md):
+- [TypeScript exactly-one inputs](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/generate-typescript-client.md):
   client-generator configuration for GraphQL `@oneOf` inputs.
-- [GraphQL and REST from one schema](../../docs/explanation/graphql-and-rest.md).
-- [People example](../../examples/people/http.md#graphql-and-fixed-endpoints).
+- [GraphQL and REST from one schema](https://github.com/fiadliel/gqlift/blob/main/docs/explanation/graphql-and-rest.md).
+- [People example](https://github.com/fiadliel/gqlift/blob/main/examples/people/http.md#graphql-and-fixed-endpoints).

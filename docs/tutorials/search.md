@@ -35,7 +35,7 @@ Rust model so Gqlift knows which fields it can resolve.
 
 <!-- snippet: http-main -->
 ```rust,no_run
-use gqlift_server::Resolver;
+use gqlift_axum::Resolver;
 use schema::objects::{person, query, team};
 
 mod schema {
@@ -106,7 +106,7 @@ impl team::Resolvers for Api {
     team::fields!(title);
 }
 
-fn app() -> Result<axum::Router, gqlift_server::Error> {
+fn app() -> Result<axum::Router, gqlift_axum::ServerError> {
     let resolver = Resolver::<schema::Definition>::builder()
         .runtime_documents(true)
         .build()?;

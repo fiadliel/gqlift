@@ -82,7 +82,7 @@ contains that data, import `gqlift_loader::Serve` and use
 For a source with `Context = ()`, use `Loader::without_context(source)`.
 In both cases, store the result as `MappedLoader<UsersSource, Request>`
 and call `load_ref` as usual.
-See [Different source contexts](../../docs/reference/loader.md#different-source-contexts)
+See [Different source contexts](https://github.com/fiadliel/gqlift/blob/main/docs/reference/loader.md#different-source-contexts)
 for a working example with two sources.
 
 ## Use it in an application
@@ -95,7 +95,7 @@ for a working example with two sources.
 - After a write, use `invalidate` or `reload_ref` for affected keys so later
   reads see the new data. Existing handles retain their previous values.
 - For several sources, use `loaders!` to declare a named loader set. Follow
-  [Batch nested reads](../../docs/tutorials/nested-loaders.md) for an example.
+  [Batch nested reads](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/nested-loaders.md) for an example.
 
 For async-graphql integration, run the included example from the repository root:
 
@@ -104,13 +104,13 @@ cargo run -p gqlift-loader --example async-graphql
 ```
 
 It wraps async-graphql's execution future with `drive` and stores request-local
-loaders in its request data. See the [example source](examples/async-graphql.rs).
+loaders in its request data. See the [example source](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-loader/examples/async-graphql.rs).
 
 ## Learn more
 
-- [Add a loader to a Gqlift API](../../docs/tutorials/batch-reads.md).
-- [Adapt loaders to your backend](../../docs/how-to/batch-reads.md).
-- [Loader API and lifecycle reference](../../docs/reference/loader.md): batch
+- [Add a loader to a Gqlift API](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/batch-reads.md).
+- [Adapt loaders to your backend](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/batch-reads.md).
+- [Loader API and lifecycle reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/loader.md): batch
   errors, `Loaded` and `Projected` handles, `MapContext`, cancellation, and caches.
-- [Loader architecture](../../docs/development/loader.md): driver internals and
+- [Loader architecture](https://github.com/fiadliel/gqlift/blob/main/docs/development/loader.md): driver internals and
   custom serving implementations.

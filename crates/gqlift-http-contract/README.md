@@ -6,8 +6,8 @@ and OpenAPI in sync.
 
 This crate supports compiler and adapter development. In an application, use
 the declarations re-exported by `gqlift-build::endpoints` or
-[gqlift-openapi](../gqlift-openapi/README.md). For setup, follow
-[Expose REST endpoints](../../docs/how-to/expose-rest-endpoints.md).
+[gqlift-openapi](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-openapi/README.md). For setup, follow
+[Expose REST endpoints](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-rest-endpoints.md).
 
 ## Validate a route declaration
 
@@ -42,6 +42,6 @@ behavior promised by its chosen HTTP method.
 
 To generate the API documentation, run
 `cargo doc -p gqlift-http-contract --no-deps` from the repository root and open
-`target/doc/gqlift_http_contract/index.html`. The [source](src/lib.rs) is also
-available on GitHub. See the [endpoint contract reference](../../docs/reference/openapi.md)
+`target/doc/gqlift_http_contract/index.html`. The [source](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-http-contract/src/lib.rs) is also
+available on GitHub. See the [endpoint contract reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/openapi.md)
 for the rules applications use through the higher-level crates.

@@ -1,5 +1,8 @@
 //! Axum integration for `gqlift` GraphQL, SSE, and fixed-endpoint routes.
 //!
+//! Build a [`Resolver`] with [`Resolver::builder`]. Configuration errors are
+//! returned as [`ServerError`].
+//!
 //! Use [`router`] for an API with no request data or loaders, or
 //! [`router_with_context`] to create fresh resources from the API per request.
 //! Put [`GraphqlRequest`] last in an ordinary Axum handler. Construct
@@ -58,10 +61,8 @@ pub use endpoint::{
     EndpointResponse, EndpointRouter, endpoint_route,
 };
 use gqlift::{IntoResolverContext, ResolverContext, schema::Executable};
-use gqlift_server::{
-    Resolver,
-    http::{MediaType, Request as HttpRequest, Response as HttpResponse},
-};
+use gqlift_server::http::{MediaType, Request as HttpRequest, Response as HttpResponse};
+pub use gqlift_server::{Error as ServerError, Resolver};
 #[cfg(feature = "mcp")]
 pub use mcp::{McpHostPolicy, McpRequest, McpResponse};
 #[cfg(feature = "mcp")]

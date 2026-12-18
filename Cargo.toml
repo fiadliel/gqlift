@@ -3,7 +3,25 @@ members = ["crates/gqlift", "crates/gqlift-macros", "crates/gqlift-http-contract
 default-members = ["crates/gqlift"]
 resolver = "3"
 
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/fiadliel/gqlift"
+
 [workspace.dependencies]
+gqlift = { version = "0.1.0", path = "crates/gqlift" }
+gqlift-build = { version = "0.1.0", path = "crates/gqlift-build" }
+gqlift-frontend = { version = "0.1.0", path = "crates/gqlift-frontend" }
+gqlift-http-contract = { version = "0.1.0", path = "crates/gqlift-http-contract" }
+gqlift-loader = { version = "0.1.0", path = "crates/gqlift-loader" }
+gqlift-loader-derive = { version = "0.1.0", path = "crates/gqlift-loader-derive" }
+gqlift-macros = { version = "0.1.0", path = "crates/gqlift-macros" }
+gqlift-mcp = { version = "0.1.0", path = "crates/gqlift-mcp" }
+gqlift-openapi = { version = "0.1.0", path = "crates/gqlift-openapi" }
+gqlift-server = { version = "0.1.0", path = "crates/gqlift-server" }
+
 apollo-compiler = "=2.0.0-beta.5"
 apollo-smith = "=0.17.0-beta.4"
 arbitrary = "1.4"

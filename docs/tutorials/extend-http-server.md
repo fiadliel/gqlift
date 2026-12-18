@@ -42,7 +42,7 @@ Replace `src/main.rs` with the following file. Look for three changes.
 ```rust,no_run
 use std::borrow::Cow;
 
-use gqlift_server::Resolver;
+use gqlift_axum::Resolver;
 use schema::objects::{person, query};
 
 mod schema {
@@ -93,7 +93,7 @@ impl person::Resolvers for Api {
     }
 }
 
-fn app() -> Result<axum::Router, gqlift_server::Error> {
+fn app() -> Result<axum::Router, gqlift_axum::ServerError> {
     let api = Api { welcome: "Hello".into() };
     let resolver = Resolver::<schema::Definition>::builder()
         .runtime_documents(true)

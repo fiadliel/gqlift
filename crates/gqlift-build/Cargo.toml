@@ -1,14 +1,15 @@
 [package]
 name = "gqlift-build"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Build-time schema and operation wiring for gqlift"
-license = "MIT OR Apache-2.0"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-gqlift-http-contract = { path = "../gqlift-http-contract" }
-gqlift-frontend = { path = "../gqlift-frontend" }
+gqlift-http-contract.workspace = true
+gqlift-frontend.workspace = true
 apollo-compiler.workspace = true
 bon.workspace = true
 heck = "0.5"

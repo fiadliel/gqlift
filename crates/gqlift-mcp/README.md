@@ -12,17 +12,17 @@ Use `.with_cache_ttl(std::time::Duration::ZERO)` during development so clients
 can pick up changes immediately. When different callers see different tools
 or instructions, use `.with_cache_scope(gqlift_mcp::CacheScope::Private)`.
 
-Use [`with_tool_visibility`](../../docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
+Use [`with_tool_visibility`](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-mcp-tools.md#limit-tools-by-caller)
 to filter listings and calls by request. This automatically selects private
 caching. Use `tools_for(&request)` for caller-facing listings in custom transports.
 
-This crate provides a registry, direct calls, and JSON-RPC dispatch. Add [gqlift-axum](../gqlift-axum/README.md)'s `mcp` feature
+This crate provides a registry, direct calls, and JSON-RPC dispatch. Add [gqlift-axum](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-axum/README.md)'s `mcp` feature
 for HTTP routing.
 
 ## Before you begin
 
 Use Rust 1.100 or later. Complete
-[Compile an operation](../../docs/tutorials/compiled-operations.md), keeping that
+[Compile an operation](https://github.com/fiadliel/gqlift/blob/main/docs/tutorials/compiled-operations.md), keeping that
 lesson's greeting API and `Greet` operation. Add this dependency to the existing
 `[dependencies]` table in `hello-api/Cargo.toml`:
 
@@ -91,7 +91,7 @@ MCP tools and cannot be registered.
 
 ## Serve over HTTP
 
-Follow [Expose MCP tools](../../docs/how-to/expose-mcp-tools.md) to mount
+Follow [Expose MCP tools](https://github.com/fiadliel/gqlift/blob/main/docs/how-to/expose-mcp-tools.md) to mount
 `McpRequest` on an Axum POST route and reuse your authentication middleware.
 Configure allowed origins and hosts for that deployment. By default, the HTTP
 adapter rejects requests carrying an `Origin` header; requests without one are
@@ -114,5 +114,5 @@ duplicate object keys emitted by a custom executor. Emit unique keys for
 consistent results across clients. The value-returning methods retain only
 the last occurrence of each key in `structuredContent`.
 
-See the [MCP transport and tool reference](../../docs/reference/mcp.md) for
+See the [MCP transport and tool reference](https://github.com/fiadliel/gqlift/blob/main/docs/reference/mcp.md) for
 supported methods, required metadata and headers, status mapping, and limits.

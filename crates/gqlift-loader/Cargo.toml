@@ -1,14 +1,15 @@
 [package]
 name = "gqlift-loader"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Request-local batching and memoization with an operation-owned async driver"
-license = "MIT OR Apache-2.0"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 foldhash = "0.2"
-gqlift-loader-derive = { path = "../gqlift-loader-derive" }
+gqlift-loader-derive.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 
 [dev-dependencies]

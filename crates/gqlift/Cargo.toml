@@ -1,13 +1,16 @@
 [package]
 name = "gqlift"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 # Versioned capability metadata shared with dependent build scripts.
 links = "gqlift_0_1"
 description = "Schema-first GraphQL with generated Rust wiring"
-license = "MIT OR Apache-2.0"
-readme = "README.md"
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 operation-directives = []
@@ -22,11 +25,11 @@ opentelemetry = ["dep:opentelemetry"]
 fastrace = ["dep:fastrace"]
 
 [dependencies]
-gqlift-macros = { path = "../gqlift-macros" }
-gqlift-frontend = { path = "../gqlift-frontend", optional = true }
+gqlift-macros.workspace = true
+gqlift-frontend = { workspace = true, optional = true }
 apollo-compiler = { workspace = true, optional = true }
 strsim = { version = "0.11", optional = true }
-gqlift-loader = { path = "../gqlift-loader" }
+gqlift-loader.workspace = true
 bon.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 serde = { version = "1", features = ["derive"] }

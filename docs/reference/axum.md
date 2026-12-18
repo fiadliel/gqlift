@@ -37,7 +37,7 @@ The API and context types alone do not identify which generated schema to use.
 ```rust,ignore
 let router = gqlift_axum::router_with_context(
     api,
-    gqlift_server::Resolver::<schema::Definition>::builder().build()?,
+    gqlift_axum::Resolver::<schema::Definition>::builder().build()?,
     |api, parts| api.context(parts),
 );
 ```
@@ -131,12 +131,12 @@ Configure a resolver once and share it in application state:
 
 ```rust,ignore
 // Exact registered query documents only, regardless of enabled Cargo features.
-let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+let resolver = gqlift_axum::Resolver::<schema::Definition>::builder()
     .runtime_documents(false)
     .build()?;
 
 // Accept runtime queries and mutations using generated dispatch and the interpreter.
-let resolver = gqlift_server::Resolver::<schema::Definition>::builder()
+let resolver = gqlift_axum::Resolver::<schema::Definition>::builder()
     .runtime_documents(true)
     .capacity(1024)
     .build()?;

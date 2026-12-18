@@ -44,7 +44,7 @@ Replace `src/main.rs` with this file.
 use std::sync::{Mutex, MutexGuard};
 
 use gqlift::ResolverError;
-use gqlift_server::Resolver;
+use gqlift_axum::Resolver;
 use schema::objects::{mutation, person, query};
 
 mod schema {
@@ -111,7 +111,7 @@ impl person::Resolvers for Api {
     person::fields!(id, name);
 }
 
-fn app() -> Result<axum::Router, gqlift_server::Error> {
+fn app() -> Result<axum::Router, gqlift_axum::ServerError> {
     let resolver = Resolver::<schema::Definition>::builder()
         .runtime_documents(true)
         .build()?;

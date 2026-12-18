@@ -42,7 +42,7 @@ In `impl schema::Schema for Api`, change `type Request = ();` to
 ## 2. Pass the identity to Gqlift
 
 In `src/main.rs`, replace the quickstart's `app` function with the following
-handler and router. Keep the existing `use gqlift_server::Resolver;` import.
+handler and router. Keep the existing `use gqlift_axum::Resolver;` import.
 
 <!-- snippet: auth-imports -->
 ```rust
@@ -71,7 +71,7 @@ Use the same handler for GET and POST requests.
 
 <!-- snippet: auth-app -->
 ```rust
-fn app() -> Result<Router, gqlift_server::Error> {
+fn app() -> Result<Router, gqlift_axum::ServerError> {
     let resolver = Resolver::<schema::Definition>::builder()
         .runtime_documents(true)
         .build()?;

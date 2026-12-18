@@ -23,7 +23,6 @@ edition = "2024"
 
 [dependencies]
 gqlift = { git = "https://github.com/fiadliel/gqlift.git", branch = "main", features = ["interpreter"] }
-gqlift-server = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 gqlift-axum = { git = "https://github.com/fiadliel/gqlift.git", branch = "main" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net"] }
@@ -70,7 +69,7 @@ when a client selects them.
 
 <!-- snippet: http-main -->
 ```rust,no_run
-use gqlift_server::Resolver;
+use gqlift_axum::Resolver;
 use schema::objects::{person, query};
 
 mod schema {
@@ -109,7 +108,7 @@ impl person::Resolvers for Api {
     person::fields!(id, name);
 }
 
-fn app() -> Result<axum::Router, gqlift_server::Error> {
+fn app() -> Result<axum::Router, gqlift_axum::ServerError> {
     let resolver = Resolver::<schema::Definition>::builder()
         .runtime_documents(true)
         .build()?;

@@ -5,7 +5,7 @@ Both execution paths share field collection, inclusion conditions, document
 normalization, and introspection detection.
 
 Use this crate when working on the compiler or interpreter. For an application,
-use [gqlift-build](../gqlift-build/README.md) and [gqlift](../gqlift/README.md).
+use [gqlift-build](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-build/README.md) and [gqlift](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift/README.md).
 
 ## Analyze a validated operation
 
@@ -52,10 +52,10 @@ reachable fragments; `__typename` is allowed independently.
 Use the Apollo Compiler version pinned in the workspace; the public analysis
 APIs accept its types directly. To generate the API documentation, run
 `cargo doc -p gqlift-frontend --no-deps` from the repository root and open
-`target/doc/gqlift_frontend/index.html`. The [source](src/lib.rs) is also
+`target/doc/gqlift_frontend/index.html`. The [source](https://github.com/fiadliel/gqlift/blob/main/crates/gqlift-frontend/src/lib.rs) is also
 available on GitHub.
 
-See the [architecture guide](../../docs/development/architecture.md) for where this
+See the [architecture guide](https://github.com/fiadliel/gqlift/blob/main/docs/development/architecture.md) for where this
 analysis participates in generation and runtime preparation. For matching and
 caching behavior, read
-[Registered and runtime operations](../../docs/explanation/operations-and-caching.md).
+[Registered and runtime operations](https://github.com/fiadliel/gqlift/blob/main/docs/explanation/operations-and-caching.md).

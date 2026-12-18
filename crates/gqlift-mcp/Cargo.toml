@@ -1,18 +1,22 @@
 [package]
 name = "gqlift-mcp"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "MCP tool contracts and stateless JSON-RPC dispatch for compiled gqlift operations"
-license = "MIT OR Apache-2.0"
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 operation-directives = ["gqlift/operation-directives", "gqlift-openapi/operation-directives"]
 
 [dependencies]
-gqlift = { path = "../gqlift" }
-gqlift-server = { path = "../gqlift-server" }
-gqlift-openapi = { path = "../gqlift-openapi" }
+gqlift.workspace = true
+gqlift-server.workspace = true
+gqlift-openapi.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 snafu.workspace = true
