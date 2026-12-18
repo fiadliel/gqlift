@@ -268,16 +268,14 @@ fn rest_quickstart(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .schema(&schema)
         .operations(&operations)
         .runtime_dispatch(false)
-        .endpoints(vec![
-            Endpoint::builder()
-                .operation("GetPerson")
-                .name("by_id")
-                .method(Method::Get)
-                .path("/people/{id}")
-                .projection("person")
-                .on_null(Response::empty(404).description("Person not found"))
-                .build(),
-        ])
+        .endpoints([Endpoint::builder()
+            .operation("GetPerson")
+            .name("by_id")
+            .method(Method::Get)
+            .path("/people/{id}")
+            .projection("person")
+            .on_null(Response::empty(404).description("Person not found"))
+            .build()])
         .output("people-rest-schema.rs")
         .build()
         .compile()?;
@@ -306,7 +304,7 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     gqlift_build::Compiler::builder()
         .schema(&schema)
         .operations(&operations)
-        .endpoints(vec![
+        .endpoints([
             Endpoint::builder()
                 .operation("GetPerson")
                 .name("by_id")
@@ -327,7 +325,7 @@ fn rest_guide(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 .method(Method::Get)
                 .path("/people/{id}/events")
                 .projection("personUpdated")
-                .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+                .responses([Response::stream(StreamFormat::ServerSentEvents)])
                 .build(),
         ])
         .output("rest-schema.rs")

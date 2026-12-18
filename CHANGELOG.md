@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Compiler and endpoint lists
+
+- Pass arrays or iterators directly to `.contract_operations(...)`,
+  `.endpoints(...)`, `.bindings(...)`, `.responses(...)`, and `.vary(...)`.
+  Existing typed vectors still work. If Rust cannot infer a conversion,
+  remove the final `.into()` or `.collect()`. For example, use
+  `.contract_operations(["UpdatePerson"])`.
+
 ### GraphQL operation registration
 
 - Select compiled operations per resolver with

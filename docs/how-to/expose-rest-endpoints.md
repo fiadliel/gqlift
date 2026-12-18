@@ -55,7 +55,7 @@ fn main() {
     Compiler::builder()
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .endpoints(vec![
+        .endpoints([
             Endpoint::builder()
                 .operation("GetPerson")
                 .name("by_id")
@@ -76,7 +76,7 @@ fn main() {
                 .method(Method::Get)
                 .path("/people/{id}/events")
                 .projection("personUpdated")
-                .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+                .responses([Response::stream(StreamFormat::ServerSentEvents)])
                 .build(),
         ])
         .build()

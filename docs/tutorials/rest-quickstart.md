@@ -88,7 +88,7 @@ fn main() {
     Compiler::builder()
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .endpoints(vec![
+        .endpoints([
             Endpoint::builder()
                 .operation("GetPerson")
                 .name("by_id")

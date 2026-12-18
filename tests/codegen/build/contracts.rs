@@ -23,8 +23,7 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
                     .name(name)
                     .source(source)
                     .build()
-            })
-            .collect(),
+            }),
         )
         .build();
     let mut projected = endpoint.clone();
@@ -34,7 +33,7 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
         .operation("Update")
         .name("patch")
         .method(Method::Patch)
-        .responses(vec![Response::json(202)])
+        .responses([Response::json(202)])
         .path("/people")
         .projection("result")
         .build();
@@ -60,7 +59,7 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
         .method(Method::Get)
         .path("/conditional")
         .conditional_get(true)
-        .vary(vec!["Accept-Language".into()])
+        .vary(["Accept-Language"])
         .build();
     vec![
         endpoint,
@@ -83,14 +82,14 @@ fn contract_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .path("/people/{id}/search")
             .method(Method::Post)
             .projection("chosen")
-            .bindings(vec![Binding::body_root("input"), Binding::query("limit")])
+            .bindings([Binding::body_root("input"), Binding::query("limit")])
             .build(),
         Endpoint::builder()
             .operation("SkipParent")
             .name("by_header")
             .path("/by-header")
             .method(Method::Get)
-            .bindings(vec![Binding::header("X-Skip").variable("skip")])
+            .bindings([Binding::header("X-Skip").variable("skip")])
             .conditional_get(true)
             .build(),
         wide_metadata_endpoint(),
@@ -116,13 +115,11 @@ fn wide_metadata_endpoint() -> gqlift_build::endpoints::Endpoint {
         .name("wide_metadata")
         .method(Method::Get)
         .path("/wide")
-        .responses(vec![
-            Response::json(200)
-                .header("X-Wide", header.clone())
-                .example("wide", json!({"value":record}))
-                .example("wide_array", json!({"value":array}))
-                .example("empty", json!({"value":{"object":{},"array":[]}})),
-        ])
+        .responses([Response::json(200)
+            .header("X-Wide", header.clone())
+            .example("wide", json!({"value":record}))
+            .example("wide_array", json!({"value":array}))
+            .example("empty", json!({"value":{"object":{},"array":[]}}))])
         .request_headers(Map::from_iter([("X-Wide".into(), header)]))
         .build()
 }
@@ -195,7 +192,7 @@ pub(super) fn operation_contracts() -> Result<(), Box<dyn std::error::Error>> {
         .schema("scalar-contract.graphql")
         .operations("scalar-contract-operations.graphql")
         .scalar("Token", "crate::Codec")
-        .contract_operations(vec!["Count".into()])
+        .contract_operations(["Count"])
         .output("scalar-contract-selected.rs")
         .build()
         .compile()?;

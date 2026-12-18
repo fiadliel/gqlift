@@ -5,7 +5,7 @@ fn main() {
         .runtime_dispatch(true)
         .schema("schema.graphql")
         .operations("operations.graphql")
-        .contract_operations(vec!["UpdatePerson".into()])
+        .contract_operations(["UpdatePerson"])
         .endpoints(endpoints())
         .build()
         .compile_or_exit();
@@ -20,11 +20,7 @@ fn endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .method(Method::Get)
             .path("/people")
             .projection("directory")
-            .bindings(
-                ["first", "after", "search", "status"]
-                    .map(Binding::query)
-                    .into(),
-            )
+            .bindings(["first", "after", "search", "status"].map(Binding::query))
             .build(),
         Endpoint::builder()
             .operation("GetPerson")
@@ -37,9 +33,7 @@ fn endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .operation("CreatePerson")
             .name("create")
             .method(Method::Post)
-            .responses(vec![
-                gqlift_build::endpoints::Response::json(201).location("/people/{id}"),
-            ])
+            .responses([gqlift_build::endpoints::Response::json(201).location("/people/{id}")])
             .path("/people")
             .projection("createPerson")
             .build(),

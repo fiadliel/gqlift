@@ -24,7 +24,7 @@
 //! - Declare REST routes with [`endpoints::Endpoint`]. Each route enables the
 //!   contract for its operation and generates a `gqlift-openapi` constructor.
 //! - For MCP tools, enable `.operation_contracts(true)` or select operations
-//!   by name with `.contract_operations(...)`.
+//!   by name with `.contract_operations(["People", "Teams"])`.
 //! - For runtime queries, enable the `interpreter` feature on `gqlift`. The
 //!   compiler reads this feature from Cargo's build metadata.
 #![expect(
@@ -139,11 +139,11 @@ pub struct Compiler {
     /// Also generate contracts for these named operations.
     /// When `operation_contracts` is true, all operations receive contracts;
     /// names in this list are still validated.
-    #[builder(default)]
+    #[builder(default, with = |names: impl IntoIterator<Item = impl Into<String>>| names.into_iter().map(Into::into).collect())]
     contract_operations: Vec<String>,
     /// Declare HTTP endpoints with build-checked method, projection, and bindings.
     /// Enables contracts for their operations and requires `gqlift-openapi` in the application.
-    #[builder(default)]
+    #[builder(default, with = |endpoints: impl IntoIterator<Item = endpoints::Endpoint>| endpoints.into_iter().collect())]
     endpoints: Vec<endpoints::Endpoint>,
     /// Require `Schema::authorize_operation` before executing a query or mutation,
     /// establishing a subscription, and delivering each event with fresh resources.

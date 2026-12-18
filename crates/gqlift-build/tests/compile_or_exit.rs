@@ -27,9 +27,7 @@ fn compile_in_child() {
                         .method(Method::Post)
                         .path("/books")
                         .projection("book")
-                        .responses(vec![
-                            Response::json(201).location(format!("/books/{{{field}}}")),
-                        ])
+                        .responses([Response::json(201).location(format!("/books/{{{field}}}"))])
                         .build(),
                 ]
             },

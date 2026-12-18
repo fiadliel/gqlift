@@ -354,7 +354,7 @@ fn endpoint_methods_reject_incompatible_operations_and_get_bodies() {
             .name("stream")
             .path("/events")
             .method(method)
-            .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+            .responses([Response::stream(StreamFormat::ServerSentEvents)])
             .build();
         validate(&schema, &document, std::slice::from_ref(&endpoint)).unwrap();
         let mut stream = endpoint;

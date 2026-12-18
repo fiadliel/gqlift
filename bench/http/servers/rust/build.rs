@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn rest_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
+fn rest_endpoints() -> impl Iterator<Item = gqlift_build::endpoints::Endpoint> {
     use gqlift_build::endpoints::{Binding, Endpoint, Method, Source};
     [
         ("get", Method::Get, Source::Query),
@@ -38,7 +38,7 @@ fn rest_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             .method(method)
             .path("/people/{id}")
             .projection("person")
-            .bindings(vec![
+            .bindings([
                 Binding::builder()
                     .variable("id")
                     .name("id")
@@ -52,5 +52,4 @@ fn rest_endpoints() -> Vec<gqlift_build::endpoints::Endpoint> {
             ])
             .build()
     })
-    .collect()
 }

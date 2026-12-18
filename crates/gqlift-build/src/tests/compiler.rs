@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn list_setters_preserve_iterator_order_and_endpoint_defaults() {
+    use endpoints::{Binding, Endpoint, Method};
+
+    let compiler = Compiler::builder()
+        .schema("schema.graphql")
+        .contract_operations(["Search", "Read"])
+        .endpoints(["search", "lookup"].into_iter().map(|name| {
+            Endpoint::builder()
+                .operation("Search")
+                .name(name)
+                .method(Method::Get)
+                .path(format!("/{name}"))
+                .bindings(["first", "after"].map(Binding::query))
+                .vary(["Accept-Language"])
+                .build()
+        }))
+        .build();
+
+    assert_eq!(compiler.contract_operations, ["Search", "Read"]);
+    assert_eq!(compiler.endpoints[0].name, "search");
+    let endpoint = &compiler.endpoints[1];
+    assert_eq!(endpoint.name, "lookup");
+    assert_eq!(endpoint.bindings[0].variable, "first");
+    assert_eq!(endpoint.bindings[1].variable, "after");
+    assert_eq!(endpoint.vary, ["Accept-Language"]);
+    assert_eq!(endpoint.responses[0].status, 200);
+}
+
+#[test]
 fn empty_registration_lists_accept_graphql_ignored_tokens_only() {
     let schema = "type Query { _: Int! }";
     for runtime_dispatch in [false, true] {

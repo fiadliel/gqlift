@@ -28,8 +28,8 @@ Run `gqlift_build::Compiler` from a Cargo `build.rs` script.
 | `.authorize_field(bool)` | `bool` | `false` | Require `Schema::authorize_field` and invoke it on every reached field. |
 | `.async_guard_directive(name)` | `impl Into<String>` | None | Require [`Schema::authorize_field_async`](#async-field-guards) for fields with this directive. Repeat for more names. |
 | `.operation_contracts(bool)` | `bool` | `false` | Emit `CONTRACT` and `ResponseFields` for all registered operations. |
-| `.contract_operations(vec)` | `Vec<String>` | Empty | Emit contracts for specific named operations. |
-| `.endpoints(vec)` | `Vec<endpoints::Endpoint>` | Empty | Validate and emit typed `gqlift-openapi` endpoint constructors. |
+| `.contract_operations(names)` | Iterable of `impl Into<String>` | Empty | Emit contracts for specific named operations. |
+| `.endpoints(routes)` | Iterable of `endpoints::Endpoint` | Empty | Validate and emit typed `gqlift-openapi` endpoint constructors. |
 | `.enum_mapping(name, mapping)` | Rust path or `EnumMapping` | None | Generate [exhaustive domain enum conversions](#domain-enum-mappings) for a GraphQL enum (repeatable). |
 | `.scalar(name, codec)` | `(String, String)` | None | Bind a custom SDL scalar to a Rust `gqlift::scalar::Scalar` path (repeatable). |
 | `.lookahead(coord)` | `String` | None | Expose `cx.lookahead` on a concrete `Object.field` returning an object/interface/union (repeatable). |

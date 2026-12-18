@@ -9,15 +9,15 @@ pub(super) fn subscriptions() -> Result<(), Box<dyn std::error::Error>> {
         .schema("subscriptions.graphql")
         .scalar("InvariantText", "crate::InvariantText")
         .operations("subscription-operations.graphql")
-        .contract_operations(vec!["Optional".into(), "OptionalLabels".into()])
-        .endpoints(vec![
+        .contract_operations(["Optional", "OptionalLabels"])
+        .endpoints([
             Endpoint::builder()
                 .operation("Ticks")
                 .name("stream")
                 .path("/ticks")
                 .method(Method::Get)
                 .projection("ticks")
-                .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+                .responses([Response::stream(StreamFormat::ServerSentEvents)])
                 .build(),
             Endpoint::builder()
                 .operation("Events")
@@ -25,8 +25,8 @@ pub(super) fn subscriptions() -> Result<(), Box<dyn std::error::Error>> {
                 .path("/events/{id}")
                 .method(Method::Get)
                 .projection("changed")
-                .responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
-                .bindings(vec![
+                .responses([Response::stream(StreamFormat::ServerSentEvents)])
+                .bindings([
                     Binding::builder()
                         .variable("id")
                         .name("id")
@@ -57,7 +57,7 @@ pub(super) fn telemetry() -> Result<(), Box<dyn std::error::Error>> {
             .schema("telemetry.graphql")
             .operations("telemetry-operations.graphql")
             .runtime_dispatch(true)
-            .contract_operations(vec!["Observed".into()])
+            .contract_operations(["Observed"])
             .output(if instrumented {
                 "telemetry.rs"
             } else {
@@ -250,7 +250,7 @@ pub(super) fn guards() -> Result<(), Box<dyn std::error::Error>> {
             .authorize_field(sync)
             .async_guard_directive("permission")
             .async_guard_directive("audit")
-            .contract_operations(vec!["Read".into(), "PublicOnly".into()])
+            .contract_operations(["Read", "PublicOnly"])
             .output(output)
             .build()
             .compile()?;

@@ -16,11 +16,16 @@ Enable contracts in `build.rs` using `Compiler::builder()`:
 
 - `.operation_contracts(true)` — emit `CONTRACT`, `Op`, `ResponseFields`, and
   `decode_endpoint` for every registered operation.
-- `.contract_operations(vec!["People".into()])` — emit contracts for selected
+- `.contract_operations(["People"])` — emit contracts for selected
   named operations only.
-- `.endpoints(vec![...])` — validate HTTP methods, path placeholders, bindings,
+- `.endpoints([...])` — validate HTTP methods, path placeholders, bindings,
   and projections at build time, and emit typed constructors in each operation's
   `endpoints` module (automatically enables contracts for referenced operations).
+
+The compiler and endpoint builders accept arrays, vectors, or iterators for
+these lists. For example, `.bindings(["first", "after"].map(Binding::query))`
+binds both variables to query parameters. Use `.vary(["Accept-Language"])`
+when that header selects the representation.
 
 Operation descriptions authored in `operations.graphql` are preserved verbatim
 in `CONTRACT.description` and exported as OpenAPI operation descriptions.
@@ -203,7 +208,7 @@ For a stream, the helper includes `Accept` for content negotiation.
 ### Whole request body
 
 For an operation with `$id: ID!` and `$input: UpdateBookInput!`, use
-`.path("/books/{id}").bindings(vec![Binding::body_root("input")])`.
+`.path("/books/{id}").bindings([Binding::body_root("input")])`.
 The URL supplies `$id`. Send `{"title":"Arrival"}` as the body. The endpoint
 passes that object directly to `$input` and documents the input object as
 the request schema. Runtime registrations use
@@ -455,7 +460,7 @@ use gqlift_build::endpoints::Response;
 let created = Response::json(201).location("/people/{id}");
 ```
 
-Use `created` in the endpoint's `.responses(vec![created])` declaration and
+Use `created` in the endpoint's `.responses([created])` declaration and
 project the created object. Register the generated endpoint with
 `routes.route_with(endpoint, &handler).call()?`. The same `Response` API is
 available from `gqlift_openapi` for startup declarations.

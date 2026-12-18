@@ -43,7 +43,7 @@ pub struct Endpoint {
     pub method: Method,
     /// Possible HTTP responses; defaults to JSON 200. Multiple outcomes require
     /// an explicit runtime selection after execution.
-    #[builder(default = vec![Response::json(200)])]
+    #[builder(default = vec![Response::json(200)], with = |responses: impl IntoIterator<Item = Response>| responses.into_iter().collect())]
     pub responses: Vec<Response>,
     /// Response for a successful projection whose value is null.
     ///
@@ -59,7 +59,7 @@ pub struct Endpoint {
     #[builder(default)]
     pub conditional_get: bool,
     /// Header names that select the representation; emitted as Vary and documented.
-    #[builder(default)]
+    #[builder(default, with = |names: impl IntoIterator<Item = impl Into<String>>| names.into_iter().map(Into::into).collect())]
     pub vary: Vec<String>,
     /// Unconditional root response key to encode, including any alias.
     /// Omission returns the complete successful data object.
@@ -67,7 +67,7 @@ pub struct Endpoint {
     pub projection: Option<String>,
     /// Explicit bindings. Unbound variables matching path placeholders are inferred;
     /// other variables remain same-named JSON body properties.
-    #[builder(default)]
+    #[builder(default, with = |bindings: impl IntoIterator<Item = Binding>| bindings.into_iter().collect())]
     pub bindings: Vec<Binding>,
 }
 
