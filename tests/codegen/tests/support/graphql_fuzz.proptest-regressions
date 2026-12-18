@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 18d1409a02f82ed82b9969baae22c32e51a8bcf3036516fb078e6bc3febef1cc # shrinks to variables = "{\"x\":0,\"y\":{\"$serde_json::private::RawValue\":\"false\"}}", extensions = "null"
