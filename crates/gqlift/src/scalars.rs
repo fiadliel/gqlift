@@ -1,6 +1,6 @@
 //! Scalar codecs, bounded strings, and checked numeric value types.
 //!
-//! Numeric types, bounded string codecs, and [`serde_json`] codecs require no
+//! Numeric types, string codecs, and [`serde_json`] codecs require no
 //! feature flags. Optional integrations live in submodules enabled by the `jiff`,
 //! `regexp`, and `uuid` features.
 
@@ -17,6 +17,12 @@ pub use std::num::NonZeroU32;
 pub use string::{BoundedString, MaxLengthString, MinLengthString};
 
 use crate::scalar::{Error, Scalar, Value};
+
+/// A custom scalar codec that accepts any string, including the empty string.
+///
+/// Bind it with `.scalar("FieldSelectionSet", "::gqlift::scalars::String")`.
+/// Resolver values use `Cow<'a, str>` and preserve borrowed input.
+pub type String = BoundedString<0, { usize::MAX }>;
 
 // At 2^53 adjacent integers can already round to the same float.
 pub(crate) fn safe_integer(value: f64) -> bool {

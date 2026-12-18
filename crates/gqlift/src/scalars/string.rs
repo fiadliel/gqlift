@@ -87,6 +87,9 @@ impl<const MIN: usize, const MAX: usize> Scalar for BoundedString<MIN, MAX> {
                 actual: value.kind(),
             });
         };
+        if MIN == 0 && MAX == usize::MAX {
+            return Ok(value);
+        }
         let length = value.chars().count();
         if length < MIN || length > MAX {
             return Err(Error::Custom {
@@ -112,6 +115,24 @@ impl<const MIN: usize, const MAX: usize> Scalar for BoundedString<MIN, MAX> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_string_accepts_only_strings_and_preserves_borrowing() {
+        use crate::scalars::String;
+
+        for text in ["", "café", "{ id } | { email }"] {
+            let parsed = String::parse(Value::String(Cow::Borrowed(text))).unwrap();
+            assert!(matches!(parsed, Cow::Borrowed(_)));
+            assert_eq!(
+                String::serialize(parsed).unwrap(),
+                Value::String(text.into())
+            );
+        }
+        assert!(matches!(
+            String::parse(Value::Integer(1)),
+            Err(Error::Type { .. })
+        ));
+    }
 
     #[test]
     fn bounded_strings_validate_input_and_output_at_inclusive_bounds() {

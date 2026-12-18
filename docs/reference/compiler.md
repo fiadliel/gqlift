@@ -172,6 +172,7 @@ and preserve borrowed input.
 
 | Codec | Accepted length, inclusive |
 | --- | --- |
+| `gqlift::scalars::String` | Any length, including zero. |
 | `gqlift::scalars::BoundedString<MIN, MAX>` | `MIN` through `MAX`. |
 | `gqlift::scalars::MinLengthString<MIN>` | At least `MIN`. |
 | `gqlift::scalars::MaxLengthString<MAX>` | At most `MAX`. |

@@ -47,6 +47,20 @@ fn main() {
 Codec paths are resolved inside the generated `schema::scalars` module, so use
 fully qualified paths starting with `crate::` or `::`.
 
+### Accept plain strings
+
+Use `gqlift::scalars::String` when a custom scalar carries text that another
+component interprets. For example, a Composite Schemas source server can
+leave selection syntax validation to the composition tool.
+
+```rust,ignore
+.scalar("FieldSelectionSet", "::gqlift::scalars::String")
+.scalar("FieldSelectionMap", "::gqlift::scalars::String")
+```
+
+The codec accepts any string, including the empty string, and rejects other
+wire types. It preserves borrowed input as `Cow<'a, str>`.
+
 ### Set string length bounds
 
 To validate string length on input and output, use one of these codecs. No

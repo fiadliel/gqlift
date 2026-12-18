@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Custom scalars
+
+- Bind text without length restrictions to [`gqlift::scalars::String`](docs/how-to/custom-scalars.md#accept-plain-strings).
+
 ### Compiler and endpoint lists
 
 - Pass arrays or iterators directly to `.contract_operations(...)`,
