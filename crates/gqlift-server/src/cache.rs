@@ -1,7 +1,7 @@
 //! CLOCK replacement for prepared operations. The resolver bypasses this cache
 //! entirely at capacity zero and prepares misses outside the cache lock.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, num::NonZeroUsize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct CacheKey {
@@ -16,6 +16,7 @@ struct Slot<V> {
 }
 
 pub(super) struct Cache<V> {
+    capacity: NonZeroUsize,
     indices: HashMap<CacheKey, usize>,
     slots: Vec<Slot<V>>,
     hand: usize,
@@ -24,8 +25,9 @@ pub(super) struct Cache<V> {
 }
 
 impl<V: Clone> Cache<V> {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(capacity: NonZeroUsize) -> Self {
         Self {
+            capacity,
             indices: HashMap::new(),
             slots: Vec::new(),
             hand: 0,
@@ -50,7 +52,7 @@ impl<V: Clone> Cache<V> {
     }
 
     // Return the displaced plan so its last reference can drop outside the lock.
-    pub(super) fn insert(&mut self, key: CacheKey, value: &V, capacity: usize) -> Option<V> {
+    pub(super) fn insert(&mut self, key: CacheKey, value: &V) -> Option<V> {
         // Another request may have prepared the same document meanwhile.
         if self.indices.contains_key(&key) {
             return None;
@@ -60,7 +62,7 @@ impl<V: Clone> Cache<V> {
             value: value.clone(),
             referenced: false,
         };
-        if self.len() < capacity {
+        if self.len() < self.capacity.get() {
             self.indices.insert(key, self.len());
             self.slots.push(slot);
             return None;

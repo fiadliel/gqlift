@@ -32,6 +32,7 @@ use std::sync::Arc;
 use std::{
     borrow::Cow,
     collections::HashMap,
+    num::NonZeroUsize,
     sync::{Mutex, PoisonError},
 };
 
@@ -369,8 +370,7 @@ pub struct Resolver<S: Definition> {
     interpreter: Option<gqlift::interpreter::Interpreter>,
     #[cfg(gqlift_interpreter)]
     runtime_subscriptions: bool,
-    capacity: usize,
-    cache: Mutex<Cache<Resolved<S>>>,
+    cache: Option<Mutex<Cache<Resolved<S>>>>,
 }
 
 #[bon::bon]
@@ -459,8 +459,7 @@ impl<S: Definition> Resolver<S> {
             interpreter,
             #[cfg(gqlift_interpreter)]
             runtime_subscriptions,
-            capacity,
-            cache: Mutex::new(Cache::new()),
+            cache: NonZeroUsize::new(capacity).map(|capacity| Mutex::new(Cache::new(capacity))),
         })
     }
 
@@ -499,23 +498,23 @@ impl<S: Definition> Resolver<S> {
         if !self.interpretation_enabled() {
             return Err(Error::DocumentsDisabled);
         }
-        if self.capacity == 0 {
+        let Some(cache) = &self.cache else {
             return self.prepare(text, name);
-        }
+        };
         let key = CacheKey {
             document: Sha256::digest(text.as_bytes()).into(),
             operation: name.map(|name| Sha256::digest(name.as_bytes()).into()),
         };
         {
-            let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(resolved) = cache.get(&key) {
                 return Ok(resolved);
             }
         }
         let resolved = self.prepare(text, name)?;
         let evicted = {
-            let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-            cache.insert(key, &resolved, self.capacity)
+            let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
+            cache.insert(key, &resolved)
         };
         drop(evicted);
         Ok(resolved)
@@ -567,7 +566,14 @@ impl<S: Definition> Resolver<S> {
     /// Inspect cache behavior without exposing the stored plans.
     #[must_use]
     pub fn cache_stats(&self) -> CacheStats {
-        let cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(cache) = &self.cache else {
+            return CacheStats {
+                hits: 0,
+                misses: 0,
+                entries: 0,
+            };
+        };
+        let cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
         CacheStats {
             hits: cache.hits,
             misses: cache.misses,
