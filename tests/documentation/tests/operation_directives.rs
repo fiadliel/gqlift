@@ -17,10 +17,6 @@ impl schema::Schema for Api {
     type Loaders = ();
 }
 
-#[allow(
-    clippy::unused_async_trait_impl,
-    reason = "The example uses an in-memory resolver."
-)]
 impl schema::objects::query::Resolvers for Api {
     async fn resolve_order_count<'a>(
         &'a self,

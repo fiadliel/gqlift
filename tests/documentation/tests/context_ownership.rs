@@ -1,10 +1,5 @@
 //! Owning and borrowed contexts share generated execution without cloning resources.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The in-memory fixture implements the asynchronous application contracts."
-)]
-
 use std::{
     borrow::Cow,
     sync::{

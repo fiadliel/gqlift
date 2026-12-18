@@ -1,10 +1,5 @@
 //! Run registered queries and mutations against a small project portfolio.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The in-memory services complete immediately behind async resolver and loader traits."
-)]
-
 use std::{error::Error, sync::Arc};
 
 use gqlift::ResolverContext;

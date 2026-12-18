@@ -3,7 +3,6 @@
 #![allow(
     dead_code,
     missing_docs,
-    clippy::unused_async_trait_impl,
     reason = "Compile the published tutorial blocks without modifying their API."
 )]
 

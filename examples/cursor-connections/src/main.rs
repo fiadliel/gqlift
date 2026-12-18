@@ -1,10 +1,5 @@
 //! Cursor Connections are ordinary SDL objects backed by application models.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The in-memory example keeps the resolver contract used by real backends."
-)]
-
 use gqlift::{ResolverContext, ResolverError};
 use serde_json::Value;
 

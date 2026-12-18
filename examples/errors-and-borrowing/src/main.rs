@@ -1,10 +1,5 @@
 //! Runs a registered GraphQL query without a runtime compiler.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "Example resolvers retain the lazy async shape of application backends."
-)]
-
 use std::borrow::Cow;
 
 use gqlift::{ResolverContext, ResolverError};

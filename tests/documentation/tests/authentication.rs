@@ -1,10 +1,5 @@
 //! Exercise the published authentication handler and field guard together.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The fixture uses in-memory resolvers."
-)]
-
 use std::borrow::Cow;
 
 use axum::{

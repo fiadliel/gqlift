@@ -1,10 +1,6 @@
 //! Support for compiling the user documentation through native rustdoc tests.
 
-#![allow(
-    missing_docs,
-    clippy::unused_async_trait_impl,
-    reason = "Tutorial snippets omit API docs and retain asynchronous resolver contracts."
-)]
+#![allow(missing_docs, reason = "Tutorial snippets omit API docs.")]
 
 include!(concat!(env!("OUT_DIR"), "/application.rs"));
 

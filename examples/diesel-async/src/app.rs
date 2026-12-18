@@ -1,10 +1,5 @@
 //! Application models, prepared identity, and resolver implementations.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "Scalar adapters use the same resolver syntax as database-backed fields."
-)]
-
 use std::sync::Arc;
 
 use gqlift::{ResolverContext, ResolverError, operation::Registered};

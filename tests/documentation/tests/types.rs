@@ -1,10 +1,5 @@
 //! Exercise the published fields together on a small directory schema.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The examples use in-memory models."
-)]
-
 use axum::{body::Body, http::Request};
 use tower::ServiceExt;
 

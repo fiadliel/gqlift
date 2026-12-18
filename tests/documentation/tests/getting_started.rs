@@ -9,10 +9,6 @@ mod http_build {
     include!(concat!(env!("OUT_DIR"), "/http-build.rs"));
 }
 
-#[allow(
-    clippy::unused_async_trait_impl,
-    reason = "The quickstart uses an in-memory resolver."
-)]
 mod http_quickstart {
     include!(concat!(env!("OUT_DIR"), "/http-main.rs"));
 
@@ -104,10 +100,6 @@ mod http_quickstart {
     }
 }
 
-#[allow(
-    clippy::unused_async_trait_impl,
-    reason = "The extended quickstart uses in-memory resolvers."
-)]
 mod extended {
     include!(concat!(env!("OUT_DIR"), "/extended-main.rs"));
 
@@ -124,10 +116,6 @@ mod extended {
     }
 }
 
-#[allow(
-    clippy::unused_async_trait_impl,
-    reason = "The search tutorial uses in-memory resolvers."
-)]
 mod search {
     include!(concat!(env!("OUT_DIR"), "/search-main.rs"));
 
@@ -150,10 +138,6 @@ mod search {
     }
 }
 
-#[allow(
-    clippy::unused_async_trait_impl,
-    reason = "The rename tutorial uses in-memory resolvers."
-)]
 mod rename {
     include!(concat!(env!("OUT_DIR"), "/rename-main.rs"));
 

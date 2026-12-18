@@ -1,10 +1,5 @@
 //! A small registered-operation application using the documented public API.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The in-memory example keeps the async contract used by real backends."
-)]
-
 use std::{
     borrow::Cow,
     sync::{Arc, Mutex},

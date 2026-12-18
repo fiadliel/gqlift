@@ -1,10 +1,5 @@
 //! Run a gateway request in memory or serve the People source over HTTP.
 
-#![allow(
-    clippy::unused_async_trait_impl,
-    reason = "The example uses in-memory data."
-)]
-
 use std::{borrow::Cow, error::Error, sync::mpsc};
 
 use axum::{

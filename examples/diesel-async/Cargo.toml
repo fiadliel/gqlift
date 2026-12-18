@@ -27,5 +27,11 @@ serde = { version = "1", features = ["derive"], optional = true }
 [build-dependencies]
 gqlift-build = { path = "../../crates/gqlift-build" }
 
-[lints]
-workspace = true
+# Mirror workspace lints while keeping async resolver signatures in examples.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unused_async_trait_impl = "allow"

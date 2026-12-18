@@ -19,10 +19,6 @@ impl schema::Schema for Api {
 }
 
 impl schema::objects::query::Resolvers for Api {
-    #[allow(
-        clippy::unused_async_trait_impl,
-        reason = "Real backends can await I/O here."
-    )]
     async fn resolve_greeting(
         &self,
         cx: schema::objects::query::context::Greeting<'_, Self>,
