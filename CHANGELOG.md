@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Server
+
+- The [runtime plan cache](docs/reference/server.md#document-matching-and-plan-caching)
+  now uses CLOCK eviction to give reused plans a second chance.
+
 ### Custom scalars
 
 - Bind text without length restrictions to [`gqlift::scalars::String`](docs/how-to/custom-scalars.md#accept-plain-strings).

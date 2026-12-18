@@ -408,6 +408,33 @@ mod interpreter {
     }
 
     #[test]
+    fn clock_gives_reused_plans_a_second_chance() {
+        let resolver = resolver(2);
+        let a = dynamic_plan(&resolver, "{ a }");
+        let b = dynamic_plan(&resolver, "{ b: a }");
+        assert!(Arc::ptr_eq(&a, &dynamic_plan(&resolver, "{ a }")));
+        dynamic_plan(&resolver, "{ c: a }");
+        // The hand skipped A once and evicted B. A is now unmarked.
+        assert!(!Arc::ptr_eq(&b, &dynamic_plan(&resolver, "{ b: a }")));
+        assert!(!Arc::ptr_eq(&a, &dynamic_plan(&resolver, "{ a }")));
+        let stats = resolver.cache_stats();
+        assert_eq!((stats.entries, stats.hits, stats.misses), (2, 1, 5));
+    }
+
+    #[test]
+    fn clock_wraps_when_every_plan_was_reused() {
+        let resolver = resolver(2);
+        let a = dynamic_plan(&resolver, "{ a }");
+        let b = dynamic_plan(&resolver, "{ b: a }");
+        dynamic_plan(&resolver, "{ a }");
+        dynamic_plan(&resolver, "{ b: a }");
+        dynamic_plan(&resolver, "{ c: a }");
+        assert!(Arc::ptr_eq(&b, &dynamic_plan(&resolver, "{ b: a }")));
+        assert!(!Arc::ptr_eq(&a, &dynamic_plan(&resolver, "{ a }")));
+        assert_eq!(resolver.cache_stats().entries, 2);
+    }
+
+    #[test]
     fn cached_dynamic_plans_keep_source_locations_and_survive_eviction() {
         let resolver = resolver(1);
         let first = dynamic_plan(&resolver, "{ alias: a }");

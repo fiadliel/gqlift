@@ -20,6 +20,7 @@
 //!   matching against registered operations, dynamic plan caching, and opt-in
 //!   runtime subscriptions.
 
+mod cache;
 pub mod http;
 pub mod sse;
 pub mod streaming;
@@ -30,10 +31,11 @@ pub mod ws;
 use std::sync::Arc;
 use std::{
     borrow::Cow,
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     sync::{Mutex, PoisonError},
 };
 
+use cache::{Cache, CacheKey};
 pub use gqlift::ErrorDisclosure;
 #[cfg(gqlift_interpreter)]
 use gqlift::dynamic;
@@ -341,19 +343,6 @@ pub enum Error {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct CacheKey {
-    document: [u8; 32],
-    operation: Option<[u8; 32]>,
-}
-
-struct Cache<S: Definition> {
-    entries: HashMap<CacheKey, Resolved<S>>,
-    order: VecDeque<CacheKey>,
-    hits: usize,
-    misses: usize,
-}
-
 /// Local cache counters. Registered names and exact documents bypass this cache.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheStats {
@@ -370,7 +359,7 @@ pub struct CacheStats {
 /// One immutable schema registry and a bounded, process-local document cache.
 ///
 /// Scope an instance to one schema version. Successful document resolutions are
-/// evicted in insertion order. Active requests retain their plans after eviction.
+/// evicted using CLOCK. Active requests retain their plans after eviction.
 /// Concurrent misses can prepare independently; no lock is held during parsing,
 /// planning, binding, execution, or encoding. Invalid requests are not cached.
 pub struct Resolver<S: Definition> {
@@ -381,7 +370,7 @@ pub struct Resolver<S: Definition> {
     #[cfg(gqlift_interpreter)]
     runtime_subscriptions: bool,
     capacity: usize,
-    cache: Mutex<Cache<S>>,
+    cache: Mutex<Cache<Resolved<S>>>,
 }
 
 #[bon::bon]
@@ -471,12 +460,7 @@ impl<S: Definition> Resolver<S> {
             #[cfg(gqlift_interpreter)]
             runtime_subscriptions,
             capacity,
-            cache: Mutex::new(Cache {
-                entries: HashMap::new(),
-                order: VecDeque::new(),
-                hits: 0,
-                misses: 0,
-            }),
+            cache: Mutex::new(Cache::new()),
         })
     }
 
@@ -524,25 +508,16 @@ impl<S: Definition> Resolver<S> {
         };
         {
             let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(resolved) = cache.entries.get(&key).cloned() {
-                cache.hits += 1;
+            if let Some(resolved) = cache.get(&key) {
                 return Ok(resolved);
             }
-            cache.misses += 1;
         }
         let resolved = self.prepare(text, name)?;
-        {
+        let evicted = {
             let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-            if !cache.entries.contains_key(&key) {
-                if cache.entries.len() == self.capacity
-                    && let Some(oldest) = cache.order.pop_front()
-                {
-                    cache.entries.remove(&oldest);
-                }
-                cache.order.push_back(key);
-                cache.entries.insert(key, resolved.clone());
-            }
-        }
+            cache.insert(key, &resolved, self.capacity)
+        };
+        drop(evicted);
         Ok(resolved)
     }
 
@@ -596,7 +571,7 @@ impl<S: Definition> Resolver<S> {
         CacheStats {
             hits: cache.hits,
             misses: cache.misses,
-            entries: cache.entries.len(),
+            entries: cache.len(),
         }
     }
 }

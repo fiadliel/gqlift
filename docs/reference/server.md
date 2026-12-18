@@ -109,7 +109,12 @@ With an interpreter, a zero-capacity resolver skips hashing, cache locks,
 and counters, and prepares directly. Applications never pair registry and
 interpreter metadata themselves.
 
-The cache bounds successful entries, evicts in insertion order, and retains no
+The cache uses CLOCK to evict successful entries. A new entry starts unmarked.
+A hit marks it for a second chance. When the cache is full, a rotating cursor
+clears and skips marked entries until it finds an unmarked entry to replace.
+Repeated hits before the cursor reaches an entry earn only one second chance.
+
+The cache retains no
 request context, variables, loader cache, response data, or failures. Parsing and
 execution happen outside its mutex. Concurrent misses may duplicate preparation;
 eviction does not invalidate an active request's shared plan. Scope a resolver to
