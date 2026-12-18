@@ -16,9 +16,9 @@ fn object_fragment_is_shared_by_single_list_and_mutation_responses() {
         .route(
             Method::Get,
             "GetBook",
-            &Endpoint::<get_book::Op>::new("/book", &[])
-                .unwrap()
+            &Endpoint::<get_book::Op>::builder("/book", &[])
                 .project("book")
+                .build()
                 .unwrap(),
             EndpointMetadata::default(),
         )
@@ -27,9 +27,9 @@ fn object_fragment_is_shared_by_single_list_and_mutation_responses() {
         .route(
             Method::Get,
             "ListBooks",
-            &Endpoint::<list_books::Op>::new("/books", &[])
-                .unwrap()
+            &Endpoint::<list_books::Op>::builder("/books", &[])
                 .project("books")
+                .build()
                 .unwrap(),
             EndpointMetadata::default(),
         )
@@ -38,9 +38,9 @@ fn object_fragment_is_shared_by_single_list_and_mutation_responses() {
         .route(
             Method::Post,
             "AddBook",
-            &Endpoint::<add_book::Op>::new("/books", &[])
-                .unwrap()
+            &Endpoint::<add_book::Op>::builder("/books", &[])
                 .project("addBook")
+                .build()
                 .unwrap(),
             EndpointMetadata::default(),
         )
@@ -93,13 +93,11 @@ fn location_rejects_float_fields_and_identifies_unselected_fields() {
     use gqlift_openapi::Response;
     use schema::operations::{add_book, book_rating};
 
-    let endpoint = Endpoint::<book_rating::Op>::new("/books", &[])
-        .unwrap()
+    let endpoint = Endpoint::<book_rating::Op>::builder("/books", &[])
         .project("book")
-        .unwrap()
-        .with_responses(vec![Response::json(201).location("/books/{rating}")])
-        .unwrap();
-    let error = endpoint.validate_http().unwrap_err().to_string();
+        .responses([Response::json(201).location("/books/{rating}")])
+        .build();
+    let error = endpoint.err().expect("invalid location").to_string();
     assert!(
         error.contains("must be an unconditional, non-null ID, String, Int, Boolean, or enum"),
         "{error}"
@@ -111,13 +109,11 @@ fn location_rejects_float_fields_and_identifies_unselected_fields() {
             .is_none()
     );
 
-    let endpoint = Endpoint::<add_book::Op>::new("/books", &[])
-        .unwrap()
+    let endpoint = Endpoint::<add_book::Op>::builder("/books", &[])
         .project("addBook")
-        .unwrap()
-        .with_responses(vec![Response::json(201).location("/books/{isbn}")])
-        .unwrap();
-    let error = endpoint.validate_http().unwrap_err().to_string();
+        .responses([Response::json(201).location("/books/{isbn}")])
+        .build();
+    let error = endpoint.err().expect("invalid location").to_string();
     assert!(
         error.contains("Location field \"isbn\" is not selected by AddBook's projection"),
         "{error}"

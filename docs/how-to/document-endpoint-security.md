@@ -217,8 +217,9 @@ fn document() -> Result<Document, Box<dyn std::error::Error>> {
     }))?;
 
     let bindings = [Binding::Query { variable: "details", name: "details" }];
-    let endpoint = Endpoint::<schema::operations::list_people::Op>::new("/people", &bindings)?
-        .project("results")?;
+    let endpoint = Endpoint::<schema::operations::list_people::Op>::builder("/people", &bindings)
+        .project("results")
+        .build()?;
     doc.route(Method::Get, "listPeople", &endpoint, metadata(endpoint.contract())?)?;
     Ok(doc)
 }

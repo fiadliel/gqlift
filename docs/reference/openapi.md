@@ -50,16 +50,45 @@ GraphQL introspection settings don't restrict access to the OpenAPI
 document. See [Document endpoint security from schema directives](../how-to/document-endpoint-security.md)
 to describe the permissions a route requires.
 
+## Runtime builders
+
+Use `gqlift_openapi::Endpoint::new(path, bindings)?` for the default JSON
+200 response. To customize a route, set its options before calling `.build()?`.
+The builder checks the complete contract once, regardless of setter order.
+
+```rust,ignore
+let endpoint = Endpoint::<get_book::Op>::builder("/books/{id}", &[])
+    .method(Method::Get)
+    .project("book")
+    .on_null(Response::empty(404))
+    .vary(["Accept-Language"])
+    .build()?;
+```
+
+The first explicit response replaces the implicit JSON 200. Repeat
+`.response(...)` or `.responses(...)` to append alternatives. An explicitly
+empty response set is invalid. The `.branch(...)` and `.branches(...)` setters
+accumulate concrete type mappings. Calls to `.vary(...)` merge header names
+case-insensitively. Other settings can be supplied once.
+
+Use `OperationSchema::new(operation)?` for standalone input and output schemas.
+With `OperationSchema::builder(operation)`, pass a validated field projection
+to `.projection(&projection)` or flatten a single input object with
+`.input_root(root)`. Set `.on_null(true)` when the caller handles null
+separately. This requires a nullable projection. Finish with `.build()?`.
+
 ## Root-field projection
 
 `Projection::field(&op::CONTRACT, "key")` validates an unconditional root
 response key once and encodes that value directly without a `{"data": ...}`
-wrapper.
+wrapper. Both runtime builders preserve the underlying `ProjectionError` in
+`gqlift_openapi::Error::Projection { source }`.
 
 | Case | Behavior |
 | --- | --- |
 | Alias | Use the response alias, not the SDL field name. |
-| Unknown or conditional root | Rejected at registration (or build time). |
+| Unknown or conditional root | `EndpointBuilder::build` returns `ProjectionError::InvalidField` inside `Error::Projection`. |
+| Projection from another operation | `OperationSchemaBuilder::build` returns `ProjectionError::WrongOperation` inside `Error::Projection`. |
 | Unconditional root with conditional children | Supported; skipped children are omitted. |
 | Nullable root | Successful `null` encodes as `null`. |
 | Errors anywhere in the operation | Fails with `ProjectionError::Execution` without writing bytes. |
@@ -199,7 +228,7 @@ Axum supplies headers automatically. For manual execution, pass an HTTP
 `Endpoint::run`, `run_into` and `run_with_context` include all bound header
 names in the result's `vary`, even when the request omitted them. This keeps
 a default response separate from a response selected by a supplied value.
-`Endpoint::respond` also merges configured `with_vary` names and any `Vary`
+`Endpoint::respond` also merges configured `vary` names and any `Vary`
 headers supplied by the application. For a custom response writer, call
 `endpoint.representation_vary(&output.vary)` and merge the returned fields
 with your existing response headers using `gqlift_server::http::merge_vary`.
@@ -233,13 +262,13 @@ start at `body` and use the submitted field names, such as `["body", "title"]`.
   (`type: ["string", "null"]`); `$ref` and constrained schemas use `anyOf`.
   Fields annotated with `@semanticNonNull(levels: ...)` are treated as non-null
   at those levels across OpenAPI response schemas, root projections,
-  `.branch(...)` validation, and `.with_on_null(...)` validation (since
+  `.branch(...)` validation, and `.on_null(...)` validation (since
   endpoints never emit partial error responses).
 - **Abstract outputs:** Discriminated `oneOf` when every concrete branch
   selects the same unconditional `__typename` key; otherwise `anyOf`.
   HTTP branch mappings require a union or interface projection, including
   interfaces with a single implementation. For a concrete object, use
-  `.with_responses(...)` to declare the HTTP outcomes.
+  `.responses(...)` to declare the HTTP outcomes.
 - **Input vs. response objects:** Input objects disallow unknown properties;
   response objects allow additional properties for forward compatibility.
 - **Deprecations:** Emit `deprecated: true` and optional `x-deprecation-reason`.
@@ -305,7 +334,7 @@ the fields returned by that operation.
 
 Declare a fixed subscription response with
 `Response::stream(StreamFormat::ServerSentEvents)` in a build-time endpoint or
-`Endpoint::with_responses` at startup. GET binds variables from the path and query;
+`EndpointBuilder::responses` at startup. GET binds variables from the path and query;
 POST also supports JSON body properties. Root projection applies to each event.
 Documents containing a streaming endpoint use OpenAPI 3.2.0; other documents
 retain 3.1.0. SSE responses use `itemSchema` for the event envelope, with
@@ -360,7 +389,7 @@ for the connection; every subscription event is a separate completed result.
 
 If you declare `304 Not Modified` manually, declare a `200 OK` alternative on
 the same GET endpoint. Your handler must select the status explicitly.
-With `.with_conditional_get()`, declare only the JSON `200` response. The
+With `.conditional_get(true)`, declare only the JSON `200` response. The
 endpoint adds `304` and evaluates `If-None-Match` automatically.
 
 Fixed `GET`/`HEAD` endpoints support conditional responses when configured on

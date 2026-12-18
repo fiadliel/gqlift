@@ -167,10 +167,16 @@ mod tests {
                 .options(app.options.clone())
                 .build()
                 .unwrap();
-            let mut endpoint = rename_and_set_status::endpoints::transactional().unwrap();
-            if projected {
-                endpoint = endpoint.project("renamed").unwrap();
-            }
+            let declared = rename_and_set_status::endpoints::transactional().unwrap();
+            let endpoint = if projected {
+                Endpoint::<rename_and_set_status::Op>::builder(declared.path(), &[])
+                    .maybe_method(declared.method())
+                    .project("renamed")
+                    .build()
+                    .unwrap()
+            } else {
+                declared
+            };
             endpoints
                 .route(endpoint, rename_and_set_status)
                 .call()

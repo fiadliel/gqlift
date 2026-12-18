@@ -63,6 +63,7 @@ struct Generator<'a> {
     definitions: RefCell<Map<String, Value>>,
 }
 
+#[bon::bon]
 impl OperationSchema {
     /// Describe a complete successful data object.
     ///
@@ -70,41 +71,25 @@ impl OperationSchema {
     /// Fails for invalid scalar schemas, incomplete manual contracts, or
     /// unrepresentable defaults.
     pub fn new(operation: &'static contract::Operation) -> Result<Self, Error> {
-        Self::with_projection(operation, None)
+        Self::builder(operation).build()
     }
 
-    /// Describe successful data using the same validated projection as the handler.
-    ///
-    /// # Errors
-    /// Rejects a projection belonging to a different operation, invalid scalar
-    /// schemas, incomplete manual contracts, or unrepresentable defaults.
-    pub fn with_projection(
-        operation: &'static contract::Operation,
+    /// Configure the argument object and successful result of a compiled operation.
+    #[builder(finish_fn(doc {
+        /// Generate both schemas from the configured operation.
+        ///
+        /// # Errors
+        /// Rejects foreign input roots or projections, incompatible null handling,
+        /// invalid scalar schemas and unrepresentable defaults.
+    }))]
+    pub fn builder(
+        #[builder(start_fn)] operation: &'static contract::Operation,
+        /// Use the same validated root projection as the handler.
         projection: Option<&Projection>,
-    ) -> Result<Self, Error> {
-        Self::with_components(operation, projection, false, None).map(|(schema, _)| schema)
-    }
-
-    /// Generate the success schema when a null projection is handled separately.
-    ///
-    /// # Errors
-    /// Rejects non-nullable projections and unsupported scalar schemas.
-    pub fn non_null_projection(projection: &Projection) -> Result<Self, Error> {
-        Self::for_tool(projection.operation(), Some(projection), None, true)
-    }
-
-    /// Describe a tool's argument object and successful result.
-    ///
-    /// Pass an input root to expose the fields of the only input object variable.
-    /// Construct the root from this operation’s variable descriptor.
-    /// Set `on_null` if a null projection produces a tool error instead of a result.
-    ///
-    /// # Errors
-    /// Rejects incompatible bindings, projections and invalid scalar schemas.
-    pub fn for_tool(
-        operation: &'static contract::Operation,
-        projection: Option<&Projection>,
+        /// Expose the fields of the only input object variable as arguments.
         input_root: Option<ObjectInput>,
+        /// Exclude null from the result when a nullable projection handles it separately.
+        #[builder(default)]
         on_null: bool,
     ) -> Result<Self, Error> {
         if on_null
@@ -122,9 +107,7 @@ impl OperationSchema {
         input_root: Option<ObjectInput>,
     ) -> Result<(Self, BTreeSet<String>), Error> {
         if projection.is_some_and(|projection| !std::ptr::eq(operation, projection.operation())) {
-            return Err(Error::message(
-                contract::ProjectionError::WrongOperation.to_string(),
-            ));
+            return Err(contract::ProjectionError::WrongOperation.into());
         }
         let scalars = ScalarSchemas::generated(operation.scalars)?;
         let mut generator = Generator {
@@ -198,9 +181,7 @@ impl OperationSchema {
         branches: &[crate::Branch],
     ) -> Result<BranchComponents, Error> {
         if !std::ptr::eq(operation, projection.operation()) {
-            return Err(Error::message(
-                contract::ProjectionError::WrongOperation.to_string(),
-            ));
+            return Err(contract::ProjectionError::WrongOperation.into());
         }
         let field = projection.descriptor();
         let ty = match &field.ty {

@@ -260,7 +260,7 @@ Both `gqlift-build` and `gqlift-openapi` translate variable types to
 assigns remaining variables to body properties in declaration order. The
 runtime then checks custom scalar text codecs, which require application code.
 
-MCP tool registration uses `OperationSchema::for_tool` to generate both
+MCP tool registration uses `OperationSchema::builder` to generate both
 schemas from the operation contract. For flat arguments, the same
 `ObjectInput` guides schema generation, decoding and error paths.
 Both registration methods share the registry insertion logic.

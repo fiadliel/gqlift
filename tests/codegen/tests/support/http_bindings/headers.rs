@@ -98,21 +98,19 @@ fn header_binding_defaults_diagnostics_and_conflicts() {
         assert!(Skip::new("/", &[header(name)]).is_err());
     }
     assert!(
-        Skip::new("/", &[header("If-None-Match")])
-            .unwrap()
-            .with_method(Method::Get)
-            .unwrap()
-            .with_conditional_get()
-            .validate_http()
+        Skip::builder("/", &[header("If-None-Match")])
+            .method(Method::Get)
+            .conditional_get(true)
+            .build()
             .is_err()
     );
     assert!(
-        Skip::new("/", &[header("X-Skip")])
-            .unwrap()
-            .with_request_headers(serde_json::Map::from_iter([(
+        Skip::builder("/", &[header("X-Skip")])
+            .request_headers(serde_json::Map::from_iter([(
                 "x-skip".into(),
                 json!({"schema":{"type":"boolean"}})
             )]))
+            .build()
             .is_err()
     );
     let limit = Binding::Header {
@@ -150,7 +148,7 @@ fn header_binding_preserves_path_inference_and_direct_vary() {
     use axum::http::HeaderMap;
     let context = ResolverContext::new(AtomicUsize::new(0), ());
     for name in ["id", "ID"] {
-        let endpoint = Endpoint::<schema::operations::transport::Op>::new(
+        let endpoint = Endpoint::<schema::operations::transport::Op>::builder(
             "/people/{id}",
             &[
                 Binding::Header {
@@ -163,8 +161,8 @@ fn header_binding_preserves_path_inference_and_direct_vary() {
                 },
             ],
         )
-        .unwrap()
         .project("chosen")
+        .build()
         .unwrap();
         let mut headers = HeaderMap::new();
         headers.insert("id", "7".parse().unwrap());
@@ -198,19 +196,18 @@ fn header_binding_preserves_path_inference_and_direct_vary() {
 #[test]
 fn header_binding_conditional_get_merges_execution_and_response_dependencies() {
     use axum::http::HeaderMap;
-    let endpoint = Endpoint::<schema::operations::find::Op>::new(
+    let endpoint = Endpoint::<schema::operations::find::Op>::builder(
         "/find",
         &[Binding::Header {
             variable: "state",
             name: "X-State",
         }],
     )
-    .unwrap()
-    .with_method(Method::Get)
-    .unwrap()
-    .with_vary(&["X-STATE", "X-Tenant"])
-    .unwrap()
-    .with_conditional_get();
+    .method(Method::Get)
+    .vary(["X-STATE", "X-Tenant"])
+    .conditional_get(true)
+    .build()
+    .unwrap();
     let context = ResolverContext::new(AtomicUsize::new(0), ());
     let mut headers = HeaderMap::new();
     for state in [None, Some("ACTIVE")] {

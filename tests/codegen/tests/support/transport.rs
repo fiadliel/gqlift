@@ -70,9 +70,9 @@ pub(super) fn app_with_options(
         .options(options.clone().unwrap_or_default())
         .build()
         .unwrap();
-    let endpoint = Endpoint::<Op>::new("/rest", &[])
-        .unwrap()
-        .with_method(Method::Post)
+    let endpoint = Endpoint::<Op>::builder("/rest", &[])
+        .method(Method::Post)
+        .build()
         .unwrap();
     endpoints.route_with(endpoint, &handler).call().unwrap();
     let resolver = Arc::new(
@@ -185,7 +185,7 @@ pub(super) fn parameters_app(api: &Arc<Api>) -> Router {
         .document(Document::new("Parameters", "1"))
         .build()
         .unwrap();
-    let endpoint = Endpoint::<Op>::new(
+    let endpoint = Endpoint::<Op>::builder(
         "/inspect/{number}",
         &[
             Binding::Query {
@@ -202,8 +202,8 @@ pub(super) fn parameters_app(api: &Arc<Api>) -> Router {
             },
         ],
     )
-    .unwrap()
-    .with_method(Method::Get)
+    .method(Method::Get)
+    .build()
     .unwrap();
     routes.route_with(endpoint, &handler).call().unwrap();
     routes.into_router().unwrap().with_state(api.clone())

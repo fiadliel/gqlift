@@ -249,8 +249,9 @@ fn service() -> Result<Router, Box<dyn std::error::Error>> {
     // router and document. No independently maintained route/schema registry.
     macro_rules! route {
         ($path:literal, $method:ident, $id:literal, $op:ty, $bindings:expr, $metadata:expr $(, $projection:literal)?) => {{
-            let endpoint = Endpoint::<$op>::new($path, $bindings)?;
-            $(let endpoint = endpoint.project($projection)?;)?
+            let endpoint = Endpoint::<$op>::builder($path, $bindings)
+                $(.project($projection))?
+                .build()?;
             routes.route(endpoint, execute::<$op>)
                 .method(Method::$method)
                 .id($id)

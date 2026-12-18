@@ -7,9 +7,9 @@ fn contracts_keep_schema_coordinates_across_aliases_and_projection() {
     use gqlift::contract::Type;
     use schema::operations::{named_branch, people};
 
-    let endpoint = gqlift_openapi::Endpoint::<people::Op>::new("/people", &[])
-        .unwrap()
+    let endpoint = gqlift_openapi::Endpoint::<people::Op>::builder("/people", &[])
         .project("result")
+        .build()
         .unwrap();
     let roots = endpoint.contract().fields;
     assert_eq!(

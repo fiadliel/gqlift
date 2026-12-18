@@ -170,7 +170,7 @@ impl<O: OperationType> Tool<O> {
         tool.projection = project
             .map(|key| Projection::field(O::CONTRACT, key))
             .transpose()?;
-        // Report invalid null handling before OperationSchema::for_tool checks it at registration.
+        // Report invalid null handling before schema generation checks it at registration.
         if on_null.is_some()
             && !tool
                 .projection
@@ -207,12 +207,11 @@ impl<O: OperationType> Tool<O> {
     /// Rejects subscriptions, empty names, or unrepresentable scalar schemas.
     pub(crate) fn into_parts(self) -> Result<ToolParts, Error> {
         self.validate_kind_and_name()?;
-        let schema = OperationSchema::for_tool(
-            O::CONTRACT,
-            self.projection.as_ref(),
-            self.input_root,
-            self.on_null.is_some(),
-        )?;
+        let schema = OperationSchema::builder(O::CONTRACT)
+            .maybe_projection(self.projection.as_ref())
+            .maybe_input_root(self.input_root)
+            .on_null(self.on_null.is_some())
+            .build()?;
         let definition = ToolDefinition {
             name: self.name,
             title: self.title,

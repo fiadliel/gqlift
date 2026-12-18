@@ -257,14 +257,10 @@ fn validate_endpoint<O: gqlift::contract::OperationType>(
 ) -> Result<(), EndpointError> {
     validate_method(&request.parts, endpoint.method(), O::CONTRACT.kind)
         .map_err(|kind| EndpointError::from_endpoint(&options.endpoint_errors, endpoint, kind))?;
-    let source = match mode {
-        ResponseMode::Automatic if endpoint.has_automatic_response() => return Ok(()),
-        ResponseMode::Automatic => super::EndpointConfigurationError::ResponseHandler,
-        ResponseMode::Manual => match endpoint.validate_http() {
-            Ok(()) => return Ok(()),
-            Err(source) => super::EndpointConfigurationError::Response { source },
-        },
-    };
+    if matches!(mode, ResponseMode::Manual) || endpoint.has_automatic_response() {
+        return Ok(());
+    }
+    let source = super::EndpointConfigurationError::ResponseHandler;
     Err(EndpointError::from_policy(
         &options.endpoint_errors,
         EndpointErrorKind::Configuration { source },

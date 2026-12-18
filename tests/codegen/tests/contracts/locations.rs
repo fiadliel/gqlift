@@ -7,11 +7,10 @@ fn location_templates_use_completed_fields_without_decoding_the_body() {
     use gqlift_openapi::{Endpoint, Response};
     use schema::operations::update;
 
-    let endpoint = Endpoint::<update::Op>::new("/people", &[])
-        .unwrap()
+    let endpoint = Endpoint::<update::Op>::builder("/people", &[])
         .project("result")
-        .unwrap()
-        .with_responses(vec![Response::json(201).location("/people/{id}")])
+        .responses([Response::json(201).location("/people/{id}")])
+        .build()
         .unwrap();
     assert!(endpoint.has_automatic_response());
     let state = AtomicUsize::new(0);
@@ -39,11 +38,10 @@ fn location_capture_respects_response_size_limits() {
     use gqlift_openapi::{Endpoint, Response};
     use schema::operations::update;
 
-    let endpoint = Endpoint::<update::Op>::new("/people", &[])
-        .unwrap()
+    let endpoint = Endpoint::<update::Op>::builder("/people", &[])
         .project("result")
-        .unwrap()
-        .with_responses(vec![Response::json(201).location("/people/{id}")])
+        .responses([Response::json(201).location("/people/{id}")])
+        .build()
         .unwrap();
     let state = AtomicUsize::new(0);
     let context = ResolverContext::borrowed(&state, &());
@@ -69,28 +67,23 @@ fn location_templates_support_response_aliases_and_abstract_branches() {
     use schema::operations::{create_person, named_branch};
     let state = AtomicUsize::new(0);
     let context = ResolverContext::borrowed(&state, &());
-    let endpoint = Endpoint::<named_branch::Op>::new("/person", &[])
-        .unwrap()
+    let endpoint = Endpoint::<named_branch::Op>::builder("/person", &[])
         .project("node")
-        .unwrap()
-        .with_responses(vec![Response::json(200).location("/people/{label}")])
+        .responses([Response::json(200).location("/people/{label}")])
+        .build()
         .unwrap();
-    endpoint.validate_http().unwrap();
     let output = block_on(endpoint.run(&Api, context).call()).unwrap();
     assert_eq!(
         endpoint.respond(output).call().unwrap().headers()["location"],
         "/people/Ada"
     );
 
-    let endpoint = Endpoint::<create_person::Op>::new("/people", &[])
-        .unwrap()
+    let endpoint = Endpoint::<create_person::Op>::builder("/people", &[])
         .project("result")
-        .unwrap()
         .branch("Person", Response::json(201).location("/people/{id}"))
-        .unwrap()
         .branch("PersonExists", Response::json(409))
-        .unwrap()
         .branch("ValidationError", Response::json(422))
+        .build()
         .unwrap();
     assert!(endpoint.has_automatic_response());
     for (name, status, location) in [("Ada", 201, Some("/people/2")), ("exists", 409, None)] {
@@ -113,28 +106,20 @@ fn location_templates_reject_unselected_nullable_and_non_object_fields() {
     use gqlift_openapi::{Endpoint, Response};
     use schema::operations::{conditional_update, scalar, update};
     for name in ["missing", "note", "result"] {
-        let endpoint = Endpoint::<update::Op>::new("/people", &[])
-            .unwrap()
+        let endpoint = Endpoint::<update::Op>::builder("/people", &[])
             .project("result")
-            .unwrap()
-            .with_responses(vec![
-                Response::json(201).location(format!("/people/{{{name}}}")),
-            ])
-            .unwrap();
-        assert!(endpoint.validate_http().is_err());
+            .responses([Response::json(201).location(format!("/people/{{{name}}}"))])
+            .build();
+        assert!(endpoint.is_err());
     }
-    let endpoint = Endpoint::<conditional_update::Op>::new("/people", &[])
-        .unwrap()
+    let endpoint = Endpoint::<conditional_update::Op>::builder("/people", &[])
         .project("result")
-        .unwrap()
-        .with_responses(vec![Response::json(201).location("/people/{name}")])
-        .unwrap();
-    assert!(endpoint.validate_http().is_err());
-    let endpoint = Endpoint::<scalar::Op>::new("/scalar", &[])
-        .unwrap()
+        .responses([Response::json(201).location("/people/{name}")])
+        .build();
+    assert!(endpoint.is_err());
+    let endpoint = Endpoint::<scalar::Op>::builder("/scalar", &[])
         .project("score")
-        .unwrap()
-        .with_responses(vec![Response::json(200).location("/people/{id}")])
-        .unwrap();
-    assert!(endpoint.validate_http().is_err());
+        .responses([Response::json(200).location("/people/{id}")])
+        .build();
+    assert!(endpoint.is_err());
 }

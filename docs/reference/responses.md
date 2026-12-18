@@ -11,9 +11,9 @@ Compiled and interpreted operations share the schema-level controls below.
 | Error message, code, and extra error fields | `ResolverError::builder().message(...).code(...).extension(...)` | Populate an entry in GraphQL's `errors` array. Private `.source(...)` causes stay on the server. |
 | Null propagation after field errors | Request `onError` or Rust `ErrorBehavior` | Choose `PROPAGATE` (default) or `NULL`; errors remain in the result. See [error behavior](../explanation/errors-and-nulls.md#client-selected-error-behavior-onerror). |
 | Cache scope and freshness | `cx.response.constrain_cache(...)` and `RouteOptions::cache_policy` | Join execution, route, and identity constraints before producing `Cache-Control`. |
-| Request headers used to select the response | `cx.response.vary(...)`, endpoint `.with_vary(...)`, and `gqlift_server::http::merge_vary(...)` | Union dependencies into HTTP `Vary`, including transport contributions such as GraphQL's `Accept`. |
-| Fixed-endpoint body and success status | Root projection, declared `Response` alternatives, `.branch(...)`, `.with_on_null(...)`, and `.respond(...).status(...)` | Return full successful data, one root value, or an empty declared outcome; choose a status within the endpoint contract. |
-| Conditional retrieval | Endpoint `.with_conditional_get()` | Generate a weak ETag and select bodyless `304` responses for matching `If-None-Match` on GET/HEAD. Execution still occurs. |
+| Request headers used to select the response | `cx.response.vary(...)`, endpoint `.vary(...)`, and `gqlift_server::http::merge_vary(...)` | Union dependencies into HTTP `Vary`, including transport contributions such as GraphQL's `Accept`. |
+| Fixed-endpoint body and success status | Root projection, declared `Response` alternatives, `.branch(...)`, `.on_null(...)`, and `.respond(...).status(...)` | Return full successful data, one root value, or an empty declared outcome; choose a status within the endpoint contract. |
+| Conditional retrieval | Endpoint `.conditional_get(true)` | Generate a weak ETag and select bodyless `304` responses for matching `If-None-Match` on GET/HEAD. Execution still occurs. |
 | Fixed-endpoint response headers | `.respond(...).headers(...)` and `Response::location(...)` | Supply application header values or derive `Location` from the completed projected fields. |
 | Fixed-endpoint failure status and body | `EndpointErrorPolicy`, `EndpointProblem`, and application `IntoResponse` rejections | Map failures to Problem Details or status-only responses; application-owned rejections can supply their own response. |
 | Arbitrary HTTP headers and middleware metadata | Axum response parts, `Extension<T>`, or the converted Axum response | Decorate the HTTP response after execution. Typed HTTP extensions are not serialized into JSON. |
@@ -114,7 +114,7 @@ See [structured error examples](../how-to/handle-errors.md),
 
 Declare an endpoint's possible responses before serving it. Build-time endpoint
 configuration uses `.responses(...)`; startup configuration uses
-`Endpoint::with_responses(...)`. The shared response declarations include
+`EndpointBuilder::responses(...)`. The shared response declarations include
 `Response::json(status)` and `Response::empty(status)`.
 
 For example, this declaration documents a required application header on `201`:
@@ -139,7 +139,7 @@ generates the value automatically from selected projected fields.
 
 For automatic selection, a sole response can be returned through
 `request.execute(...)`. Branch mappings choose a response from the projected
-concrete type; `with_on_null(...)` maps an error-free null root projection to an
+concrete type; `on_null(...)` maps an error-free null root projection to an
 empty outcome. Conditional GET owns its `200`/`304` choice. Errors anywhere in
 the operation still reject fixed-endpoint success, including outside a projection.
 

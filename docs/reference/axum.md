@@ -436,7 +436,7 @@ Your application owns update semantics, including idempotence for PUT and DELETE
 | Response choice | API |
 | --- | --- |
 | Declare alternatives at build time | `.responses(...)`. |
-| Declare alternatives at startup | `Endpoint::with_responses(...)`. |
+| Declare alternatives at startup | `EndpointBuilder::responses(...)`. |
 | JSON with an output schema | `Response::json(status)`. |
 | No body | `Response::empty(status)`. |
 

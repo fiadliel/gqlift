@@ -52,9 +52,10 @@ use gqlift_openapi::{Document, Endpoint, EndpointMetadata, Method};
 use hello_api::{Api, schema::operations::greet};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let endpoint = Endpoint::<greet::Op>::new("/greetings/{name}", &[])?
-        .with_method(Method::Get)?
-        .project("greeting")?;
+    let endpoint = Endpoint::<greet::Op>::builder("/greetings/{name}", &[])
+        .method(Method::Get)
+        .project("greeting")
+        .build()?;
     let context = ResolverContext::empty();
     let output =
         futures::executor::block_on(endpoint.run(&Api, &context).path(&[("name", "Ada")]).call())?;

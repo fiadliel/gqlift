@@ -8,8 +8,6 @@ mod errors;
 mod pairs;
 mod register;
 
-use std::sync::OnceLock;
-
 pub use decode::{Decoded, ObjectInput, Variables};
 pub use errors::{INPUT_ERROR_CODES, InputDiagnostic, argument_message, input_error_status};
 use gqlift::{
@@ -91,8 +89,7 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) projection: Option<Projection>,
     pub(crate) path: String,
     method: Option<Method>,
-    // Set only for valid contracts. The value records whether selection is automatic.
-    automatic_response: OnceLock<bool>,
+    pub(crate) automatic_response: bool,
     pub(crate) responses: Vec<crate::Response>,
     pub(crate) branches: Vec<crate::Branch>,
     pub(crate) on_null: Option<crate::Response>,
@@ -100,15 +97,49 @@ pub struct Endpoint<O: OperationType> {
     pub(crate) conditional_get: bool,
     pub(crate) vary: gqlift::Vary,
     pub(crate) bound_vary: gqlift::Vary,
-    binds_if_none_match: bool,
     bound_headers: Vec<(usize, http::HeaderName)>,
     body_root: bool,
     index: Option<Box<decode::Index>>,
     parameters: Vec<Parameter>,
 }
 
+impl<'a, O: OperationType, S: endpoint_builder::State> EndpointBuilder<'a, O, S> {
+    /// Append a response. The first explicit declaration replaces the implicit JSON 200.
+    pub fn response(mut self, response: crate::Response) -> Self {
+        self.responses.get_or_insert_default().push(response);
+        self
+    }
+
+    /// Append response alternatives. An explicitly empty response set is invalid.
+    pub fn responses(mut self, responses: impl IntoIterator<Item = crate::Response>) -> Self {
+        self.responses.get_or_insert_default().extend(responses);
+        self
+    }
+
+    /// Map one concrete member of the projected union or interface to its HTTP response.
+    pub fn branch(mut self, type_name: impl Into<String>, response: crate::Response) -> Self {
+        self.branches.push(crate::Branch::new(type_name, response));
+        self
+    }
+
+    /// Append branch mappings. Each concrete member must be covered exactly once.
+    pub fn branches(mut self, branches: impl IntoIterator<Item = crate::Branch>) -> Self {
+        self.branches.extend(branches);
+        self
+    }
+
+    /// Append representation-selecting header names. Repeated names merge
+    /// case-insensitively with bound headers and execution contributions.
+    pub fn vary(mut self, names: impl IntoIterator<Item = &'a str>) -> Self {
+        self.vary.extend(names);
+        self
+    }
+}
+
+#[bon::bon]
 impl<O: OperationType> Endpoint<O> {
-    /// Validate bindings and path placeholders once, at endpoint registration.
+    /// Build a default endpoint with a JSON 200 response. Use [`Self::builder`]
+    /// to configure a projection, alternative responses or a subscription stream.
     /// Matching unbound variables are inferred as path parameters. A header
     /// bound to another variable never claims a path placeholder.
     ///
@@ -119,8 +150,42 @@ impl<O: OperationType> Endpoint<O> {
     ///
     /// # Errors
     /// Rejects unknown/repeated variable bindings, duplicate external names in a
-    /// location, incompatible input types, and missing/extra path placeholders.
+    /// location, incompatible input types, missing/extra path placeholders and
+    /// subscriptions, which require an explicit streaming response.
     pub fn new(path: &str, bindings: &[Binding<'_>]) -> Result<Self, Error> {
+        Self::builder(path, bindings).build()
+    }
+
+    /// Configure an endpoint and validate the full HTTP contract on `build()`.
+    /// The first explicit response replaces the default JSON 200. For example,
+    /// `.response(Response::json(201))` alone declares only 201. Subsequent
+    /// responses, branches and `Vary` fields accumulate across calls.
+    #[builder(finish_fn(doc {
+        /// Validate the complete endpoint and determine automatic response selection.
+        ///
+        /// # Errors
+        /// Rejects invalid bindings, projections, methods, headers and response policies.
+    }))]
+    pub fn builder<'a>(
+        #[builder(start_fn)] path: &'a str,
+        #[builder(start_fn)] bindings: &'a [Binding<'a>],
+        #[builder(field)] responses: Option<Vec<crate::Response>>,
+        #[builder(field)] branches: Vec<crate::Branch>,
+        #[builder(field)] vary: Vec<&'a str>,
+        /// HTTP method shared by registration and documentation.
+        method: Option<Method>,
+        /// Project one unconditional root response field for documentation and encoding.
+        project: Option<&'a str>,
+        /// Map an error-free null root projection to an empty HTTP response.
+        on_null: Option<crate::Response>,
+        /// Application-owned request headers. Use [`Binding::Header`] for variables.
+        #[builder(default)]
+        request_headers: Map<String, Json>,
+        /// Enable weak `ETags` and `If-None-Match` revalidation for a JSON 200 GET.
+        /// Validators hash the completed JSON, so execution still occurs.
+        #[builder(default)]
+        conditional_get: bool,
+    ) -> Result<Self, Error> {
         let parameters = register::parameters(O::CONTRACT, path, bindings)?;
         let mut bound_headers = Vec::new();
         let mut bound_vary = gqlift::Vary::new();
@@ -140,27 +205,47 @@ impl<O: OperationType> Endpoint<O> {
             })?;
             bound_headers.push((index, name));
         }
-        Ok(Self {
+        let projection = project
+            .map(|key| Projection::field(O::CONTRACT, key))
+            .transpose()?;
+        let responses = responses.unwrap_or_else(|| vec![crate::Response::json(200)]);
+        gqlift_http_contract::validate_responses(&responses)?;
+        gqlift_http_contract::validate_headers(
+            &request_headers,
+            gqlift_http_contract::HeaderLocation::Request,
+        )?;
+        gqlift_http_contract::validate_bound_headers(
+            bound_headers.iter().map(|(_, name)| name.as_str()),
+            &request_headers,
+            conditional_get,
+        )?;
+        let mut fields = bound_vary.clone();
+        for name in gqlift_http_contract::vary_fields(vary)? {
+            fields
+                .insert(&name)
+                .map_err(|_| crate::ContractError::InvalidVaryField { name })?;
+        }
+        let mut endpoint = Self {
             marker: std::marker::PhantomData,
-            projection: None,
+            projection,
             path: path.into(),
-            method: None,
-            automatic_response: OnceLock::new(),
-            responses: vec![crate::Response::json(200)],
-            branches: Vec::new(),
-            on_null: None,
-            request_headers: Map::new(),
-            conditional_get: false,
-            binds_if_none_match: bound_headers
-                .iter()
-                .any(|(_, name)| name == http::header::IF_NONE_MATCH),
-            vary: bound_vary.clone(),
+            method,
+            automatic_response: false,
+            responses,
+            branches,
+            on_null,
+            request_headers,
+            conditional_get,
+            vary: fields,
             bound_vary,
             bound_headers,
             body_root: parameters.iter().any(|p| p.source == Source::BodyRoot),
             index: decode::Index::new(&parameters),
             parameters,
-        })
+        };
+        endpoint.check_http()?;
+        endpoint.automatic_response = endpoint.can_select_response();
+        Ok(endpoint)
     }
 
     /// The full operation contract, including root fields outside the response projection.
@@ -223,41 +308,6 @@ impl<O: OperationType> Endpoint<O> {
                 .is_ok_and(|code| (200..300).contains(&code))
     }
 
-    /// Map one concrete member of a projected union or interface root field to its HTTP response.
-    ///
-    /// Chain `.branch(type_name, response)` once per concrete member of the projected
-    /// abstract type, or pass all branches at once with [`Self::with_branches`].
-    ///
-    /// # Errors
-    /// Rejects duplicate branch names, invalid branch responses, or conflicting
-    /// body/header declarations among branches sharing a status. Full projection and
-    /// exhaustiveness checks run in [`Self::validate_http`].
-    pub fn branch(
-        mut self,
-        type_name: impl Into<String>,
-        response: crate::Response,
-    ) -> Result<Self, Error> {
-        self.branches.push(crate::Branch::new(type_name, response));
-        gqlift_http_contract::validate_branches(&self.branches)?;
-        Ok(self.reconfigured())
-    }
-
-    /// Map each concrete member of a projected union or interface root field to its HTTP response.
-    ///
-    /// When branches are declared, HTTP status selection is driven automatically by the
-    /// resolved concrete `__typename` of the projected root field, and each mapped HTTP
-    /// status receives the `OpenAPI` schema of its corresponding concrete member(s).
-    ///
-    /// # Errors
-    /// Rejects duplicate branch names, invalid branch responses, or conflicting
-    /// body/header declarations among branches sharing a status. Full projection and
-    /// exhaustiveness checks run in [`Self::validate_http`].
-    pub fn with_branches(mut self, branches: Vec<crate::Branch>) -> Result<Self, Error> {
-        gqlift_http_contract::validate_branches(&branches)?;
-        self.branches = branches;
-        Ok(self.reconfigured())
-    }
-
     /// Declared response emitted when a nullable root projection resolves to `null`
     /// with no execution errors.
     #[must_use]
@@ -265,86 +315,7 @@ impl<O: OperationType> Endpoint<O> {
         self.on_null.as_ref()
     }
 
-    /// Map a nullable root projection's error-free `null` result to an empty HTTP response
-    /// (for example `Response::empty(404)` or `Response::empty(204)`).
-    ///
-    /// Execution errors are still returned as [`crate::ExecutionError`] and never trigger `on_null`.
-    /// When configured, the `OpenAPI` schema for non-null outcomes strips the top-level `null`.
-    ///
-    /// # Errors
-    /// Rejects non-empty bodies, invalid statuses, or invalid response headers. Full
-    /// nullable-projection and status-uniqueness checks run in [`Self::validate_http`].
-    pub fn with_on_null(mut self, response: crate::Response) -> Result<Self, Error> {
-        // Check the completed conditional GET policy in validate_http, in either builder order.
-        response.validate_on_null(false)?;
-        self.on_null = Some(response);
-        Ok(self.reconfigured())
-    }
-
-    /// Replace the response contract. A new endpoint declares only JSON 200.
-    ///
-    /// # Errors
-    /// Rejects empty sets, duplicate statuses, invalid body/status combinations,
-    /// invalid header definitions, and bodyless responses with body examples.
-    pub fn with_responses(mut self, responses: Vec<crate::Response>) -> Result<Self, Error> {
-        gqlift_http_contract::validate_responses(&responses)?;
-        self.responses = responses;
-        Ok(self.reconfigured())
-    }
-
-    /// Declare headers consumed by an application handler or HTTP policy.
-    /// Extraction of these additional headers remains application-owned. Use
-    /// [`Binding::Header`] to supply an operation variable instead.
-    ///
-    /// # Errors
-    /// Rejects invalid or case-insensitively duplicated names and headers that
-    /// `OpenAPI` describes through media types, security schemes, or cookies.
-    pub fn with_request_headers(mut self, headers: Map<String, Json>) -> Result<Self, Error> {
-        gqlift_http_contract::validate_headers(
-            &headers,
-            gqlift_http_contract::HeaderLocation::Request,
-        )?;
-        gqlift_http_contract::validate_bound_headers(
-            self.bound_headers.iter().map(|(_, name)| name.as_str()),
-            &headers,
-            false,
-        )?;
-        self.request_headers = headers;
-        Ok(self.reconfigured())
-    }
-
-    // All consuming configuration setters must return through here, since callers
-    // may have validated an intermediate endpoint before continuing to build it.
-    pub(crate) fn reconfigured(mut self) -> Self {
-        self.automatic_response.take();
-        self
-    }
-
-    /// Validate relationships between the configured method, responses, and policies.
-    /// Configuration setters may be called in any order; document registration and
-    /// response construction perform this validation before using the endpoint.
-    /// Successful validation is reused until a configuration setter is called.
-    ///
-    /// # Errors
-    /// Rejects incompatible methods or conditional retrieval declarations.
-    pub fn validate_http(&self) -> Result<(), Error> {
-        self.validated_automatic_response().map(|_| ())
-    }
-
-    pub(crate) fn validated_automatic_response(&self) -> Result<bool, Error> {
-        if let Some(&automatic) = self.automatic_response.get() {
-            return Ok(automatic);
-        }
-        self.check_http()?;
-        Ok(*self
-            .automatic_response
-            .get_or_init(|| self.can_select_response()))
-    }
-
     fn check_http(&self) -> Result<(), Error> {
-        if self.conditional_get && self.binds_if_none_match {
-            return Err(gqlift_http_contract::Error::ConditionalGetPolicy.into());
-        }
         self.validate_locations()?;
         gqlift_http_contract::validate_streaming(
             crate::operation_kind(O::CONTRACT.kind),
@@ -432,17 +403,6 @@ impl<O: OperationType> Endpoint<O> {
         Ok(())
     }
 
-    /// Declare the HTTP method shared by registration and documentation.
-    ///
-    /// # Errors
-    /// Rejects incompatible operation kinds, body bindings on GET, and changes
-    /// to a previously declared method. This does not mount or expose a route.
-    pub fn with_method(mut self, method: Method) -> Result<Self, Error> {
-        self.validate_method(method)?;
-        self.method = Some(method);
-        Ok(self.reconfigured())
-    }
-
     pub(crate) fn validate_method(&self, method: Method) -> Result<(), Error> {
         gqlift_http_contract::check_declared_method(self.method, method)?;
         if O::CONTRACT.kind == gqlift::operation::Kind::Subscription {
@@ -455,17 +415,6 @@ impl<O: OperationType> Endpoint<O> {
             self.has_body(),
         )
         .map_err(Into::into)
-    }
-
-    /// Select a successful root response field for both documentation and encoding.
-    /// # Errors
-    /// Rejects unknown or conditional fields.
-    pub fn project(mut self, key: &str) -> Result<Self, Error> {
-        self.projection = Some(
-            Projection::field(O::CONTRACT, key)
-                .map_err(|error| Error::message(error.to_string()))?,
-        );
-        Ok(self.reconfigured())
     }
 
     /// Execute inputs belonging to this operation with its reusable storage.

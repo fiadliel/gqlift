@@ -15,22 +15,22 @@ mod response_cases;
 #[test]
 fn runtime_success_statuses_reject_bodyless_reserved_and_non_success_responses() {
     for &status in response_cases::INVALID_JSON_SUCCESS_STATUSES {
-        assert_matches!(Endpoint::<update::Op>::new("/status", &[]).unwrap().with_responses(vec![gqlift_openapi::Response::json(status)]).err(),
+        assert_matches!(Endpoint::<update::Op>::builder("/status", &[]).responses([gqlift_openapi::Response::json(status)]).build().err(),
             Some(Error::Contract { source: ContractError::ResponseStatus { status: rejected } }) if rejected == status);
     }
     assert_matches!(
-        Endpoint::<super::schema::operations::null::Op>::new("/query", &[])
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(294)])
+        Endpoint::<super::schema::operations::null::Op>::builder("/query", &[])
+            .responses([gqlift_openapi::Response::json(294)])
+            .build()
             .err(),
         Some(Error::Contract {
             source: ContractError::ResponseStatus { status: 294 }
         })
     );
     for &status in response_cases::VALID_JSON_SUCCESS_STATUSES {
-        let endpoint = Endpoint::<update::Op>::new("/status", &[])
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(status)])
+        let endpoint = Endpoint::<update::Op>::builder("/status", &[])
+            .responses([gqlift_openapi::Response::json(status)])
+            .build()
             .unwrap();
         assert_eq!(endpoint.responses()[0].status, status);
     }
@@ -39,21 +39,17 @@ fn runtime_success_statuses_reject_bodyless_reserved_and_non_success_responses()
 #[test]
 fn success_status_moves_the_schema_examples_and_headers_together() {
     for status in [200, 201, 202, 203] {
-        let endpoint = Endpoint::<update::Op>::new("/status", &[])
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(status)])
-            .unwrap()
+        let endpoint = Endpoint::<update::Op>::builder("/status", &[])
             .project("result")
-            .unwrap();
-        let endpoint = endpoint
-            .with_responses(vec![
-                gqlift_openapi::Response::json(status)
+            .response(
+                Response::json(status)
                     .example("person", json!({"value":{"id":"1","name":"Ada"}}))
                     .header(
                         "Location",
                         json!({"schema":{"type":"string","format":"uri-reference"}}),
                     ),
-            ])
+            )
+            .build()
             .unwrap();
         let metadata = EndpointMetadata::default();
         let mut document = Document::new("Statuses", "1");
@@ -86,9 +82,9 @@ fn success_status_moves_the_schema_examples_and_headers_together() {
 #[test]
 fn error_metadata_cannot_claim_success_responses_and_rejection_is_atomic() {
     for status in ["200", "201", "202", "204", "2XX", "2xx"] {
-        let endpoint = Endpoint::<update::Op>::new("/status", &[])
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(201)])
+        let endpoint = Endpoint::<update::Op>::builder("/status", &[])
+            .responses([gqlift_openapi::Response::json(201)])
+            .build()
             .unwrap();
         let mut document = Document::new("Statuses", "1");
         let result = document.route(
@@ -128,11 +124,9 @@ fn output() -> EndpointOutput {
 
 #[test]
 fn response_alternatives_share_the_projection_but_own_their_headers_and_examples() {
-    let endpoint = Endpoint::<update::Op>::new("/upsert", &[])
-        .unwrap()
+    let endpoint = Endpoint::<update::Op>::builder("/upsert", &[])
         .project("result")
-        .unwrap()
-        .with_responses(vec![
+        .responses([
             Response::json(200).example("updated", json!({"value":{"id":"1","name":"Ada"}})),
             Response::json(201).header(
                 "Location",
@@ -140,6 +134,7 @@ fn response_alternatives_share_the_projection_but_own_their_headers_and_examples
             ),
             Response::empty(204),
         ])
+        .build()
         .unwrap();
     let document = openapi::document("Upsert", Method::Put, "Upsert", &endpoint);
     let responses = &document["paths"]["/upsert"]["put"]["responses"];
@@ -202,16 +197,15 @@ fn response_alternatives_share_the_projection_but_own_their_headers_and_examples
 
 #[test]
 fn response_contracts_reject_ambiguous_and_invalid_declarations() {
-    let endpoint = || Endpoint::<update::Op>::new("/upsert", &[]).unwrap();
+    let endpoint = || Endpoint::<update::Op>::builder("/upsert", &[]);
     for (case, responses) in response_cases::invalid_response_contracts() {
-        assert!(endpoint().with_responses(responses).is_err(), "{case}");
+        assert!(endpoint().responses(responses).build().is_err(), "{case}");
     }
     for &status in response_cases::VALID_EMPTY_GET_STATUSES {
-        let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/empty", &[])
-            .unwrap()
-            .with_method(Method::Get)
-            .unwrap()
-            .with_responses(vec![Response::empty(status)])
+        let endpoint = Endpoint::<super::schema::operations::null::Op>::builder("/empty", &[])
+            .method(Method::Get)
+            .responses([Response::empty(status)])
+            .build()
             .unwrap();
         assert_eq!(endpoint.respond(output()).call().unwrap().body(), b"");
     }
@@ -220,31 +214,27 @@ fn response_contracts_reject_ambiguous_and_invalid_declarations() {
 #[test]
 fn manual_not_modified_requires_get_and_a_200_alternative() {
     let endpoint = |method, responses| {
-        Endpoint::<super::schema::operations::null::Op>::new("/conditional", &[])
-            .unwrap()
-            .with_method(method)
-            .unwrap()
-            .with_responses(responses)
-            .unwrap()
+        Endpoint::<super::schema::operations::null::Op>::builder("/conditional", &[])
+            .method(method)
+            .responses(responses)
+            .build()
     };
     for responses in response_cases::not_modified_without_ok() {
-        let invalid = endpoint(Method::Get, responses);
-        assert!(!invalid.has_automatic_response());
         assert_matches!(
-            invalid.respond(output()).call(),
-            Err(Error::Contract {
+            endpoint(Method::Get, responses).err(),
+            Some(Error::Contract {
                 source: ContractError::NotModifiedRequiresOk
             })
         );
     }
     let responses = vec![Response::json(200), Response::empty(304)];
     assert_matches!(
-        endpoint(Method::Post, responses.clone()).validate_http(),
-        Err(Error::Contract {
+        endpoint(Method::Post, responses.clone()).err(),
+        Some(Error::Contract {
             source: ContractError::NotModifiedRequiresGet
         })
     );
-    let manual = endpoint(Method::Get, responses);
+    let manual = endpoint(Method::Get, responses).unwrap();
     assert_matches!(
         manual.respond(output()).call(),
         Err(Error::ResponseSelection)
@@ -256,10 +246,20 @@ fn manual_not_modified_requires_get_and_a_200_alternative() {
 
 #[test]
 fn protocol_request_headers_are_described_without_graphql_variables() {
-    let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/conditional", &[]).unwrap()
-        .with_method(Method::Get).unwrap()
-        .with_responses(vec![Response::json(200), Response::empty(304)]).unwrap()
-        .with_request_headers(serde_json::Map::from_iter([("If-None-Match".into(), json!({"description":"Cached representation validators", "required":false, "schema":{"type":"string"}}))])).unwrap();
+    let validators = json!({
+        "description": "Cached representation validators",
+        "required": false,
+        "schema": {"type": "string"}
+    });
+    let endpoint = Endpoint::<super::schema::operations::null::Op>::builder("/conditional", &[])
+        .method(Method::Get)
+        .responses([Response::json(200), Response::empty(304)])
+        .request_headers(serde_json::Map::from_iter([(
+            "If-None-Match".into(),
+            validators,
+        )]))
+        .build()
+        .unwrap();
     let document = openapi::document("Conditional", Method::Get, "Conditional", &endpoint);
     let operation = &document["paths"]["/conditional"]["get"];
     assert_eq!(operation["parameters"][0]["in"], "header");
@@ -345,20 +345,13 @@ fn transport_headers_keep_custom_metadata_and_require_only_guaranteed_values() {
         .header("eTag", custom.clone())
         .header("VaRy", custom.clone());
     for conditional in [false, true] {
-        let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/headers", &[])
-            .unwrap()
-            .with_method(Method::Get)
-            .unwrap()
-            .with_responses(vec![response.clone()])
+        let endpoint = Endpoint::<super::schema::operations::null::Op>::builder("/headers", &[])
+            .method(Method::Get)
+            .response(response.clone())
+            .conditional_get(conditional)
+            .vary(conditional.then_some("Accept-Language"))
+            .build()
             .unwrap();
-        let endpoint = if conditional {
-            endpoint
-                .with_vary(&["Accept-Language"])
-                .unwrap()
-                .with_conditional_get()
-        } else {
-            endpoint
-        };
         assert!(endpoint.has_automatic_response());
         let actual = endpoint.respond(output()).call().unwrap();
         let document = openapi::document("Headers", Method::Get, "Headers", &endpoint);
@@ -416,13 +409,12 @@ fn generated_conditional_get_drives_runtime_and_documentation() {
 
 #[test]
 fn execution_vary_merges_with_endpoint_and_application_headers_on_200_and_304() {
-    let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/ids", &[])
-        .unwrap()
-        .with_method(Method::Get)
-        .unwrap()
-        .with_vary(&["X-Tenant"])
-        .unwrap()
-        .with_conditional_get();
+    let endpoint = Endpoint::<super::schema::operations::null::Op>::builder("/ids", &[])
+        .method(Method::Get)
+        .vary(["X-Tenant"])
+        .conditional_get(true)
+        .build()
+        .unwrap();
     let context = super::ResolverContext::new(super::AtomicUsize::new(0), ());
     let output = super::block_on(endpoint.run(&super::Api, &context).call()).unwrap();
     assert_eq!(output.vary.iter().collect::<Vec<_>>(), ["x-missing"]);
@@ -491,11 +483,10 @@ fn plain_endpoint_normalizes_and_validates_application_vary_headers() {
 
 #[test]
 fn vary_merges_repeated_fields_and_preserves_wildcards() {
-    let endpoint = Endpoint::<update::Op>::new("/upsert", &[])
-        .unwrap()
-        .with_vary(&["Accept-Language"])
-        .unwrap()
-        .with_vary(&["accept-language", "X-Tenant"])
+    let endpoint = Endpoint::<update::Op>::builder("/upsert", &[])
+        .vary(["Accept-Language"])
+        .vary(["accept-language", "X-Tenant"])
+        .build()
         .unwrap();
     // HeaderMap preserves repeated wire fields; every value must participate.
     let mut wire = endpoint.respond(output()).call().unwrap().into_parts().1;
@@ -524,37 +515,48 @@ fn vary_merges_repeated_fields_and_preserves_wildcards() {
 #[test]
 fn conditional_get_configuration_order_preserves_declared_and_effective_contracts() {
     let mut baseline = None;
-    for order in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 0, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [2, 1, 0],
-    ] {
-        let mut endpoint =
-            Endpoint::<super::schema::operations::null::Op>::new("/conditional", &[]).unwrap();
-        for step in order {
-            endpoint = match step {
-                0 => endpoint.with_conditional_get(),
-                1 => endpoint.with_method(Method::Get).unwrap(),
-                2 => endpoint
-                    .with_responses(vec![
-                        Response::json(200).description("Current representation"),
-                    ])
-                    .unwrap(),
-                _ => unreachable!(),
-            };
-        }
-        let endpoint = endpoint
-            .with_request_headers(serde_json::Map::from_iter([(
+    let builder = || {
+        Endpoint::<super::schema::operations::null::Op>::builder("/conditional", &[])
+            .request_headers(serde_json::Map::from_iter([(
                 "X-Client".into(),
                 json!({"schema":{"type":"string"}}),
             )]))
-            .unwrap()
-            .with_vary(&["Accept-Language"])
-            .unwrap();
-        endpoint.validate_http().unwrap();
+            .vary(["Accept-Language"])
+    };
+    let response = || Response::json(200).description("Current representation");
+    for endpoint in [
+        builder()
+            .conditional_get(true)
+            .method(Method::Get)
+            .response(response())
+            .build(),
+        builder()
+            .conditional_get(true)
+            .response(response())
+            .method(Method::Get)
+            .build(),
+        builder()
+            .method(Method::Get)
+            .conditional_get(true)
+            .response(response())
+            .build(),
+        builder()
+            .method(Method::Get)
+            .response(response())
+            .conditional_get(true)
+            .build(),
+        builder()
+            .response(response())
+            .conditional_get(true)
+            .method(Method::Get)
+            .build(),
+        builder()
+            .response(response())
+            .method(Method::Get)
+            .conditional_get(true)
+            .build(),
+    ] {
+        let endpoint = endpoint.unwrap();
         assert_eq!(endpoint.responses().len(), 1);
         assert!(endpoint.responses()[0].headers.is_empty());
         let document = openapi::document("Order", Method::Get, "Conditional", &endpoint);
@@ -577,27 +579,20 @@ fn conditional_get_configuration_order_preserves_declared_and_effective_contract
 }
 
 #[test]
-fn invalid_conditional_policies_fail_on_use_and_cannot_override_derived_responses() {
-    let endpoint = Endpoint::<super::schema::operations::null::Op>::new("/conditional", &[])
-        .unwrap()
-        .with_conditional_get()
-        .with_method(Method::Get)
-        .unwrap()
-        .with_responses(vec![Response::json(201)])
-        .unwrap();
-    assert!(endpoint.respond(output()).call().is_err());
-    let mut document = Document::new("Invalid", "1");
-    assert!(
-        document
-            .route(
-                Method::Get,
-                "Conditional",
-                &endpoint,
-                EndpointMetadata::default()
-            )
-            .is_err()
+fn conditional_get_rejects_invalid_policies_and_owns_derived_responses() {
+    let builder = || {
+        Endpoint::<super::schema::operations::null::Op>::builder("/conditional", &[])
+            .conditional_get(true)
+            .method(Method::Get)
+    };
+    assert_matches!(
+        builder().response(Response::json(201)).build().err(),
+        Some(Error::Contract {
+            source: ContractError::ConditionalGetPolicy
+        })
     );
-    let endpoint = endpoint.with_responses(vec![Response::json(200)]).unwrap();
+    let mut document = Document::new("Invalid", "1");
+    let endpoint = builder().build().unwrap();
     let metadata = EndpointMetadata::builder()
         .response("304", json!({"description":"Override"}))
         .build();
@@ -620,23 +615,19 @@ fn invalid_conditional_policies_fail_on_use_and_cannot_override_derived_response
 )]
 fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schemas() {
     let endpoint =
-        Endpoint::<super::schema::operations::create_person::Op>::new("/people/create", &[])
-            .unwrap()
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people/create", &[])
             .project("result")
-            .unwrap()
-            .with_method(Method::Post)
-            .unwrap()
+            .method(Method::Post)
             .branch("Person", Response::json(201).description("Created"))
-            .unwrap()
             .branch(
                 "PersonExists",
                 Response::json(409).description("Already exists"),
             )
-            .unwrap()
             .branch(
                 "ValidationError",
                 Response::json(422).description("Invalid input"),
             )
+            .build()
             .unwrap();
     assert!(endpoint.has_automatic_response());
 
@@ -715,14 +706,10 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
     // Two branches sharing the same status produce an anyOf schema, join distinct
     // descriptions, and downgrade headers not required by every branch to optional.
     let shared_endpoint =
-        Endpoint::<super::schema::operations::create_person::Op>::new("/people/shared", &[])
-            .unwrap()
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people/shared", &[])
             .project("result")
-            .unwrap()
-            .with_method(Method::Post)
-            .unwrap()
+            .method(Method::Post)
             .branch("Person", Response::json(201).description("Created"))
-            .unwrap()
             .branch(
                 "PersonExists",
                 Response::json(409)
@@ -737,7 +724,6 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
                     )
                     .example("exists", json!({"value": {"existingId": "1"}})),
             )
-            .unwrap()
             .branch(
                 "ValidationError",
                 Response::json(409)
@@ -751,6 +737,7 @@ fn union_branch_endpoint_dispatches_statuses_and_emits_per_status_openapi_schema
                         json!({"value": {"field": "name", "reason": "empty"}}),
                     ),
             )
+            .build()
             .unwrap();
     let mut shared_doc = Document::new("SharedBranches", "1");
     shared_doc
@@ -801,23 +788,29 @@ fn conditional_get_owns_etag_even_when_the_projection_is_null() {
     );
     let required =
         Response::empty(404).header("eTaG", json!({"required":true,"schema":{"type":"string"}}));
-    let plain = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
-        .unwrap()
-        .with_method(Method::Get)
-        .unwrap()
+    let plain = Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+        .method(Method::Get)
         .project("missing")
-        .unwrap()
-        .with_on_null(required.clone())
+        .on_null(required.clone())
+        .build()
         .unwrap();
     let response = plain.respond(null).headers(headers).call().unwrap();
     assert_eq!(response.headers()["etag"], "\"custom\"");
+    let builder = || {
+        Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+            .method(Method::Get)
+            .project("missing")
+    };
     for invalid in [
-        plain.with_conditional_get(),
-        endpoint.with_on_null(required).unwrap(),
+        builder()
+            .on_null(required.clone())
+            .conditional_get(true)
+            .build(),
+        builder().conditional_get(true).on_null(required).build(),
     ] {
         assert_matches!(
-            invalid.validate_http(),
-            Err(Error::Contract {
+            invalid.err(),
+            Some(Error::Contract {
                 source: ContractError::OnNullEtagConflict
             })
         );
@@ -826,34 +819,18 @@ fn conditional_get_owns_etag_even_when_the_projection_is_null() {
 
 #[test]
 fn branch_selection_distinguishes_objects_from_single_member_interfaces() {
-    let concrete = Endpoint::<update::Op>::new("/people", &[])
-        .unwrap()
+    let concrete = Endpoint::<update::Op>::builder("/people", &[])
         .project("result")
-        .unwrap()
         .branch("Person", Response::empty(204))
-        .unwrap();
-    assert_matches!(
-        concrete.validate_http(),
-        Err(Error::BranchRequiresProjection)
-    );
-    assert!(!concrete.has_automatic_response());
+        .build();
+    assert_matches!(concrete.err(), Some(Error::BranchRequiresProjection));
     let mut document = Document::new("People", "1");
-    assert_matches!(
-        document.route(
-            Method::Post,
-            "Update",
-            &concrete,
-            EndpointMetadata::default()
-        ),
-        Err(Error::BranchRequiresProjection)
-    );
 
     // Node has only one implementation, but still supplies a runtime type name.
-    let interface = Endpoint::<super::schema::operations::named_branch::Op>::new("/node", &[])
-        .unwrap()
+    let interface = Endpoint::<super::schema::operations::named_branch::Op>::builder("/node", &[])
         .project("node")
-        .unwrap()
         .branch("Person", Response::empty(204))
+        .build()
         .unwrap();
     assert!(interface.has_automatic_response());
     document
@@ -879,11 +856,10 @@ fn error_statuses_override_public_query_caching() {
         cache_policy: public,
         ..output()
     };
-    let branch = Endpoint::<super::schema::operations::named_branch::Op>::new("/node", &[])
-        .unwrap()
+    let branch = Endpoint::<super::schema::operations::named_branch::Op>::builder("/node", &[])
         .project("node")
-        .unwrap()
         .branch("Person", Response::json(409))
+        .build()
         .unwrap();
     let conflict = EndpointOutput {
         typename: Some("Person"),
@@ -949,14 +925,13 @@ fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_s
     );
 
     // A resolver error on a nullable projected field returns ExecutionError::Fields, NEVER on_null.
-    let failed_endpoint = Endpoint::<super::schema::operations::failed::Op>::new("/failed", &[])
-        .unwrap()
-        .project("fail")
-        .unwrap()
-        .with_method(Method::Get)
-        .unwrap()
-        .with_on_null(Response::empty(404).description("Not found"))
-        .unwrap();
+    let failed_endpoint =
+        Endpoint::<super::schema::operations::failed::Op>::builder("/failed", &[])
+            .project("fail")
+            .method(Method::Get)
+            .on_null(Response::empty(404).description("Not found"))
+            .build()
+            .unwrap();
     let err = super::block_on(failed_endpoint.run(&super::Api, &context).call()).unwrap_err();
     assert_matches!(err, gqlift_openapi::ExecutionError::Fields { .. });
 }
@@ -968,50 +943,36 @@ fn on_null_maps_error_free_null_to_empty_response_and_strips_null_from_openapi_s
 )]
 fn branch_and_on_null_validation_enforced_in_openapi_layer() {
     // Missing projection fails for branches.
-    let unprojected = Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-        .unwrap()
-        .branch("Person", Response::json(201))
-        .unwrap()
-        .branch("PersonExists", Response::json(409))
-        .unwrap()
-        .branch("ValidationError", Response::json(422))
-        .unwrap();
-    assert_matches!(
-        unprojected.validate_http(),
-        Err(Error::BranchRequiresProjection)
-    );
+    let unprojected =
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
+            .branch("Person", Response::json(201))
+            .branch("PersonExists", Response::json(409))
+            .branch("ValidationError", Response::json(422))
+            .build();
+    assert_matches!(unprojected.err(), Some(Error::BranchRequiresProjection));
 
     // Missing branch fails with MissingBranch.
-    let incomplete = Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-        .unwrap()
-        .project("result")
-        .unwrap()
-        .branch("Person", Response::json(201))
-        .unwrap()
-        .branch("PersonExists", Response::json(409))
-        .unwrap();
-    assert_matches!(
-        incomplete.validate_http(),
-        Err(Error::MissingBranch { type_name }) if type_name == "ValidationError"
-    );
+    let partial = || {
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
+            .project("result")
+            .branch("Person", Response::json(201))
+            .branch("PersonExists", Response::json(409))
+    };
+    assert_matches!(partial().build().err(), Some(Error::MissingBranch { type_name }) if type_name == "ValidationError");
 
-    // Unknown branch fails with UnknownBranch.
-    let unknown = incomplete
-        .branch("ValidationError", Response::json(422))
-        .unwrap()
-        .branch("Ghost", Response::json(404))
-        .unwrap();
-    assert_matches!(
-        unknown.validate_http(),
-        Err(Error::UnknownBranch { type_name }) if type_name == "Ghost"
-    );
+    let unknown = partial()
+        .branches([
+            gqlift_openapi::Branch::new("ValidationError", Response::json(422)),
+            gqlift_openapi::Branch::new("Ghost", Response::json(404)),
+        ])
+        .build();
+    assert_matches!(unknown.err(), Some(Error::UnknownBranch { type_name }) if type_name == "Ghost");
 
-    // Duplicate branch, 500 status, and conflicting shared-status body fail immediately on .branch().
-    let dup = Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-        .unwrap()
+    // Duplicate branch, 500 status, and conflicting shared-status body fail at build time.
+    let dup = Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
         .branch("Person", Response::json(201))
-        .unwrap()
         .branch("Person", Response::json(200))
+        .build()
         .err();
     assert_matches!(
         dup,
@@ -1020,10 +981,11 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
         }) if type_name == "Person"
     );
 
-    let server_err = Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-        .unwrap()
-        .branch("Person", Response::json(500))
-        .err();
+    let server_err =
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
+            .branch("Person", Response::json(500))
+            .build()
+            .err();
     assert_matches!(
         server_err,
         Some(Error::Contract {
@@ -1032,11 +994,10 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
     );
 
     let body_conflict =
-        Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-            .unwrap()
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
             .branch("PersonExists", Response::json(409))
-            .unwrap()
             .branch("ValidationError", Response::empty(409))
+            .build()
             .err();
     assert_matches!(
         body_conflict,
@@ -1046,18 +1007,17 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
     );
 
     let example_conflict =
-        Endpoint::<super::schema::operations::create_person::Op>::new("/people", &[])
-            .unwrap()
+        Endpoint::<super::schema::operations::create_person::Op>::builder("/people", &[])
             .branch(
                 "PersonExists",
                 Response::json(409).example("dup", json!({"value": {"existingId": "1"}})),
             )
-            .unwrap()
             .branch(
                 "ValidationError",
                 Response::json(409)
                     .example("dup", json!({"value": {"field": "name", "reason": "bad"}})),
             )
+            .build()
             .err();
     assert_matches!(
         example_conflict,
@@ -1067,9 +1027,9 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
     );
 
     // on_null rejects non-empty body, missing projection, non-null projection, and status collisions.
-    let non_empty = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
-        .unwrap()
-        .with_on_null(Response::json(404))
+    let non_empty = Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+        .on_null(Response::json(404))
+        .build()
         .err();
     assert_matches!(
         non_empty,
@@ -1079,44 +1039,38 @@ fn branch_and_on_null_validation_enforced_in_openapi_layer() {
     );
 
     assert_matches!(
-        super::schema::operations::null::endpoints::missing()
-            .unwrap()
-            .with_on_null(Response::empty(304))
+        Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+            .project("missing")
+            .on_null(Response::empty(304))
+            .build()
             .err(),
         Some(Error::Contract {
             source: ContractError::ResponseStatus { status: 304 }
         })
     );
 
-    let no_proj = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
-        .unwrap()
-        .with_on_null(Response::empty(404))
-        .unwrap();
-    assert_matches!(
-        no_proj.validate_http(),
-        Err(Error::OnNullRequiresNullableProjection)
-    );
+    let no_proj = Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+        .on_null(Response::empty(404))
+        .build();
+    assert_matches!(no_proj.err(), Some(Error::OnNullRequiresNullableProjection));
 
-    let non_null_proj = Endpoint::<update::Op>::new("/update", &[])
-        .unwrap()
+    let non_null_proj = Endpoint::<update::Op>::builder("/update", &[])
         .project("result")
-        .unwrap()
-        .with_on_null(Response::empty(404))
-        .unwrap();
+        .on_null(Response::empty(404))
+        .build();
     assert_matches!(
-        non_null_proj.validate_http(),
-        Err(Error::OnNullRequiresNullableProjection)
+        non_null_proj.err(),
+        Some(Error::OnNullRequiresNullableProjection)
     );
 
-    let status_collision = Endpoint::<super::schema::operations::null::Op>::new("/missing", &[])
-        .unwrap()
-        .project("missing")
-        .unwrap()
-        .with_on_null(Response::empty(200))
-        .unwrap();
+    let status_collision =
+        Endpoint::<super::schema::operations::null::Op>::builder("/missing", &[])
+            .project("missing")
+            .on_null(Response::empty(200))
+            .build();
     assert_matches!(
-        status_collision.validate_http(),
-        Err(Error::Contract {
+        status_collision.err(),
+        Some(Error::Contract {
             source: ContractError::DuplicateResponseStatus { status: 200 }
         })
     );

@@ -38,9 +38,9 @@ async fn shared_handler_uses_injected_context_for_queries_and_mutations() {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<Fixed<false>>::new("/read", &[])
-                .unwrap()
-                .with_method(Method::Get)
+            Endpoint::<Fixed<false>>::builder("/read", &[])
+                .method(Method::Get)
+                .build()
                 .unwrap(),
             &handler,
         )
@@ -54,9 +54,9 @@ async fn shared_handler_uses_injected_context_for_queries_and_mutations() {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<Fixed<true>>::new("/write", &[])
-                .unwrap()
-                .with_method(Method::Patch)
+            Endpoint::<Fixed<true>>::builder("/write", &[])
+                .method(Method::Patch)
+                .build()
                 .unwrap(),
             &handler,
         )
@@ -131,9 +131,9 @@ async fn shared_context_can_explicitly_return_policy_formatted_problems() {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<Fixed<false>>::new("/read", &[])
-                .unwrap()
-                .with_method(Method::Get)
+            Endpoint::<Fixed<false>>::builder("/read", &[])
+                .method(Method::Get)
+                .build()
                 .unwrap(),
             &handler,
         )
@@ -173,9 +173,9 @@ async fn shared_handler_preserves_execution_timeouts() {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<Fixed<true>>::new("/write", &[])
-                .unwrap()
-                .with_responses(vec![gqlift_openapi::Response::json(202)])
+            Endpoint::<Fixed<true>>::builder("/write", &[])
+                .responses([gqlift_openapi::Response::json(202)])
+                .build()
                 .unwrap(),
             &handler,
         )

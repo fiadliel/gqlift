@@ -66,7 +66,6 @@ impl<O: OperationType> Endpoint<O> {
     /// # Errors
     /// Rejects a finite response or an invalid subscription response contract.
     pub fn stream_headers(&self) -> Result<http::HeaderMap, crate::Error> {
-        self.validate_http()?;
         let format = self
             .stream_format()
             .ok_or(gqlift_http_contract::Error::StreamingPolicy)?;
@@ -109,7 +108,6 @@ impl<O: OperationType> Endpoint<O> {
         S: FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + Send,
         SendFut: Future<Output = std::ops::ControlFlow<()>> + Send,
     {
-        self.validate_http().context(ContractSnafu)?;
         if self.stream_format().is_none() {
             return Err(StreamError::Contract {
                 source: gqlift_http_contract::Error::StreamingPolicy.into(),

@@ -14,9 +14,9 @@ fn operation_descriptions_come_only_from_graphql() {
         .route(
             gqlift_openapi::Method::Post,
             people::CONTRACT.name,
-            &gqlift_openapi::Endpoint::<people::Op>::new("/people", &[])
-                .unwrap()
+            &gqlift_openapi::Endpoint::<people::Op>::builder("/people", &[])
                 .project(projection.descriptor().name)
+                .build()
                 .unwrap(),
             gqlift_openapi::EndpointMetadata::default(),
         )
@@ -113,13 +113,11 @@ fn endpoint_metadata_preserves_defaults_and_security_overrides() {
         .security(vec![])
         .request_example("page", json!({"value":{"limit":1}}))
         .build();
-    let public = Endpoint::<people::Op>::new("/public", &[])
-        .unwrap()
-        .with_responses(vec![
-            gqlift_openapi::Response::json(200)
-                .example("empty", json!({"value":{"result":[], "count":0}}))
-                .header("X-Request-Id", json!({"schema":{"type":"string"}})),
-        ])
+    let public = Endpoint::<people::Op>::builder("/public", &[])
+        .responses([gqlift_openapi::Response::json(200)
+            .example("empty", json!({"value":{"result":[], "count":0}}))
+            .header("X-Request-Id", json!({"schema":{"type":"string"}}))])
+        .build()
         .unwrap();
     document
         .route(Method::Post, "Public", &public, metadata)

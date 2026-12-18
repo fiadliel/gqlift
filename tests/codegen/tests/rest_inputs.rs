@@ -65,7 +65,7 @@ impl schema::objects::mutation::Resolvers for Api {
 }
 
 fn creation() -> Endpoint<schema::operations::add_book::Op> {
-    Endpoint::new(
+    Endpoint::builder(
         "/books",
         &[
             Binding::Body {
@@ -78,8 +78,8 @@ fn creation() -> Endpoint<schema::operations::add_book::Op> {
             },
         ],
     )
-    .unwrap()
-    .with_method(Method::Post)
+    .method(Method::Post)
+    .build()
     .unwrap()
 }
 
@@ -94,7 +94,7 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
     routes.route_with(creation(), &handler).call().unwrap();
     routes
         .route_with(
-            Endpoint::<schema::operations::add_book::Op>::new(
+            Endpoint::<schema::operations::add_book::Op>::builder(
                 "/json-books",
                 &[
                     Binding::Body {
@@ -107,8 +107,8 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
                     },
                 ],
             )
-            .unwrap()
-            .with_method(Method::Post)
+            .method(Method::Post)
+            .build()
             .unwrap(),
             &handler,
         )
@@ -117,7 +117,7 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<schema::operations::list_books::Op>::new(
+            Endpoint::<schema::operations::list_books::Op>::builder(
                 "/books",
                 &[
                     Binding::Query {
@@ -130,8 +130,8 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
                     },
                 ],
             )
-            .unwrap()
-            .with_method(Method::Get)
+            .method(Method::Get)
+            .build()
             .unwrap(),
             &handler,
         )
@@ -139,15 +139,15 @@ fn router(options: RouteOptions) -> (Router, Arc<Api>) {
         .unwrap();
     routes
         .route_with(
-            Endpoint::<schema::operations::get_book::Op>::new(
+            Endpoint::<schema::operations::get_book::Op>::builder(
                 "/books/{bookId}",
                 &[Binding::Path {
                     variable: "id",
                     name: "bookId",
                 }],
             )
-            .unwrap()
-            .with_method(Method::Get)
+            .method(Method::Get)
+            .build()
             .unwrap(),
             &handler,
         )

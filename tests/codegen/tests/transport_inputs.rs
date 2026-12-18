@@ -377,9 +377,9 @@ async fn rest_route_allocations() {
 
     let api = Arc::new(Api::default());
     let endpoint = Arc::new(
-        Endpoint::<transport::Op>::new("/rest", &[])
-            .unwrap()
-            .with_method(Method::Post)
+        Endpoint::<transport::Op>::builder("/rest", &[])
+            .method(Method::Post)
+            .build()
             .unwrap(),
     );
     let handler = {

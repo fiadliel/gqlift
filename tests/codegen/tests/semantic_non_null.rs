@@ -719,48 +719,41 @@ fn openapi_schemas_and_on_null_treat_semantic_non_null_as_non_null() {
     assert!(props["named"].get("anyOf").is_none());
 
     // Projected @semanticNonNull root rejects `on_null`.
-    let item_endpoint = Endpoint::<schema::operations::get_item::Op>::new("/item", &[])
-        .unwrap()
+    let item_endpoint = Endpoint::<schema::operations::get_item::Op>::builder("/item", &[])
         .project("item")
-        .unwrap()
-        .with_on_null(Response::empty(404))
-        .unwrap();
+        .on_null(Response::empty(404))
+        .build();
     std::assert_matches!(
-        item_endpoint.validate_http(),
-        Err(Error::OnNullRequiresNullableProjection)
+        item_endpoint.err(),
+        Some(Error::OnNullRequiresNullableProjection)
     );
 
     // Truly nullable root still allows `on_null`.
     let optional_endpoint =
-        Endpoint::<schema::operations::optional_item::Op>::new("/optional", &[])
-            .unwrap()
+        Endpoint::<schema::operations::optional_item::Op>::builder("/optional", &[])
             .project("optionalItem")
-            .unwrap()
-            .with_on_null(Response::empty(404))
+            .on_null(Response::empty(404))
+            .build()
             .unwrap();
-    optional_endpoint.validate_http().unwrap();
+    assert!(optional_endpoint.on_null().is_some());
 }
 
 #[test]
 fn openapi_branches_accept_semantic_non_null_unions_without_on_null() {
     // Semantically non-null union root supports `.branch(...)` directly without `on_null`.
-    let lookup_endpoint = Endpoint::<schema::operations::lookup::Op>::new(
+    let lookup_endpoint = Endpoint::<schema::operations::lookup::Op>::builder(
         "/items/{id}",
         &[Binding::Path {
             variable: "id",
             name: "id",
         }],
     )
-    .unwrap()
-    .with_method(Method::Get)
-    .unwrap()
+    .method(Method::Get)
     .project("lookup")
-    .unwrap()
     .branch("Found", Response::json(200))
-    .unwrap()
     .branch("Missing", Response::json(404))
+    .build()
     .unwrap();
-    lookup_endpoint.validate_http().unwrap();
 
     let mut document = Document::new("SemanticNonNull API", "1.0");
     document
@@ -878,15 +871,15 @@ fn guard_denial_on_semantic_non_null_turns_field_null_without_bubbling() {
     }
 
     // OpenAPI endpoint: guard denial on a @semanticNonNull root rejects execution with ExecutionError::Fields.
-    let lookup_endpoint = Endpoint::<schema::operations::lookup::Op>::new(
+    let lookup_endpoint = Endpoint::<schema::operations::lookup::Op>::builder(
         "/items/{id}",
         &[Binding::Path {
             variable: "id",
             name: "id",
         }],
     )
-    .unwrap()
     .project("lookup")
+    .build()
     .unwrap();
     let deny_lookup = Request {
         deny: &["Query.lookup"],

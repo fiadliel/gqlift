@@ -13,11 +13,10 @@ async fn declared_success_statuses_reach_shared_handlers_and_preserve_error_mapp
             .document(Document::new("Statuses", "1"))
             .build()
             .unwrap();
-        let endpoint = Endpoint::<Fixed<true>>::new("/fixed", &[])
-            .unwrap()
-            .with_method(Method::Post)
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(status)])
+        let endpoint = Endpoint::<Fixed<true>>::builder("/fixed", &[])
+            .method(Method::Post)
+            .responses([gqlift_openapi::Response::json(status)])
+            .build()
             .unwrap();
         routes.route_with(endpoint, &handler).call().unwrap();
         let app = routes
@@ -89,11 +88,9 @@ async fn response_alternatives_select_status_and_headers_after_execution() {
         .document(Document::new("Outcomes", "1"))
         .build()
         .unwrap();
-    let endpoint = Endpoint::<Fixed<true>>::new("/fixed", &[])
-        .unwrap()
-        .with_method(Method::Put)
-        .unwrap()
-        .with_responses(vec![
+    let endpoint = Endpoint::<Fixed<true>>::builder("/fixed", &[])
+        .method(Method::Put)
+        .responses([
             DeclaredResponse::json(200),
             DeclaredResponse::json(201).header(
                 "Location",
@@ -101,6 +98,7 @@ async fn response_alternatives_select_status_and_headers_after_execution() {
             ),
             DeclaredResponse::empty(204),
         ])
+        .build()
         .unwrap();
     routes.route(endpoint, upsert).call().unwrap();
     let app = routes.into_router().unwrap().with_state(Arc::clone(&api));
@@ -148,17 +146,15 @@ async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
 
     async fn handler(request: EndpointRequest) -> Result<EndpointResponse, EndpointError> {
         let path = request.parts().uri.path();
-        let endpoint = Endpoint::<Fixed<false>>::new(path, &[])
-            .unwrap()
-            .with_method(Method::Get)
-            .unwrap();
+        let builder = Endpoint::<Fixed<false>>::builder(path, &[]).method(Method::Get);
         let endpoint = if path == "/empty" {
-            endpoint
-                .with_responses(vec![gqlift_openapi::Response::empty(204)])
-                .unwrap()
+            builder
+                .response(gqlift_openapi::Response::empty(204))
+                .build()
         } else {
-            endpoint.with_conditional_get()
-        };
+            builder.conditional_get(true).build()
+        }
+        .unwrap();
         request
             .execute(&endpoint, &Api::default(), &ResolverContext::empty())
             .await
@@ -202,21 +198,19 @@ async fn bodyless_statuses_omit_content_length_on_the_http1_wire() {
 }
 
 #[test]
-fn http_validation_tracks_changes_to_previously_validated_endpoints() {
+fn http_validation_checks_the_complete_endpoint_before_use() {
     use gqlift_openapi::{Method, Response};
-
-    let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[]).unwrap();
+    let builder = || Endpoint::<Fixed<false>>::builder("/fixed", &[]).conditional_get(true);
+    assert!(builder().build().is_err());
+    let endpoint = builder().method(Method::Get).build().unwrap();
     assert!(endpoint.has_automatic_response());
-    let endpoint = endpoint.with_conditional_get();
-    assert!(endpoint.validate_http().is_err());
-    assert!(!endpoint.has_automatic_response());
-
-    let endpoint = endpoint.with_method(Method::Get).unwrap();
-    endpoint.validate_http().unwrap();
-    assert!(endpoint.has_automatic_response());
-    let endpoint = endpoint.with_responses(vec![Response::empty(204)]).unwrap();
-    assert!(!endpoint.has_automatic_response());
-    assert!(endpoint.validate_http().is_err());
+    assert!(
+        builder()
+            .method(Method::Get)
+            .response(Response::empty(204))
+            .build()
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -225,14 +219,12 @@ async fn automatic_execution_rejects_ambiguous_responses_before_mutation() {
         State(api): State<Arc<Api>>,
         request: EndpointRequest,
     ) -> Result<EndpointResponse, EndpointError> {
-        let endpoint = Endpoint::<Fixed<true>>::new("/fixed", &[]).unwrap();
-        assert!(endpoint.has_automatic_response());
-        let endpoint = endpoint
-            .with_responses(vec![
-                gqlift_openapi::Response::json(200),
-                gqlift_openapi::Response::json(201),
-            ])
+        let endpoint = Endpoint::<Fixed<true>>::builder("/fixed", &[])
+            .response(gqlift_openapi::Response::json(200))
+            .responses([gqlift_openapi::Response::json(201)])
+            .build()
             .unwrap();
+        assert!(!endpoint.has_automatic_response());
         request
             .execute(&endpoint, api.as_ref(), &ResolverContext::empty())
             .await

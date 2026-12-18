@@ -84,10 +84,59 @@ fn scalar_null_exclusion_only_wraps_schemas_that_may_accept_null() {
 }
 
 #[test]
+fn schema_null_handling_requires_a_nullable_projection() {
+    use schema::operations::{find, people};
+    let missing = Projection::field(&find::CONTRACT, "missing").unwrap();
+    let schema = OperationSchema::builder(&find::CONTRACT)
+        .on_null(true)
+        .projection(&missing)
+        .build()
+        .unwrap();
+    assert_eq!(schema.data["type"], "string");
+    let count = Projection::field(&people::CONTRACT, "count").unwrap();
+    for projection in [None, Some(&count)] {
+        assert!(matches!(
+            OperationSchema::builder(&people::CONTRACT)
+                .maybe_projection(projection)
+                .on_null(true)
+                .build(),
+            Err(gqlift_openapi::Error::OnNullRequiresNullableProjection)
+        ));
+    }
+}
+
+#[test]
+fn openapi_builders_preserve_projection_errors() {
+    use gqlift_openapi::{Endpoint, Error, ProjectionError};
+    use schema::operations::{people, scalar};
+
+    assert!(matches!(
+        Endpoint::<people::Op>::builder("/people", &[])
+            .project("unknown")
+            .build(),
+        Err(Error::Projection {
+            source: ProjectionError::InvalidField
+        })
+    ));
+    let other = Projection::field(&scalar::CONTRACT, "score").unwrap();
+    assert!(matches!(
+        OperationSchema::builder(&people::CONTRACT)
+            .projection(&other)
+            .build(),
+        Err(Error::Projection {
+            source: ProjectionError::WrongOperation
+        })
+    ));
+}
+
+#[test]
 fn schemas_share_projection_and_coercion_semantics() {
     use schema::operations::{r#abstract, people, scalar};
     let projection = Projection::field(&people::CONTRACT, "result").unwrap();
-    let schema = OperationSchema::with_projection(&people::CONTRACT, Some(&projection)).unwrap();
+    let schema = OperationSchema::builder(&people::CONTRACT)
+        .projection(&projection)
+        .build()
+        .unwrap();
     assert_eq!(schema.data["type"], "array");
     assert_eq!(schema.data["items"]["required"], json!(["id", "name"]));
     assert_eq!(schema.variables["properties"]["limit"]["default"], 2);
@@ -110,13 +159,13 @@ fn schemas_share_projection_and_coercion_semantics() {
         assert_eq!(branch["properties"].as_object().unwrap().len(), 1);
         assert_eq!(branch["required"].as_array().unwrap().len(), 1);
     }
-    let other = Projection::field(&scalar::CONTRACT, "score").unwrap();
-    assert!(OperationSchema::with_projection(&people::CONTRACT, Some(&other)).is_err());
     let scalar_schema = OperationSchema::new(&scalar::CONTRACT).unwrap();
     assert_eq!(scalar_schema.data["$defs"]["Score"]["maximum"], 10);
     let projection = Projection::field(&r#abstract::CONTRACT, "node").unwrap();
-    let schema =
-        OperationSchema::with_projection(&r#abstract::CONTRACT, Some(&projection)).unwrap();
+    let schema = OperationSchema::builder(&r#abstract::CONTRACT)
+        .projection(&projection)
+        .build()
+        .unwrap();
     assert_eq!(schema.data["properties"]["kind"]["const"], "Person");
 }
 

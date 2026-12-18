@@ -115,7 +115,6 @@ impl<O: OperationType> Endpoint<O> {
         request_headers: Option<&HeaderMap>,
         #[builder(default)] headers: HeaderMap,
     ) -> Result<ResponseOutput, Error> {
-        self.validate_http()?;
         if self.stream_format().is_some() {
             return Err(gqlift_http_contract::Error::StreamingPolicy.into());
         }

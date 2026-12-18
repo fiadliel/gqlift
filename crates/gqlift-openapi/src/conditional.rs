@@ -17,38 +17,6 @@ static VARY_ACCEPT: std::sync::LazyLock<gqlift::Vary> = std::sync::LazyLock::new
 });
 
 impl<O: OperationType> Endpoint<O> {
-    /// Enable weak `ETags` and If-None-Match revalidation for a JSON 200 GET endpoint.
-    ///
-    /// Stores the policy independently of other configuration. Registration and
-    /// response construction validate the completed contract and derive its
-    /// `OpenAPI` request parameter, response headers, and bodyless 304 outcome.
-    /// Validators hash the completed JSON, so execution still occurs. Malformed
-    /// conditional values are ignored. Axum supplies request headers automatically;
-    /// other adapters pass them to [`Self::respond`].
-    #[must_use]
-    pub fn with_conditional_get(mut self) -> Self {
-        self.conditional_get = true;
-        self.reconfigured()
-    }
-
-    /// Declare request header names that select the representation.
-    ///
-    /// Emits Vary on every selected response and documents it per status.
-    /// Names merge case-insensitively with execution contributions from
-    /// [`gqlift::ResponsePolicy::vary`] and application-supplied Vary values;
-    /// `*` dominates. Middleware adding Vary later must also merge its values.
-    ///
-    /// # Errors
-    /// Rejects invalid header names. An empty list adds no fields. Repeated calls merge names.
-    pub fn with_vary(mut self, names: &[&str]) -> Result<Self, Error> {
-        for name in gqlift_http_contract::vary_fields(names.iter().copied())? {
-            self.vary
-                .insert(&name)
-                .map_err(|_| crate::ContractError::InvalidVaryField { name })?;
-        }
-        Ok(self.reconfigured())
-    }
-
     pub(crate) fn describe_responses(
         &self,
         output_name: &str,
@@ -194,7 +162,7 @@ impl<O: OperationType> Endpoint<O> {
     /// Whether response selection and required headers can be supplied automatically.
     #[must_use]
     pub fn has_automatic_response(&self) -> bool {
-        self.validated_automatic_response().unwrap_or(false)
+        self.automatic_response
     }
 
     pub(crate) fn can_select_response(&self) -> bool {
@@ -227,7 +195,7 @@ impl<O: OperationType> Endpoint<O> {
         }
     }
 
-    /// Combine execution dependencies with bound headers, [`Self::with_vary`]
+    /// Combine execution dependencies with bound headers, [`crate::EndpointBuilder::vary`]
     /// and stream negotiation. Custom adapters should merge this result with
     /// their own response headers. [`Self::respond`] does this automatically.
     #[must_use]

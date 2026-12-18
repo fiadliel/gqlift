@@ -393,7 +393,9 @@ fn flat_tool_schema_rejects_a_foreign_descriptor_with_matching_names() {
         default: Expr::Missing,
     };
     let root = ObjectInput::new(&FOREIGN).unwrap();
-    let result = OperationSchema::for_tool(&search_by_title::CONTRACT, None, Some(root), false);
+    let result = OperationSchema::builder(&search_by_title::CONTRACT)
+        .input_root(root)
+        .build();
     assert!(
         matches!(result, Err(error) if error.to_string().contains("Input root does not match"))
     );

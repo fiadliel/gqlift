@@ -214,9 +214,9 @@ async fn execute_declared<const MUT: bool>(
     State(state): State<Arc<(Api, gqlift_openapi::Method)>>,
     request: EndpointRequest,
 ) -> Result<EndpointResponse, EndpointError> {
-    let endpoint = Endpoint::<Fixed<MUT>>::new("/fixed", &[])
-        .unwrap()
-        .with_method(state.1)
+    let endpoint = Endpoint::<Fixed<MUT>>::builder("/fixed", &[])
+        .method(state.1)
+        .build()
         .unwrap();
     request
         .execute(&endpoint, &state.0, &ResolverContext::empty())

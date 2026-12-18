@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn typed_endpoint_owns_projection_for_execution_and_documentation() {
     use schema::operations::transport as op;
-    let endpoint = endpoint().project("chosen").unwrap();
+    let endpoint = op::endpoints::projected().unwrap();
     let body = json!({"strength":7});
     let path = [("person", "007")];
     let request = endpoint.bind(&path, &[], Some(&body)).unwrap();
@@ -48,9 +48,9 @@ fn endpoint_runner_owns_generic_execution_and_projection() {
         endpoint.run(&Api, context).body(body).call().await.unwrap()
     }
     let response = {
-        let endpoint = Endpoint::<schema::operations::endpoint_lists::Op>::new("/ids", &[])
-            .unwrap()
+        let endpoint = Endpoint::<schema::operations::endpoint_lists::Op>::builder("/ids", &[])
             .project("ids")
+            .build()
             .unwrap();
         let context = ResolverContext::new(AtomicUsize::new(0), ());
         let body = json!({"ids": ["007", "2"]});
@@ -113,18 +113,18 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
         assert_eq!(output, b"prefix:");
     }
     // A nullable projected result is success; an unrelated field error rejects output.
-    let endpoint = Endpoint::<null::Op>::new("/null", &[])
-        .unwrap()
+    let endpoint = Endpoint::<null::Op>::builder("/null", &[])
         .project("missing")
+        .build()
         .unwrap();
     assert_eq!(
         block_on(endpoint.run(&Api, context).call()).unwrap().body,
         b"null"
     );
     let error = {
-        let endpoint = Endpoint::<failed::Op>::new("/failed", &[])
-            .unwrap()
+        let endpoint = Endpoint::<failed::Op>::builder("/failed", &[])
             .project("count")
+            .build()
             .unwrap();
         block_on(endpoint.run_into(&Api, context, &mut output).call()).unwrap_err()
     };
@@ -140,9 +140,9 @@ fn endpoint_runner_rejects_inputs_and_keeps_owned_execution_errors() {
     assert_eq!(output, b"prefix:");
 
     // Projecting one mutation root does not suppress later side effects.
-    let endpoint = Endpoint::<update::Op>::new("/update", &[])
-        .unwrap()
+    let endpoint = Endpoint::<update::Op>::builder("/update", &[])
         .project("result")
+        .build()
         .unwrap();
     let response = block_on(endpoint.run(&Api, context).call()).unwrap();
     assert_eq!(state.load(std::sync::atomic::Ordering::Relaxed), 2);
@@ -158,9 +158,9 @@ fn endpoint_runner_applies_operation_budgets_before_projecting() {
     use schema::operations::update;
     let state = AtomicUsize::new(0);
     let context = ResolverContext::borrowed(&state, &());
-    let endpoint = Endpoint::<update::Op>::new("/update", &[])
-        .unwrap()
+    let endpoint = Endpoint::<update::Op>::builder("/update", &[])
         .project("result")
+        .build()
         .unwrap();
     let budget = ExecutionBudget::new(ExecutionLimits::builder().max_resolver_calls(0).build());
     let error = block_on(endpoint.run(&Api, context.with_budget(&budget)).call()).unwrap_err();
@@ -283,12 +283,10 @@ mod broken_encoding {
 #[test]
 fn endpoint_runner_discards_partial_serialization() {
     for projected in [false, true] {
-        let endpoint = Endpoint::<broken_encoding::Broken>::new("/broken", &[]).unwrap();
-        let endpoint = if projected {
-            endpoint.project("missing").unwrap()
-        } else {
-            endpoint
-        };
+        let endpoint = Endpoint::<broken_encoding::Broken>::builder("/broken", &[])
+            .maybe_project(projected.then_some("missing"))
+            .build()
+            .unwrap();
         let context = ResolverContext::new(AtomicUsize::new(0), ());
         let mut output = b"prefix:".to_vec();
         let error = block_on(endpoint.run_into(&Api, &context, &mut output).call()).unwrap_err();

@@ -57,7 +57,9 @@ fn response_components_preserve_fragments_and_selected_shapes() {
         json!([])
     );
     let projection = Projection::field(&named_cards::CONTRACT, "first").unwrap();
-    let projected = OperationSchema::with_projection(&named_cards::CONTRACT, Some(&projection))
+    let projected = OperationSchema::builder(&named_cards::CONTRACT)
+        .projection(&projection)
+        .build()
         .unwrap()
         .data;
     assert_eq!(projected["items"]["$ref"], "#/$defs/PersonCard");
@@ -222,9 +224,9 @@ fn openapi_composition_relocates_recursive_references() {
         .route(
             gqlift_openapi::Method::Post,
             people::CONTRACT.name,
-            &gqlift_openapi::Endpoint::<people::Op>::new("/people", &[])
-                .unwrap()
+            &gqlift_openapi::Endpoint::<people::Op>::builder("/people", &[])
                 .project(projection.descriptor().name)
+                .build()
                 .unwrap(),
             gqlift_openapi::EndpointMetadata::builder()
                 .responses(errors)

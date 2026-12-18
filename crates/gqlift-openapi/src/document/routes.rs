@@ -100,7 +100,6 @@ impl Document {
     ) -> Result<(), Error> {
         let operation = O::CONTRACT;
         let path = &binding.path;
-        binding.validate_http()?;
         binding.validate_method(method)?;
         if endpoint_id.is_empty()
             || !endpoint_id

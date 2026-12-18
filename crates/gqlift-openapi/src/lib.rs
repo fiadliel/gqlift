@@ -6,7 +6,7 @@
 //! dependencies so those constructors compile.
 //!
 //! To configure routes at startup, enable operation contracts in `gqlift-build`
-//! and call [`Endpoint::new`] with a path and [`Binding`] values.
+//! and call [`Endpoint::builder`] with a path and [`Binding`] values.
 //!
 //! - Use [`Binding::BodyRoot`] to accept a JSON object without a wrapper property.
 //! - Use [`Projection`] to return one root field from the operation.
@@ -28,13 +28,14 @@ mod schema;
 use std::collections::BTreeMap;
 
 pub use binding::{
-    Binding, Decoded, Endpoint, INPUT_ERROR_CODES, InputDiagnostic, ObjectInput, ParameterPairs,
-    Variables, argument_message, input_error_status,
+    Binding, Decoded, Endpoint, EndpointBuilder, INPUT_ERROR_CODES, InputDiagnostic, ObjectInput,
+    ParameterPairs, Variables, argument_message, input_error_status,
 };
 pub use document::{Document, EndpointMetadata, EndpointMetadataBuilder, SecurityRequirements};
 pub use execution::{EndpointOutput, StreamError};
 pub use gqlift::contract::{
-    EncodedEndpoint, ExecutionError, Projection, ScalarContract, TextEncoding, TextRepresentation,
+    EncodedEndpoint, ExecutionError, Projection, ProjectionError, ScalarContract, TextEncoding,
+    TextRepresentation,
 };
 pub use gqlift_http_contract::{
     Branch, Error as ContractError, Method, OperationKind, Response, ResponseBody, StreamFormat,
@@ -44,7 +45,7 @@ pub use problem::{
     EndpointPolicyError, EndpointProblem, STREAM_ERROR_STATUSES, reason as status_reason,
 };
 pub use response::ResponseOutput;
-pub use schema::OperationSchema;
+pub use schema::{OperationSchema, OperationSchemaBuilder};
 use serde_json::Value;
 use snafu::Snafu;
 
@@ -69,10 +70,16 @@ pub const fn method_allows(method: Method, kind: gqlift::operation::Kind) -> boo
     method.allows(operation_kind(kind))
 }
 
-/// A contract cannot be represented using the supplied scalar descriptions.
+/// An endpoint, schema, document or HTTP response could not be constructed.
 #[derive(Debug, Snafu)]
 #[non_exhaustive]
 pub enum Error {
+    /// A root projection is invalid for the selected operation.
+    #[snafu(transparent)]
+    Projection {
+        /// Retained projection diagnostic.
+        source: ProjectionError,
+    },
     /// A shared HTTP contract rule (method, status, body, header, or path template) was violated.
     #[snafu(transparent)]
     Contract {

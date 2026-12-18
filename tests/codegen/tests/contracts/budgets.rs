@@ -13,9 +13,9 @@ fn projected_rest_and_mcp_charge_the_same_execution_work_as_graphql() {
 
     // Three aliases return one person each. Only the first list is exposed
     // by the endpoint and tool, but all three contribute to execution cost.
-    let endpoint = gqlift_openapi::Endpoint::<shared_cards::Op>::new("/cards", &[])
-        .unwrap()
+    let endpoint = gqlift_openapi::Endpoint::<shared_cards::Op>::builder("/cards", &[])
         .project("first")
+        .build()
         .unwrap();
     let mut server = McpServer::new("cards", "1");
     server

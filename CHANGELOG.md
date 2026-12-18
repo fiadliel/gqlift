@@ -4,6 +4,16 @@
 
 ### Configuration builders (breaking)
 
+- Configure runtime OpenAPI endpoints with `Endpoint::builder(path, bindings)`.
+  Move projection and HTTP settings before `.build()?`, which now validates the
+  whole contract. This replaces the `with_*` setters and `validate_http()`.
+  Generated constructors return fully validated endpoints.
+- Match `gqlift_openapi::Error::Projection { source }` to inspect the typed
+  `ProjectionError` from endpoint and schema builders.
+- Use `OperationSchema::builder(operation)` with `.projection(...)`,
+  `.input_root(...)` and `.on_null(true)` in place of `with_projection`,
+  `for_tool` and `non_null_projection`. Both builders retain `new` on the
+  corresponding types for default configurations.
 - Configure MCP servers with `McpServer::builder(name, version)` and the setters
   `instructions`, `cache_scope`, `cache_ttl` and `tool_visibility`. Register tools
   with repeatable `.tool(...)?` or `.tool_with_context(...)?` before `.build()`.
@@ -145,7 +155,7 @@ the same.
   with `Binding::body_root("input")` at build time or `Binding::BodyRoot` at runtime.
   Unexpected wrapper fields are reported before missing required fields.
 - Build-time REST endpoints accept `.on_null(Response::empty(404))` for nullable
-  root projections. Generated endpoints use the same policy as `.with_on_null(...)`.
+  root projections. Generated endpoints use the same policy as `.on_null(...)`.
 - Manually declaring a `304` response now requires a GET endpoint with a
   `200` alternative. Automatic conditional GET generates a weak `ETag` and
   rejects handler-supplied tags. Its `on_null` responses omit the tag and
@@ -158,7 +168,7 @@ the same.
 
 - Adapter authors can use `gqlift_http_contract::binding::resolve` in place of
   `infer_path_bindings`. It validates explicit and inferred bindings and returns
-  every variable in declaration order. `OperationSchema::for_tool` generates
+  every variable in declaration order. `OperationSchema::builder` generates
   flat or wrapped argument schemas alongside the projected result.
 - `EndpointRouter::builder().default_error_codes(...)` sets the resolver errors
   documented on routes without their own `.error_codes(...)` list.

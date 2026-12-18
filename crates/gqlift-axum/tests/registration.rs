@@ -588,8 +588,9 @@ async fn endpoint_declared_method_drives_registration_and_rejects_conflicts() {
         Err(EndpointRegistrationError::MissingMethod)
     );
     let declared = || {
-        endpoint::<true>("/items")
-            .with_method(Method::Patch)
+        Endpoint::<Op<true>>::builder("/items", &[])
+            .method(Method::Patch)
+            .build()
             .unwrap()
     };
     assert_matches!(
@@ -624,7 +625,10 @@ async fn endpoint_declared_method_drives_registration_and_rejects_conflicts() {
     assert_eq!(document["paths"]["/items"]["patch"]["operationId"], "Write");
     assert!(document["paths"]["/items"].get("post").is_none());
     assert_matches!(
-        endpoint::<false>("/read").with_method(Method::Put).err(),
+        Endpoint::<Op<false>>::builder("/read", &[])
+            .method(Method::Put)
+            .build()
+            .err(),
         Some(gqlift_openapi::Error::Contract {
             source: gqlift_openapi::ContractError::MethodOperation {
                 method: Method::Put,
@@ -977,10 +981,11 @@ fn router_default_responses_validate_early_and_skip_route_owned_statuses() {
         .unwrap();
     routes
         .route(
-            endpoint::<false>("/cached")
-                .with_method(Method::Get)
-                .unwrap()
-                .with_conditional_get(),
+            Endpoint::<Op<false>>::builder("/cached", &[])
+                .method(Method::Get)
+                .conditional_get(true)
+                .build()
+                .unwrap(),
             simple::<false>,
         )
         .method(Method::Get)

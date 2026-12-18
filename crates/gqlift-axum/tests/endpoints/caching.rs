@@ -11,13 +11,12 @@ async fn conditional_get_and_head_preserve_validators_vary_and_cache_constraints
         .document(Document::new("Conditional", "1"))
         .build()
         .unwrap();
-    let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[])
-        .unwrap()
-        .with_method(Method::Get)
-        .unwrap()
-        .with_vary(&["Accept-Language"])
-        .unwrap()
-        .with_conditional_get();
+    let endpoint = Endpoint::<Fixed<false>>::builder("/fixed", &[])
+        .method(Method::Get)
+        .vary(["Accept-Language"])
+        .conditional_get(true)
+        .build()
+        .unwrap();
     routes.route_with(endpoint, &handler).call().unwrap();
     let mut vary = gqlift::Vary::new();
     vary.insert("X-Tenant").unwrap();
@@ -127,11 +126,10 @@ async fn success_status_preserves_native_and_wrapped_query_cache_constraints() {
             )
             .build()
             .unwrap();
-        let endpoint = Endpoint::<Fixed<false>>::new("/fixed", &[])
-            .unwrap()
-            .with_method(gqlift_openapi::Method::Get)
-            .unwrap()
-            .with_responses(vec![gqlift_openapi::Response::json(203)])
+        let endpoint = Endpoint::<Fixed<false>>::builder("/fixed", &[])
+            .method(gqlift_openapi::Method::Get)
+            .responses([gqlift_openapi::Response::json(203)])
+            .build()
             .unwrap();
         if native {
             let handler = gqlift_axum::EndpointHandler::empty().api(|api: &Arc<Api>| api.as_ref());

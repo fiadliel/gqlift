@@ -82,25 +82,22 @@ fn body_root_runtime_registration_handles_omission_and_defaults() {
     let root = Binding::BodyRoot { variable: "filter" };
     assert!(Endpoint::<people::Op>::new("/", &[root]).is_err());
     assert!(Endpoint::<people::Op>::new("/", &[Binding::BodyRoot { variable: "limit" }]).is_err());
-    let endpoint = Endpoint::<people::Op>::new(
-        "/",
-        &[
-            root,
-            Binding::Query {
-                variable: "limit",
-                name: "limit",
-            },
-            Binding::QueryJson {
-                variable: "score",
-                name: "score",
-            },
-            Binding::Query {
-                variable: "details",
-                name: "details",
-            },
-        ],
-    )
-    .unwrap();
+    let bindings = [
+        root,
+        Binding::Query {
+            variable: "limit",
+            name: "limit",
+        },
+        Binding::QueryJson {
+            variable: "score",
+            name: "score",
+        },
+        Binding::Query {
+            variable: "details",
+            name: "details",
+        },
+    ];
+    let endpoint = Endpoint::<people::Op>::new("/", &bindings).unwrap();
     endpoint.bind(&[], &[], None).unwrap().decode().unwrap();
     for invalid in [json!(null), json!([]), json!("text")] {
         let Err(error) = endpoint.bind(&[], &[], Some(&invalid)) else {
@@ -114,7 +111,12 @@ fn body_root_runtime_registration_handles_omission_and_defaults() {
         doc["components"]["schemas"]["Search.RequestBody"],
         json!({"$ref":"#/components/schemas/Filter"})
     );
-    assert!(endpoint.with_method(Method::Get).is_err());
+    assert!(
+        Endpoint::<people::Op>::builder("/", &bindings)
+            .method(Method::Get)
+            .build()
+            .is_err()
+    );
 
     let defaulted = Endpoint::<endpoint_field_defaults::Op>::new("/", &[root]).unwrap();
     defaulted.bind(&[], &[], None).unwrap().decode().unwrap();

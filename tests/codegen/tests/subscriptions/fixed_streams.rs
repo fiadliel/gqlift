@@ -86,13 +86,11 @@ fn router_with_options(api: Arc<Api>, options: RouteOptions) -> Router {
         )
         .call()
         .unwrap();
-    let posted = Endpoint::<schema::operations::events::Op>::new("/posted", &[])
-        .unwrap()
+    let posted = Endpoint::<schema::operations::events::Op>::builder("/posted", &[])
         .project("changed")
-        .unwrap()
-        .with_method(Method::Post)
-        .unwrap()
-        .with_responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+        .method(Method::Post)
+        .responses([Response::stream(StreamFormat::ServerSentEvents)])
+        .build()
         .unwrap();
     routes
         .route(posted, events)
@@ -532,12 +530,12 @@ fn fixed_sse_encodes_null_events_with_fresh_resources_and_budgets() {
             calls.fetch_add(1, Ordering::SeqCst);
             std::future::ready(Ok((Request::default(), Loader::new(Records))))
         };
-        let endpoint = Endpoint::<schema::operations::optional_labels::Op>::new("/optional", &[])
-            .unwrap()
-            .project("optional")
-            .unwrap()
-            .with_responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
-            .unwrap();
+        let endpoint =
+            Endpoint::<schema::operations::optional_labels::Op>::builder("/optional", &[])
+                .project("optional")
+                .responses([Response::stream(StreamFormat::ServerSentEvents)])
+                .build()
+                .unwrap();
         let data = Arc::new(Mutex::new(Vec::new()));
         let sent = Arc::clone(&data);
         endpoint
@@ -570,41 +568,24 @@ fn fixed_sse_encodes_null_events_with_fresh_resources_and_budgets() {
 
 #[test]
 fn fixed_sse_rejects_incompatible_policies_before_opening_a_source() {
-    for endpoint in [
-        Endpoint::<schema::operations::ticks::Op>::new("/ticks", &[]).unwrap(),
-        schema::operations::ticks::endpoints::stream()
-            .unwrap()
-            .with_conditional_get(),
-        schema::operations::ticks::endpoints::stream()
-            .unwrap()
-            .with_responses(vec![
-                Response::stream(StreamFormat::ServerSentEvents),
-                Response::json(201),
-            ])
-            .unwrap(),
+    type Ticks = Endpoint<schema::operations::ticks::Op>;
+    let stream = || Response::stream(StreamFormat::ServerSentEvents);
+    for result in [
+        Ticks::new("/ticks", &[]),
+        Ticks::builder("/ticks", &[])
+            .response(stream())
+            .conditional_get(true)
+            .build(),
+        Ticks::builder("/ticks", &[])
+            .responses([stream(), Response::json(201)])
+            .build(),
     ] {
-        block_on(async {
-            let api = Api::default();
-            let result = endpoint
-                .stream(
-                    &api,
-                    || async { panic!("invalid declaration opened a source") },
-                    |_| std::future::ready(std::ops::ControlFlow::Continue(())),
-                )
-                .call()
-                .await;
-            let error = result.unwrap_err();
-            assert_eq!(error.to_string(), "Invalid subscription endpoint");
-            assert!(
-                std::error::Error::source(&error)
-                    .unwrap()
-                    .is::<gqlift_openapi::Error>()
-            );
-            assert!(matches!(
-                error,
-                gqlift_openapi::StreamError::Contract { .. }
-            ));
-        });
+        assert!(matches!(
+            result,
+            Err(gqlift_openapi::Error::Contract {
+                source: gqlift_openapi::ContractError::StreamingPolicy
+            })
+        ));
     }
 }
 
@@ -756,21 +737,10 @@ fn direct_document_requires_route_stream_with_explicit_stream_problem_schema() {
             )
             .is_err()
     );
-    // route_stream rejects a non-streaming endpoint declaration.
-    let finite = Endpoint::<schema::operations::ticks::Op>::new("/finite", &[]).unwrap();
+    // A finite response is rejected before registration.
+    assert!(Endpoint::<schema::operations::ticks::Op>::new("/finite", &[]).is_err());
     let policy = EndpointErrorPolicy::default();
     let problem_schema = policy.stream_problem_schema(&mut document).unwrap();
-    assert!(
-        document
-            .route_stream(
-                Method::Get,
-                "Finite",
-                &finite,
-                &problem_schema,
-                gqlift_openapi::EndpointMetadata::default(),
-            )
-            .is_err()
-    );
     document
         .route_stream(
             Method::Get,
@@ -843,9 +813,9 @@ fn failed_stream_registration_is_atomic_and_leaves_no_components_behind() {
 #[tokio::test]
 async fn fixed_sse_manual_put_route_reports_subscription_configuration_error() {
     let endpoint = Arc::new(
-        Endpoint::<schema::operations::ticks::Op>::new("/ticks", &[])
-            .unwrap()
-            .with_responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+        Endpoint::<schema::operations::ticks::Op>::builder("/ticks", &[])
+            .responses([Response::stream(StreamFormat::ServerSentEvents)])
+            .build()
             .unwrap(),
     );
     let app = Router::new().route(
@@ -889,7 +859,7 @@ async fn fixed_sse_manual_put_route_reports_subscription_configuration_error() {
 #[tokio::test]
 async fn header_binding_validates_get_and_head_before_stream_setup() {
     use gqlift_openapi::Binding;
-    let endpoint = Endpoint::<schema::operations::events::Op>::new(
+    let endpoint = Endpoint::<schema::operations::events::Op>::builder(
         "/by-header",
         &[
             Binding::Header {
@@ -906,10 +876,9 @@ async fn header_binding_validates_get_and_head_before_stream_setup() {
             },
         ],
     )
-    .unwrap()
-    .with_method(Method::Get)
-    .unwrap()
-    .with_responses(vec![Response::stream(StreamFormat::ServerSentEvents)])
+    .method(Method::Get)
+    .responses([Response::stream(StreamFormat::ServerSentEvents)])
+    .build()
     .unwrap();
     let api = Arc::new(Api::default());
     let app = Router::new()

@@ -39,12 +39,13 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
     let responses = endpoint.responses.iter().map(response_expression);
     let on_null = endpoint.on_null.as_ref().map(|response| {
         let response = response_expression(response);
-        quote!(.with_on_null(#response)?)
+        quote!(.on_null(#response))
     });
     let vary = &endpoint.vary;
+    let vary = (!vary.is_empty()).then(|| quote!(.vary([#(#vary),*])));
     let conditional_get = endpoint
         .conditional_get
-        .then(|| quote!(let endpoint = endpoint.with_conditional_get();));
+        .then(|| quote!(.conditional_get(true)));
     let request_headers = if endpoint.request_headers.is_empty() {
         quote!(::gqlift::wiring::serde_json::Map::new())
     } else {
@@ -64,7 +65,7 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
     let projection = endpoint
         .projection
         .as_ref()
-        .map(|key| quote!(.project(#key)?));
+        .map(|key| quote!(.project(#key)));
     let bindings = endpoint.bindings.iter().map(|binding| {
         let variable = &binding.variable;
         let name = &binding.name;
@@ -85,15 +86,15 @@ fn constructor(endpoint: &Endpoint) -> TokenStream {
         /// # Errors
         /// Returns incompatible HTTP bindings or scalar representations.
         pub fn #name() -> ::std::result::Result<::gqlift_openapi::Endpoint<super::Op>, ::gqlift_openapi::Error> {
-            let endpoint = ::gqlift_openapi::Endpoint::new(#path, &[#(#bindings),*])?
-                #projection.with_method(::gqlift_openapi::Method::#method)?
-                .with_responses(vec![#(#responses),*])?
+            ::gqlift_openapi::Endpoint::builder(#path, &[#(#bindings),*])
+                #projection
+                .method(::gqlift_openapi::Method::#method)
+                .responses([#(#responses),*])
                 #on_null
-                .with_request_headers(#request_headers)?
-                .with_vary(&[#(#vary),*])?;
-            #conditional_get
-            endpoint.validate_http()?;
-            Ok(endpoint)
+                .request_headers(#request_headers)
+                #vary
+                #conditional_get
+                .build()
         }
     }
 }

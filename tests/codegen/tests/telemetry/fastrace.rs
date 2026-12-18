@@ -91,9 +91,9 @@ async fn run(output: &mut Vec<u8>, variables: &(impl VariableValues + ?Sized)) {
 
 fn endpoint_execution_traces_binding_through_encoding(capture: &Capture) {
     let endpoint =
-        gqlift_openapi::Endpoint::<schema::operations::observed::Op>::new("/observed", &[])
-            .unwrap()
+        gqlift_openapi::Endpoint::<schema::operations::observed::Op>::builder("/observed", &[])
             .project("lookup")
+            .build()
             .unwrap();
     let context = gqlift::ResolverContext::empty();
     let mut output = Vec::new();

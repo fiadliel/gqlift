@@ -108,9 +108,9 @@ fn explicit_endpoint_ids_allow_shared_operations_and_colliding_schema_names() {
         .route(
             gqlift_openapi::Method::Post,
             people::CONTRACT.name,
-            &gqlift_openapi::Endpoint::<people::Op>::new("/people", &[])
-                .unwrap()
+            &gqlift_openapi::Endpoint::<people::Op>::builder("/people", &[])
                 .project(projection.descriptor().name)
+                .build()
                 .unwrap(),
             gqlift_openapi::EndpointMetadata::default(),
         )

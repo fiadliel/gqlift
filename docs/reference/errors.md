@@ -269,7 +269,7 @@ type Query {
   containing field errors, `@semanticNonNull` levels are guaranteed non-null in
   every successful HTTP response and are exported as non-null in OpenAPI 3.1
   schemas (and treated as non-null for root projections, `.branch(...)`, and
-  `.with_on_null(...)`).
+  `.on_null(...)`).
 - **Directive name & metadata:** Only the plain `@semanticNonNull` directive
   name is recognized; `@link`-namespaced aliases (such as
   `@nullability__semanticNonNull`) are treated as ordinary custom directives.

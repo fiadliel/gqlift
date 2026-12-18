@@ -6,6 +6,7 @@ pub use gqlift_openapi::ExecutionError
 pub use gqlift_openapi::Method
 pub use gqlift_openapi::OperationKind
 pub use gqlift_openapi::Projection
+pub use gqlift_openapi::ProjectionError
 pub use gqlift_openapi::Response
 pub use gqlift_openapi::ResponseBody
 pub use gqlift_openapi::ScalarContract
@@ -76,6 +77,8 @@ pub gqlift_openapi::Error::MissingResponseHeader
 pub gqlift_openapi::Error::MissingResponseHeader::name: alloc::string::String
 pub gqlift_openapi::Error::MissingResponseHeader::status: u16
 pub gqlift_openapi::Error::OnNullRequiresNullableProjection
+pub gqlift_openapi::Error::Projection
+pub gqlift_openapi::Error::Projection::source: gqlift::contract::ProjectionError
 pub gqlift_openapi::Error::ResponseOverride
 pub gqlift_openapi::Error::ResponseOverride::status: alloc::string::String
 pub gqlift_openapi::Error::ResponseSelection
@@ -85,6 +88,8 @@ pub gqlift_openapi::Error::UnknownBranch
 pub gqlift_openapi::Error::UnknownBranch::type_name: alloc::string::String
 pub gqlift_openapi::Error::UnknownErrorCode
 pub gqlift_openapi::Error::UnknownErrorCode::code: alloc::string::String
+impl core::convert::From<gqlift::contract::ProjectionError> for gqlift_openapi::Error where gqlift::contract::ProjectionError: core::convert::Into<gqlift::contract::ProjectionError>
+pub fn gqlift_openapi::Error::from(gqlift::contract::ProjectionError) -> Self
 impl core::convert::From<gqlift_http_contract::error::Error> for gqlift_openapi::Error where gqlift_http_contract::error::Error: core::convert::Into<gqlift_http_contract::error::Error>
 pub fn gqlift_openapi::Error::from(gqlift_http_contract::error::Error) -> Self
 impl core::error::Error for gqlift_openapi::Error where Self: core::fmt::Debug + core::fmt::Display
@@ -150,8 +155,8 @@ impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::bind<'a>(&'a self, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, core::option::Option<&'a dyn gqlift::input::value::VariableValues>) -> core::result::Result<gqlift_openapi::Variables<'a, O>, gqlift::input::error::InputError>
 pub fn gqlift_openapi::Endpoint<O>::bind_with_headers<'a>(&'a self, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, impl core::convert::Into<gqlift_openapi::ParameterPairs<'a>>, core::option::Option<&'a http::header::map::HeaderMap>, core::option::Option<&'a dyn gqlift::input::value::VariableValues>) -> core::result::Result<gqlift_openapi::Variables<'a, O>, gqlift::input::error::InputError>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
-pub fn gqlift_openapi::Endpoint<O>::branch(self, impl core::convert::Into<alloc::string::String>, gqlift_http_contract::response::Response) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::Endpoint<O>::branches(&self) -> &[gqlift_http_contract::branch::Branch]
+pub fn gqlift_openapi::Endpoint<O>::builder<'a>(&'a str, &'a [gqlift_openapi::Binding<'a>]) -> gqlift_openapi::EndpointBuilder<'a, O>
 pub fn gqlift_openapi::Endpoint<O>::contract(&self) -> &'static gqlift::contract::Operation
 pub fn gqlift_openapi::Endpoint<O>::encode<'a, D: gqlift::contract::ResponseFields<Op = O> + gqlift::wiring::Completed<'a>>(&self, &gqlift::Response<'_, D>, &mut alloc::vec::Vec<u8>) -> core::result::Result<(), gqlift::contract::ProjectionError>
 pub fn gqlift_openapi::Endpoint<O>::execute<'a, A>(&self, &'a A, impl gqlift::context::IntoResolverContext<'a, <O as gqlift::contract::Execute<A>>::Request, <O as gqlift::contract::Execute<A>>::Loaders>, &'a gqlift_openapi::Decoded<'a, O>, &'a mut <O as gqlift::contract::Execute<A>>::Storage) -> impl core::future::future::Future<Output = gqlift::Response<'a, <O as gqlift::contract::Execute<A>>::Data>> + core::marker::Send + 'a where O: gqlift::contract::Execute<A>, A: 'a, <O as gqlift::contract::Execute<A>>::Request: 'a, <O as gqlift::contract::Execute<A>>::Loaders: 'a, <O as gqlift::contract::Execute<A>>::Storage: 'a
@@ -160,21 +165,12 @@ pub fn gqlift_openapi::Endpoint<O>::method(&self) -> core::option::Option<gqlift
 pub fn gqlift_openapi::Endpoint<O>::new(&str, &[gqlift_openapi::Binding<'_>]) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::Endpoint<O>::on_null(&self) -> core::option::Option<&gqlift_http_contract::response::Response>
 pub fn gqlift_openapi::Endpoint<O>::path(&self) -> &str
-pub fn gqlift_openapi::Endpoint<O>::project(self, &str) -> core::result::Result<Self, gqlift_openapi::Error>
 pub fn gqlift_openapi::Endpoint<O>::reserves_response_status(&self, &str) -> bool
 pub fn gqlift_openapi::Endpoint<O>::responses(&self) -> &[gqlift_http_contract::response::Response]
 pub fn gqlift_openapi::Endpoint<O>::stream_format(&self) -> core::option::Option<gqlift_http_contract::response::StreamFormat>
-pub fn gqlift_openapi::Endpoint<O>::validate_http(&self) -> core::result::Result<(), gqlift_openapi::Error>
-pub fn gqlift_openapi::Endpoint<O>::with_branches(self, alloc::vec::Vec<gqlift_http_contract::branch::Branch>) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::Endpoint<O>::with_method(self, gqlift_http_contract::method::Method) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::Endpoint<O>::with_on_null(self, gqlift_http_contract::response::Response) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::Endpoint<O>::with_request_headers(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::Endpoint<O>::with_responses(self, alloc::vec::Vec<gqlift_http_contract::response::Response>) -> core::result::Result<Self, gqlift_openapi::Error>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::has_automatic_response(&self) -> bool
 pub fn gqlift_openapi::Endpoint<O>::representation_vary(&self, &gqlift::vary::Vary) -> gqlift::vary::Vary
-pub fn gqlift_openapi::Endpoint<O>::with_conditional_get(self) -> Self
-pub fn gqlift_openapi::Endpoint<O>::with_vary(self, &[&str]) -> core::result::Result<Self, gqlift_openapi::Error>
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
 pub fn gqlift_openapi::Endpoint<O>::input_diagnostic(&self, &gqlift::input::error::InputError) -> gqlift_openapi::InputDiagnostic
 impl<O: gqlift::contract::OperationType> gqlift_openapi::Endpoint<O>
@@ -185,6 +181,25 @@ pub fn gqlift_openapi::Endpoint<O>::run_into<'a, A: core::marker::Sync + 'a, I1>
 pub fn gqlift_openapi::Endpoint<O>::run_with_context<'a, A: core::marker::Sync + 'a, F>(&'a self, &'a A, F) -> gqlift_openapi::execution::EndpointRunWithContextBuilder<'a, O, A, F> where O: gqlift::contract::ContextualExecute<A>, <O as gqlift::contract::Execute>::Request: core::marker::Send + 'a, <O as gqlift::contract::Execute>::Loaders: core::marker::Send + 'a, F: for<'input> core::ops::function::FnOnce(<O as gqlift::contract::ContextualExecute>::OperationContext) -> gqlift::Result<gqlift::context::ResolverContext<<O as gqlift::contract::Execute>::Request, <O as gqlift::contract::Execute>::Loaders>> + core::marker::Send + 'a
 pub fn gqlift_openapi::Endpoint<O>::stream<'f1, 'f2, 'f3, 'f4, 'f5, 'f6, A: core::marker::Sync, F, Fut, S, SendFut>(&'f1 self, &'f2 A, F, S) -> gqlift_openapi::execution::EndpointStreamBuilder<'f1, 'f2, 'f3, 'f4, 'f5, 'f6, O, A, F, Fut, S, SendFut> where O: gqlift::contract::Subscribe<A>, F: core::ops::function::FnMut() -> Fut + core::marker::Send, Fut: core::future::future::Future<Output = gqlift::Result<(<O as gqlift::contract::Subscribe>::Request, <O as gqlift::contract::Subscribe>::Loaders)>> + core::marker::Send, S: core::ops::function::FnMut(gqlift::contract::SubscriptionEvent) -> SendFut + core::marker::Send, SendFut: core::future::future::Future<Output = core::ops::control_flow::ControlFlow<()>> + core::marker::Send
 pub fn gqlift_openapi::Endpoint<O>::stream_headers(&self) -> core::result::Result<http::header::map::HeaderMap, gqlift_openapi::Error>
+pub struct gqlift_openapi::EndpointBuilder<'a, O: gqlift::contract::OperationType, S: gqlift_openapi::binding::endpoint_builder::State>
+impl<'a, O: gqlift::contract::OperationType, S: gqlift_openapi::binding::endpoint_builder::State> gqlift_openapi::EndpointBuilder<'a, O, S>
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::branch(self, impl core::convert::Into<alloc::string::String>, gqlift_http_contract::response::Response) -> Self
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::branches(self, impl core::iter::traits::collect::IntoIterator<Item = gqlift_http_contract::branch::Branch>) -> Self
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::response(self, gqlift_http_contract::response::Response) -> Self
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::responses(self, impl core::iter::traits::collect::IntoIterator<Item = gqlift_http_contract::response::Response>) -> Self
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::vary(self, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> Self
+impl<'a, O: gqlift::contract::OperationType, S: gqlift_openapi::binding::endpoint_builder::State> gqlift_openapi::EndpointBuilder<'a, O, S>
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::build(self) -> core::result::Result<gqlift_openapi::Endpoint<O>, gqlift_openapi::Error> where S: gqlift_openapi::binding::endpoint_builder::IsComplete
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::conditional_get(self, bool) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::maybe_conditional_get(self, core::option::Option<bool>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetConditionalGet<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::ConditionalGet: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::maybe_method(self, core::option::Option<gqlift_http_contract::method::Method>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetMethod<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::Method: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::maybe_on_null(self, core::option::Option<gqlift_http_contract::response::Response>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetOnNull<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::maybe_project(self, core::option::Option<&'a str>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetProject<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::Project: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::maybe_request_headers(self, core::option::Option<serde_json::map::Map<alloc::string::String, serde_json::value::Value>>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetRequestHeaders<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::RequestHeaders: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::method(self, gqlift_http_contract::method::Method) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetMethod<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::Method: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::on_null(self, gqlift_http_contract::response::Response) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetOnNull<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::project(self, &'a str) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetProject<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::Project: bon::builder_state::IsUnset
+pub fn gqlift_openapi::EndpointBuilder<'a, O, S>::request_headers(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> gqlift_openapi::EndpointBuilder<'a, O, gqlift_openapi::binding::endpoint_builder::SetRequestHeaders<S>> where <S as gqlift_openapi::binding::endpoint_builder::State>::RequestHeaders: bon::builder_state::IsUnset
 pub struct gqlift_openapi::EndpointErrorPolicy
 impl gqlift_openapi::EndpointErrorPolicy
 pub fn gqlift_openapi::EndpointErrorPolicy::builder() -> gqlift_openapi::problem::EndpointErrorPolicyBuilder
@@ -295,10 +310,17 @@ pub struct gqlift_openapi::OperationSchema
 pub gqlift_openapi::OperationSchema::data: serde_json::value::Value
 pub gqlift_openapi::OperationSchema::variables: serde_json::value::Value
 impl gqlift_openapi::OperationSchema
-pub fn gqlift_openapi::OperationSchema::for_tool(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>, core::option::Option<gqlift_openapi::ObjectInput>, bool) -> core::result::Result<Self, gqlift_openapi::Error>
+pub fn gqlift_openapi::OperationSchema::builder<'f1>(&'static gqlift::contract::Operation) -> gqlift_openapi::OperationSchemaBuilder<'f1>
 pub fn gqlift_openapi::OperationSchema::new(&'static gqlift::contract::Operation) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::OperationSchema::non_null_projection(&gqlift::contract::Projection) -> core::result::Result<Self, gqlift_openapi::Error>
-pub fn gqlift_openapi::OperationSchema::with_projection(&'static gqlift::contract::Operation, core::option::Option<&gqlift::contract::Projection>) -> core::result::Result<Self, gqlift_openapi::Error>
+pub struct gqlift_openapi::OperationSchemaBuilder<'f1, S: gqlift_openapi::schema::operation_schema_builder::State>
+impl<'f1, S: gqlift_openapi::schema::operation_schema_builder::State> gqlift_openapi::OperationSchemaBuilder<'f1, S>
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::build(self) -> core::result::Result<gqlift_openapi::OperationSchema, gqlift_openapi::Error> where S: gqlift_openapi::schema::operation_schema_builder::IsComplete
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::input_root(self, gqlift_openapi::ObjectInput) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetInputRoot<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::InputRoot: bon::builder_state::IsUnset
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::maybe_input_root(self, core::option::Option<gqlift_openapi::ObjectInput>) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetInputRoot<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::InputRoot: bon::builder_state::IsUnset
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::maybe_on_null(self, core::option::Option<bool>) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetOnNull<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::maybe_projection(self, core::option::Option<&'f1 gqlift::contract::Projection>) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetProjection<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::Projection: bon::builder_state::IsUnset
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::on_null(self, bool) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetOnNull<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::OnNull: bon::builder_state::IsUnset
+pub fn gqlift_openapi::OperationSchemaBuilder<'f1, S>::projection(self, &'f1 gqlift::contract::Projection) -> gqlift_openapi::OperationSchemaBuilder<'f1, gqlift_openapi::schema::operation_schema_builder::SetProjection<S>> where <S as gqlift_openapi::schema::operation_schema_builder::State>::Projection: bon::builder_state::IsUnset
 pub struct gqlift_openapi::ResponseOutput
 impl gqlift_openapi::ResponseOutput
 pub fn gqlift_openapi::ResponseOutput::body(&self) -> &[u8]
